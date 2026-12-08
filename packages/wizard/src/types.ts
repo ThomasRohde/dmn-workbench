@@ -356,6 +356,11 @@ export interface LookCopy {
   help?: HelpPlace;
   /** `comfortable` (default) or `compact`: less room around the questions and the fields. */
   density?: 'comfortable' | 'compact';
+  /**
+   * Form mode. `columns` (default): short fields (numbers, dates, yes or no, a short choice list, a one-line text)
+   * are two in a row when the card is wide enough. `single`: one field in each row.
+   */
+  fields?: 'columns' | 'single';
   /** The colours, the corners and the font. */
   theme?: ThemeCopy;
   /** A picture file next to the sidecar (PNG, SVG, JPEG, WebP or GIF) before the title, or a map with `file` and `alt`. */
@@ -385,8 +390,12 @@ export interface GlossaryCopy {
 }
 
 export interface GuidedNavigation {
-  /** `outline` (default): the route outline. `none`: no outline. */
-  style?: 'outline' | 'none';
+  /**
+   * `board` (default): the parts of the route as columns above the question, each with its answers; in a wizard
+   * less than 1080 px wide it is the band. `band`: the parts as one row, and the answers of one part as chips under
+   * it. `outline`: the route outline at the left (best for many designs and the hub). `none`: no route.
+   */
+  style?: GuidedNavStyle;
   /**
    * The text above the question. `parts` (default): the part and the design. `answers`: "14 answers so far".
    * `model`: "About 9 questions left", from `progress.remaining` of the intake decision. `none`: nothing.
@@ -529,16 +538,23 @@ export interface FormSidecar {
   language?: string;
   labels?: Record<string, string>;
   /**
-   * `style`: the step bar above the card (`steps`), the outline at the left (`outline`), or none. Default: `steps`,
-   * and `outline` for a form with more than 5 steps. In the document layout, `none` takes away the lines of the
-   * steps to come. `progress`: "Step 2 of 3" (`steps`, default) or none.
+   * `style`: the steps as tabs above the card (`tabs`, default), as columns next to the card (`columns`), as tiles
+   * on a first page that can be done in any order (`overview`), at the left (`outline`), or none. In the document
+   * layout, `none` takes away the rows of the steps to come. `progress`: "Step 2 of 3" (`steps`, default) or none.
    */
-  navigation?: { style?: 'steps' | 'outline' | 'none'; progress?: 'steps' | 'none' };
+  navigation?: { style?: FormNavStyle; progress?: 'steps' | 'none' };
   /** Terms and what they mean. The page marks a term the first time it is on a page. */
   glossary?: Record<string, string | GlossaryCopy>;
   /** How the page looks. `look.help: panel` is for guided mode: a form shows its help in the page. */
   look?: LookCopy;
 }
+
+/** The values of `navigation.style` in a form. */
+export const FORM_NAV_STYLES = ['tabs', 'columns', 'overview', 'outline', 'none'] as const;
+/** The values of `navigation.style` in a guided wizard. */
+export const GUIDED_NAV_STYLES = ['board', 'band', 'outline', 'none'] as const;
+export type GuidedNavStyle = (typeof GUIDED_NAV_STYLES)[number];
+export type FormNavStyle = (typeof FORM_NAV_STYLES)[number];
 
 export type Sidecar = GuidedSidecar | FormSidecar;
 export type WizardMode = 'guided' | 'form';
@@ -731,6 +747,19 @@ export const DEFAULT_LABELS = {
   removesItems: 'It also removes {items}.',
   removeGoOn: 'Change and remove',
   removeKeep: 'Keep my answers',
+  allSteps: 'All steps',
+  stepDone: 'Done',
+  stepUpNext: 'Up next',
+  stepNotStarted: 'Not started',
+  fillIn: 'Fill in',
+  overviewLead: 'Fill in the steps in any order. {done} of {count} done.',
+  oneStepToGo: 'One step to go. The button is on when each step is done.',
+  stepsToGo: '{count} steps to go. The button is on when each step is done.',
+  allStepsDone: 'All steps are done.',
+  partLater: 'Later',
+  partLaterNote: 'Later. The route decides if this part is needed.',
+  partNotNeeded: 'Not needed: the route did not need this part.',
+  showLess: 'Show less',
 } as const;
 
 export type Labels = Record<keyof typeof DEFAULT_LABELS, string>;

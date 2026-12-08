@@ -526,7 +526,7 @@ cases:
         <ul>
           <li>The sidecar is needed. It has the wording of each question, the controls, where each answer is stored, and the texts for the result.</li>
           <li><Ui>Back</Ui> keeps the later answers. The same answer again keeps them too. A changed answer removes them.</li>
-          <li>Beside the question, the wizard shows the answers so far and the route.</li>
+          <li>Above the question (or beside it), the wizard shows the route: the parts, with the answers so far. A click on an answer goes back to it.</li>
           <li><Ui>Copy answer log</Ui> copies the answers of one route as JSON. <Ui>Load answer log</Ui> plays a route again.</li>
         </ul>
         <p>When a model has a decision that looks like an intake decision and no sidecar yet, the Wizard view offers <Ui>Create guided sidecar</Ui>.</p>
@@ -561,7 +561,7 @@ results:
           <div><dt><Code>export</Code></dt><dd><Code>explicitActions</Code>: the extra buttons of the result page, such as print. With <Code>submit</Code> and the key <Code>submit</Code>, a wizard inside another page sends its result to that page.</dd></div>
           <div><dt><Code>language</Code></dt><dd>The language of the built-in words: <Code>en</Code> (the default), <Code>da</Code>, <Code>sv</Code>, <Code>nb</Code> or <Code>de</Code>. Dates and numbers follow the system of the user.</dd></div>
           <div><dt><Code>labels</Code></dt><dd>Other words for the built-in texts of the wizard, such as Confirm and Copy record. They win over the words of the language. In a guided wizard a heading or a note can be an empty text: then the page leaves it out.</dd></div>
-          <div><dt><Code>look</Code></dt><dd>How the page looks: the <Code>layout</Code> (card, focus, document or conversation), where the <Code>help</Code> goes, the <Code>density</Code>, the <Code>theme</Code> (mode, accent colour, surface, corners, font names) and a <Code>logo</Code>. The <Ui>Look</Ui> tab sets them with buttons. It also sets <Code>navigation</Code> (where the steps or the route show, and the text above the title), the <Code>language</Code> and the Print button of the result page.</dd></div>
+          <div><dt><Code>look</Code></dt><dd>How the page looks: the <Code>layout</Code> (card, focus, document or conversation), where the <Code>help</Code> goes, the <Code>density</Code>, the <Code>fields</Code> of a form (short fields two in a row, or one in each row), the <Code>theme</Code> (mode, accent colour, surface, corners, font names) and a <Code>logo</Code>. The <Ui>Look</Ui> tab sets them with buttons. It also sets <Code>navigation</Code> (where the steps or the route show, and the text above the title), the <Code>language</Code> and the Print button of the result page. A wizard less than 480 pixels wide has one button above the card that opens the steps or the route from the bottom.</dd></div>
         </dl>
         <p>The editor helps you write the file.</p>
         <KeyList titles={['Wizard sidecar']} />

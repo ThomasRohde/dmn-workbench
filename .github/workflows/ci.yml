@@ -71,10 +71,12 @@ jobs:
 
   # The browser tests in three jobs at the same time, each with about 2 minutes of tests (they took 6 minutes in one
   # job). The parts of the workbench smoke test are named in PARTS; together the three jobs run every part.
+  # 30 minutes: on 8 December 2026 the step "playwright install --with-deps" took 13 to 16 minutes in three runs (the
+  # system packages came slowly), and one job stopped at 20 minutes while its tests ran.
   browser:
     name: Browser smoke tests (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

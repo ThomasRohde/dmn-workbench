@@ -15413,7 +15413,7 @@ function analyzeTable(model, elementId, options = {}) {
 }
 
 // ../engine/src/index.ts
-var ENGINE_VERSION = "1.14.1";
+var ENGINE_VERSION = "1.15.0";
 
 // ../wizard/src/image-files.ts
 import { readFileSync, realpathSync, statSync } from "node:fs";
@@ -15818,7 +15818,20 @@ var da = {
   removesMany: "Denne \xE6ndring fjerner de {count} senere svar.",
   removesItems: "Den fjerner ogs\xE5 {items}.",
   removeGoOn: "\xC6ndr og fjern",
-  removeKeep: "Behold mine svar"
+  removeKeep: "Behold mine svar",
+  allSteps: "Alle trin",
+  stepDone: "F\xE6rdig",
+  stepUpNext: "N\xE6ste",
+  stepNotStarted: "Ikke startet",
+  fillIn: "Udfyld",
+  overviewLead: "Udfyld trinene i vilk\xE5rlig r\xE6kkef\xF8lge. {done} af {count} f\xE6rdige.",
+  oneStepToGo: "\xC9t trin tilbage. Knappen virker, n\xE5r hvert trin er f\xE6rdigt.",
+  stepsToGo: "{count} trin tilbage. Knappen virker, n\xE5r hvert trin er f\xE6rdigt.",
+  allStepsDone: "Alle trin er f\xE6rdige.",
+  partLater: "Senere",
+  partLaterNote: "Senere. Ruten afg\xF8r, om denne del er n\xF8dvendig.",
+  partNotNeeded: "Ikke n\xF8dvendig: ruten havde ikke brug for denne del.",
+  showLess: "Vis f\xE6rre"
 };
 
 // ../wizard/src/words/de.ts
@@ -15978,7 +15991,20 @@ var de = {
   removesMany: "Diese \xC4nderung entfernt die {count} sp\xE4teren Antworten.",
   removesItems: "Sie entfernt auch {items}.",
   removeGoOn: "\xC4ndern und entfernen",
-  removeKeep: "Meine Antworten behalten"
+  removeKeep: "Meine Antworten behalten",
+  allSteps: "Alle Schritte",
+  stepDone: "Fertig",
+  stepUpNext: "Als N\xE4chstes",
+  stepNotStarted: "Nicht begonnen",
+  fillIn: "Ausf\xFCllen",
+  overviewLead: "F\xFCllen Sie die Schritte in beliebiger Reihenfolge aus. {done} von {count} fertig.",
+  oneStepToGo: "Noch ein Schritt. Die Schaltfl\xE4che ist aktiv, wenn jeder Schritt fertig ist.",
+  stepsToGo: "Noch {count} Schritte. Die Schaltfl\xE4che ist aktiv, wenn jeder Schritt fertig ist.",
+  allStepsDone: "Alle Schritte sind fertig.",
+  partLater: "Sp\xE4ter",
+  partLaterNote: "Sp\xE4ter. Der Weg entscheidet, ob dieser Teil n\xF6tig ist.",
+  partNotNeeded: "Nicht n\xF6tig: Der Weg brauchte diesen Teil nicht.",
+  showLess: "Weniger zeigen"
 };
 
 // ../wizard/src/words/nb.ts
@@ -16138,7 +16164,20 @@ var nb = {
   removesMany: "Denne endringen fjerner de {count} senere svarene.",
   removesItems: "Den fjerner ogs\xE5 {items}.",
   removeGoOn: "Endre og fjern",
-  removeKeep: "Behold svarene mine"
+  removeKeep: "Behold svarene mine",
+  allSteps: "Alle trinn",
+  stepDone: "Ferdig",
+  stepUpNext: "Neste",
+  stepNotStarted: "Ikke startet",
+  fillIn: "Fyll ut",
+  overviewLead: "Fyll ut trinnene i hvilken som helst rekkef\xF8lge. {done} av {count} ferdige.",
+  oneStepToGo: "Ett trinn igjen. Knappen virker n\xE5r hvert trinn er ferdig.",
+  stepsToGo: "{count} trinn igjen. Knappen virker n\xE5r hvert trinn er ferdig.",
+  allStepsDone: "Alle trinn er ferdige.",
+  partLater: "Senere",
+  partLaterNote: "Senere. Ruten avgj\xF8r om denne delen er n\xF8dvendig.",
+  partNotNeeded: "Ikke n\xF8dvendig: ruten trengte ikke denne delen.",
+  showLess: "Vis f\xE6rre"
 };
 
 // ../wizard/src/words/sv.ts
@@ -16298,7 +16337,20 @@ var sv = {
   removesMany: "Den h\xE4r \xE4ndringen tar bort de {count} senare svaren.",
   removesItems: "Den tar ocks\xE5 bort {items}.",
   removeGoOn: "\xC4ndra och ta bort",
-  removeKeep: "Beh\xE5ll mina svar"
+  removeKeep: "Beh\xE5ll mina svar",
+  allSteps: "Alla steg",
+  stepDone: "Klart",
+  stepUpNext: "N\xE4sta",
+  stepNotStarted: "Inte p\xE5b\xF6rjat",
+  fillIn: "Fyll i",
+  overviewLead: "Fyll i stegen i valfri ordning. {done} av {count} klara.",
+  oneStepToGo: "Ett steg kvar. Knappen fungerar n\xE4r varje steg \xE4r klart.",
+  stepsToGo: "{count} steg kvar. Knappen fungerar n\xE4r varje steg \xE4r klart.",
+  allStepsDone: "Alla steg \xE4r klara.",
+  partLater: "Senare",
+  partLaterNote: "Senare. V\xE4gen avg\xF6r om den h\xE4r delen beh\xF6vs.",
+  partNotNeeded: "Beh\xF6vs inte: v\xE4gen beh\xF6vde inte den h\xE4r delen.",
+  showLess: "Visa f\xE4rre"
 };
 
 // ../wizard/src/words/index.ts
@@ -16309,6 +16361,8 @@ var TYPED_CONTROLS = ["number", "date", "text"];
 var isTypedControl = (control) => TYPED_CONTROLS.includes(control);
 var REPEAT_DISPLAYS = ["outline", "hub"];
 var RESULT_RESERVED_KEYS = ["reasons", "openItems", "designConditionsFrom", "gapsFrom", "whyFrom", "note"];
+var FORM_NAV_STYLES = ["tabs", "columns", "overview", "outline", "none"];
+var GUIDED_NAV_STYLES = ["board", "band", "outline", "none"];
 function modeOf(sidecar) {
   if (!sidecar) return "form";
   if (sidecar.mode === "guided" || sidecar.mode === "form") return sidecar.mode;
@@ -16471,7 +16525,20 @@ var DEFAULT_LABELS = {
   removesMany: "This change removes the {count} later answers.",
   removesItems: "It also removes {items}.",
   removeGoOn: "Change and remove",
-  removeKeep: "Keep my answers"
+  removeKeep: "Keep my answers",
+  allSteps: "All steps",
+  stepDone: "Done",
+  stepUpNext: "Up next",
+  stepNotStarted: "Not started",
+  fillIn: "Fill in",
+  overviewLead: "Fill in the steps in any order. {done} of {count} done.",
+  oneStepToGo: "One step to go. The button is on when each step is done.",
+  stepsToGo: "{count} steps to go. The button is on when each step is done.",
+  allStepsDone: "All steps are done.",
+  partLater: "Later",
+  partLaterNote: "Later. The route decides if this part is needed.",
+  partNotNeeded: "Not needed: the route did not need this part.",
+  showLess: "Show less"
 };
 var LABELS_THAT_CAN_BE_EMPTY = [
   "noChecks",
@@ -17391,7 +17458,7 @@ function pageCss(look) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.14.1";
+var WIZARD_VERSION = "1.15.0";
 
 // ../wizard/src/submit.ts
 var SUBMIT_TIMEOUT_MIN_MS = 1e3;
@@ -17450,7 +17517,6 @@ var GUIDED_KEYS = [
   "look",
   "itemLabels"
 ];
-var GUIDED_NAV_STYLES = ["outline", "none"];
 var GUIDED_PROGRESS = ["parts", "answers", "model", "none"];
 var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels", "language", "navigation", "glossary", "look"];
 var TONES = ["positive", "caution", "negative", "neutral"];
@@ -17751,10 +17817,12 @@ function guidedShape(d, c) {
   lookShape(d, c, true);
 }
 var HELP_PLACES = ["inline", "tips", "panel"];
+var FIELD_LAYOUTS = ["columns", "single"];
+var COLUMNS_WARN_FROM = 8;
 function lookShape(d, c, guided) {
   const look = c.map(d, "look", "", false);
   if (!look) return;
-  c.unknownKeys(look, ["layout", "help", "density", "theme", "logo"], "look");
+  c.unknownKeys(look, ["layout", "help", "density", "fields", "theme", "logo"], "look");
   const layout = c.text(look, "layout", "look", false);
   if (layout && !LAYOUTS.includes(layout)) c.error("look.layout", `"${layout}" is not a layout. Use ${LAYOUTS.join(", ")}.`);
   const help = c.text(look, "help", "look", false);
@@ -17773,6 +17841,9 @@ function lookShape(d, c, guided) {
   }
   const density = c.text(look, "density", "look", false);
   if (density && !DENSITIES.includes(density)) c.error("look.density", `"${density}" is not a density. Use comfortable or compact.`);
+  const fields = c.text(look, "fields", "look", false);
+  if (fields && !FIELD_LAYOUTS.includes(fields)) c.error("look.fields", `"${fields}" is not a way to put the fields. Use columns or single.`);
+  else if (fields && guided) c.warn("look.fields", 'The fields are for forms. A guided wizard has one question on each page, so "fields" has no effect. Remove it.');
   themeShape(look, c);
   logoShape(look, c);
 }
@@ -18062,7 +18133,7 @@ function guidedNavigation(d, questions, c) {
   if (!nav) return;
   c.unknownKeys(nav, ["style", "progress", "parts"], "navigation");
   const style = c.text(nav, "style", "navigation", false);
-  if (style && !GUIDED_NAV_STYLES.includes(style)) c.error("navigation.style", `"${style}" is not a style of a guided wizard. Use ${GUIDED_NAV_STYLES.join(" or ")}.`);
+  if (style && !GUIDED_NAV_STYLES.includes(style)) c.error("navigation.style", `"${style}" is not a style of a guided wizard. Use ${GUIDED_NAV_STYLES.join(", ")}.`);
   const progress = c.text(nav, "progress", "navigation", false);
   if (progress && !GUIDED_PROGRESS.includes(progress)) c.error("navigation.progress", `"${progress}" is not a progress of a guided wizard. Use ${GUIDED_PROGRESS.join(", ")}.`);
   if (!has5(nav, "parts")) return;
@@ -18207,7 +18278,8 @@ function formShape(d, c) {
   if (nav) {
     c.unknownKeys(nav, ["style", "progress"], "navigation");
     const style = c.text(nav, "style", "navigation", false);
-    if (style && !["steps", "outline", "none"].includes(style)) c.error("navigation.style", `"${style}" is not a style of a form. Use steps, outline or none.`);
+    if (style === "steps") c.error("navigation.style", '"steps" is now "tabs": the steps as tabs above the card, with what was entered. Use tabs (the default), columns, overview, outline or none.');
+    else if (style && !FORM_NAV_STYLES.includes(style)) c.error("navigation.style", `"${style}" is not a style of a form. Use ${FORM_NAV_STYLES.join(", ")}.`);
     const progress = c.text(nav, "progress", "navigation", false);
     if (progress && !["steps", "none"].includes(progress)) c.error("navigation.progress", `"${progress}" is not a progress of a form. Use steps or none.`);
   }
@@ -18537,6 +18609,7 @@ function formModelCheck(s, model, engine2, c) {
   }
   const plan = buildFormPlan(engine2, model, s);
   for (const note of plan.notes) c.warn("model.decision", note);
+  if (s?.navigation?.style === "columns" && plan.steps.length >= COLUMNS_WARN_FROM) c.warn("navigation.style", `The form has ${plan.steps.length} steps. With columns, most of them are thin bars. Use tabs or outline for a form with ${COLUMNS_WARN_FROM} steps or more.`);
   if (!plan.steps.length) c.warn("model.decision", `The decision "${plan.decision.name}" needs no input, so the wizard only shows the result.`);
   const inputs = plan.inputs.map((p) => p.input);
   const notInDecision = (at, name) => {
@@ -18943,10 +19016,9 @@ var BASE_CSS = (
 .wz-with-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .wz-help-panel { background: var(--wz-paper); border-radius: var(--wz-r-card); box-shadow: var(--wz-shadow); padding: 20px; display: flex; flex-direction: column; gap: 20px; font-size: 15px; }
 .wz-panel-more { display: flex; flex-direction: column; gap: 4px; color: var(--wz-n-600); }
-@media (min-width: 1280px) {
-  .wz-with-panel { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
-  .wz-help-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
-}
+/* the page has the panel only when the wizard is wide enough (render-guided.ts measures the wizard) */
+.wz-with-panel:has(> .wz-help-panel) { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
+.wz-with-panel > .wz-help-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
 
 /* ------------------------------------------------------------ card */
 .wz-card { background: var(--wz-paper); border-radius: var(--wz-r-card); box-shadow: var(--wz-shadow); overflow: hidden; }
@@ -19182,29 +19254,143 @@ button.wz-row:hover { background: var(--wz-sky-50); }
 .wz-notice { display: flex; gap: 8px; align-items: flex-start; padding: 10px 14px; border-radius: var(--wz-r-box); background: var(--wz-success-bg); color: var(--wz-success-ink); font-size: 14px; line-height: 20px; }
 .wz-notice .wz-icon { margin-top: 2px; }
 
-/* the steps by name */
-.wz-stepper { padding: 14px 16px; border-bottom: 1px solid var(--wz-n-200); }
-@media (min-width: 600px) { .wz-stepper { padding: 14px 32px; } }
-.wz-stepper ol { display: flex; align-items: center; gap: 6px; }
-.wz-stepper-item { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; }
-.wz-stepper-item:not(:last-child) { flex: 1 1 auto; }
-.wz-stepper-item:not(:last-child)::after { content: ""; flex: 1 1 12px; min-width: 8px; height: 2px; border-radius: 1px; background: var(--wz-progress-light); }
-.wz-stepper-item.is-done::after { background: var(--wz-sky-700); }
-.wz-stepper-button { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; padding: 4px 8px 4px 4px; margin-left: -4px; border: 0; border-radius: 999px; background: none; color: var(--wz-n-600); font-size: 14px; line-height: 20px; font-weight: 500; text-align: left; }
-button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-sky-800); }
-.wz-stepper-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--wz-progress-light); background: var(--wz-paper); color: var(--wz-n-600); font-size: 12px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
-.wz-stepper-item.is-done .wz-stepper-mark { background: var(--wz-sky-700); border-color: var(--wz-sky-700); color: var(--wz-on-fill); }
-.wz-stepper-item.is-current .wz-stepper-mark { border-color: var(--wz-sky-700); color: var(--wz-sky-800); box-shadow: 0 0 0 4px var(--wz-sky-100); }
-.wz-stepper-item.is-current .wz-stepper-button { color: var(--wz-navy-500); font-weight: 700; }
-.wz-stepper-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* the names do not fit (render-form.ts sets is-tight): only the current step shows its name, in full */
-.wz-stepper.is-tight .wz-stepper-item:not(.is-current) .wz-stepper-label { display: none; }
-.wz-stepper.is-tight .wz-stepper-item:not(.is-current) .wz-stepper-button { padding-right: 4px; }
-.wz-stepper.is-tight .wz-stepper-item:not(.is-current) { flex: 0 0 auto; }
-.wz-stepper.is-tight .wz-stepper-item:not(.is-current):not(:last-child)::after { flex: 0 0 12px; }
-.wz-stepper.is-tight .wz-stepper-item.is-current { flex: 1 1 auto; }
-.wz-stepper.is-tight .wz-stepper-item.is-current .wz-stepper-label { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-@media (max-width: 599px) { .wz-stepper-item:not(.is-current) .wz-stepper-label { display: none; } .wz-stepper-item:not(.is-current) .wz-stepper-button { padding-right: 4px; } }
+/* ------------------------------------------------------------ navigation.style of a form: tabs, columns, overview */
+/* the page of the new styles: the card and the tabs up to 1120 px, the columns up to 1440 px */
+.wz-mode-form .wz-body-single.wz-body-wide, .wz-mode-form:has(.wz-body-wide) .wz-top { max-width: 1120px; }
+.wz-mode-form .wz-body-single.wz-body-cols, .wz-mode-form:has(.wz-body-cols) .wz-top { max-width: 1440px; }
+:is(.wz-body-wide, .wz-body-cols) .wz-step-head > p { max-width: 75ch; }
+/* tabs: the steps across the width, above the card */
+.wz-tabs { margin: 0 0 12px; }
+.wz-tabs > ol { display: grid; grid-template-columns: repeat(var(--wz-tab-count, 4), minmax(0, 1fr)) minmax(96px, 0.6fr); gap: 8px; }
+.wz-tab { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; height: 100%; min-height: 64px; padding: 8px 12px 10px; border: 1px solid transparent; border-radius: var(--wz-r-card); background: transparent; color: var(--wz-n-600); text-align: left; font-size: 13px; line-height: 18px; }
+.wz-tab.is-done { background: var(--wz-paper); box-shadow: var(--wz-shadow); color: var(--wz-ink); }
+button.wz-tab:hover { border-color: var(--wz-sky-500); background: var(--wz-sky-50); }
+.wz-tab.is-now { background: var(--wz-paper); border-color: var(--wz-sky-700); box-shadow: inset 0 -3px 0 var(--wz-sky-700), var(--wz-shadow); color: var(--wz-ink); }
+.wz-tab-head { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--wz-n-600); font-variant-numeric: tabular-nums; }
+.wz-tab-head > .wz-mk { margin-top: 0; }
+.wz-tab.is-done .wz-tab-head > .wz-mk { background: var(--wz-sky-700); border-color: var(--wz-sky-700); }
+.wz-tab.is-now .wz-tab-head > .wz-mk { border-color: var(--wz-sky-500); box-shadow: 0 0 0 3px var(--wz-sky-100); }
+.wz-tab-title { font-size: 14px; line-height: 19px; font-weight: 700; color: var(--wz-navy-500); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.wz-tab.is-later .wz-tab-title { font-weight: 500; color: var(--wz-n-600); }
+.wz-tab-sub { color: var(--wz-n-600); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.wz[data-w="l"] .wz-tab.is-done .wz-tab-sub { -webkit-line-clamp: 2; }
+.wz-tab.is-now .wz-tab-sub { color: var(--wz-sky-800); font-weight: 700; }
+/* the tabs scroll sideways (480 to 719 px, or a tab of less than 110 px) */
+.wz-tabs.is-strip { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding-bottom: 4px; }
+.wz-tabs.is-strip > ol { display: flex; }
+.wz-tabs.is-strip > ol > li { flex: 0 0 150px; }
+.wz-tabs.is-strip > ol > li:last-child { flex-basis: 110px; }
+/* columns: each step is a column, and the card is the wide one */
+.wz-cols-row { display: flex; align-items: stretch; gap: 12px; }
+.wz-col-here { flex: 1 1 auto; min-width: 0; }
+.wz-col { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; border: 1px solid transparent; border-radius: var(--wz-r-card); background: transparent; color: var(--wz-ink); text-align: left; font-size: 13px; line-height: 18px; }
+.wz-col.is-done { width: 200px; background: var(--wz-paper); box-shadow: var(--wz-shadow); }
+.wz-col.is-later { width: 128px; border: 1px dashed var(--wz-n-300); color: var(--wz-n-600); }
+button.wz-col:hover { border-color: var(--wz-sky-500); background: var(--wz-sky-50); }
+.wz-col-head { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--wz-n-600); }
+.wz-col-head > .wz-mk, .wz-col.is-thin > .wz-mk { margin-top: 0; }
+.wz-col.is-done .wz-mk { background: var(--wz-sky-700); border-color: var(--wz-sky-700); }
+.wz-col-title { font-size: 14px; line-height: 19px; font-weight: 700; color: var(--wz-navy-500); overflow-wrap: anywhere; }
+.wz-col.is-later .wz-col-title { font-weight: 500; color: var(--wz-n-600); }
+.wz-col-answers { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.wz-col-answer { display: flex; flex-direction: column; }
+.wz-col-key { color: var(--wz-n-600); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.wz-col-value { color: var(--wz-ink); font-weight: 500; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.wz-col-none, .wz-col-more { color: var(--wz-n-600); }
+.wz-col-change { margin-top: auto; padding-top: 4px; font-size: 13px; font-weight: 600; color: var(--wz-accent-text); }
+/* a thin bar: the mark, and the title written upwards */
+.wz-col.is-thin { width: 52px; align-items: center; padding: 12px 0; }
+.wz-col-vt { writing-mode: vertical-rl; transform: rotate(180deg); max-height: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--wz-navy-500); }
+.wz-col.is-later .wz-col-vt { font-weight: 500; color: var(--wz-n-600); }
+/* overview: all steps as tiles; in a step, a bar back to them */
+.wz-tiles-page { display: flex; flex-direction: column; gap: 16px; }
+.wz-tiles-head { display: flex; flex-direction: column; gap: 4px; }
+.wz-tiles-lead { color: var(--wz-n-600); }
+.wz-tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.wz[data-w="m"] .wz-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wz[data-w="l"] .wz-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wz-tiles > li { display: flex; }
+.wz-tile-step, .wz-tile-result { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 148px; padding: 16px; border: 1px solid transparent; border-radius: var(--wz-r-card); background: var(--wz-paper); box-shadow: var(--wz-shadow); color: var(--wz-ink); text-align: left; font-size: 14px; line-height: 20px; }
+.wz-tile-step:hover { border-color: var(--wz-sky-500); }
+.wz-tile-step.is-next { border-color: var(--wz-sky-700); }
+.wz-tile-result { background: var(--wz-sky-50); box-shadow: none; border: 1px dashed var(--wz-sky-700); }
+.wz-tile-head { display: flex; align-items: center; gap: 8px; width: 100%; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--wz-n-600); }
+.wz-tile-head > .wz-mk { margin-top: 0; }
+.wz-tile-step.is-done .wz-mk { background: var(--wz-sky-700); border-color: var(--wz-sky-700); }
+.wz-tile-head .wz-pill { margin-left: auto; }
+.wz-pill-done { background: var(--wz-success-bg); color: var(--wz-success-ink); }
+.wz-tile-title { font-size: 17px; line-height: 24px; font-weight: 700; color: var(--wz-navy-500); overflow-wrap: anywhere; }
+.wz-tile-sub { color: var(--wz-n-600); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.wz-tile-go { display: inline-flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 6px; font-weight: 600; color: var(--wz-accent-text); }
+.wz-tile-result .wz-btn { margin-top: auto; }
+.wz-overview-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 12px; padding: 4px 12px 4px 4px; border-radius: var(--wz-r-card); background: var(--wz-paper); box-shadow: var(--wz-shadow); }
+.wz-overview-where { flex: 1 1 160px; min-width: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--wz-navy-500); overflow-wrap: anywhere; }
+.wz-overview-dots { display: flex; gap: 4px; }
+.wz-overview-dots > i { width: 8px; height: 8px; border-radius: 50%; background: var(--wz-n-300); }
+.wz-overview-dots > i.is-done { background: var(--wz-sky-700); }
+.wz-overview-dots > i.is-now { width: 16px; border-radius: 4px; background: var(--wz-sky-500); }
+/* guided: the route board and the parts band above the question (navigation.style board and band) */
+.wz-body-single.wz-body-board, .wz:has(.wz-body-board) .wz-top { max-width: 1120px; }
+.wz-body-single.wz-body-board.wz-wide, .wz:has(.wz-body-board.wz-wide) .wz-top { max-width: 1440px; }
+.wz-body-board .wz-card-body > :is(p, .wz-why, .wz-before) { max-width: 75ch; }
+.wz-board, .wz-band { margin: 0 0 16px; background: var(--wz-paper); border-radius: var(--wz-r-card); box-shadow: var(--wz-shadow); display: flex; flex-direction: column; }
+.wz-board { padding: 12px 6px 10px; gap: 8px; }
+.wz-board-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 0 10px; }
+.wz-board-boundary { margin-left: auto; font-size: 12.5px; line-height: 16px; color: var(--wz-n-600); }
+.wz-board-cols, .wz-band-parts { list-style: none; margin: 0; padding: 0; display: flex; }
+.wz-board-col { flex: 1 1 0; min-width: 0; padding: 0 10px; border-left: 1px solid var(--wz-n-200); display: flex; flex-direction: column; gap: 2px; }
+.wz-board-col:first-child { border-left: 0; }
+.wz-board-col.is-skipped { flex: 0 0 150px; }
+.wz-board-col.is-now { background: linear-gradient(var(--wz-sky-50), transparent 60%); border-radius: 6px; }
+.wz-board-head, .wz-band-button { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 8px; align-items: start; }
+.wz-board-head { padding: 2px 4px 6px; }
+:is(.wz-board-head, .wz-band-button) > .wz-mk { margin-top: 1px; }
+.wz-nav-title { font-size: 13.5px; line-height: 18px; font-weight: 700; color: var(--wz-navy-500); overflow-wrap: anywhere; }
+.wz-nav-count { grid-column: 2; font-size: 12px; line-height: 16px; color: var(--wz-n-600); }
+:is(.wz-board-col, .wz-band-part):is(.is-later, .is-skipped) .wz-nav-title { color: var(--wz-n-600); font-weight: 500; }
+:is(.wz-board-col, .wz-band-part).is-done .wz-mk { background: var(--wz-sky-700); border-color: var(--wz-sky-700); }
+:is(.wz-board-col, .wz-band-part).is-now .wz-mk { border-color: var(--wz-sky-500); box-shadow: 0 0 0 3px var(--wz-sky-100); }
+:is(.wz-board-col, .wz-band-part).is-skipped .wz-mk { border-style: dashed; color: var(--wz-n-500); }
+.wz-board-line { border: 0; background: none; font: inherit; color: inherit; text-align: left; padding: 4px 6px; border-radius: 4px; display: flex; flex-direction: column; align-items: flex-start; }
+button.wz-board-line { cursor: pointer; }
+button.wz-board-line:hover { background: var(--wz-n-100); }
+.wz-board-line .wz-nav-label { font-size: 11.5px; line-height: 15px; color: var(--wz-n-600); overflow-wrap: anywhere; }
+.wz-board-line .wz-nav-value { font-size: 13px; line-height: 18px; color: var(--wz-ink); font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.wz-board-line.is-now { background: var(--wz-sky-50); box-shadow: inset 2px 0 0 var(--wz-sky-700); }
+.wz-board-line.is-now .wz-nav-value { color: var(--wz-sky-800); font-weight: 700; }
+.wz-board-line.is-kept .wz-nav-value { color: var(--wz-n-600); font-weight: 400; }
+.wz-board-line .wz-tag { margin-top: 2px; }
+.wz-board-group { margin: 6px 6px 0; font-size: 12px; line-height: 16px; font-weight: 700; color: var(--wz-navy-500); }
+.wz-board-status { font-weight: 400; color: var(--wz-n-600); }
+.wz-board-more { align-self: flex-start; border: 0; background: none; font: inherit; font-size: 12.5px; line-height: 18px; font-weight: 600; color: var(--wz-accent-text); padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+.wz-board-more:hover { background: var(--wz-n-100); }
+.wz-board > .wz-board-more { margin-left: 10px; }
+.wz-board-maybe { margin: 2px 6px; font-size: 12px; line-height: 16px; color: var(--wz-n-600); }
+.wz-band { padding: 8px 10px 10px; gap: 8px; }
+.wz-band-parts { gap: 6px; }
+.wz-band-part { flex: 1 1 0; min-width: 0; display: flex; }
+.wz-band-part.is-skipped { flex-grow: 0.7; }
+.wz-band-part.is-focus { flex-grow: 1.5; }
+.wz-band.is-strip .wz-band-parts { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; padding-bottom: 2px; }
+.wz-band.is-strip .wz-band-part { flex: 0 0 168px; scroll-snap-align: start; }
+.wz-band-button { flex: 1; min-width: 0; align-content: start; border: 0; background: none; font: inherit; color: inherit; text-align: left; padding: 8px 10px 9px; border-radius: 6px 6px 2px 2px; box-shadow: inset 0 -3px 0 var(--wz-n-200); cursor: pointer; }
+.wz-band-button .wz-nav-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wz-band-part.is-done .wz-band-button { box-shadow: inset 0 -3px 0 var(--wz-sky-700); }
+.wz-band-part.is-now .wz-band-button { box-shadow: inset 0 -3px 0 var(--wz-navy-500); }
+.wz-band-part.is-skipped .wz-band-button { box-shadow: none; background-image: linear-gradient(90deg, var(--wz-n-300) 50%, transparent 50%); background-size: 8px 3px; background-repeat: repeat-x; background-position: bottom; }
+.wz-band-part.is-focus .wz-band-button { background-color: var(--wz-sky-50); }
+.wz-band-button:hover { background-color: var(--wz-n-100); }
+.wz-band-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 4px 0; }
+.wz-band-chip { max-width: 100%; display: inline-flex; align-items: baseline; gap: 6px; border: 1px solid var(--wz-n-300); background: var(--wz-paper); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; line-height: 18px; color: inherit; text-align: left; }
+button.wz-band-chip { cursor: pointer; }
+button.wz-band-chip:hover { border-color: var(--wz-sky-500); }
+.wz-band-chip .wz-nav-label { flex: 0 1 auto; min-width: 3em; color: var(--wz-n-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wz-band-chip .wz-nav-value { flex: 0 1 auto; min-width: 0; color: var(--wz-navy-500); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wz-band-chip.is-now { background: var(--wz-sky-50); border-color: var(--wz-sky-700); }
+.wz-band-chip.is-now .wz-nav-value { color: var(--wz-sky-800); font-weight: 700; }
+.wz-band-chip.is-kept { border-style: dashed; }
+.wz-band-chip .wz-tag { padding: 0 6px; }
+.wz-band-none { font-size: 13px; line-height: 18px; color: var(--wz-n-600); padding: 2px 6px; }
 
 /* first screen */
 .wz-start .wz-card-body { gap: 28px; }
@@ -19249,6 +19435,9 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-cell[data-off] { visibility: hidden; }
 .wz-fields > * { grid-column: 1 / -1; min-width: 0; }
 @media (min-width: 520px) { .wz-fields > .wz-field-half { grid-column: span 1; } }
+/* look.fields: columns. A one-line text is next to another short field when the card is wide (the class wz-cols). single: one field in each row. */
+.wz-cols .wz-fields > .wz-field-short { grid-column: span 1; }
+.wz-fields-single .wz-fields > :is(.wz-field-half, .wz-field-short) { grid-column: 1 / -1; max-width: 560px; }
 .wz-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .wz-label { display: flex; align-items: baseline; gap: 8px; font-size: 15px; line-height: 22px; font-weight: 500; color: var(--wz-ink); }
 .wz-mark { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--wz-n-600); }
@@ -19503,6 +19692,26 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-route-btn .wz-route-btn-count::before { content: "\xB7"; margin-right: 6px; }
 @media (max-width: 479px) { .wz-route-btn .wz-route-btn-count { display: none; } }
 
+/* ------------------------------------------------------------ a narrow wizard (less than 480 px): one button, and the route from the bottom */
+.wz-narrow-nav { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin: 0 0 12px; padding: 8px 12px 8px 16px; border: 1px solid var(--wz-n-200); border-radius: var(--wz-r-card); background: var(--wz-paper); box-shadow: var(--wz-shadow); color: var(--wz-navy-500); text-align: left; }
+.wz-narrow-nav:hover { border-color: var(--wz-sky-500); }
+.wz-narrow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wz-narrow-here { font-size: 15px; line-height: 20px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wz-narrow-where { font-size: 13px; line-height: 18px; color: var(--wz-n-600); }
+.wz-narrow-bar { flex: none; display: flex; gap: 3px; }
+.wz-narrow-bar > i { width: 6px; height: 6px; border-radius: 50%; background: var(--wz-n-300); }
+.wz-narrow-bar > i.is-done { background: var(--wz-sky-700); }
+.wz-narrow-bar > i.is-now { width: 14px; border-radius: 3px; background: var(--wz-sky-500); }
+.wz-narrow-bar.is-line { width: 64px; height: 6px; border-radius: 3px; background: var(--wz-n-300); overflow: hidden; }
+.wz-narrow-bar.is-line > i { display: block; height: 100%; border-radius: 0; }
+.wz-narrow-open { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--wz-accent-text); }
+.wz-narrow-open .wz-icon { transform: rotate(90deg); }
+.wz[data-w="xs"] .wz-drawer { inset: auto 0 0 0; width: 100%; max-width: 100%; height: auto; max-height: 85%; }
+.wz[data-w="xs"] .wz-drawer-box { height: auto; max-height: 85vh; border-radius: 12px 12px 0 0; }
+.wz[data-w="xs"] .wz-drawer-head { padding-top: 10px; }
+.wz[data-w="xs"] .wz-drawer-head::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--wz-n-300); }
+.wz[data-w="xs"] .wz-drawer-box { position: relative; }
+
 /* ------------------------------------------------------------ look.layout: focus */
 /* one question, large, in the middle. The route is in a dialog at the side (layout.ts). */
 .wz-drawer { position: fixed; inset: 0 auto 0 0; width: min(400px, 100vw); max-width: 100vw; height: 100%; max-height: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: var(--wz-ink); font: 16px/24px var(--wz-font); overflow: visible; }
@@ -19539,10 +19748,20 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 /* all parts in the page: a part that is done is one line, and the part where the user is holds the card */
 .wz-doc { display: flex; flex-direction: column; gap: 8px; }
 .wz-doc-steps { list-style: none; margin: 0; padding: 0; }
-.wz-doc-row { min-height: 48px; padding: 12px 16px; border-radius: var(--wz-r-card); grid-template-columns: 18px minmax(0, 1fr) auto; gap: 12px; align-items: start; }
-.wz-doc-row .wz-row-label { font-size: 16px; line-height: 22px; }
-.wz-doc-row .wz-row-sub { font-size: 14px; line-height: 20px; }
-.wz-doc-row > .wz-mk { margin-top: 3px; }
+/* a form: the card and the rows are up to 1120 px wide. A row has the title, what was entered (or what a step to come needs) and Change. */
+.wz-mode-form.wz-layout-document .wz-body-single, .wz-mode-form.wz-layout-document .wz-top { max-width: 1120px; }
+.wz-mode-form.wz-layout-document .wz-step-head > :is(.wz-lead, .wz-intro, p) { max-width: 75ch; }
+.wz-doc-row { min-height: 48px; padding: 12px 16px; border-radius: var(--wz-r-card); grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 12px; align-items: start; }
+.wz-doc-row > .wz-row-text { display: contents; }
+.wz-doc-row .wz-row-label { grid-column: 2; grid-row: 1; font-size: 16px; line-height: 22px; }
+.wz-doc-row .wz-row-sub { grid-column: 2 / -1; grid-row: 2; font-size: 14px; line-height: 20px; }
+.wz-doc-row > .wz-doc-change { grid-column: 3; grid-row: 1; }
+/* what a step to come needs: two lines at most */
+.wz-doc-step.is-later .wz-row-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wz:is([data-w="l"], [data-w="m"]) .wz-doc-row { grid-template-columns: 18px minmax(160px, 0.32fr) minmax(0, 1fr) auto; }
+.wz:is([data-w="l"], [data-w="m"]) .wz-doc-row .wz-row-sub { grid-column: 3; grid-row: 1; padding-top: 1px; }
+.wz:is([data-w="l"], [data-w="m"]) .wz-doc-row > .wz-doc-change { grid-column: 4; }
+.wz-doc-row > .wz-mk { grid-column: 1; grid-row: 1; margin-top: 3px; }
 .wz-doc-step.is-done > .wz-doc-row { background: var(--wz-paper); box-shadow: var(--wz-shadow); }
 .wz-doc-step.is-done > .wz-doc-row:hover { background: var(--wz-sky-50); }
 .wz-doc-step.is-later > .wz-doc-row { padding-top: 8px; padding-bottom: 8px; min-height: 40px; }
@@ -19601,7 +19820,8 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
   .wz-term { text-decoration: none; }
   .wz-route-btn, .wz-doc-change, .wz-drawer { display: none !important; }
   .wz-doc-step.is-done > .wz-doc-row, .wz-doc-tree > .wz-route-part { box-shadow: none; border: 1px solid var(--wz-n-300); }
-  .wz-actions, .wz-restart, .wz-export, .wz-link, .wz-export + .wz-actions, .wz-icon-chevron, .wz-stepper, .wz-result-bar, .wz-sofar { display: none !important; }
+  .wz-actions, .wz-restart, .wz-export, .wz-link, .wz-export + .wz-actions, .wz-icon-chevron, .wz-tabs, .wz-overview-bar, .wz-narrow-nav, .wz-col, .wz-board, .wz-band, .wz-result-bar, .wz-sofar { display: none !important; }
+  .wz-cols-row { display: block; }
   .wz-result .wz-card-body > .wz-h3:last-of-type { display: none; }
   .wz .wz-disclosure-body[hidden] { display: flex !important; }
   .wz .wz-route-disclosure > .wz-disclosure-body[hidden] { display: block !important; }

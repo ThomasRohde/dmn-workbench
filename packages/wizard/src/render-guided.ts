@@ -2,12 +2,13 @@
  * The page of a guided wizard: one question at a time, the route outline and the result.
  * Vanilla DOM. All state lives in the GuidedWizard; this file only draws it.
  */
-import { append, disclosure, h, icon, uid } from './dom';
+import { append, disclosure, h, icon, selectionOf, setSelection, uid } from './dom';
 import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blocks';
 import { exportActions } from './export-ui';
 import { fillWords, formatDate, formatNumber, numberInputText, readNumberText, sentenceList } from './format';
 import { pageTexts } from './glossary';
-import { routeButton } from './layout';
+import { narrowButton, routeButton } from './layout';
+import { watchWidth } from './width';
 import { addsItem, routeOutline, type OutlineGroup, type OutlineLine, type OutlinePart, type OutlineState, type RouteOutline } from './outline';
 import { guidedRecord, recordFileName } from './record';
 import { guidedRecordRows } from './record-table';
@@ -20,6 +21,8 @@ import { answerTrail, designViews, gateStateLabel, questionView, resultView, typ
 
 const STATE_ICON: Record<GateState, string> = { met: 'check', mitigated: 'wrench', failed: 'cross', unknown: 'question', waiting: 'clock', skipped: 'dash' };
 const MARK_ICON: Partial<Record<OutlineState, string>> = { done: 'check', skipped: 'dash' };
+/** A column of the route board shows this many answers, then "2 more". */
+const BOARD_LINES = 4;
 
 export interface GuidedPageOptions {
   meta: WizardMeta;
@@ -43,16 +46,19 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const words = tipWords(L);
   /** Help texts: Markdown, with the terms of the glossary marked once on each page. */
   const T = pageTexts(s, L);
-  const style = s.navigation?.style ?? 'outline';
+  // navigation.style: board (default), band, outline or none. The board is the band in a wizard less than 1080 px wide.
+  const style = s.navigation?.style ?? 'board';
   const progress = s.navigation?.progress ?? 'parts';
   // look.layout: card (the route at the side), focus (the route behind a button) or document (the route is the page)
   const layout = layoutOf(s.look);
   // The help panel is for the card layout. In the other layouts the help is in the page, as with `inline`.
   const helpPlace = layout !== 'card' && s.look?.help === 'panel' ? 'inline' : s.look?.help ?? 'inline';
-  // The help panel needs a wide screen. On a narrow one the help is in the page, as with `inline`.
-  const wide = helpPlace === 'panel' ? window.matchMedia?.('(min-width: 1280px)') ?? null : null;
-  // Without a way to know the width (no matchMedia), the page has the help inline too.
-  const place = () => (helpPlace === 'panel' && !wide?.matches ? 'inline' : helpPlace);
+  // The help panel needs a wide wizard: 1280 px with the outline at the left, else 1080 px (the width class l).
+  // In a narrower one the help is in the page, as with `inline`.
+  const railed = style === 'outline' && layout === 'card';
+  const place = () => (helpPlace === 'panel' && (railed ? width.outer() < 1280 : width.cls !== 'l') ? 'inline' : helpPlace);
+  /** The place of the help on the page that is drawn: a new width that changes it draws the page again. */
+  let drawnPlace = '';
   // What the user opened or closed stays that way between pages.
   const open = { help: false, route: window.matchMedia?.('(min-width: 960px)').matches ?? true };
   const openParts = new Map<string, boolean>();
@@ -63,6 +69,10 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   /** The hub: a part of the outline with `repeat.display: hub`. With it, the page warns before a changed answer removes later answers. */
   const hubPartDef = s.navigation?.parts?.find((p) => p.repeat?.display === 'hub') ?? null;
   let first = true;
+  /** The route board shows all answers of each part ("2 more" was clicked), until "Show less". */
+  let boardAll = false;
+  /** The part of the band whose answers show as chips, when the user picked one; else the part of the question. */
+  let bandPart: string | null = null;
   /** Boxes that the user ticked, or a list box choice, not confirmed yet: they stay when the page is drawn again for a new width. */
   let pending: { key: string; ids: string[] } | null = null;
 
@@ -70,6 +80,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     notice = null;
     pending = null;
     removal = null;
+    bandPart = null;
     const out = fn();
     if (out && typeof out === 'object' && !out.ok) {
       notice = out.problem ?? L.rejected;
@@ -79,14 +90,25 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
 
   const draw = () => {
     T.reset();
+    drawnPlace = place();
     const outline = wizard.fatal ? null : routeOutline(wizard);
     const card = !outline ? fatalPage() : wizard.atResult ? resultPage() : questionPage(outline);
     // document: the parts of the route are the page, and the question is in its part
     // conversation: the answers so far are a log, as in a chat, and the question comes after them
     const page = outline && layout === 'document' ? documentPage(outline, card) : outline && layout === 'conversation' ? conversationPage(card) : card;
-    const rail = outline && style === 'outline' && layout === 'card' ? routeRail(outline) : null;
+    // a narrow wizard (less than 480 px): one button above the card, with the part and the number of answers.
+    // It opens the route from the bottom.
+    const narrow = !!outline && style !== 'none' && layout === 'card' && width.cls === 'xs';
+    const rail = outline && style === 'outline' && layout === 'card' && !narrow ? routeRail(outline) : null;
+    // board and band: the route across the width, above the question. The board needs 1080 px; below it is the band.
+    const across = outline && layout === 'card' && !narrow && (style === 'board' || style === 'band') ? (style === 'board' && width.cls === 'l' ? routeBoard(outline) : routeBand(outline)) : null;
+    const nav = narrow && outline ? narrowNav(outline) : across;
     const panel = page.classList.contains('wz-with-panel');
-    root.replaceChildren(header(outline), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}${panel ? ' wz-wide' : ''}` }, rail, h('main', { class: 'wz-main' }, page)));
+    root.replaceChildren(header(outline), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}${across ? ' wz-body-board' : ''}${panel ? ' wz-wide' : ''}` }, rail, h('main', { class: 'wz-main' }, nav, page)));
+    // the parts band in a narrow wizard scrolls sideways: the part with the chips is in view
+    const strip = root.querySelector<HTMLElement>('.wz-band.is-strip .wz-band-parts');
+    const focusPart = strip?.querySelector<HTMLElement>('.is-focus');
+    if (strip && focusPart) strip.scrollLeft = Math.max(0, strip.scrollLeft + focusPart.getBoundingClientRect().left - strip.getBoundingClientRect().left - 16);
     if (!first) root.querySelector<HTMLElement>(notice || removal ? '.wz-alert' : '.wz-title')?.focus({ preventScroll: false });
     first = false;
   };
@@ -143,7 +165,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         'div',
         { class: 'wz-top-tools' },
         // focus: the route is behind a button
-        outline && layout === 'focus' && style === 'outline' ? routeButton({ label: routeTitle(), count: answerCount(outline), close: L.close, content: () => routeTree(outline) }) : null,
+        outline && layout === 'focus' && style !== 'none' ? routeButton({ label: routeTitle(), count: answerCount(outline), close: L.close, content: () => routeTree(outline) }) : null,
         wizard.cursor > 0 && h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-restart', 'data-action': 'restart', onClick: () => act(() => wizard.restart()) }, icon('restart'), L.restart),
       ),
     );
@@ -744,10 +766,179 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   /** The parts of the route with their lines. */
   const routeTree = (o: RouteOutline) => h('div', { class: 'wz-route-body' }, h('ol', { class: 'wz-tree' }, o.parts.map(partItem)), s.trace?.boundary ? h('p', { class: 'wz-boundary' }, s.trace.boundary) : null);
 
+  /** The button of a narrow wizard: the part of the question (or the result) and the number of answers. */
+  const narrowNav = (o: RouteOutline) =>
+    narrowButton({
+      here: wizard.atResult ? routeTitle() : o.here?.part ?? routeTitle(),
+      where: answerCount(o),
+      label: routeTitle(),
+      count: answerCount(o),
+      close: L.close,
+      content: () => routeTree(o),
+    });
+
   const routeRail = (o: RouteOutline) => {
     const title = routeTitle();
     const head = h('span', { class: 'wz-route-head' }, h('span', { class: 'wz-route-title' }, title), h('span', { class: 'wz-route-count' }, answerCount(o)));
     return h('nav', { class: 'wz-route', 'aria-label': title }, disclosure(head, routeTree(o), { open: open.route, class: 'wz-route-disclosure', onToggle: (v) => (open.route = v) }));
+  };
+
+  // ---------------------------------------------------------------- route board and parts band
+
+  /**
+   * The answers of a part for the board and the band, in the order of the log, each with its design. An answer
+   * that a later answer replaced is not there (the model asked again): the board shows the answer that the model
+   * uses. Lines with no answer (the checks to come) are not there either.
+   */
+  const answersOf = (p: OutlinePart) => {
+    const out: { line: OutlineLine & { index: number }; group: OutlineGroup | null }[] = [];
+    const add = (l: OutlineLine, group: OutlineGroup | null) => {
+      if (l.index !== null && l.state !== 'now' && !l.replaced) out.push({ line: l as OutlineLine & { index: number }, group });
+    };
+    for (const it of p.items) {
+      if (it.kind === 'line') add(it.line, null);
+      else for (const l of it.group.lines) add(l, it.group);
+    }
+    return out;
+  };
+
+  /** The question on the page, when it is in this part, with its design. */
+  const nowOf = (p: OutlinePart): { line: OutlineLine; group: OutlineGroup | null } | null => {
+    for (const it of p.items) {
+      if (it.kind === 'line' && it.line.state === 'now') return { line: it.line, group: null };
+      if (it.kind === 'group') for (const l of it.group.lines) if (l.state === 'now') return { line: l, group: it.group };
+    }
+    return null;
+  };
+
+  /** Under the title of a part: "3 answers", "Not needed" or "Later". */
+  const partCount = (p: OutlinePart, answers: number) => (p.state === 'skipped' ? L.notNeeded : p.state === 'later' && !answers ? L.partLater : answers === 1 ? L.oneAnswer : fillWords(L.answerCount, { count: answers }));
+
+  /** The answer of a line: the labels of the options, or the state of its check. */
+  const answerText = (l: OutlineLine) => l.answer || (l.gate ? gateStateLabel(s, l.gate.state) : '');
+
+  /** An answer of the board or the band: a button that goes back to its question. */
+  const answerButton = (l: OutlineLine & { index: number }, kind: 'board-line' | 'band-chip', design: string | null) =>
+    h(
+      'button',
+      { type: 'button', class: `wz-${kind} is-${l.state}`, 'data-line': String(l.index), 'data-gate': l.gate?.id ?? null, title: L.changeAnswer, onClick: () => act(() => wizard.goTo(l.index)) },
+      h('span', { class: 'wz-nav-label' }, design && kind === 'band-chip' ? `${design} · ${l.label}` : l.label),
+      h('span', { class: 'wz-nav-value' }, answerText(l)),
+      l.state === 'kept' && L.kept ? h('span', { class: 'wz-tag' }, L.kept) : null,
+    );
+
+  /** The question on the page, as the last line of its part: its label and "Now". */
+  const nowItem = (now: { line: OutlineLine; group: OutlineGroup | null }, kind: 'board-line' | 'band-chip') =>
+    h(
+      'span',
+      { class: `wz-${kind} is-now`, 'aria-current': 'step' },
+      h('span', { class: 'wz-nav-label' }, now.group ? `${now.group.label} · ${now.line.label}` : now.line.label),
+      h('span', { class: 'wz-nav-value' }, s.routeMap?.here ?? L.now),
+    );
+
+  /**
+   * The route board: the parts of the route as columns above the question. Each column lists its answers (4, then
+   * "2 more"); a design is a group in its column. A click on an answer goes back to that question.
+   */
+  const routeBoard = (o: RouteOutline) => {
+    const title = routeTitle();
+    let hidden = 0;
+    const cols = o.parts.map((p) => {
+      const list = answersOf(p);
+      const shown = boardAll ? list : list.slice(0, BOARD_LINES);
+      hidden += list.length - shown.length;
+      const lines: HTMLElement[] = [];
+      let group: OutlineGroup | null = null;
+      for (const a of shown) {
+        if (a.group && a.group !== group) lines.push(h('p', { class: 'wz-board-group', 'data-group': a.group.id }, a.group.label, a.group.status ? h('span', { class: 'wz-board-status' }, ` · ${a.group.status}`) : null));
+        group = a.group;
+        lines.push(answerButton(a.line, 'board-line', null));
+      }
+      const extra = list.length - shown.length;
+      const now = nowOf(p);
+      return h(
+        'li',
+        { class: `wz-board-col is-${p.state}`, 'data-part': p.title, 'aria-current': p.state === 'now' ? 'step' : null },
+        h('div', { class: 'wz-board-head' }, mark(p.state), h('span', { class: 'wz-nav-title' }, p.title), h('span', { class: 'wz-nav-count' }, partCount(p, list.length))),
+        lines,
+        extra ? h('button', { type: 'button', class: 'wz-board-more', 'data-action': 'board-more', onClick: () => showAll(true) }, fillWords(L.more, { count: extra })) : null,
+        now ? nowItem(now, 'board-line') : null,
+        p.moreCanFollow && L.moreCanFollow ? h('p', { class: 'wz-board-maybe' }, L.moreCanFollow) : null,
+      );
+    });
+    return h(
+      'nav',
+      { class: 'wz-board', 'aria-label': title },
+      h('div', { class: 'wz-board-top' }, h('span', { class: 'wz-route-title' }, title), h('span', { class: 'wz-route-count' }, answerCount(o)), s.trace?.boundary ? h('span', { class: 'wz-board-boundary' }, s.trace.boundary) : null),
+      h('ol', { class: 'wz-board-cols' }, cols),
+      boardAll && !hidden && o.parts.some((p) => answersOf(p).length > BOARD_LINES) ? h('button', { type: 'button', class: 'wz-board-more', 'data-action': 'board-less', onClick: () => showAll(false) }, L.showLess) : null,
+    );
+  };
+
+  /** "2 more" and "Show less" of the board: all answers of each part, or 4. The focus goes to the other button. */
+  const showAll = (all: boolean) => {
+    boardAll = all;
+    const old = root.querySelector('.wz-board');
+    const outline = wizard.fatal ? null : routeOutline(wizard);
+    if (!old || !outline) return;
+    const board = routeBoard(outline);
+    old.replaceWith(board);
+    board.querySelector<HTMLElement>(all ? '[data-action="board-less"]' : '[data-action="board-more"]')?.focus();
+  };
+
+  /**
+   * The parts band: the parts of the route as one row above the question, each with its state. Under the row, the
+   * answers of one part are chips. A click on a part shows its answers; a click on a chip goes back to that
+   * question. In a wizard less than 720 px wide, the parts scroll sideways.
+   */
+  const routeBand = (o: RouteOutline): HTMLElement => {
+    const title = routeTitle();
+    const here = o.parts.find((p) => p.state === 'now') ?? null;
+    const focus = o.parts.find((p) => p.title === bandPart) ?? here ?? [...o.parts].reverse().find((p) => answersOf(p).length) ?? o.parts[0];
+    const strip = width.cls === 's' || width.cls === 'xs';
+    const parts = o.parts.map((p) => {
+      const count = answersOf(p).length;
+      const isFocus = p === focus;
+      return h(
+        'li',
+        { class: `wz-band-part is-${p.state}${isFocus ? ' is-focus' : ''}`, 'data-part': p.title },
+        h(
+          'button',
+          { type: 'button', class: 'wz-band-button', 'aria-pressed': String(isFocus), 'aria-current': p.state === 'now' ? 'step' : null, onClick: () => pickBandPart(p.title) },
+          mark(p.state),
+          h('span', { class: 'wz-nav-title' }, p.title),
+          h('span', { class: 'wz-nav-count' }, partCount(p, count)),
+        ),
+      );
+    });
+    const list = answersOf(focus);
+    const now = nowOf(focus);
+    const chips =
+      focus.state === 'skipped'
+        ? [h('span', { class: 'wz-band-none' }, L.partNotNeeded)]
+        : [
+            ...list.map((a) => answerButton(a.line, 'band-chip', a.group?.label ?? null)),
+            now ? nowItem(now, 'band-chip') : null,
+            focus.state === 'later' && !list.length ? h('span', { class: 'wz-band-none' }, L.partLaterNote) : null,
+          ];
+    const nav = h(
+      'nav',
+      { class: `wz-band${strip ? ' is-strip' : ''}`, 'aria-label': title },
+      h('ol', { class: 'wz-band-parts' }, parts),
+      h('div', { class: 'wz-band-chips', 'data-part': focus.title, 'aria-label': focus.title, role: 'group' }, chips),
+    );
+    return nav;
+  };
+
+  /** A click on a part of the band: its answers show as chips. Only the band is drawn again; the focus stays on the part. */
+  const pickBandPart = (title: string) => {
+    bandPart = title;
+    const old = root.querySelector('.wz-band');
+    const outline = wizard.fatal ? null : routeOutline(wizard);
+    if (!old || !outline) return;
+    const band = routeBand(outline);
+    old.replaceWith(band);
+    [...band.querySelectorAll<HTMLElement>('.wz-band-part')].find((el) => el.dataset.part === title)?.querySelector<HTMLElement>('button')?.focus();
   };
 
   /** The card that the line of the question on the page holds, in the document layout. */
@@ -792,23 +983,36 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     return h('div', { class: 'wz-convo' }, turns.length ? h('ol', { class: 'wz-convo-log', 'aria-label': L.soFar }, turns) : null, h('div', { class: 'wz-convo-now' }, card));
   };
 
-  // The screen became wider or narrower than the panel needs: draw the page again. The ticked boxes stay,
-  // and the focus stays on the same answer.
+  // The wizard became wider or narrower than the panel needs, or it has a new width class: draw the page again.
+  // The ticked boxes stay, and the focus stays on the same answer.
   const onWide = () => {
-    const active = document.activeElement;
-    const option = active && root.contains(active) ? active.closest<HTMLElement>('[data-option]')?.dataset.option : undefined;
+    const active = root.ownerDocument.activeElement;
+    const inside = active && root.contains(active) ? active : null;
+    const option = inside?.closest<HTMLElement>('[data-option]')?.dataset.option;
+    // a typed answer or a list box: the new control gets the focus, and a typed answer keeps its selected text
+    const control = inside?.matches('[data-answer-box], [data-choice-select]') ? (inside as HTMLElement) : null;
+    const box = control?.hasAttribute('data-answer-box') ? control : null;
+    const range = selectionOf(box);
     first = true;
     draw();
+    if (control) {
+      const again = root.querySelector<HTMLElement>(box ? '[data-answer-box]' : '[data-choice-select]');
+      again?.focus();
+      setSelection(again, range);
+      return;
+    }
     if (option === undefined) return;
     const again = [...root.querySelectorAll<HTMLElement>('[data-option]')].find((el) => el.dataset.option === option);
     (again?.querySelector<HTMLElement>('input') ?? again)?.focus();
   };
-  wide?.addEventListener?.('change', onWide);
+  const width = watchWidth(root, root.ownerDocument.defaultView ?? window, () => onWide(), () => {
+    if (place() !== drawnPlace) onWide();
+  });
   const stop = wizard.subscribe(draw);
   draw();
   return () => {
     stop();
-    wide?.removeEventListener?.('change', onWide);
+    width.stop();
     root.replaceChildren();
   };
 }

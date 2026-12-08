@@ -55,7 +55,8 @@ change with `validate_wizard`.
 | Clear names in the route outline (guided) | `navigation.parts`, `repeat.title` | `parts: [{title: About the report, stages: [Scope, Handover]}]` |
 | The designs so far as cards, and a warning before a changed answer removes answers (guided, contract review) | `repeat.display: hub` | `- {title: Designs, stages: [Designs], repeat: {display: hub}}` |
 | Another text above the question (guided) | `navigation.progress` | `parts`, `answers`, `model` or `none` |
-| The steps as a bar, at the left, or not at all (form) | `navigation.style`, `navigation.progress` | `style: outline`, `progress: none` |
+| The route above the question, at the left, or not at all (guided) | `navigation.style` | `board` (default), `band` (short routes, question high on the page), `outline` (many designs, the hub), `none` |
+| The steps as tabs, columns, tiles, at the left, or not at all (form) | `navigation.style`, `navigation.progress` | `style: columns` (steps that use earlier steps), `overview` (steps in any order), `outline` (many sections), `progress: none` |
 | A short explanation for some users | `tip` | `tip: Write it as a decimal number, **0.041** is 4.1 %.` |
 | Words that users may not know | `glossary` | `payee: {text: The person who gets the money., source: Art. 4(9)}` |
 | The help in "?" tips or in a side panel | `look.help` | `help: tips` or, guided only, `help: panel` |
@@ -65,6 +66,7 @@ change with `validate_wizard`.
 | A warning, a text, a quote of the policy, a picture | `blocks` with `note`, `text`, `quote`, `picture` | `- {quote: The amount does not exceed EUR 30, source: Art. 16(a)}` |
 | A field only when it applies (form) | `showIf` (FEEL) | `showIf: employment = "Self-employed"` |
 | A brand colour, a dark page, round corners, less room | `look.theme`, `look.density` | `theme: {accent: "#0B5A7A", mode: auto}` |
+| Short fields two in a row, or one field in each row (form) | `look.fields` | `fields: single` (default `columns`: short fields two in a row in a wide card) |
 | A logo above the title | `look.logo` | `logo: {file: logo.svg, alt: Example Bank}` |
 | One question at a time, all on one page, or a chat log | `look.layout` | `focus` (phones, kiosks), `document` (forms to print) or `conversation` (short guided routes, chat apps) |
 | Other words on the buttons and headings | `labels`, `presentation` | `labels: {restart: Start a new check}` |
@@ -73,8 +75,9 @@ change with `validate_wizard`.
 | Completion and help in an editor (VS Code) | The schema line at the top | `# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json` |
 
 The examples in the repository show these keys together: `examples/psd2-sca-exemptions` (guided: parts,
-quotes, cards and icons, a help panel, a glossary), `examples/aws-disaster-recovery` (form, layout
-`document`: sections, notes, tips, `showIf`, tiles), `packages/wizard/examples/travel-claim` (guided,
+quotes, cards and icons, a help panel, a glossary), `examples/aws-disaster-recovery` (form, style
+`overview`: sections, notes, tips, `showIf`, tiles), `examples/eu-bank-workload-placement` (form, style `columns`:
+lists as tables, imported models), `packages/wizard/examples/travel-claim` (guided,
 contract `basic`, a question for each item, yes-no, date, number and text answers) and
 `packages/wizard/examples/fleet-insurance` (form: sections, segments, a glossary, lists).
 
@@ -145,7 +148,9 @@ and `repeat.title: '{kind}'` on the part that adds the designs when the IDs mean
 designs" as the main button. With a hub the page asks before a changed answer removes the later answers.
 `navigation.progress` sets the small text above the question: `parts` (default: the part, and the design),
 `answers` ("3 answers so far"), `model` ("About 4 questions left", from `progress.remaining` of the intake
-decision) or `none`. `navigation.style: none` takes the outline away.
+decision) or `none`. `navigation.style` sets where the route shows: `board` (default: the parts as columns
+above the question, with their answers; the band below 1080 px), `band` (the parts as one row, the answers of
+one part as chips), `outline` (at the left; best for many designs and the hub) or `none`.
 
 ```yaml
 navigation:
@@ -318,10 +323,13 @@ starts with the name of the input. A field is in one section only. The fields th
 come after the blocks. A guided question can have `note`, `text` and `quote` blocks too, with
 `place: above` (default) or `below` the options.
 
-A form with more than 5 steps shows its steps at the left of the card (the outline) and not as a bar.
-The outline lists the sections of the step on the page, so give a long step sections with clear names.
-`navigation.style` can choose `steps` (the bar), `outline` or `none`; leave it out to get the default.
-In the document layout the steps are in the page: there `none` takes away the lines of the steps to come.
+`navigation.style` of a form: `tabs` (default: the steps as tabs above the card, with what was entered),
+`columns` (each step a column, the step on the page the wide one: for 3 to 6 steps where a later step uses
+an earlier one), `overview` (all steps as tiles, done in any order: for steps that do not depend on one
+another, filled in by more people), `outline` (at the left, with the sections of the step: for long steps
+with sections) or `none`. `steps` is no longer a style: use `tabs`. A wizard less than 480 pixels wide has
+one button that opens the steps from the bottom. In the document layout the steps are in the page: there
+`none` takes away the rows of the steps to come.
 `navigation.progress: none` takes "Step 2 of 3" away.
 
 ```yaml

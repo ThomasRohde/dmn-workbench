@@ -102,7 +102,9 @@ gateGuidance:
 
 # The parts of the route outline. The designs are a loop: with "display: hub" the question that adds a
 # design shows the designs so far as cards, and asks before a changed answer removes later answers.
+# The outline at the left (style: outline) suits a route with many designs better than the route board.
 navigation:
+  style: outline
   parts:
     - {title: Scope, stages: [Scope]}
     - {title: Handover, stages: [Handover]}

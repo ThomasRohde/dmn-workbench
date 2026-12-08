@@ -15,13 +15,59 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `docs/wizard-confluence.md` tells how to put the wizard in a page and how to keep the results.
 - **The button "Copy for Confluence"** (`export.explicitActions: [copy-confluence]`). It copies the record as a
   table with two columns. Paste it into the Content properties macro (Page Properties) of a Confluence page,
-  and a Content properties report collects the records of all pages. A build for Confluence adds the button. It works in other builds too.
+  and a Content properties report collects the records of all pages. A build for Confluence adds the button. It
+  works in other builds too.
 
 ### Fixed
 
 - **No raw control characters in a built wizard.** Some texts of the engine had the character U+0001 in the
   scripts. A browser does not mind, but a page store in XML (Confluence) refused the file. The characters are
   now written as `\u0001`. The wizard works as before.
+
+## [1.15.0] - 2026-12-08
+
+### Added
+
+- **Narrow wizards get one button for the navigation.** The wizard now measures its own width (in a frame, the
+  width of the frame), not the width of the screen. In a wizard less than 480 pixels wide (Teams on a phone, the
+  Teams meeting panel, a narrow SharePoint column), the step bar or the outline is one button above the card. It
+  shows where the user is ("Amount · Step 1 of 6", or the part and the number of answers) and opens the outline
+  from the bottom; a form with more than 10 steps shows one line that fills up in place of a dot for each step.
+  The route dialog of the focus layout also comes from the bottom there.
+- **`look.fields`** (form mode): `columns` (default) puts short fields two in a row when the card is wide enough;
+  a one-line text joins them from a card of 700 pixels. `single` gives each field a row of its own. The Look tab
+  has it in the group Page.
+- **Three new styles for the steps of a form** (`navigation.style`). `tabs` (the new default) shows each step as
+  a tab above the card, with what was entered; when the tabs do not fit, they scroll and the tab on the page stays
+  in view. `columns` shows the steps that are done as narrow columns at the left of the card, with their answers
+  and "Change", and the steps to come as narrow bars at the right; when the card would get less than 600 pixels,
+  the oldest columns become thin bars. Below 720 pixels, or when the thin bars leave less than 360 pixels for the
+  card, columns show as the rows of the document layout.
+  `overview` starts with a page of tiles: the user fills in the steps in any order, and the result opens when all
+  steps are done. The Look tab has the new styles. The check warns about `columns` in a form with 8 steps or more.
+- **Two new styles for the route of a guided wizard** (`navigation.style`). `board` (the new default) shows the
+  parts of the route as columns above the question, each with its state and its answers (4, then "2 more"); a
+  design is a group in its column, and a click on an answer goes back to it. The question gets the full width,
+  and with `look.help: panel` the help is at its right from 1080 pixels. Below 1080 pixels the board is the band.
+  `band` shows the parts as one row above the question, and the answers of one part as chips under it; a click on
+  a part shows its answers. Below 720 pixels the parts scroll sideways. The board and the band show the answer
+  that the model uses when it asked the same question again. The Look tab has the new styles.
+
+### Changed
+
+- **`navigation.style: steps` of a form is now `tabs`**, and a long form no longer gets the outline by itself.
+  The check says to use `tabs` in place of `steps`. Use `outline` to keep the outline.
+- **The worked examples use the new styles:** the EU bank workload placement uses `columns`, and the AWS
+  disaster recovery plan uses `overview`. Both use the card layout now. PSD2 and the travel claim use the route
+  board (the default). The report delivery example keeps the outline (`style: outline`): it suits many designs
+  and the hub.
+- **A guided wizard shows the route board by default**, not the outline at the left. Use `style: outline` to
+  keep the outline.
+- **The document layout of a form uses the width.** The card and the rows are up to 1120 pixels wide (before:
+  800). A step that is done is a row with its title, what was entered and "Change" in one line; in a narrow
+  wizard what was entered is under the title. A step to come shows what it needs, in two lines at most.
+- **The help panel of a guided wizard follows the width of the wizard**, not the width of the screen (1280
+  pixels or more, as before).
 
 ## [1.14.1] - 2026-12-08
 

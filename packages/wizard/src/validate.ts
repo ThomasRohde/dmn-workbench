@@ -29,7 +29,7 @@ import { DENSITIES, LAYOUTS, MAX_CORNERS, SURFACES, THEME_MODES, accentProblem, 
 import { CHOICE_DISPLAYS, displayMisfit } from './choices';
 import { ICON_NAMES, isIconName } from './icons';
 import { imageNameProblem, isImageFile } from './images';
-import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, REPEAT_DISPLAYS, labelsOf, languageOf } from './types';
+import { FORM_NAV_STYLES, GUIDED_NAV_STYLES, LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, REPEAT_DISPLAYS, labelsOf, languageOf } from './types';
 import { SUBMIT_TIMEOUT_MAX_MS, SUBMIT_TIMEOUT_MIN_MS, isTargetOrigin, isTimeout } from './submit';
 
 /** Place of a path in the YAML text. */
@@ -59,7 +59,6 @@ const GUIDED_KEYS = [
   'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels', 'language', 'navigation', 'glossary', 'look',
   'itemLabels',
 ];
-const GUIDED_NAV_STYLES = ['outline', 'none'];
 const GUIDED_PROGRESS = ['parts', 'answers', 'model', 'none'];
 const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels', 'language', 'navigation', 'glossary', 'look'];
 const TONES = ['positive', 'caution', 'negative', 'neutral'];
@@ -414,12 +413,15 @@ function guidedShape(d: Obj, c: Check) {
 }
 
 const HELP_PLACES = ['inline', 'tips', 'panel'];
+const FIELD_LAYOUTS = ['columns', 'single'];
+/** navigation.style columns gives a warning from this many steps. */
+const COLUMNS_WARN_FROM = 8;
 
-/** The key `look`: how the page looks: the layout, where the help goes, the density, the theme and the logo. */
+/** The key `look`: how the page looks: the layout, where the help goes, the density, the fields, the theme and the logo. */
 function lookShape(d: Obj, c: Check, guided: boolean) {
   const look = c.map(d, 'look', '', false);
   if (!look) return;
-  c.unknownKeys(look, ['layout', 'help', 'density', 'theme', 'logo'], 'look');
+  c.unknownKeys(look, ['layout', 'help', 'density', 'fields', 'theme', 'logo'], 'look');
   const layout = c.text(look, 'layout', 'look', false);
   if (layout && !(LAYOUTS as readonly string[]).includes(layout)) c.error('look.layout', `"${layout}" is not a layout. Use ${LAYOUTS.join(', ')}.`);
   const help = c.text(look, 'help', 'look', false);
@@ -441,6 +443,9 @@ function lookShape(d: Obj, c: Check, guided: boolean) {
   }
   const density = c.text(look, 'density', 'look', false);
   if (density && !(DENSITIES as readonly string[]).includes(density)) c.error('look.density', `"${density}" is not a density. Use comfortable or compact.`);
+  const fields = c.text(look, 'fields', 'look', false);
+  if (fields && !FIELD_LAYOUTS.includes(fields)) c.error('look.fields', `"${fields}" is not a way to put the fields. Use columns or single.`);
+  else if (fields && guided) c.warn('look.fields', 'The fields are for forms. A guided wizard has one question on each page, so "fields" has no effect. Remove it.');
   themeShape(look, c);
   logoShape(look, c);
 }
@@ -775,7 +780,7 @@ function guidedNavigation(d: Obj, questions: Obj | undefined, c: Check) {
   if (!nav) return;
   c.unknownKeys(nav, ['style', 'progress', 'parts'], 'navigation');
   const style = c.text(nav, 'style', 'navigation', false);
-  if (style && !GUIDED_NAV_STYLES.includes(style)) c.error('navigation.style', `"${style}" is not a style of a guided wizard. Use ${GUIDED_NAV_STYLES.join(' or ')}.`);
+  if (style && !(GUIDED_NAV_STYLES as readonly string[]).includes(style)) c.error('navigation.style', `"${style}" is not a style of a guided wizard. Use ${GUIDED_NAV_STYLES.join(', ')}.`);
   const progress = c.text(nav, 'progress', 'navigation', false);
   if (progress && !GUIDED_PROGRESS.includes(progress)) c.error('navigation.progress', `"${progress}" is not a progress of a guided wizard. Use ${GUIDED_PROGRESS.join(', ')}.`);
   if (!has(nav, 'parts')) return;
@@ -929,7 +934,8 @@ function formShape(d: Obj, c: Check) {
   if (nav) {
     c.unknownKeys(nav, ['style', 'progress'], 'navigation');
     const style = c.text(nav, 'style', 'navigation', false);
-    if (style && !['steps', 'outline', 'none'].includes(style)) c.error('navigation.style', `"${style}" is not a style of a form. Use steps, outline or none.`);
+    if (style === 'steps') c.error('navigation.style', '"steps" is now "tabs": the steps as tabs above the card, with what was entered. Use tabs (the default), columns, overview, outline or none.');
+    else if (style && !(FORM_NAV_STYLES as readonly string[]).includes(style)) c.error('navigation.style', `"${style}" is not a style of a form. Use ${FORM_NAV_STYLES.join(', ')}.`);
     const progress = c.text(nav, 'progress', 'navigation', false);
     if (progress && !['steps', 'none'].includes(progress)) c.error('navigation.progress', `"${progress}" is not a progress of a form. Use steps or none.`);
   }
@@ -1374,6 +1380,8 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
   }
   const plan = buildFormPlan(engine, model, s);
   for (const note of plan.notes) c.warn('model.decision', note);
+  // columns: with many steps, most columns are thin bars
+  if (s?.navigation?.style === 'columns' && plan.steps.length >= COLUMNS_WARN_FROM) c.warn('navigation.style', `The form has ${plan.steps.length} steps. With columns, most of them are thin bars. Use tabs or outline for a form with ${COLUMNS_WARN_FROM} steps or more.`);
   if (!plan.steps.length) c.warn('model.decision', `The decision "${plan.decision.name}" needs no input, so the wizard only shows the result.`);
   const inputs = plan.inputs.map((p) => p.input);
   const notInDecision = (at: string, name: string) => {

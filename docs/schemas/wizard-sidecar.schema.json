@@ -676,7 +676,7 @@
           "type": "object",
           "properties": {
             "layout": {
-              "description": "How the page is laid out. card (default): a card, with the step bar or the outline. focus: one step, large, in the middle; the outline of the steps is behind a button in the header (for phones and kiosks). document: all steps on one long page; a step that is done is one line with what was entered, and a click goes back to it (for forms that people print).",
+              "description": "How the page is laid out. card (default): a card, with the steps as navigation.style says (tabs, columns, overview, outline or none). focus: one step, large, in the middle; the outline of the steps is behind a button in the header (for phones and kiosks). document: all steps on one long page; a step that is done is one line with what was entered, and a click goes back to it (for forms that people print).",
               "enum": [
                 "card",
                 "focus",
@@ -695,6 +695,13 @@
               "enum": [
                 "comfortable",
                 "compact"
+              ]
+            },
+            "fields": {
+              "description": "How the fields of a step are put. columns (default): short fields (a number, a date, yes or no, a short choice list, a one-line text) are two in a row when the card is wide enough. single: each field has a row of its own.",
+              "enum": [
+                "columns",
+                "single"
               ]
             },
             "theme": {
@@ -756,13 +763,15 @@
           }
         },
         "navigation": {
-          "description": "The step bar or the outline, and the text \"Step 2 of 3\". Both keys are optional.",
+          "description": "How the steps show, and the text \"Step 2 of 3\". Both keys are optional.",
           "type": "object",
           "properties": {
             "style": {
-              "description": "steps: the step bar above each step. outline: the steps at the left, with what was entered and the sections of the page. none: neither; in the document layout, none takes away the lines of the steps to come. Default: steps, and outline for a form with more than 5 steps.",
+              "description": "tabs (default): the steps as tabs above the card, with what was entered. columns: each step is a column, the step on the page is the wide one, and a step that is done shows its answers (for 3 to 6 steps where a later step uses an earlier one). overview: all steps as tiles on a first page, done in any order; \"Show the result\" is on when each step is done. outline: the steps at the left, with what was entered and the sections of the page. none: no steps; \"Your answers so far\" is under the card; in the document layout, none takes away the rows of the steps to come. A wizard less than 480 pixels wide has one button that opens the steps from the bottom.",
               "enum": [
-                "steps",
+                "tabs",
+                "columns",
+                "overview",
                 "outline",
                 "none"
               ]
@@ -1773,8 +1782,10 @@
           "type": "object",
           "properties": {
             "style": {
-              "description": "outline (default): the route outline. none: no outline.",
+              "description": "board (default): the parts of the route as columns above the question, each with its answers (4, then \"2 more\"); a click on an answer goes back to it; in a wizard less than 1080 pixels wide it is the band. band: the parts as one row above the question, and the answers of one part as chips under it; a click on a part shows its answers. outline: the route outline at the left, with the designs (best for many designs and the hub). none: no route. A wizard less than 480 pixels wide has one button that opens the route from the bottom.",
               "enum": [
+                "board",
+                "band",
                 "outline",
                 "none"
               ]
@@ -1838,7 +1849,7 @@
           "type": "object",
           "properties": {
             "layout": {
-              "description": "How the page is laid out. card (default): a card, with the route outline at the left on a wide screen. focus: one question, large, in the middle; the route is behind a button in the header (for phones and kiosks); the help is under the answers, in the disclosure. document: all parts of the route on one long page; a part that is done is one line, and the question is in its part (for people who print the page). conversation: the answers so far as a log, as in a chat (the question at the left, the answer at the right, with Change), and the question after them; for short routes. The help panel (help: panel) is only for card.",
+              "description": "How the page is laid out. card (default): a card, with the route as navigation.style says (board, band, outline or none). focus: one question, large, in the middle; the route is behind a button in the header (for phones and kiosks); the help is under the answers, in the disclosure. document: all parts of the route on one long page; a part that is done is one line, and the question is in its part (for people who print the page). conversation: the answers so far as a log, as in a chat (the question at the left, the answer at the right, with Change), and the question after them; for short routes. The help panel (help: panel) is only for card.",
               "enum": [
                 "card",
                 "focus",
@@ -1847,7 +1858,7 @@
               ]
             },
             "help": {
-              "description": "Where the help of a question goes. inline (default): in the card. tips: \"Why we ask\" and its source go into the \"?\" tip of the title. panel: \"Why we ask\", \"Before you answer\", the lenses and the details are in a panel at the right of the card on a screen of 1280 pixels or more; a narrower screen shows them as inline.",
+              "description": "Where the help of a question goes. inline (default): in the card. tips: \"Why we ask\" and its source go into the \"?\" tip of the title. panel: \"Why we ask\", \"Before you answer\", the lenses and the details are in a panel at the right of the card when the wizard is 1280 pixels wide or more; a narrower wizard shows them as inline.",
               "enum": [
                 "inline",
                 "tips",

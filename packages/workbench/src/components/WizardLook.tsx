@@ -6,7 +6,7 @@
  * one place of truth: undo, save and the check work as for a change that is typed.
  */
 import { useEffect, useState } from 'preact/hooks';
-import { LONG_FORM_STEPS, accentProblem, contrast, languageOf, parseHex } from '@dmn-workbench/wizard';
+import { accentProblem, contrast, languageOf, parseHex } from '@dmn-workbench/wizard';
 import { looseData } from '../wizard/complete';
 import { hasPrint, keyValue, lookProblem, lookValue, setKey, setLook, setPrint } from '../wizard/look-edit';
 
@@ -21,20 +21,33 @@ const LAYOUT_NOTE: Record<string, string> = {
 };
 const HELP_PLACES: Option[] = [['inline', 'In the page'], ['tips', 'In tips'], ['panel', 'In a panel']];
 const DENSITIES: Option[] = [['comfortable', 'Comfortable'], ['compact', 'Compact']];
+const FIELD_LAYOUTS: Option[] = [['columns', 'Two in a row'], ['single', 'One in a row']];
+const FIELD_LAYOUT_NOTE: Record<string, string> = {
+  columns: 'Numbers, dates, yes or no, short choice lists and one-line texts are two in a row when the card is wide enough.',
+  single: 'Each field has a row of its own.',
+};
 const MODES: Option[] = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'As the system']];
 const SURFACES: Option[] = [['sand', 'Sand'], ['white', 'White']];
 const LANGUAGE_NAMES: Option[] = [['en', 'English'], ['da', 'Dansk'], ['sv', 'Svenska'], ['nb', 'Norsk'], ['de', 'Deutsch']];
 const PRINT: Option[] = [['off', 'No'], ['on', 'Yes']];
 // navigation.style: what each layout can do with it
-const FORM_STYLES: Option[] = [['steps', 'A bar above'], ['outline', 'At the left'], ['none', 'None']];
+const FORM_STYLES: Option[] = [['tabs', 'Tabs'], ['columns', 'Columns'], ['overview', 'Overview'], ['outline', 'At the left'], ['none', 'None']];
 const FORM_STYLE_NOTE: Record<string, string> = {
-  steps: 'The names of the steps in a bar above the card.',
-  outline: 'The steps at the left, with what was entered. On a narrow screen, they are behind a button above the card.',
-  none: 'No bar and no list at the left. "Your answers so far" is under the card.',
+  tabs: 'The steps as tabs above the card. A tab that is done shows what was entered. For most forms.',
+  columns: 'Each step is a column, and the card is the wide one. A step that is done shows its answers. For 3 to 6 steps where a later step uses an earlier one.',
+  overview: 'All steps as tiles on a first page, done in any order. "Show the result" is on when each step is done. For steps that do not depend on one another.',
+  outline: 'The steps at the left, with what was entered and the sections of the step. For long steps with sections.',
+  none: 'No steps. "Your answers so far" is under the card.',
 };
-const BUTTON_STYLES: Option[] = [['button', 'Behind a button'], ['none', 'None']];
+const FOCUS_FORM_STYLES: Option[] = [['button', 'Behind a button'], ['overview', 'Overview'], ['none', 'None']];
 const DOCUMENT_STYLES: Option[] = [['page', 'All steps'], ['none', 'Up to this step']];
-const GUIDED_STYLES: Option[] = [['outline', 'At the left'], ['none', 'None']];
+const GUIDED_STYLES: Option[] = [['board', 'Board'], ['band', 'Band'], ['outline', 'At the left'], ['none', 'None']];
+const GUIDED_STYLE_NOTE: Record<string, string> = {
+  board: 'The parts of the route as columns above the question, each with its answers. Less than 1080 pixels wide, it is the band. For most guided wizards.',
+  band: 'The parts as one row above the question, and the answers of one part as chips. For short routes, and when the question must be high on the page.',
+  outline: 'The route at the left, with the answers so far and the designs. For routes with many designs or the hub.',
+  none: 'No route. The question is in one column.',
+};
 const FOCUS_GUIDED_STYLES: Option[] = [['outline', 'Behind a button'], ['none', 'None']];
 // navigation.progress: the text above the title
 const FORM_PROGRESS: Option[] = [['steps', 'Step 2 of 5'], ['none', 'None']];
@@ -97,27 +110,30 @@ export function WizardLook({ text, mode, formSteps, readOnly, onEdit }: { text: 
   const styleRow = (() => {
     const label = mode === 'form' ? 'Steps' : 'Route outline';
     if (mode === 'form' && shownLayout === 'card') {
-      // a long form has the outline by default
-      const fallback = (formSteps ?? 0) > LONG_FORM_STEPS ? 'outline' : 'steps';
-      const current = style ?? fallback;
-      return { label, options: FORM_STYLES, value: current, onPick: (v: string) => setStyle(v === fallback ? undefined : v), note: FORM_STYLE_NOTE[current] ?? `"${current}" is not a style.` };
+      const current = style ?? 'tabs';
+      const many = (formSteps ?? 0) >= 8 && current === 'columns' ? ` This form has ${formSteps} steps: most columns are thin bars.` : '';
+      return { label, options: FORM_STYLES, value: current, onPick: (v: string) => setStyle(v === 'tabs' ? undefined : v), note: (FORM_STYLE_NOTE[current] ?? `"${current}" is not a style.`) + many };
+    }
+    if (mode === 'form' && shownLayout === 'focus') {
+      const current = style === 'none' || style === 'overview' ? style : 'button';
+      // "Behind a button" keeps tabs, columns or outline as they are: they all show as the button in the focus layout
+      return { label, options: FOCUS_FORM_STYLES, value: current, onPick: (v: string) => (v === 'button' ? (style === 'none' || style === 'overview' ? setStyle(undefined) : undefined) : setStyle(v)), note: current === 'none' ? 'No button for the steps in the header.' : current === 'overview' ? 'All steps as tiles on a first page, done in any order. The steps are also behind a button in the header.' : 'The steps are behind a button in the header.' };
     }
     if (shownLayout === 'focus') {
-      const options = mode === 'form' ? BUTTON_STYLES : FOCUS_GUIDED_STYLES;
-      const current = style === 'none' ? 'none' : options[0][0];
-      return { label, options, value: current, onPick: (v: string) => (v === 'none' ? setStyle('none') : style === 'none' ? setStyle(undefined) : undefined), note: current === 'none' ? 'No button for the route in the header.' : mode === 'form' ? 'The steps are behind a button in the header.' : 'The route is behind a button in the header.' };
+      const current = style === 'none' ? 'none' : 'outline';
+      return { label, options: FOCUS_GUIDED_STYLES, value: current, onPick: (v: string) => (v === 'none' ? setStyle('none') : style === 'none' ? setStyle(undefined) : undefined), note: current === 'none' ? 'No button for the route in the header.' : 'The route is behind a button in the header.' };
     }
     if (mode === 'form' && shownLayout === 'document') {
       const current = style === 'none' ? 'none' : 'page';
       return { label, options: DOCUMENT_STYLES, value: current, onPick: (v: string) => setStyle(v === 'none' ? 'none' : undefined), note: current === 'none' ? 'The page shows the steps that are done and the step that is open. The steps to come are not shown.' : 'The steps to come are a line each, under the card.' };
     }
     if (mode === 'guided' && shownLayout === 'card') {
-      const current = style ?? 'outline';
-      return { label, options: GUIDED_STYLES, value: current, onPick: (v: string) => setStyle(v === 'outline' ? undefined : v), note: current === 'none' ? 'No route outline. The question is in one column.' : 'The route at the left, with the answers so far.' };
+      const current = style ?? 'board';
+      return { label, options: GUIDED_STYLES, value: current, onPick: (v: string) => setStyle(v === 'board' ? undefined : v), note: GUIDED_STYLE_NOTE[current] ?? `"${current}" is not a style.` };
     }
-    // guided: the document layout and the conversation layout have no outline to show or hide
+    // guided: the document layout and the conversation layout have no route to show or hide
     const why = shownLayout === 'document' ? 'The document layout shows the route in the page.' : 'The chat layout shows the answers as a log.';
-    return { label, options: GUIDED_STYLES, value: style ?? 'outline', onPick: (v: string) => setStyle(v === 'outline' ? undefined : v), disabled: (v: string) => (v === 'none' ? why : null), note: style === 'none' ? `${why} "None" has no effect here.` : why };
+    return { label, options: GUIDED_STYLES, value: style ?? 'board', onPick: (v: string) => setStyle(v === 'board' ? undefined : v), disabled: (v: string) => (v === 'board' ? null : why), note: style ? `${why} "style" has no effect here.` : why };
   })();
   const progressOptions = mode === 'form' ? FORM_PROGRESS : GUIDED_PROGRESS;
   const progressNote = mode === 'form' ? (progress === 'none' ? 'The title of the step has no "Step 2 of 5".' : null) : GUIDED_PROGRESS_NOTE[progress ?? 'parts'] ?? `"${progress}" is not a progress text.`;
@@ -192,6 +208,7 @@ export function WizardLook({ text, mode, formSteps, readOnly, onEdit }: { text: 
           note={help === 'panel' && (mode === 'form' || (layout && layout !== 'card')) ? 'The help panel is not used here: the help is in the page.' : help === 'tips' ? 'The longer help goes into the "?" tips.' : null}
         />
         <Choice id="density" label="Density" options={DENSITIES} value={textOf(get('density')) || undefined} onPick={pick(['density'], DENSITIES, 'density')} />
+        {mode === 'form' && <Choice id="fields" label="Short fields" options={FIELD_LAYOUTS} value={textOf(get('fields')) || undefined} onPick={pick(['fields'], FIELD_LAYOUTS, 'fields')} note={FIELD_LAYOUT_NOTE[textOf(get('fields')) || 'columns'] ?? `"${textOf(get('fields'))}" is not a way to put the fields.`} />}
         <Choice id="language" label="Language of the built-in words" options={LANGUAGE_NAMES} value={language} onPick={v => setTop(['language'], v === 'en' ? undefined : v, 'language')} note={languageNote} />
       </fieldset>
       <fieldset class="wl-group" disabled={off}>

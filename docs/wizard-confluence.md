@@ -37,7 +37,7 @@ A build for Confluence is different from a standard build in four points:
 - The page has no minimum height, so the frame gets smaller again when the wizard goes back to a short step.
 
 The scripts are always inline: the macro takes one file. A file of every build has no raw control
-characters (since version 1.15), because Confluence keeps a page as XML and refuses them.
+characters (since version 1.16), because Confluence keeps a page as XML and refuses them.
 
 ## 2. Put the wizard into a page
 

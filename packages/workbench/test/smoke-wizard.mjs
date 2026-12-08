@@ -279,6 +279,12 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.click('[data-look="nav-style"] button[data-value="page"]');
   await page.click('[data-look="nav-progress"] button[data-value="steps"]');
   await page.waitForFunction(() => !/\nnavigation:/.test(window.__workbench.getState().sidecar)).then(() => check('the default steps take navigation out of the sidecar', true), () => check('the default steps take navigation out of the sidecar', false));
+  // look.fields: one field in each row, then back to the default
+  await page.click('[data-look="fields"] button[data-value="single"]');
+  await page.waitForFunction(() => /\n  fields: single\n/.test(window.__workbench.getState().sidecar)).then(() => check('look.fields is in the sidecar text', true), () => check('look.fields is in the sidecar text', false));
+  await frame.locator('.wz.wz-fields-single').waitFor({ timeout: 8000 }).then(() => check('one field in each row shows in the preview', true), () => check('one field in each row shows in the preview', false));
+  await page.click('[data-look="fields"] button[data-value="columns"]');
+  await page.waitForFunction(() => !/\n  fields:/.test(window.__workbench.getState().sidecar)).then(() => check('the default fields take the key out again', true), () => check('the default fields take the key out again', false));
   // the language of the built-in words, and the Print button of the result page
   await page.click('[data-look="language"] button[data-value="da"]');
   await page.waitForFunction(() => /\nlanguage: da\n/.test(window.__workbench.getState().sidecar)).then(() => check('the language is in the sidecar text', true), () => check('the language is in the sidecar text', false));
@@ -311,6 +317,11 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.press('#wl-logo', 'Tab');
   await page.click('[data-look="accent"] [data-action="accent-default"]');
   await page.click('[data-look="layout"] button[data-value="card"]');
+  // the styles of the steps in the card layout: columns writes the key, and tabs (the default) takes it away
+  await page.click('[data-look="nav-style"] button[data-value="columns"]');
+  await page.waitForFunction(() => /\nnavigation:\n  style: columns\n/.test(window.__workbench.getState().sidecar)).then(() => check('the Look tab writes navigation.style columns', true), () => check('the Look tab writes navigation.style columns', false));
+  await frame.locator('.wz-col-here, .wz-doc-here').first().waitFor({ timeout: 8000 }).then(() => check('the columns show in the preview (as columns, or as rows in a narrow preview)', true), () => check('the columns show in the preview (as columns, or as rows in a narrow preview)', false));
+  await page.click('[data-look="nav-style"] button[data-value="tabs"]');
   await page.waitForFunction(text => window.__workbench.getState().sidecar === text, beforeLook, { timeout: 4000 }).then(() => check('the defaults take look out of the sidecar again', true), () => check('the defaults take look out of the sidecar again', false));
   await page.click('[data-side-tab="text"]');
   check('the Text tab shows the editor again', await page.isVisible('.sc-editor'));
@@ -464,19 +475,19 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await built.locator('.wz-actions button').last().click();
   await built.waitForSelector('.wz-title:has-text("The applicant")');
   check('the built file runs from disk without the workbench', builtErrors.length === 0, builtErrors.join(' | '));
-  // the names of the steps at the top: when they do not fit, only the current step shows its name, and in full
-  const stepper = () => built.evaluate(() => {
-    const nav = document.querySelector('.wz-stepper');
-    const labels = [...nav.querySelectorAll('.wz-stepper-label')];
-    const current = nav.querySelector('.is-current .wz-stepper-label');
-    return { tight: nav.classList.contains('is-tight'), shown: labels.filter(l => l.offsetWidth > 0).length, all: labels.length, cut: labels.some(l => l.offsetWidth > 0 && l.scrollWidth > l.clientWidth + 1), current: current.textContent };
+  // the steps as tabs (the default style): all tabs in a wide wizard; tabs that scroll in a narrower one, with the tab of the page in view
+  const tabs = () => built.evaluate(() => {
+    const nav = document.querySelector('.wz-tabs');
+    const here = nav?.querySelector('[aria-current]');
+    const box = nav?.getBoundingClientRect();
+    const tab = here?.getBoundingClientRect();
+    return { strip: !!nav?.classList.contains('is-strip'), count: nav?.querySelectorAll('.wz-tab').length ?? 0, done: nav?.querySelectorAll('button.wz-tab.is-done').length ?? 0, inView: !!(box && tab && tab.left >= box.left - 1 && tab.right <= box.right + 1), current: here?.querySelector('.wz-tab-title')?.textContent };
   });
   await built.setViewportSize({ width: 1400, height: 900 }); await built.waitForTimeout(300);
-  const roomy = await stepper();
-  await built.evaluate(() => { for (const l of document.querySelectorAll('.wz-stepper-label')) l.textContent += ', with a long name that takes a lot of room'; });
-  await built.setViewportSize({ width: 760, height: 900 }); await built.waitForTimeout(300);
-  const tight = await stepper();
-  check('the step names of a wizard are never cut: when they do not fit, only the current step shows its name', !roomy.tight && roomy.shown === roomy.all && !roomy.cut && tight.tight && tight.shown === 1 && !tight.cut && /The applicant/.test(tight.current), JSON.stringify({ roomy, tight }));
+  const roomy = await tabs();
+  await built.setViewportSize({ width: 560, height: 900 }); await built.waitForTimeout(300);
+  const tight = await tabs();
+  check('the steps of a form are tabs: all of them in a wide wizard, and they scroll with the tab of the page in view in a narrower one', !roomy.strip && roomy.count >= 3 && roomy.done === 1 && roomy.inView && tight.strip && tight.inView && /The applicant/.test(tight.current ?? ''), JSON.stringify({ roomy, tight }));
   await built.close();
   const viaAction = (await action('build_wizard')).result;
   check('build_wizard builts the saved wizard and gives path and size', viaAction?.ok === true && viaAction.path === 'models/loan-pre-approval.wizard.html' && viaAction.bytes === size && viaAction.mode === 'form', JSON.stringify(viaAction)?.slice(0, 200));

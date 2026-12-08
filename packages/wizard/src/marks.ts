@@ -252,7 +252,8 @@ function openTip(slot: Element | null | undefined): Element | null {
 }
 
 /**
- * The route outline and the log of the conversation: the label of each answer line and the title of each part.
+ * The route outline, the route board, the parts band and the log of the conversation: the label of each answer
+ * line and the title of each part.
  * The label of a line is the `mapLabel` of its question, or, for a question about a check, the label of the check (`gateLabels`).
  */
 function markOutline(root: HTMLElement, wizard: GuidedWizard) {
@@ -271,6 +272,12 @@ function markOutline(root: HTMLElement, wizard: GuidedWizard) {
     if (q) mark(li.querySelector('.wz-row-label'), q.gateId ? pathJoin('gateLabels', q.gateId) : pathJoin('questions', q.key, 'mapLabel'));
   }
   for (const part of all(root, '.wz-route-part[data-part]')) mark(part.querySelector('.wz-row-label'), partPath(s, part.getAttribute('data-part')));
+  // the route board and the parts band: the label of each answer and the title of each part
+  for (const el of all(root, ':is(.wz-board-line, .wz-band-chip):is([data-line], .is-now)')) {
+    const q = questionOf(el);
+    if (q) mark(el.querySelector('.wz-nav-label'), q.gateId ? pathJoin('gateLabels', q.gateId) : pathJoin('questions', q.key, 'mapLabel'));
+  }
+  for (const part of all(root, ':is(.wz-board-col, .wz-band-part)[data-part]')) mark(part.querySelector('.wz-nav-title'), partPath(s, part.getAttribute('data-part')));
   for (const turn of all(root, '.wz-convo-turn[data-line]')) {
     const q = questionOf(turn);
     if (q) mark(turn.querySelector('.wz-convo-question'), pathJoin('questions', q.key, 'title'));

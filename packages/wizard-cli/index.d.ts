@@ -50,7 +50,7 @@ export interface CompileInput {
    * Where the wizard will run. `standard` (default): a browser, a file, Teams, a SharePoint page. `confluence`: the
    * HTML macro "HTML Just Add+" in a Confluence Cloud page, with the whole file in the macro body. The file then has
    * no Content-Security-Policy tag, no Submit, no Print and no minimum height, and it has the button
-   * "Copy for Confluence". Its scripts are inline. Since version 1.15.
+   * "Copy for Confluence". Its scripts are inline. Since version 1.16.
    */
   target?: 'standard' | 'confluence';
   /**
