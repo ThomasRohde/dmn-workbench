@@ -630,9 +630,15 @@ export class FormWizard {
           node = undefined;
           break;
         }
-        if (!isObj(next) && !Array.isArray(next) && display && typeof path[i + 1] === 'string' && isObj(node) && typeof key === 'string') {
-          next = {};
-          Object.defineProperty(node, key, { value: next, enumerable: true, writable: true, configurable: true });
+        if (!isObj(next) && !Array.isArray(next) && display && typeof path[i + 1] === 'string') {
+          // the group around the field: also an item of a list with no answer yet (null)
+          if (isObj(node) && typeof key === 'string') {
+            next = {};
+            Object.defineProperty(node, key, { value: next, enumerable: true, writable: true, configurable: true });
+          } else if (Array.isArray(node) && typeof key === 'number' && key >= 0 && key < node.length) {
+            next = {};
+            node[key] = next;
+          }
         }
         node = isObj(next) || Array.isArray(next) ? next : undefined;
       }
