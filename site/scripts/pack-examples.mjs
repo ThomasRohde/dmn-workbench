@@ -12,7 +12,7 @@
 // The zip files are made from the committed files of HEAD (`git archive`). The wizard is built here,
 // because Git does not keep the built file. The build needs `npm ci` in the root of the repository.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,11 +31,11 @@ const out = join(site, 'public', 'examples');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-// The JSON Schemas of the Submit message: the web page is their public address (the "$id" of each file).
+// The JSON Schemas of the sidecar and of the Submit message: the web page is their public address (the "$id" of each file).
 const schemas = join(site, 'public', 'schemas');
 rmSync(schemas, { recursive: true, force: true });
 mkdirSync(schemas, { recursive: true });
-for (const name of ['wizard-submit.schema.json', 'wizard-submitted.schema.json']) copyFileSync(join(repo, 'docs', 'schemas', name), join(schemas, name));
+for (const name of readdirSync(join(repo, 'docs', 'schemas')).filter((f) => f.endsWith('.schema.json'))) copyFileSync(join(repo, 'docs', 'schemas', name), join(schemas, name));
 
 const count = (text, pattern) => (text.match(pattern) ?? []).length;
 const info = { all: { file: `${ALL}.zip`, bytes: 0 }, examples: {} };

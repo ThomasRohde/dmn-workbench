@@ -1,0 +1,2062 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json",
+  "title": "DMN Workbench wizard sidecar (<name>.wizard.yaml)",
+  "description": "The wizard sidecar file: the wording, the look and the export of the wizard that is built from <name>.dmn. Form mode unless \"mode\" is guided, or \"model.intakeDecision\" is there and \"mode\" is not. This schema helps an editor. The check of the workbench (validate_wizard, the Wizard view, dmn-wizard check) is the full check.",
+  "type": "object",
+  "if": {
+    "anyOf": [
+      {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "const": "guided"
+          }
+        }
+      },
+      {
+        "type": "object",
+        "not": {
+          "required": [
+            "mode"
+          ]
+        },
+        "required": [
+          "model"
+        ],
+        "properties": {
+          "model": {
+            "type": "object",
+            "required": [
+              "intakeDecision"
+            ],
+            "properties": {
+              "intakeDecision": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  "then": {
+    "$ref": "#/$defs/guided"
+  },
+  "else": {
+    "$ref": "#/$defs/form"
+  },
+  "$defs": {
+    "form": {
+      "description": "A form mode sidecar. The model gives the steps, the fields and the result. This file only adds wording and look. Every key is optional.",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "description": "The version of the sidecar format. Always the number 1, without quotes.",
+          "const": 1
+        },
+        "mode": {
+          "description": "guided or form. Not needed: a sidecar with \"model.intakeDecision\" is guided, every other sidecar is form.",
+          "enum": [
+            "form",
+            "guided"
+          ]
+        },
+        "contentVersion": {
+          "description": "Your own version of the wording, for example '1.2'. It goes into the record.",
+          "type": "string"
+        },
+        "model": {
+          "description": "Which model and which decision this wizard is for.",
+          "type": "object",
+          "properties": {
+            "file": {
+              "description": "The file name of the DMN model, without a folder. It must be the model next to this file.",
+              "type": "string"
+            },
+            "decision": {
+              "description": "The decision that the wizard answers. Default: the top decision of the model.",
+              "type": "string"
+            },
+            "version": {
+              "description": "Your version of the model, for the record.",
+              "type": "string"
+            },
+            "specification": {
+              "description": "The DMN version, for example 'OMG DMN 1.6'. For information only.",
+              "type": "string"
+            }
+          }
+        },
+        "presentation": {
+          "description": "The words at the top of the wizard and on its buttons.",
+          "type": "object",
+          "properties": {
+            "title": {
+              "description": "The title of the wizard. Default: the name of the model.",
+              "type": "string"
+            },
+            "intro": {
+              "description": "One or two sentences on the first screen that say what the wizard is for. Default: a sentence made from the model.",
+              "type": "string"
+            },
+            "start": {
+              "description": "The words on the button of the first screen. Default: Start.",
+              "type": "string"
+            },
+            "disclaimer": {
+              "description": "A short note that says what the answer is and what it is not.",
+              "type": "string"
+            },
+            "back": {
+              "description": "The word on the Back button.",
+              "type": "string"
+            },
+            "restart": {
+              "description": "The words on the Start again button.",
+              "type": "string"
+            },
+            "next": {
+              "description": "The word on the Next button.",
+              "type": "string"
+            },
+            "showResult": {
+              "description": "The words on the button of the last step. Default: Show result.",
+              "type": "string"
+            }
+          }
+        },
+        "steps": {
+          "description": "The order and the wording of the steps. A step shows one input data element of the model, more of them (\"inputs\"), or a part of one (\"only\"). Inputs that are not listed follow in model order, one step for each.",
+          "type": "array",
+          "items": {
+            "description": "One step (one page of the form).",
+            "type": "object",
+            "properties": {
+              "input": {
+                "description": "The name of the input data element in the model. Each step has \"input\" or \"inputs\".",
+                "type": "string"
+              },
+              "inputs": {
+                "description": "Names of more input data elements, shown on one step. The field keys then start with the name of the input: Applicant.employment.",
+                "type": "array",
+                "items": {
+                  "description": "The name of an input data element.",
+                  "type": "string"
+                }
+              },
+              "only": {
+                "description": "With \"input\": the fields of the input that this step shows, by name. The input can then be on more than one step. Each field must be on one of them.",
+                "type": "array",
+                "items": {
+                  "description": "The name of a field of the input.",
+                  "type": "string"
+                }
+              },
+              "title": {
+                "description": "The heading of the step. Default: the name of the input.",
+                "type": "string"
+              },
+              "intro": {
+                "description": "A sentence under the heading.",
+                "type": "string"
+              },
+              "tip": {
+                "description": "A \"?\" tip next to the heading of the step. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                "type": "string"
+              },
+              "required": {
+                "description": "true: each field of this step is needed. A field with \"required: false\" stays optional. Lists and yes/no switches are not included.",
+                "type": "boolean"
+              },
+              "fields": {
+                "description": "Wording for the fields of this input, by field name. Use dots for nested fields (address.city) and \"value\" for an input without fields. On a step with \"inputs\", the key starts with the name of the input (Applicant.address.city, or Applicant for an input without fields).",
+                "type": "object",
+                "additionalProperties": {
+                  "description": "Wording and look of one field. The type and the permitted values stay in the model.",
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "description": "The label of the field. Default: the field name as a sentence.",
+                      "type": "string"
+                    },
+                    "help": {
+                      "description": "A hint under the field.",
+                      "type": "string"
+                    },
+                    "tip": {
+                      "description": "A \"?\" tip next to the label of the field. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                      "type": "string"
+                    },
+                    "unit": {
+                      "description": "A unit after the field, for example DKK or months.",
+                      "type": "string"
+                    },
+                    "placeholder": {
+                      "description": "An example value that shows in the empty field.",
+                      "type": "string"
+                    },
+                    "widget": {
+                      "description": "How the field looks. Permitted values: radio or select. Yes or no: toggle or radio. Other fields: text, textarea, number or date.",
+                      "enum": [
+                        "radio",
+                        "select",
+                        "toggle",
+                        "textarea",
+                        "number",
+                        "text",
+                        "date"
+                      ]
+                    },
+                    "display": {
+                      "description": "How the permitted values show. It wins over widget. list (default): rows. cards: a grid of cards. tiles: squares with a large icon, for 2 to 8 choices. chips: small pills. segments: one bar, for 2 to 4 short choices and one answer. dropdown: a list box, for one answer. A display that does not fit shows as list.",
+                      "enum": [
+                        "list",
+                        "cards",
+                        "tiles",
+                        "chips",
+                        "segments",
+                        "dropdown"
+                      ]
+                    },
+                    "choices": {
+                      "description": "Labels for the permitted values of the field, by value. Values that are not listed show as they are.",
+                      "type": "object",
+                      "additionalProperties": {
+                        "description": "The label for this value, or a map with one or more of \"label\", \"description\", \"tip\" and \"icon\".",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "description": "The label for this value.",
+                                "type": "string"
+                              },
+                              "description": {
+                                "description": "A second line under the label, with radio buttons and the displays list, cards and tiles.",
+                                "type": "string"
+                              },
+                              "tip": {
+                                "description": "A \"?\" tip next to this choice. It shows with radio buttons (widget radio) and with the displays list, cards, tiles and chips. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                                "type": "string"
+                              },
+                              "icon": {
+                                "description": "The name of a built-in line icon, for example globe or card, or a picture file next to the sidecar, for example icons/team.svg (PNG, SVG, JPEG, WebP or GIF; the build puts it into the HTML file). It shows with the displays list, cards, tiles and chips.",
+                                "type": "string",
+                                "examples": [
+                                  "person",
+                                  "team",
+                                  "id-card",
+                                  "building",
+                                  "bank",
+                                  "home",
+                                  "store",
+                                  "location",
+                                  "globe",
+                                  "card",
+                                  "contactless",
+                                  "banknote",
+                                  "coins",
+                                  "transfer",
+                                  "receipt",
+                                  "percent",
+                                  "tag",
+                                  "chart",
+                                  "trend-up",
+                                  "trend-down",
+                                  "phone",
+                                  "laptop",
+                                  "kiosk",
+                                  "mail",
+                                  "chat",
+                                  "link",
+                                  "cloud",
+                                  "database",
+                                  "robot",
+                                  "upload",
+                                  "lock",
+                                  "unlock",
+                                  "shield",
+                                  "shield-check",
+                                  "key",
+                                  "eye",
+                                  "search",
+                                  "scale",
+                                  "clipboard",
+                                  "check-circle",
+                                  "cross-circle",
+                                  "question-circle",
+                                  "alert",
+                                  "warning",
+                                  "ban",
+                                  "flag",
+                                  "document",
+                                  "folder",
+                                  "calendar",
+                                  "lightning",
+                                  "truck",
+                                  "car",
+                                  "heart",
+                                  "leaf",
+                                  "sliders",
+                                  "chevron",
+                                  "back",
+                                  "check",
+                                  "cross",
+                                  "question",
+                                  "dash",
+                                  "clock",
+                                  "wrench",
+                                  "plus",
+                                  "copy",
+                                  "download",
+                                  "print",
+                                  "restart",
+                                  "info",
+                                  "star",
+                                  "up",
+                                  "down",
+                                  "trash",
+                                  "wand",
+                                  "text",
+                                  "send"
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "item": {
+                      "description": "For a list of groups: the label of one item, with field names in braces, for example \"{id} · {kind}\".",
+                      "type": "string"
+                    },
+                    "itemName": {
+                      "description": "For a list: the word for one item, for example vehicle. Used in \"Add a vehicle\".",
+                      "type": "string"
+                    },
+                    "required": {
+                      "description": "true: the step waits while the field is empty. false: the field is marked \"optional\".",
+                      "type": "boolean"
+                    },
+                    "showIf": {
+                      "description": "The field shows only while this FEEL condition is true, for example employment = \"Self-employed\". It can name the inputs (Applicant.employment) and the fields of the same input or list item (employment). A hidden field sends null to the model, and \"required\" counts only while it shows.",
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "blocks": {
+                "description": "Sections, notes, texts, quotes and pictures on the step, in order. A section is a heading with fields. The fields that no section names come after the blocks.",
+                "type": "array",
+                "items": {
+                  "description": "One block. It has one of the keys section, note, text, quote, picture.",
+                  "type": "object",
+                  "properties": {
+                    "section": {
+                      "description": "The heading of a section. The fields in \"fields\" come under it.",
+                      "type": "string"
+                    },
+                    "fields": {
+                      "description": "The fields of the section, by name: fields of the first level of the input (\"value\" for an input without fields). On a step with \"inputs\", the name starts with the name of the input. A field is in one section only.",
+                      "type": "array",
+                      "items": {
+                        "description": "The name of a field of this step.",
+                        "type": "string"
+                      }
+                    },
+                    "note": {
+                      "description": "A short text in a box. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                      "type": "string"
+                    },
+                    "tone": {
+                      "description": "The look of the note: info (default), caution or positive.",
+                      "enum": [
+                        "info",
+                        "caution",
+                        "positive"
+                      ]
+                    },
+                    "text": {
+                      "description": "A text on the page. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                      "type": "string"
+                    },
+                    "quote": {
+                      "description": "A quote, for example from the policy. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                      "type": "string"
+                    },
+                    "source": {
+                      "description": "Where the quote comes from, for example a law and its article.",
+                      "type": "string"
+                    },
+                    "picture": {
+                      "description": "A picture file next to the sidecar, for example images/process.png: PNG, SVG, JPEG, WebP or GIF, at most 512 KB. The build puts it into the HTML file.",
+                      "type": "string"
+                    },
+                    "alt": {
+                      "description": "Necessary for a picture: a short text that says what the picture shows, for people who cannot see it.",
+                      "type": "string"
+                    },
+                    "caption": {
+                      "description": "A line under the picture.",
+                      "type": "string"
+                    },
+                    "showIf": {
+                      "description": "The block shows only while this FEEL condition is true, for example employment = \"Self-employed\". It can name the inputs (Applicant.employment) and the fields of the same input or list item (employment). A hidden field sends null to the model, and \"required\" counts only while it shows.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "results": {
+          "description": "The wording of the result page.",
+          "type": "object",
+          "properties": {
+            "title": {
+              "description": "The heading of the result page. Default: the name of the decision.",
+              "type": "string"
+            },
+            "reasonsTitle": {
+              "description": "The heading above the reasons. Default: Why this result.",
+              "type": "string"
+            },
+            "values": {
+              "description": "Wording for each result value, by the value as text (Approved, Yes, 42).",
+              "type": "object",
+              "additionalProperties": {
+                "description": "Tone, title and message for this result value.",
+                "type": "object",
+                "properties": {
+                  "tip": {
+                    "description": "A \"?\" tip next to the title of this result. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                    "type": "string"
+                  },
+                  "tone": {
+                    "description": "The colour of the result: positive (green), caution (amber), negative (red) or neutral.",
+                    "enum": [
+                      "positive",
+                      "caution",
+                      "negative",
+                      "neutral"
+                    ]
+                  },
+                  "title": {
+                    "description": "The heading for this result. Default: the value itself.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "One or two sentences under the heading that say what to do now.",
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "default": {
+              "description": "Wording for a result value that has no entry in \"values\".",
+              "type": "object",
+              "properties": {
+                "tip": {
+                  "description": "A \"?\" tip next to the title of this result. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                  "type": "string"
+                },
+                "tone": {
+                  "description": "The colour of the result: positive (green), caution (amber), negative (red) or neutral.",
+                  "enum": [
+                    "positive",
+                    "caution",
+                    "negative",
+                    "neutral"
+                  ]
+                },
+                "title": {
+                  "description": "The heading for this result. Default: the value itself.",
+                  "type": "string"
+                },
+                "message": {
+                  "description": "One or two sentences under the heading that say what to do now.",
+                  "type": "string"
+                }
+              }
+            },
+            "headline": {
+              "description": "For a result that is a group of values: the fields to show large, in this order. The first one is the answer.",
+              "type": "array",
+              "items": {
+                "description": "The name of a field of the result.",
+                "type": "string"
+              }
+            },
+            "why": {
+              "description": "The decisions to show under \"Why\", in this order. Default: all decisions behind the result.",
+              "type": "array",
+              "items": {
+                "description": "The name of a decision.",
+                "type": "string"
+              }
+            },
+            "fields": {
+              "description": "Labels for the fields of a result that is a group of values or a list of groups, by field name (amount) or by decision name and field (Payment schedule.amount).",
+              "type": "object",
+              "additionalProperties": {
+                "description": "The label instead of the field name.",
+                "type": "string"
+              }
+            },
+            "format": {
+              "description": "Number formats, by decision name, or by decision name and field (Payment schedule.amount).",
+              "type": "object",
+              "additionalProperties": {
+                "description": "How the numbers of this decision or field show.",
+                "type": "object",
+                "properties": {
+                  "decimals": {
+                    "description": "A fixed number of decimals, 0 to 10.",
+                    "type": "number"
+                  },
+                  "unit": {
+                    "description": "A unit after the number, for example EUR.",
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "decisions": {
+              "description": "Labels for the decisions in the list of reasons, by decision name.",
+              "type": "object",
+              "additionalProperties": {
+                "description": "How this decision shows in the reasons.",
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "description": "The label instead of the decision name.",
+                    "type": "string"
+                  },
+                  "hide": {
+                    "description": "true leaves this decision out of the reasons.",
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "record": {
+          "description": "The record that the user can copy at the end.",
+          "type": "object",
+          "properties": {
+            "title": {
+              "description": "The heading of the record.",
+              "type": "string"
+            },
+            "sections": {
+              "description": "Which parts the record has, in this order.",
+              "type": "array",
+              "items": {
+                "description": "One part of the record.",
+                "enum": [
+                  "result",
+                  "reasons",
+                  "inputs",
+                  "problems"
+                ]
+              }
+            },
+            "note": {
+              "description": "A note at the end of the record.",
+              "type": "string"
+            }
+          }
+        },
+        "export": {
+          "description": "Which export buttons the result page shows next to \"Copy record\".",
+          "type": "object",
+          "properties": {
+            "explicitActions": {
+              "description": "The list of export actions. Use [] for none. \"submit\" adds a Submit button and needs the \"submit\" key below.",
+              "type": "array",
+              "items": {
+                "description": "One export action.",
+                "enum": [
+                  "print",
+                  "download-markdown",
+                  "copy",
+                  "submit"
+                ]
+              }
+            },
+            "submit": {
+              "description": "For a wizard that runs inside another page: the Submit button sends the result to that page (postMessage), and the page saves it. Needs \"submit\" in explicitActions.",
+              "type": "object",
+              "properties": {
+                "targetOrigin": {
+                  "description": "The origin of the page that embeds the wizard, for example https://example.sharepoint.com (no path after the host). Use '*' for any page.",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "The text of the button. Default: Submit.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "targetOrigin"
+              ]
+            }
+          }
+        },
+        "language": {
+          "description": "The language of the built-in words (Next, Back, Copy record, ...). Default: en. Words in \"labels\" still win. Dates and numbers follow the system of the user.",
+          "type": "string",
+          "examples": [
+            "en",
+            "da",
+            "sv",
+            "nb",
+            "de"
+          ]
+        },
+        "labels": {
+          "description": "Other words for the built-in buttons and headings, for example \"next: Continue\".",
+          "type": "object",
+          "additionalProperties": {
+            "description": "The word to show.",
+            "type": "string"
+          }
+        },
+        "glossary": {
+          "description": "Terms and what they mean. The page marks a term with a dotted line the first time it is on a page, and a click shows the meaning. A term matches in any case, as a whole word.",
+          "type": "object",
+          "additionalProperties": {
+            "description": "What the term means: a text, or a map with \"text\", \"source\" and \"also\".",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "description": "What the term means. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Where the meaning comes from, for example a law and its article. It shows under the meaning.",
+                    "type": "string"
+                  },
+                  "also": {
+                    "description": "Other forms of the term that are marked too, for example the singular.",
+                    "type": "array",
+                    "items": {
+                      "description": "One other form of the term.",
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              }
+            ]
+          }
+        },
+        "look": {
+          "description": "How the page looks. All keys are optional.",
+          "type": "object",
+          "properties": {
+            "layout": {
+              "description": "How the page is laid out. card (default): a card, with the step bar or the outline. focus: one step, large, in the middle; the outline of the steps is behind a button in the header (for phones and kiosks). document: all steps on one long page; a step that is done is one line with what was entered, and a click goes back to it (for forms that people print).",
+              "enum": [
+                "card",
+                "focus",
+                "document"
+              ]
+            },
+            "help": {
+              "description": "Where the help of a field goes. inline (default): under the field. tips: the help text of a field, a group or a list goes into its \"?\" tip; a format hint stays under the field.",
+              "enum": [
+                "inline",
+                "tips"
+              ]
+            },
+            "density": {
+              "description": "How much room there is around the questions and the fields. comfortable (default) or compact.",
+              "enum": [
+                "comfortable",
+                "compact"
+              ]
+            },
+            "theme": {
+              "description": "The colours, the corners and the font. All keys are optional.",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "light (default), dark, or auto: auto follows the light or dark setting of the system of the user. A printed record is always light.",
+                  "enum": [
+                    "light",
+                    "dark",
+                    "auto"
+                  ]
+                },
+                "accent": {
+                  "description": "The colour of the main button, the links and the selected option, as \"#RRGGBB\" or \"#RGB\" in quotes (in YAML, # starts a comment). White text on it must have a contrast of 4.5 to 1 or more, so use a dark or middle colour. The light and dark tints are made from it.",
+                  "type": "string"
+                },
+                "surface": {
+                  "description": "The page behind the card. sand (default) or white.",
+                  "enum": [
+                    "sand",
+                    "white"
+                  ]
+                },
+                "corners": {
+                  "description": "The radius of the card corners in pixels: a whole number from 0 (square) to 16. Default 8. Boxes and fields get three quarters and half of it.",
+                  "type": "number"
+                },
+                "font": {
+                  "description": "Font names, split by commas, or a list of font names, to use before the default fonts. For example: Segoe UI, Arial. The font must be on the computer of the user: the file does not contain fonts."
+                }
+              }
+            },
+            "logo": {
+              "description": "A logo above the title: a picture file next to the sidecar, for example logo.svg (PNG, SVG, JPEG, WebP or GIF, at most 512 KB), or a map with \"file\" and \"alt\". The build puts it into the HTML file. It shows 32 pixels high.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "description": "The picture file of the logo, next to the sidecar, for example logo.svg.",
+                      "type": "string"
+                    },
+                    "alt": {
+                      "description": "What the logo says, for people who cannot see it, for example the name of the company. Without it, the logo is decoration.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "navigation": {
+          "description": "The step bar or the outline, and the text \"Step 2 of 3\". Both keys are optional.",
+          "type": "object",
+          "properties": {
+            "style": {
+              "description": "steps: the step bar above each step. outline: the steps at the left, with what was entered and the sections of the page. none: neither. Default: steps, and outline for a form with more than 5 steps.",
+              "enum": [
+                "steps",
+                "outline",
+                "none"
+              ]
+            },
+            "progress": {
+              "description": "steps (default): \"Step 2 of 3\" above the title of a step. none: no text.",
+              "enum": [
+                "steps",
+                "none"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "guided": {
+      "description": "A guided mode sidecar. The intake decision of the model decides what to ask and what the result is. This file has the wording, the controls, the answer bindings and the result texts.",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "description": "The version of the sidecar format. Always the number 1, without quotes.",
+          "const": 1
+        },
+        "mode": {
+          "description": "guided or form. Not needed: a sidecar with \"model.intakeDecision\" is guided, every other sidecar is form.",
+          "enum": [
+            "form",
+            "guided"
+          ]
+        },
+        "contentVersion": {
+          "description": "Your own version of the wording, for example '1.2'. It goes into the record.",
+          "type": "string"
+        },
+        "model": {
+          "description": "Which model this guide is for, and which decisions it uses.",
+          "type": "object",
+          "properties": {
+            "contract": {
+              "description": "What the intake decision returns. review (default): designs and checks, with validation and approval fields. basic: only action, question and modelVersion, for any model.",
+              "enum": [
+                "review",
+                "basic"
+              ]
+            },
+            "file": {
+              "description": "The file name of the DMN model, without a folder.",
+              "type": "string"
+            },
+            "specification": {
+              "description": "Always 'OMG DMN 1.6'.",
+              "enum": [
+                "OMG DMN 1.6"
+              ]
+            },
+            "version": {
+              "description": "The model version. It must be the same text as \"modelVersion\" in the result of the intake decision.",
+              "type": "string"
+            },
+            "intakeDecision": {
+              "description": "The decision that returns the next question or the result. One FEEL expression with one input.",
+              "type": "string"
+            },
+            "intakeInput": {
+              "description": "The name of the one input data element of the intake decision.",
+              "type": "string"
+            },
+            "formalDecision": {
+              "description": "The decision for the formal review that comes after the guide. Not the intake decision. Needed with the contract review.",
+              "type": "string"
+            },
+            "formalInputs": {
+              "description": "The inputs of the formal decision, for information.",
+              "type": "array",
+              "items": {
+                "description": "The name of an input data element.",
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "file",
+            "specification",
+            "version",
+            "intakeDecision",
+            "intakeInput"
+          ]
+        },
+        "presentation": {
+          "description": "The words at the top of the guide and on its fixed parts. Only the title is needed: the other words come from the language of the wizard.",
+          "type": "object",
+          "properties": {
+            "title": {
+              "description": "The title of the guide.",
+              "type": "string"
+            },
+            "intro": {
+              "description": "One or two sentences under the title.",
+              "type": "string"
+            },
+            "disclaimer": {
+              "description": "A short note that says what the answers are and what they are not.",
+              "type": "string"
+            },
+            "helpDisclosure": {
+              "description": "The words on the closed \"details\" part. Default: More help.",
+              "type": "string"
+            },
+            "whyTitle": {
+              "description": "The heading above the reason for a question. Default: Why we ask.",
+              "type": "string"
+            },
+            "sourceLabel": {
+              "description": "The word before a reference. Default: Source.",
+              "type": "string"
+            },
+            "conditionsTitle": {
+              "description": "The heading above the conditions. Default: Before you answer.",
+              "type": "string"
+            },
+            "back": {
+              "description": "The word on the Back button. Default: Back.",
+              "type": "string"
+            },
+            "restart": {
+              "description": "The words on the Start again button. Default: Start again.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "title"
+          ]
+        },
+        "replay": {
+          "description": "The start value of the intake input.",
+          "type": "object",
+          "properties": {
+            "initial": {
+              "description": "The value that the intake input starts with. With the contract review it must include \"candidates: []\". Keys are plain field names.",
+              "type": "object",
+              "additionalProperties": {
+                "description": "A start value."
+              }
+            }
+          },
+          "required": [
+            "initial"
+          ]
+        },
+        "questions": {
+          "description": "One entry for each question that the model can ask, by question key.",
+          "type": "object",
+          "additionalProperties": {
+            "description": "The wording and the control of one question. The key is the question key that the model asks for.",
+            "type": "object",
+            "properties": {
+              "stage": {
+                "description": "The name of the stage this question belongs to. It shows above the title.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The question, as the user reads it. With the contract review, {design} and {check} become the labels of the design and the check that the question is about. With the contract basic, {item} becomes the label of the loop item.",
+                "type": "string"
+              },
+              "control": {
+                "description": "single: one option, and the guide goes on at once. multiple-or-exclusive: a list of options from the model to confirm, or one fixed choice.",
+                "enum": [
+                  "single",
+                  "multiple-or-exclusive"
+                ]
+              },
+              "bind": {
+                "description": "Where the answer goes in the input of the intake decision.",
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "description": "set: write the answer to a field. setConstant: write a fixed value. setMapValue (contract basic): write to a map, by the loop item of the question. addCandidate: add a design. setCandidate: write to the current design. setCandidateMapValue: write to a map of the current design, by check ID. The last three are for the contract review.",
+                    "enum": [
+                      "set",
+                      "setConstant",
+                      "setMapValue",
+                      "addCandidate",
+                      "setCandidate",
+                      "setCandidateMapValue"
+                    ]
+                  },
+                  "field": {
+                    "description": "The name of the field to write. A plain name: letters, digits and underscores.",
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "The fixed value for setConstant."
+                  },
+                  "list": {
+                    "description": "For addCandidate: always candidates.",
+                    "enum": [
+                      "candidates"
+                    ]
+                  },
+                  "fields": {
+                    "description": "For addCandidate: always [candidateId, kind].",
+                    "type": "array",
+                    "items": {
+                      "description": "candidateId, then kind.",
+                      "enum": [
+                        "candidateId",
+                        "kind"
+                      ]
+                    }
+                  },
+                  "keyFrom": {
+                    "description": "For setMapValue: always question.item. For setCandidateMapValue: always question.gateId.",
+                    "enum": [
+                      "question.item",
+                      "question.gateId"
+                    ]
+                  }
+                },
+                "required": [
+                  "op"
+                ]
+              },
+              "why": {
+                "description": "Why the guide asks this.",
+                "type": "object",
+                "properties": {
+                  "matters": {
+                    "description": "Why this matters for the user.",
+                    "type": "string"
+                  },
+                  "strategy": {
+                    "description": "Which rule, policy or strategy is behind it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "matters",
+                  "strategy"
+                ]
+              },
+              "source": {
+                "description": "The reference for this question, for example a policy and its section.",
+                "type": "string"
+              },
+              "help": {
+                "description": "Help text in the closed \"details\" part.",
+                "type": "string"
+              },
+              "tip": {
+                "description": "A \"?\" tip next to the title of the question. {design} and {check} work here too. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                "type": "string"
+              },
+              "guidance": {
+                "description": "More help in the \"details\" part.",
+                "type": "object",
+                "properties": {
+                  "consider": {
+                    "description": "Points to consider, as a list.",
+                    "type": "array",
+                    "items": {
+                      "description": "One point.",
+                      "type": "string"
+                    }
+                  },
+                  "example": {
+                    "description": "An example.",
+                    "type": "string"
+                  }
+                }
+              },
+              "helpByGate": {
+                "description": "Help text for a check, by check ID. Used when the question is about that check.",
+                "type": "object",
+                "additionalProperties": {
+                  "description": "The help text for this check.",
+                  "type": "string"
+                }
+              },
+              "displayContext": {
+                "description": "Extra context to show. Only [comparisonLenses] is possible.",
+                "type": "array",
+                "items": {
+                  "description": "comparisonLenses",
+                  "enum": [
+                    "comparisonLenses"
+                  ]
+                }
+              },
+              "comparisonGuidance": {
+                "description": "A text for each comparison criterion, by criterion.",
+                "type": "object",
+                "additionalProperties": {
+                  "description": "The text for this criterion.",
+                  "type": "string"
+                }
+              },
+              "mapLabel": {
+                "description": "The short name of this question in the route outline.",
+                "type": "string"
+              },
+              "choices": {
+                "description": "Fixed options, by option ID. They come first.",
+                "type": "object",
+                "additionalProperties": {
+                  "description": "One option: a label, or a map with \"label\" and more.",
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "description": "The text of the option.",
+                          "type": "string"
+                        },
+                        "description": {
+                          "description": "A second line under the label. Not with the displays chips, segments and dropdown.",
+                          "type": "string"
+                        },
+                        "tip": {
+                          "description": "A \"?\" tip next to this option. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                          "type": "string"
+                        },
+                        "icon": {
+                          "description": "The name of a built-in line icon, for example globe or card, or a picture file next to the sidecar, for example icons/team.svg (PNG, SVG, JPEG, WebP or GIF; the build puts it into the HTML file). It shows with the displays list, cards, tiles and chips.",
+                          "type": "string",
+                          "examples": [
+                            "person",
+                            "team",
+                            "id-card",
+                            "building",
+                            "bank",
+                            "home",
+                            "store",
+                            "location",
+                            "globe",
+                            "card",
+                            "contactless",
+                            "banknote",
+                            "coins",
+                            "transfer",
+                            "receipt",
+                            "percent",
+                            "tag",
+                            "chart",
+                            "trend-up",
+                            "trend-down",
+                            "phone",
+                            "laptop",
+                            "kiosk",
+                            "mail",
+                            "chat",
+                            "link",
+                            "cloud",
+                            "database",
+                            "robot",
+                            "upload",
+                            "lock",
+                            "unlock",
+                            "shield",
+                            "shield-check",
+                            "key",
+                            "eye",
+                            "search",
+                            "scale",
+                            "clipboard",
+                            "check-circle",
+                            "cross-circle",
+                            "question-circle",
+                            "alert",
+                            "warning",
+                            "ban",
+                            "flag",
+                            "document",
+                            "folder",
+                            "calendar",
+                            "lightning",
+                            "truck",
+                            "car",
+                            "heart",
+                            "leaf",
+                            "sliders",
+                            "chevron",
+                            "back",
+                            "check",
+                            "cross",
+                            "question",
+                            "dash",
+                            "clock",
+                            "wrench",
+                            "plus",
+                            "copy",
+                            "download",
+                            "print",
+                            "restart",
+                            "info",
+                            "star",
+                            "up",
+                            "down",
+                            "trash",
+                            "wand",
+                            "text",
+                            "send"
+                          ]
+                        },
+                        "value": {
+                          "description": "The value to write instead of the option ID. It can be true, false, a number or text."
+                        },
+                        "bind": {
+                          "description": "A binding for this option only, instead of the binding of the question.",
+                          "type": "object",
+                          "properties": {
+                            "op": {
+                              "description": "set: write the answer to a field. setConstant: write a fixed value. setMapValue (contract basic): write to a map, by the loop item of the question. addCandidate: add a design. setCandidate: write to the current design. setCandidateMapValue: write to a map of the current design, by check ID. The last three are for the contract review.",
+                              "enum": [
+                                "set",
+                                "setConstant",
+                                "setMapValue",
+                                "addCandidate",
+                                "setCandidate",
+                                "setCandidateMapValue"
+                              ]
+                            },
+                            "field": {
+                              "description": "The name of the field to write. A plain name: letters, digits and underscores.",
+                              "type": "string"
+                            },
+                            "value": {
+                              "description": "The fixed value for setConstant."
+                            },
+                            "list": {
+                              "description": "For addCandidate: always candidates.",
+                              "enum": [
+                                "candidates"
+                              ]
+                            },
+                            "fields": {
+                              "description": "For addCandidate: always [candidateId, kind].",
+                              "type": "array",
+                              "items": {
+                                "description": "candidateId, then kind.",
+                                "enum": [
+                                  "candidateId",
+                                  "kind"
+                                ]
+                              }
+                            },
+                            "keyFrom": {
+                              "description": "For setMapValue: always question.item. For setCandidateMapValue: always question.gateId.",
+                              "enum": [
+                                "question.item",
+                                "question.gateId"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "op"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "label"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "choicesFrom": {
+                "description": "Take options from the model. Always question.optionIds.",
+                "enum": [
+                  "question.optionIds"
+                ]
+              },
+              "labelsFrom": {
+                "description": "Where the labels of the model options come from. Needed with choicesFrom. itemLabels is for the contract basic; the others are for the contract review.",
+                "enum": [
+                  "itemLabels",
+                  "candidateKinds",
+                  "gateLabels",
+                  "candidates"
+                ]
+              },
+              "extraChoices": {
+                "description": "Fixed options that come after the options from the model, by option ID.",
+                "type": "object",
+                "additionalProperties": {
+                  "description": "One option: a label, or a map with \"label\" and more.",
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "description": "The text of the option.",
+                          "type": "string"
+                        },
+                        "description": {
+                          "description": "A second line under the label. Not with the displays chips, segments and dropdown.",
+                          "type": "string"
+                        },
+                        "tip": {
+                          "description": "A \"?\" tip next to this option. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                          "type": "string"
+                        },
+                        "icon": {
+                          "description": "The name of a built-in line icon, for example globe or card, or a picture file next to the sidecar, for example icons/team.svg (PNG, SVG, JPEG, WebP or GIF; the build puts it into the HTML file). It shows with the displays list, cards, tiles and chips.",
+                          "type": "string",
+                          "examples": [
+                            "person",
+                            "team",
+                            "id-card",
+                            "building",
+                            "bank",
+                            "home",
+                            "store",
+                            "location",
+                            "globe",
+                            "card",
+                            "contactless",
+                            "banknote",
+                            "coins",
+                            "transfer",
+                            "receipt",
+                            "percent",
+                            "tag",
+                            "chart",
+                            "trend-up",
+                            "trend-down",
+                            "phone",
+                            "laptop",
+                            "kiosk",
+                            "mail",
+                            "chat",
+                            "link",
+                            "cloud",
+                            "database",
+                            "robot",
+                            "upload",
+                            "lock",
+                            "unlock",
+                            "shield",
+                            "shield-check",
+                            "key",
+                            "eye",
+                            "search",
+                            "scale",
+                            "clipboard",
+                            "check-circle",
+                            "cross-circle",
+                            "question-circle",
+                            "alert",
+                            "warning",
+                            "ban",
+                            "flag",
+                            "document",
+                            "folder",
+                            "calendar",
+                            "lightning",
+                            "truck",
+                            "car",
+                            "heart",
+                            "leaf",
+                            "sliders",
+                            "chevron",
+                            "back",
+                            "check",
+                            "cross",
+                            "question",
+                            "dash",
+                            "clock",
+                            "wrench",
+                            "plus",
+                            "copy",
+                            "download",
+                            "print",
+                            "restart",
+                            "info",
+                            "star",
+                            "up",
+                            "down",
+                            "trash",
+                            "wand",
+                            "text",
+                            "send"
+                          ]
+                        },
+                        "value": {
+                          "description": "The value to write instead of the option ID. It can be true, false, a number or text."
+                        },
+                        "bind": {
+                          "description": "A binding for this option only, instead of the binding of the question.",
+                          "type": "object",
+                          "properties": {
+                            "op": {
+                              "description": "set: write the answer to a field. setConstant: write a fixed value. setMapValue (contract basic): write to a map, by the loop item of the question. addCandidate: add a design. setCandidate: write to the current design. setCandidateMapValue: write to a map of the current design, by check ID. The last three are for the contract review.",
+                              "enum": [
+                                "set",
+                                "setConstant",
+                                "setMapValue",
+                                "addCandidate",
+                                "setCandidate",
+                                "setCandidateMapValue"
+                              ]
+                            },
+                            "field": {
+                              "description": "The name of the field to write. A plain name: letters, digits and underscores.",
+                              "type": "string"
+                            },
+                            "value": {
+                              "description": "The fixed value for setConstant."
+                            },
+                            "list": {
+                              "description": "For addCandidate: always candidates.",
+                              "enum": [
+                                "candidates"
+                              ]
+                            },
+                            "fields": {
+                              "description": "For addCandidate: always [candidateId, kind].",
+                              "type": "array",
+                              "items": {
+                                "description": "candidateId, then kind.",
+                                "enum": [
+                                  "candidateId",
+                                  "kind"
+                                ]
+                              }
+                            },
+                            "keyFrom": {
+                              "description": "For setMapValue: always question.item. For setCandidateMapValue: always question.gateId.",
+                              "enum": [
+                                "question.item",
+                                "question.gateId"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "op"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "label"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "display": {
+                "description": "How the options show. With multiple-or-exclusive it is the look of the options of the model. list (default): rows. cards: a grid of cards. tiles: squares with a large icon, for 2 to 8 choices. chips: small pills. segments: one bar, for 2 to 4 short choices and one answer. dropdown: a list box, for one answer. A display that does not fit shows as list.",
+                "enum": [
+                  "list",
+                  "cards",
+                  "tiles",
+                  "chips",
+                  "segments",
+                  "dropdown"
+                ]
+              },
+              "blocks": {
+                "description": "Notes, texts, quotes and pictures on the page of the question, above the options (default) or below them (\"place\").",
+                "type": "array",
+                "items": {
+                  "description": "One block. It has one of the keys note, text, quote, picture.",
+                  "type": "object",
+                  "properties": {
+                    "note": {
+                      "description": "A short text in a box. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                      "type": "string"
+                    },
+                    "tone": {
+                      "description": "The look of the note: info (default), caution or positive.",
+                      "enum": [
+                        "info",
+                        "caution",
+                        "positive"
+                      ]
+                    },
+                    "text": {
+                      "description": "A text on the page. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                      "type": "string"
+                    },
+                    "quote": {
+                      "description": "A quote, for example from the policy. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                      "type": "string"
+                    },
+                    "source": {
+                      "description": "Where the quote comes from, for example a law and its article.",
+                      "type": "string"
+                    },
+                    "picture": {
+                      "description": "A picture file next to the sidecar, for example images/process.png: PNG, SVG, JPEG, WebP or GIF, at most 512 KB. The build puts it into the HTML file.",
+                      "type": "string"
+                    },
+                    "alt": {
+                      "description": "Necessary for a picture: a short text that says what the picture shows, for people who cannot see it.",
+                      "type": "string"
+                    },
+                    "caption": {
+                      "description": "A line under the picture.",
+                      "type": "string"
+                    },
+                    "place": {
+                      "description": "above (default): over the options. below: under the options.",
+                      "enum": [
+                        "above",
+                        "below"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "stage",
+              "title",
+              "control",
+              "bind"
+            ]
+          }
+        },
+        "itemLabels": {
+          "description": "Contract basic: a label for each loop item (question.item) and each option of the model, by ID.",
+          "type": "object",
+          "additionalProperties": {
+            "description": "The label for this item.",
+            "type": "string"
+          }
+        },
+        "candidateKinds": {
+          "description": "The kinds of design, by kind ID, with a label for each.",
+          "type": "object",
+          "additionalProperties": {
+            "description": "The label for this kind.",
+            "type": "string"
+          }
+        },
+        "gateLabels": {
+          "description": "A label for each check, by check ID. Every check here needs an entry in \"gateGuidance\" too.",
+          "type": "object",
+          "additionalProperties": {
+            "description": "The label for this check.",
+            "type": "string"
+          }
+        },
+        "gateGuidance": {
+          "description": "The guidance for each check, by check ID. Every check here needs an entry in \"gateLabels\" too.",
+          "type": "object",
+          "additionalProperties": {
+            "description": "The guidance for one check.",
+            "type": "object",
+            "properties": {
+              "why": {
+                "description": "Why the guide asks this.",
+                "type": "object",
+                "properties": {
+                  "matters": {
+                    "description": "Why this matters for the user.",
+                    "type": "string"
+                  },
+                  "strategy": {
+                    "description": "Which rule, policy or strategy is behind it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "matters",
+                  "strategy"
+                ]
+              },
+              "check": {
+                "description": "What the user checks.",
+                "type": "string"
+              },
+              "evidence": {
+                "description": "What the user brings to the review.",
+                "type": "string"
+              },
+              "source": {
+                "description": "The reference for this check.",
+                "type": "string"
+              },
+              "conditions": {
+                "description": "Conditions to read before the answer, as a list.",
+                "type": "array",
+                "items": {
+                  "description": "One condition.",
+                  "type": "string"
+                }
+              },
+              "recovery": {
+                "description": "true adds the shared text from \"recoveryGuidance\" to this check.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "why",
+              "check",
+              "evidence",
+              "source"
+            ]
+          }
+        },
+        "recoveryGuidance": {
+          "description": "One shared text for checks with \"recovery: true\".",
+          "type": "object",
+          "properties": {
+            "check": {
+              "description": "What the user checks.",
+              "type": "string"
+            },
+            "evidence": {
+              "description": "What the user brings.",
+              "type": "string"
+            },
+            "source": {
+              "description": "The reference.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "check",
+            "evidence",
+            "source"
+          ]
+        },
+        "results": {
+          "description": "One entry for each result (terminal action) of the model, with \"title\" and \"next\". Also \"reasons\" and \"openItems\": texts by code.",
+          "type": "object",
+          "properties": {
+            "reasons": {
+              "description": "A text for each reason code or status code of the model.",
+              "type": "object",
+              "additionalProperties": {
+                "description": "The text for this code.",
+                "type": "string"
+              }
+            },
+            "openItems": {
+              "description": "A text for each open point code of the model.",
+              "type": "object",
+              "additionalProperties": {
+                "description": "The text for this code.",
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": {
+            "description": "The wording for one result (terminal action) of the model.",
+            "type": "object",
+            "properties": {
+              "title": {
+                "description": "The heading of this result.",
+                "type": "string"
+              },
+              "next": {
+                "description": "What the user does next.",
+                "type": "string"
+              },
+              "tip": {
+                "description": "A \"?\" tip next to the heading of this result. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "next"
+            ]
+          }
+        },
+        "trace": {
+          "description": "The words of the route outline and of the trace in the record.",
+          "type": "object",
+          "properties": {
+            "inProgressTitle": {
+              "description": "The heading of the route outline while the guide is running.",
+              "type": "string"
+            },
+            "resultTitle": {
+              "description": "The heading of the route outline on the result page.",
+              "type": "string"
+            },
+            "boundary": {
+              "description": "A note under the route outline that says it is not verified.",
+              "type": "string"
+            },
+            "gateStates": {
+              "description": "A word for each state of a check. All six are needed.",
+              "type": "object",
+              "properties": {
+                "met": {
+                  "description": "The check is met.",
+                  "type": "string"
+                },
+                "mitigated": {
+                  "description": "The check is met with a mitigation.",
+                  "type": "string"
+                },
+                "failed": {
+                  "description": "The check failed.",
+                  "type": "string"
+                },
+                "unknown": {
+                  "description": "The answer was \"do not know\".",
+                  "type": "string"
+                },
+                "waiting": {
+                  "description": "Not answered yet.",
+                  "type": "string"
+                },
+                "skipped": {
+                  "description": "The check was not asked.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "met",
+                "mitigated",
+                "failed",
+                "unknown",
+                "waiting",
+                "skipped"
+              ]
+            },
+            "routeReasons": {
+              "description": "One sentence for each result that says how the guide got there, by terminal action.",
+              "type": "object",
+              "additionalProperties": {
+                "description": "The sentence for this result.",
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "inProgressTitle",
+            "resultTitle",
+            "boundary",
+            "gateStates"
+          ]
+        },
+        "routeMap": {
+          "description": "Words of the route outline and of the result. All texts are needed when the block is there.",
+          "type": "object",
+          "properties": {
+            "here": {
+              "description": "The mark for the question that is now on the page.",
+              "type": "string"
+            },
+            "notApproved": {
+              "description": "A note that a preference is not an approval.",
+              "type": "string"
+            },
+            "empty": {
+              "description": "The text when there is no design yet.",
+              "type": "string"
+            },
+            "compared": {
+              "description": "The word for designs that were compared.",
+              "type": "string"
+            },
+            "preferred": {
+              "description": "The word for the preferred design.",
+              "type": "string"
+            },
+            "mitigation": {
+              "description": "The word for a mitigation.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "here",
+            "notApproved",
+            "empty",
+            "compared",
+            "preferred",
+            "mitigation"
+          ]
+        },
+        "navigation": {
+          "description": "How the route shows: the route outline, its parts, a title for each design, and the text above the question. All keys are optional.",
+          "type": "object",
+          "properties": {
+            "style": {
+              "description": "outline (default): the route outline. none: no outline.",
+              "enum": [
+                "outline",
+                "none"
+              ]
+            },
+            "progress": {
+              "description": "The text above the question. parts (default): the part and the design. answers: \"14 answers so far\". model: \"About 9 questions left\", from progress.remaining of the intake decision. none: no text.",
+              "enum": [
+                "parts",
+                "answers",
+                "model",
+                "none"
+              ]
+            },
+            "parts": {
+              "description": "The parts of the route outline, in order. Each stage of the questions must be in exactly one part.",
+              "type": "array",
+              "items": {
+                "description": "One part of the route outline.",
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "description": "The name of the part. Each part has its own title.",
+                    "type": "string"
+                  },
+                  "stages": {
+                    "description": "The stages of the questions that belong to this part.",
+                    "type": "array",
+                    "items": {
+                      "description": "The stage of one or more questions.",
+                      "type": "string"
+                    }
+                  },
+                  "repeat": {
+                    "description": "Only on the part that adds the designs: how each design is named.",
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "description": "The name of each design, with {kind} and {id}. Default: {kind} ({id}).",
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "title",
+                  "stages"
+                ]
+              }
+            }
+          }
+        },
+        "look": {
+          "description": "How the page looks. All keys are optional.",
+          "type": "object",
+          "properties": {
+            "layout": {
+              "description": "How the page is laid out. card (default): a card, with the route outline at the left on a wide screen. focus: one question, large, in the middle; the route is behind a button in the header (for phones and kiosks); the help is under the answers, in the disclosure. document: all parts of the route on one long page; a part that is done is one line, and the question is in its part (for people who print the page). The help panel (help: panel) is only for card.",
+              "enum": [
+                "card",
+                "focus",
+                "document"
+              ]
+            },
+            "help": {
+              "description": "Where the help of a question goes. inline (default): in the card. tips: \"Why we ask\" and its source go into the \"?\" tip of the title. panel: \"Why we ask\", \"Before you answer\", the lenses and the details are in a panel at the right of the card on a screen of 1280 pixels or more; a narrower screen shows them as inline.",
+              "enum": [
+                "inline",
+                "tips",
+                "panel"
+              ]
+            },
+            "density": {
+              "description": "How much room there is around the questions and the fields. comfortable (default) or compact.",
+              "enum": [
+                "comfortable",
+                "compact"
+              ]
+            },
+            "theme": {
+              "description": "The colours, the corners and the font. All keys are optional.",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "light (default), dark, or auto: auto follows the light or dark setting of the system of the user. A printed record is always light.",
+                  "enum": [
+                    "light",
+                    "dark",
+                    "auto"
+                  ]
+                },
+                "accent": {
+                  "description": "The colour of the main button, the links and the selected option, as \"#RRGGBB\" or \"#RGB\" in quotes (in YAML, # starts a comment). White text on it must have a contrast of 4.5 to 1 or more, so use a dark or middle colour. The light and dark tints are made from it.",
+                  "type": "string"
+                },
+                "surface": {
+                  "description": "The page behind the card. sand (default) or white.",
+                  "enum": [
+                    "sand",
+                    "white"
+                  ]
+                },
+                "corners": {
+                  "description": "The radius of the card corners in pixels: a whole number from 0 (square) to 16. Default 8. Boxes and fields get three quarters and half of it.",
+                  "type": "number"
+                },
+                "font": {
+                  "description": "Font names, split by commas, or a list of font names, to use before the default fonts. For example: Segoe UI, Arial. The font must be on the computer of the user: the file does not contain fonts."
+                }
+              }
+            },
+            "logo": {
+              "description": "A logo above the title: a picture file next to the sidecar, for example logo.svg (PNG, SVG, JPEG, WebP or GIF, at most 512 KB), or a map with \"file\" and \"alt\". The build puts it into the HTML file. It shows 32 pixels high.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "description": "The picture file of the logo, next to the sidecar, for example logo.svg.",
+                      "type": "string"
+                    },
+                    "alt": {
+                      "description": "What the logo says, for people who cannot see it, for example the name of the company. Without it, the logo is decoration.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "export": {
+          "description": "Which export buttons the result page shows next to \"Copy record\".",
+          "type": "object",
+          "properties": {
+            "explicitActions": {
+              "description": "The list of export actions. Use [] for none. \"submit\" adds a Submit button and needs the \"submit\" key below.",
+              "type": "array",
+              "items": {
+                "description": "One export action.",
+                "enum": [
+                  "print",
+                  "download-markdown",
+                  "copy",
+                  "submit"
+                ]
+              }
+            },
+            "submit": {
+              "description": "For a wizard that runs inside another page: the Submit button sends the result to that page (postMessage), and the page saves it. Needs \"submit\" in explicitActions.",
+              "type": "object",
+              "properties": {
+                "targetOrigin": {
+                  "description": "The origin of the page that embeds the wizard, for example https://example.sharepoint.com (no path after the host). Use '*' for any page.",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "The text of the button. Default: Submit.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "targetOrigin"
+              ]
+            }
+          },
+          "required": [
+            "explicitActions"
+          ]
+        },
+        "adr": {
+          "description": "Texts for the decision record.",
+          "type": "object",
+          "properties": {
+            "scopeBoundary": {
+              "description": "What the record covers and what it does not.",
+              "type": "string"
+            },
+            "decisionContext": {
+              "description": "Lines for the context part.",
+              "type": "array",
+              "items": {
+                "description": "One line.",
+                "type": "string"
+              }
+            },
+            "tradeOffReview": {
+              "description": "Lines for the trade-off part.",
+              "type": "array",
+              "items": {
+                "description": "One line.",
+                "type": "string"
+              }
+            },
+            "deliveryReview": {
+              "description": "Lines for the delivery part.",
+              "type": "array",
+              "items": {
+                "description": "One line.",
+                "type": "string"
+              }
+            },
+            "governanceReview": {
+              "description": "Lines for the governance part.",
+              "type": "array",
+              "items": {
+                "description": "One line.",
+                "type": "string"
+              }
+            },
+            "sources": {
+              "description": "The references.",
+              "type": "array",
+              "items": {
+                "description": "One reference.",
+                "type": "string"
+              }
+            },
+            "routeActions": {
+              "description": "Next actions for each result, by terminal action.",
+              "type": "object",
+              "additionalProperties": {
+                "description": "The actions for this result, as a list.",
+                "type": "array",
+                "items": {
+                  "description": "One action.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "scopeBoundary",
+            "decisionContext",
+            "tradeOffReview",
+            "deliveryReview",
+            "governanceReview",
+            "sources"
+          ]
+        },
+        "formalHandoff": {
+          "description": "Free information about the handover to the formal decision. The guide does not use it."
+        },
+        "glossary": {
+          "description": "Terms and what they mean. The page marks a term with a dotted line the first time it is on a page, and a click shows the meaning. A term matches in any case, as a whole word.",
+          "type": "object",
+          "additionalProperties": {
+            "description": "What the term means: a text, or a map with \"text\", \"source\" and \"also\".",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "description": "What the term means. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Where the meaning comes from, for example a law and its article. It shows under the meaning.",
+                    "type": "string"
+                  },
+                  "also": {
+                    "description": "Other forms of the term that are marked too, for example the singular.",
+                    "type": "array",
+                    "items": {
+                      "description": "One other form of the term.",
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              }
+            ]
+          }
+        },
+        "language": {
+          "description": "The language of the built-in words (Next, Back, Copy record, ...). Default: en. Words in \"labels\" still win. Dates and numbers follow the system of the user.",
+          "type": "string",
+          "examples": [
+            "en",
+            "da",
+            "sv",
+            "nb",
+            "de"
+          ]
+        },
+        "labels": {
+          "description": "Other words for the built-in buttons and headings, for example \"next: Continue\". A heading or a note can be an empty text (\"\"): then the page leaves it out. That works for: noChecks, noAnswers, noPreferred, kept, selectHint, proposedNote, nextStep, reasons, openItems, designs, answers, moreCanFollow.",
+          "type": "object",
+          "additionalProperties": {
+            "description": "The word to show.",
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "model",
+        "presentation",
+        "replay",
+        "questions",
+        "results"
+      ]
+    }
+  }
+}
