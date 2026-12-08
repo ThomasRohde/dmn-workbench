@@ -824,13 +824,14 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     };
 
     const go = () => {
-      showProblems = true;
+      // A step that is complete draws the next page at once (in wizard.next): that page starts without problems.
+      showProblems = false;
       const out = wizard.next();
       if (out.ok) {
-        showProblems = false;
         notice = '';
         return;
       }
+      showProblems = true;
       const path = openProblem();
       const target = () => (path ? find(`[data-field="${esc(path)}"] :is(input, select, textarea)`) : null) ?? find('[aria-invalid="true"]') ?? other;
       redraw(target);

@@ -814,6 +814,9 @@ try {
     const note = nav.locator('.wz-step [data-block="note"]');
     // no answer yet: null != "Student" is true, null = "Student" is not
     assert.equal(await score.isVisible(), true);
+    // a new step starts without problems: "Fill in this field" shows only after Next on this step
+    assert.equal(await nav.locator('.wz-step [aria-invalid="true"]').count(), 0);
+    assert.doesNotMatch(await score.innerText(), /Fill in this field/);
     assert.equal(await note.isVisible(), false);
     const form = await nav.locator('.wz-step form').elementHandle();
     await nav.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: 'Student' }).click();
