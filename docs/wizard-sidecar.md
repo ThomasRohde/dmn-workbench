@@ -928,13 +928,14 @@ The names in a condition:
 - In the condition of a block: on a step with one input, the fields of that input alone. On a step with `inputs`, the inputs only.
 - A name of a field wins over the name of an input.
 
-A condition reads the answers as the user gives them. A number field is a number. A date is a text such as `"2026-03-01"`: compare it with another text in the same form (`start date >= "2026-01-01"`), or use `date(start date)`.
+A condition reads the answers as the user gives them. A number field is a number. A date is a text such as `"2026-03-01"`: compare it with another text in the same form (`start date >= "2026-01-01"`), or use `date(start date)`. A field with no answer is null, so `monthly income = null` is true until the user gives the income.
 
 The rules of a hidden field:
 
 - A condition only shows or hides. It never sets a value, and it never reads a decision.
 - A hidden field sends null to the model: it is not given. The record, the Submit message and "Your answers" do not show it. The value that the user typed stays, so the field has it again when it shows again.
 - `required` counts only while the field shows.
+- `value.showIf` on an input with fields hides the whole input, also its fields in sections.
 - A hidden field reads as null for each condition. So a field whose condition names a hidden field is hidden too, when its condition is not true with null.
 - The model must work when a hidden field is null. Test the model with the field empty.
 
