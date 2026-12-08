@@ -15413,7 +15413,7 @@ function analyzeTable(model, elementId, options = {}) {
 }
 
 // ../engine/src/index.ts
-var ENGINE_VERSION = "1.15.0";
+var ENGINE_VERSION = "1.16.0";
 
 // ../wizard/src/image-files.ts
 import { readFileSync, realpathSync, statSync } from "node:fs";
@@ -15711,6 +15711,8 @@ var da = {
   copy: "Kopi\xE9r opsummering",
   copied: "Kopieret.",
   copyManual: "Kopiering er blokeret her. Teksten nedenfor er markeret: tryk Ctrl+C (eller Cmd+C) for at kopiere den.",
+  copyConfluence: "Kopi\xE9r til Confluence",
+  copiedConfluence: "Kopieret som en tabel. Inds\xE6t den p\xE5 en Confluence-side.",
   download: "Hent Markdown",
   downloadBlocked: "Hvis hentningen ikke starter, s\xE5 kopi\xE9r teksten nedenfor.",
   print: "Udskriv",
@@ -15882,6 +15884,8 @@ var de = {
   copy: "Protokoll kopieren",
   copied: "Kopiert.",
   copyManual: "Das Kopieren ist hier gesperrt. Der Text unten ist markiert: Dr\xFCcken Sie Strg+C (oder Cmd+C), um ihn zu kopieren.",
+  copyConfluence: "F\xFCr Confluence kopieren",
+  copiedConfluence: "Als Tabelle kopiert. F\xFCgen Sie sie in eine Confluence-Seite ein.",
   download: "Markdown herunterladen",
   downloadBlocked: "Wenn der Download nicht startet, kopieren Sie den Text unten.",
   print: "Drucken",
@@ -16053,6 +16057,8 @@ var nb = {
   copy: "Kopier oppsummeringen",
   copied: "Kopiert.",
   copyManual: "Kopiering er blokkert her. Teksten nedenfor er markert: trykk Ctrl+C (eller Cmd+C) for \xE5 kopiere den.",
+  copyConfluence: "Kopier for Confluence",
+  copiedConfluence: "Kopiert som en tabell. Lim den inn p\xE5 en Confluence-side.",
   download: "Last ned Markdown",
   downloadBlocked: "Hvis nedlastingen ikke starter, kopier teksten nedenfor.",
   print: "Skriv ut",
@@ -16224,6 +16230,8 @@ var sv = {
   copy: "Kopiera sammanst\xE4llningen",
   copied: "Kopierat.",
   copyManual: "Kopiering \xE4r blockerad h\xE4r. Texten nedan \xE4r markerad: tryck Ctrl+C (eller Cmd+C) f\xF6r att kopiera den.",
+  copyConfluence: "Kopiera f\xF6r Confluence",
+  copiedConfluence: "Kopierat som en tabell. Klistra in den p\xE5 en Confluence-sida.",
   download: "H\xE4mta Markdown",
   downloadBlocked: "Om h\xE4mtningen inte startar, kopiera texten nedan.",
   print: "Skriv ut",
@@ -16410,6 +16418,8 @@ var DEFAULT_LABELS = {
   copy: "Copy record",
   copied: "Copied.",
   copyManual: "Copy is blocked here. The text below is selected: press Ctrl+C (or Cmd+C) to copy it.",
+  copyConfluence: "Copy for Confluence",
+  copiedConfluence: "Copied as a table. Paste it into a Confluence page.",
   download: "Download Markdown",
   downloadBlocked: "If the download does not start, copy the text below.",
   print: "Print",
@@ -16887,6 +16897,7 @@ var UI_ICONS = {
   trash: "M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.5 9h6l.5-9M6.8 7.2v3.6M9.2 7.2v3.6",
   wand: "M2.5 13.5 9.5 6.5M11 2.5v2M10 3.5h2M13 7v2M12 8h2M5.5 2.5v1.6M4.7 3.3h1.6",
   text: "M3 4h10M3 8h10M3 12h6",
+  table: "M2.5 3.5h11v9h-11zM2.5 6.5h11M6.5 6.5v6",
   send: "M13.5 2.5 7 9M13.5 2.5 9.5 13.5 7 9 2.5 6.5z"
 };
 var CIRCLE = "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z";
@@ -17447,7 +17458,7 @@ function pageCss(look) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.15.0";
+var WIZARD_VERSION = "1.16.0";
 
 // ../wizard/src/submit.ts
 var SUBMIT_TIMEOUT_MIN_MS = 1e3;
@@ -17480,7 +17491,7 @@ var ROUTE_TEXTS = ["here", "notApproved", "empty", "compared", "preferred", "mit
 var ROUTE_KEYS_NOT_USED = ["title", "boundary", "nodes"];
 var PRESENTATION_TEXTS = ["title", "intro", "disclaimer", "helpDisclosure", "whyTitle", "sourceLabel", "conditionsTitle", "back", "restart"];
 var ADR_LISTS = ["decisionContext", "tradeOffReview", "deliveryReview", "governanceReview", "sources"];
-var EXPORT_ACTIONS = ["print", "download-markdown", "copy", "submit"];
+var EXPORT_ACTIONS = ["print", "download-markdown", "copy", "submit", "copy-confluence"];
 var GUIDED_KEYS = [
   "schemaVersion",
   "mode",
@@ -19904,9 +19915,11 @@ function findImportedModels(dmnText, dmnPath, otherFiles = [], allow = () => tru
   return out;
 }
 var sha256 = (text) => `'sha256-${createHash("sha256").update(text, "utf8").digest("base64")}'`;
-var safeScript = (js) => js.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
+var safeScript = (js) => js.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 var escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-var PAGE_CSS = `html,body{margin:0;min-height:100%;background:#F6F4F2}body{min-height:100vh}#wizard-root{min-height:100vh}#wizard-root>.wz{min-height:100vh}.wz-boot-error,noscript{display:block;max-width:560px;margin:48px auto;padding:16px;font:16px/24px system-ui,sans-serif;color:#B3261E}`;
+var BOOT_CSS = `.wz-boot-error,noscript{display:block;max-width:560px;margin:48px auto;padding:16px;font:16px/24px system-ui,sans-serif;color:#B3261E}`;
+var PAGE_CSS = `html,body{margin:0;min-height:100%;background:#F6F4F2}body{min-height:100vh}#wizard-root{min-height:100vh}#wizard-root>.wz{min-height:100vh}${BOOT_CSS}`;
+var FLOW_PAGE_CSS = `html,body{margin:0;background:#F6F4F2}${BOOT_CSS}`;
 var PLACEHOLDER_BASE = /^__[A-Z0-9_]+__\/?$/;
 var isFullAddress = (base) => /^https?:\/\/[^/]/i.test(base);
 function scriptBaseProblem(base) {
@@ -19925,7 +19938,8 @@ function wizardScriptFiles(assets, scriptBaseUrl = "") {
   return [file("engine", assets.engineIife), file("runtime", assets.runtimeJs)];
 }
 function buildWizardHtml(bundle, assets, options = {}) {
-  const css = PAGE_CSS + pageCss(bundle.sidecar?.look) + WIZARD_CSS;
+  const confluence = options.target === "confluence";
+  const css = (confluence ? FLOW_PAGE_CSS : PAGE_CSS) + pageCss(bundle.sidecar?.look) + WIZARD_CSS;
   const data = JSON.stringify(bundle).replace(/</g, "\\u003c");
   const title = bundle.sidecar?.presentation?.title ?? bundle.meta.modelFile ?? "Wizard";
   let scriptSrc;
@@ -19947,7 +19961,8 @@ function buildWizardHtml(bundle, assets, options = {}) {
     '<html lang="en">',
     "<head>",
     '<meta charset="utf-8">',
-    `<meta http-equiv="Content-Security-Policy" content="${csp}">`,
+    // In the HTML macro of Confluence the frame of the macro isolates the wizard, and the tag would block the script of the macro.
+    ...confluence ? [] : [`<meta http-equiv="Content-Security-Policy" content="${csp}">`],
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="referrer" content="no-referrer">',
     '<meta name="generator" content="DMN Workbench wizard">',
@@ -19998,6 +20013,9 @@ async function compileWizard(input) {
   if (input.scriptBaseUrl && !external) return fail('"scriptBaseUrl" is only for scripts: "external".', "scriptBaseUrl");
   const baseProblem = scriptBaseProblem(input.scriptBaseUrl ?? "");
   if (baseProblem) return fail(baseProblem, "scriptBaseUrl");
+  if (input.target !== void 0 && input.target !== "standard" && input.target !== "confluence") return fail(`"target" must be "standard" or "confluence", but it is ${JSON.stringify(input.target)}.`, "target");
+  const confluence = input.target === "confluence";
+  if (confluence && external) return fail('A build for Confluence has its scripts inline: the HTML macro takes one file. Leave out "scripts": "external".', "scripts");
   if (input.builtAt !== void 0 && (typeof input.builtAt !== "string" || !input.builtAt.trim())) return fail('"builtAt" must be text that is not empty: "inputs", "now", "none" or a time.', "builtAt");
   const readFiles = [];
   let sidecarText = input.sidecarText;
@@ -20030,9 +20048,16 @@ async function compileWizard(input) {
   if (pictures.problems.length) return { ok: false, mode: checked.mode, problems: [...checked.problems, ...pictures.problems] };
   readFiles.push(...pictures.read);
   const builtAt = builtAtOf(input.builtAt, readFiles);
+  const problems = [...checked.problems];
+  let sidecar = checked.sidecar ?? null;
+  if (confluence) {
+    const changed = forConfluence(sidecar);
+    sidecar = changed.sidecar;
+    problems.push(...changed.problems);
+  }
   const bundle = {
     mode: checked.mode,
-    sidecar: checked.sidecar ?? null,
+    sidecar,
     dmnXml: dmnText,
     ...imports.length ? { imports } : {},
     ...Object.keys(pictures.images).length ? { images: pictures.images } : {},
@@ -20043,8 +20068,8 @@ async function compileWizard(input) {
     }
   };
   const assets = input.assets ?? await loadWizardAssets();
-  const html = buildWizardHtml(bundle, assets, external ? { scripts: "external", scriptBaseUrl: input.scriptBaseUrl } : {});
-  const result = { ok: true, mode: checked.mode, problems: checked.problems, html, bytes: Buffer.byteLength(html, "utf8") };
+  const html = buildWizardHtml(bundle, assets, external ? { scripts: "external", scriptBaseUrl: input.scriptBaseUrl } : confluence ? { target: "confluence" } : {});
+  const result = { ok: true, mode: checked.mode, problems, html, bytes: Buffer.byteLength(html, "utf8") };
   if (external) result.scripts = wizardScriptFiles(assets, input.scriptBaseUrl);
   if (input.outPath) {
     const folder2 = dirname(resolve2(input.outPath));
@@ -20058,6 +20083,19 @@ async function compileWizard(input) {
   }
   return result;
 }
+function forConfluence(sidecar) {
+  const copy = sidecar ? JSON.parse(JSON.stringify(sidecar)) : {};
+  const exp = { ...copy.export ?? {} };
+  const before2 = Array.isArray(exp.explicitActions) ? exp.explicitActions : [];
+  const problems = [];
+  const path = "export.explicitActions";
+  if (before2.includes("submit")) problems.push({ severity: "warning", path, message: 'A build for Confluence has no Submit: no page listens to it in the HTML macro. Users keep the result with "Copy for Confluence".' });
+  const kept = before2.filter((a) => a !== "submit" && a !== "print");
+  exp.explicitActions = kept.includes("copy-confluence") ? kept : [...kept, "copy-confluence"];
+  delete exp.submit;
+  copy.export = exp;
+  return { sidecar: copy, problems };
+}
 export {
   COMPILER_API_VERSION,
   WIZARD_VERSION,
@@ -20065,11 +20103,13 @@ export {
   buildWizardHtml,
   compileWizard,
   findImportedModels,
+  forConfluence,
   formatProblems,
   loadWizardAssets,
   readImageFiles,
   readOverrides,
   readWizardImages,
+  safeScript,
   scriptBaseProblem,
   validateWizard,
   wizardScriptFiles
