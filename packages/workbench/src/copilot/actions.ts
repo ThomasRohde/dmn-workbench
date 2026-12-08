@@ -678,7 +678,7 @@ export function actionPrompt(s: State, a: CopilotAction, t: Target, typed = '', 
   if (typed.trim()) parts.push('"""\n' + typed.trim() + '\n"""');
   parts.push(focusText(s, t));
   const wizard = isWizardPlace(t.place);
-  parts.push(contextText(s, { elementId: noElement(t.place) ? null : t.elementId, caseIndex: t.caseIndex, wizard }));
+  parts.push(contextText(s, { elementId: noElement(t.place) ? null : t.elementId, caseIndex: t.caseIndex, wizard, sidecarMap: t.place === 'wizardPart' }));
   parts.push(howToAnswer(a.expects, ref), HOW);
   if (wizard) parts.push(HOW_WIZARD);
   return parts.join('\n\n');

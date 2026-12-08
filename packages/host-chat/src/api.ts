@@ -1,7 +1,7 @@
 /** Host adapter for the shared workbench. Only this package's browser build imports it. */
 import { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
-import { buildSnapshot, chatName, diskChangedShown, editorLoaded, hasAsk, leaveModel, openModelPath, parseDmn, refreshFiles, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
+import { buildSnapshot, wizardContextText, chatName, diskChangedShown, editorLoaded, hasAsk, leaveModel, openModelPath, parseDmn, refreshFiles, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
   type AgentRequest, type ExportKind, type ExportResult, type FileEntry, type HostApi, type ServerEvents, type ServerInfo, type WizardBuild } from '@dmn-workbench/workbench/host';
 import { snapshotAnswer } from '@dmn-workbench/host-core/snapshot';
 import { version } from '../package.json';
@@ -163,10 +163,18 @@ function showDestination() {
   document.getElementById('host-source')!.textContent =
     (attachment.loan ? 'Save writes the loan practice copy to ' : 'Save writes to ') + attachment.destination;
 }
-async function publishEditor() {
-  if (app.getHostCapabilities()?.updateModelContext) await app.updateModelContext({
-    content: [{ type: 'text', text: 'DMN Workbench file ' + attachment.model + ', editorId ' + attachment.editorId }],
-  });
+/**
+ * The context of the model in the chat: the open file and its editor, and what the user picked in the Wizard view. The
+ * host sends the last one with the next message of the user. An update that says the same is not sent again.
+ */
+let published = '';
+async function publishEditor(snapshot?: ReturnType<typeof buildSnapshot>) {
+  if (!app.getHostCapabilities()?.updateModelContext) return;
+  const file = 'DMN Workbench file ' + attachment.model + ', editorId ' + attachment.editorId;
+  const wizard = wizardContextText(snapshot ?? buildSnapshot());
+  if (file + '\n' + wizard === published) return;
+  published = file + '\n' + wizard;
+  await app.updateModelContext({ content: [{ type: 'text', text: file }, ...(wizard ? [{ type: 'text' as const, text: wizard }] : [])] });
 }
 // Start the handshake after module evaluation, once the shared UI has installed its error handling.
 let connection: Promise<void> | undefined;
@@ -412,11 +420,13 @@ function tellPage(path: string) {
   if (saving()) { setTimeout(() => tellPage(path), 300); return; }
   handlers?.onFileChanged(path, 0);
 }
-export const pushState = async () => {
+export const pushState = async (snapshot?: unknown) => {
   noteWarning();
   // The first list had only the model that the user chose. Now that it is open, the page gets the whole folder.
   if (!listedFolder && openModelPath()) { listedFolder = true; void refreshFiles(); }
   await follow();
+  // a new pick in the Wizard view goes to the context of the chat
+  if (attachment) await publishEditor(snapshot as ReturnType<typeof buildSnapshot> | undefined).catch(() => { /* the context is extra: the tools still give the selection */ });
 };
 export const hasVersion = () => false;
 /** A new model in the folder of the open model. The server never replaces a file here. */

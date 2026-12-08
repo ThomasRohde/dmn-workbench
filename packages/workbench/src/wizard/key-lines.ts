@@ -92,3 +92,43 @@ export function numberedLines(text: string, from: number, to: number, max = 40):
   if (to > last) out.push(`      (${to - last} more lines)`);
   return out;
 }
+
+export interface KeyRange { path: string; from: number; to: number }
+
+/**
+ * The keys of the sidecar with their lines, to `depth` levels (a list entry counts as a level): a map of a long
+ * sidecar, so that a request does not need the whole text. At most `max` keys; null when the text is not YAML.
+ */
+export function keyMap(text: string, depth = 2, max = 200): { keys: KeyRange[]; more: number } | null {
+  const counter = new LineCounter();
+  const doc = parseDocument(text, { lineCounter: counter, uniqueKeys: false, merge: false });
+  if (doc.errors.length) return null;
+  const line = (offset: number) => counter.linePos(offset).line;
+  const lastLine = (end: number) => { let at = end; while (at > 0 && /\s/.test(text[at - 1])) at--; return line(Math.max(0, at - 1)); };
+  const keys: KeyRange[] = [];
+  let more = 0;
+  const add = (path: string, start: number, end: number) => { if (keys.length < max) keys.push({ path, from: line(start), to: Math.max(line(start), lastLine(end)) }); else more++; };
+  const walk = (node: unknown, path: string, level: number) => {
+    if (level > depth) return;
+    if (isMap(node)) {
+      for (const p of node.items) {
+        if (!isPair(p) || !isScalar(p.key)) continue;
+        const key = p.key as YamlNode, value = p.value as YamlNode | null;
+        const start = key.range?.[0] ?? 0;
+        const at = join(path, String(p.key.value));
+        add(at, start, value?.range?.[1] ?? key.range?.[1] ?? start);
+        walk(value, at, level + 1);
+      }
+    } else if (isSeq(node)) {
+      node.items.forEach((item, i) => {
+        const range = (item as YamlNode | null)?.range;
+        if (!range) return;
+        const at = join(path, i);
+        add(at, range[0], range[1]);
+        walk(item, at, level + 1);
+      });
+    }
+  };
+  walk(doc.contents, '', 1);
+  return { keys, more };
+}

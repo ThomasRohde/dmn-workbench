@@ -1,6 +1,6 @@
 /** The lines of one key of the sidecar: the Wizard view marks them for a picked part, and a request gets them. */
 import { describe, expect, it } from 'vitest';
-import { keyLines, numberedLines } from '../src/wizard/key-lines';
+import { keyLines, keyMap, numberedLines } from '../src/wizard/key-lines';
 
 const TEXT = [
   'schemaVersion: 1',            // 1
@@ -40,5 +40,27 @@ describe('keyLines', () => {
   it('numbers the lines', () => {
     expect(numberedLines(TEXT, 4, 5)).toEqual(['    4      title: How much?', '    5      help: >-']);
     expect(numberedLines(TEXT, 1, 16, 2)).toEqual(['    1  schemaVersion: 1', '    2  questions:', '      (14 more lines)']);
+  });
+});
+
+describe('keyMap', () => {
+  it('lists the keys of two levels with their lines', () => {
+    expect(keyMap(TEXT)).toEqual({
+      keys: [
+        { path: 'schemaVersion', from: 1, to: 1 },
+        { path: 'questions', from: 2, to: 10 },
+        { path: 'questions.amount', from: 3, to: 10 },
+        { path: 'steps', from: 12, to: 16 },
+        { path: 'steps[0]', from: 13, to: 15 },
+        { path: 'steps[1]', from: 16, to: 16 },
+      ],
+      more: 0,
+    });
+  });
+  it('stops at the most keys and counts the rest', () => {
+    expect(keyMap(TEXT, 3, 4)).toMatchObject({ keys: { length: 4 }, more: 8 });
+  });
+  it('gives null for a text that is not YAML', () => {
+    expect(keyMap('a: [1, 2')).toBeNull();
   });
 });

@@ -63,6 +63,9 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
     const lines = (await st()).sidecar.split('\n');
     check('a click on the title of a question shows its line in the sidecar on the tool bar', /^Line \d+ · title$/.test(where) && /^\s+title:/.test(lines[line - 1] ?? '') && lines.slice(0, line).reverse().find(l => /^  \S/.test(l))?.trim() === `${question}:`, where);
     check('the editor marks that line, and the page did not change', /title:/.test(await text('.sc-editor .cm-line.sc-picked')) && (await inFrame('.wz-question').getAttribute('data-question')) === question);
+    await page.waitForTimeout(400);
+    const picked = (await action('get_selection')).result?.wizard;
+    check('get_selection gives the assistant the picked part with its path, its lines and the page', picked?.picked?.[0]?.path === `questions.${question}.title` && picked.picked[0].lines === String(line) && new RegExp(`^ +${line}  +title: `).test(picked.picked[0].text) && picked.page === `question “${question}”`, JSON.stringify(picked)?.slice(0, 300));
     await frame.locator('.wz-options [data-option]').first().click({ modifiers: ['Shift'] });
     await page.waitForTimeout(250);
     check('Shift and a click on an answer adds it to the selection, and does not answer', /^2 parts/.test(await text('[data-pick-where]')) && (await inFrame('.wz-question').getAttribute('data-question')) === question, await text('[data-pick-where]'));
@@ -128,6 +131,14 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
     await page.click('[data-back-to-mine]');
     await page.waitForTimeout(500);
     check('"Back to my answers" brings the own route back', (await inFrame('.wz-question').getAttribute('data-question')) === third && (await count('[data-sample-route]')) === 0);
+    // the assistant shows a key with select {sidecarPath}: it marks it, and it never changes the answers
+    const away = (await action('select', { sidecarPath: 'questions.gate-feasibility' })).result ?? {};
+    await page.waitForTimeout(300);
+    check('select {sidecarPath} for a key of another page gives the note, and the page stays', away.shownInPreview === false && /^\d+-\d+$/.test(away.lines) && (await count('[data-cursor-away]')) === 1 && (await inFrame('.wz-question').getAttribute('data-question')) === third, JSON.stringify(away).slice(0, 200));
+    const here = (await action('select', { sidecarPath: `questions.${third}.title` })).result ?? {};
+    await page.waitForTimeout(300);
+    check('select {sidecarPath} for a key of the page picks it in the preview, with the tool bar', here.shownInPreview === true && /^Line \d+ · title$/.test(await text('[data-pick-where]')) && (await frame.locator(`[data-wb-picked][data-src="questions.${third}.title"]`).count()) === 1 && (await count('[data-cursor-away]')) === 0, JSON.stringify(here).slice(0, 200));
+    await page.click('[data-pick-clear]');
     await page.click('[data-follow]');
     await clickLine(/^  gate-feasibility:/);
     check('with "Follow the cursor" off, the cursor gives no note', (await count('[data-cursor-away]')) === 0);

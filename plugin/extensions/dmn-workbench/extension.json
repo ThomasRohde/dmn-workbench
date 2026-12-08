@@ -23,7 +23,7 @@
         },
         {
           "name": "get_selection",
-          "description": "[Explain] Returns what the user has selected in the workbench: the element (with its full decision table or FEEL expression) and the test case (inputs, expected results and the values the engine gave). Use it when the user says \"this decision\", \"this table\" or \"this case\"."
+          "description": "[Explain] Returns what the user has selected in the workbench: the element (with its full decision table or FEEL expression) and the test case (inputs, expected results and the values the engine gave). Use it when the user says \"this decision\", \"this table\" or \"this case\". While the Wizard view is open, \"wizard\" says what it shows: the page of the preview, the parts that the user picked there (each with its sidecar path, its text on the screen, and its lines of the sidecar with their numbers), the answers that lead to the page, and the key at the cursor of the sidecar text. Use it when the user says \"this text\", \"this question\" or \"this part of the wizard\"."
         },
         {
           "name": "get_element",
@@ -182,10 +182,31 @@
               "testCase": {
                 "type": "string",
                 "description": "Name of a test case."
+              },
+              "sidecarPath": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "integer"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "description": "A key of the wizard sidecar, as a text (\"questions.amount.title\", \"steps[0].fields.age.label\") or as a list ([\"steps\", 0, \"title\"]). get_selection and get_wizard_sidecar give the paths."
               }
             }
           },
-          "description": "[Explain] Selects an element and/or a test case in the workbench, so that the user sees what you talk about. It changes nothing in the model."
+          "description": "[Explain] Selects an element and/or a test case in the workbench, or shows a key of the wizard sidecar, so that the user sees what you talk about. It changes nothing in the model or the sidecar. With \"sidecarPath\" the Wizard view opens, shows the lines of the key, and picks its part in the preview when the page of the preview shows it. It never changes the answers of the user or the page: when the page does not show the key, a note offers the user to go there. The answer has the lines of the key and \"shownInPreview\"."
         },
         {
           "name": "validate_model",
@@ -938,7 +959,45 @@
         },
         {
           "name": "get_wizard_sidecar",
-          "description": "[Explain] Returns the wizard of the open model: the text of its YAML sidecar (<name>.wizard.yaml, with unsaved changes), the mode (form: the steps come from the input data; guided: an intake decision of the model drives the questions), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. Call it before you write or change a sidecar. The skill wizard-sidecar says which key to use for what the user wants (route parts, tips, a glossary, displays and icons, blocks, showIf, the look, the language, Submit, the contract basic). A model without a sidecar still gives a form wizard."
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "integer"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "description": "Optional: the path of one key, as a text (\"questions.amount\") or as a list ([\"steps\", 0]). The answer has its lines with their numbers. A key that the sidecar does not have yet gets \"inSidecar\": false and the nearest key that it has."
+              },
+              "lines": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                ],
+                "description": "Optional: a line or a range of lines, for example \"371-390\" or 371. At most 400 lines in one answer."
+              }
+            }
+          },
+          "description": "[Explain] Returns the wizard of the open model: the text of its YAML sidecar (<name>.wizard.yaml, with unsaved changes), the mode (form: the steps come from the input data; guided: an intake decision of the model drives the questions), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. Call it before you write or change a sidecar. The skill wizard-sidecar says which key to use for what the user wants (route parts, tips, a glossary, displays and icons, blocks, showIf, the look, the language, Submit, the contract basic). A model without a sidecar still gives a form wizard. \"lineCount\" is the number of lines of the sidecar. Give \"path\" for one key only, or \"lines\" for some lines only: the answer then has the numbered lines and the problems on them, not the whole text. Use that for a long sidecar, and for a part that the user picked (get_selection gives its path)."
         },
         {
           "name": "validate_wizard",

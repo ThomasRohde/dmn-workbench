@@ -15,7 +15,7 @@ import * as engine from '../engine';
 import * as api from '../api';
 import {
   useStore, getState, setState, checkWizard, editSidecar, createSidecar, jumpToSidecar, buildWizardFile, saveWizardRun, undo, redo, toast, openAsk, openFocus, openTypes, currentCase, isDirty,
-  type State, type WizardCheck,
+  setWizardPlace, wizardShown, type State, type WizardCheck,
 } from '../store';
 import { createSidecarEditor, type SidecarEditor } from '../sidecar-editor';
 import { helpAt, looseData, suggestionsAt, type KeyHelp } from '../wizard/complete';
@@ -726,6 +726,42 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   }, [preview, settled]);
   const page = form ? (!form.started ? 'the first screen' : form.atResult ? 'the result' : `step ${form.cursor + 1} of ${form.plan.steps.length}, “${form.step?.title ?? ''}”`) : guided ? (guided.atResult ? 'the result' : `question “${guided.current?.result.question?.key ?? ''}”`) : '';
 
+  // The assistant reads what the view shows and what the user picked (get_selection, and the context of a chat host).
+  const cursorKey = useMemo(() => {
+    if (!followAt || s.sidecar === null || proposedSidecar) return null;
+    const at = pathAt(s.sidecar, followAt.pos);
+    return at && at.length ? pathText(at) : null;
+  }, [followAt, s.sidecar, proposedSidecar]);
+  useEffect(() => {
+    setWizardPlace({ page: page || 'no page (the preview has a problem)', parts: picks.map(p => ({ path: p.path, text: p.text })), route: picks.length ? routeText() : [], cursor: cursorKey });
+  }, [page, picks, cursorKey, preview]);
+  useEffect(() => () => setWizardPlace(null), []);
+
+  /**
+   * The assistant asked to show a key (select {sidecarPath}). When the page shows it, the preview picks it, as a
+   * click of the user does; else the text shows the key and a note offers to go there. The answers and the page stay.
+   */
+  const shownAt = useRef(0);
+  useEffect(() => {
+    const ask = s.wizardShow, frame = preview.frame;
+    if (!ask || ask.at === shownAt.current || !frame || s.sidecar === null) return;
+    shownAt.current = ask.at;
+    const fits = frame.here(ask.path, true);
+    frame.here(null);
+    const part = fits ? frame.pick([ask.path]) : null;
+    if (part) {
+      setPicks([{ path: ask.path, text: part.text, box: part.box }]);
+      setPickScroll(n => n + 1);
+      setAway(null);
+    } else {
+      setPicks([]);
+      showSidecarPath(ask.path);
+      const place = placeOf(ask.path, guided, form);
+      setAway(place ? { path: ask.path, place } : null);
+    }
+    wizardShown(ask.at, !!part);
+  }, [s.wizardShow, preview.frame]);
+
   const testCase = currentCase(s);
   // The wizard has its own button "Use example values", on the first screen and on each step: the
   // example is the selected test case. That button is the one way to fill in test case values.
@@ -772,7 +808,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
           <button class="btn sm" data-back-to-mine onClick={backToMine}>Back to my answers</button>
         </p>
       )}
-      {away && follow && !sample && (
+      {away && !sample && (
         <p class="wv-away small" role="status" data-cursor-away>
           <span>The cursor is on <span class="mono">{away.path}</span>. This page does not show it.</span>
           <button class="btn sm ghost" data-show-place onClick={() => showPlace(away.path)}>Show it</button>

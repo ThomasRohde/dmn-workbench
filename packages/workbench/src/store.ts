@@ -21,6 +21,7 @@ import { findNode, decisionsOf, exprOf, neighbours, describeLogic, attachedTo, n
 import { applyOperations, describeChanges, type Change, type Operation } from './proposals';
 import { loadSidecar, validateWizard, type Problem, type Sidecar } from '@dmn-workbench/wizard';
 import { baseName, normalizeText, sidecarPathFor } from './wizard/files';
+import { keyLines, numberedLines } from './wizard/key-lines';
 import { applySidecarOperations, diffCounts, isSidecarOperation, lineDiff, nameChanges, renameInSidecar } from './wizard/sidecar-edit';
 import { formStarter, guidedStarter } from './wizard/starter';
 import { fieldsOfInput, modelFacts, resultValues } from './wizard/facts';
@@ -89,6 +90,18 @@ export interface ConfirmAction { label: string; kind?: 'primary' | 'danger'; run
 export interface Confirm { title: string; text: string; actions: ConfirmAction[] }
 interface Snapshot { model: DmnModel; tests: TestsDoc; sidecar: string | null; rev: number; label: string; key?: string; at: number }
 
+/** What the Wizard view shows, and what the user picked there. The assistant reads it with get_selection. */
+export interface WizardPlace {
+  /** The page of the preview, in words: question “amount”, step 2 of 4, the result. */
+  page: string;
+  /** The parts picked in the preview: the path of each one in the sidecar (null for a text from the model) and its text on the screen. */
+  parts: { path: string | null; text: string }[];
+  /** The answers that lead to the page, in words. */
+  route: string[];
+  /** The key at the cursor of the sidecar text, after the user put the cursor there. */
+  cursor: string | null;
+}
+
 export interface State {
   ready: boolean;
   info: api.ServerInfo | null;
@@ -156,6 +169,10 @@ export interface State {
   importsPanel: boolean;
   /** The decisions of imported models that have a column in the test rail (their ids). */
   railImported: string[];
+  /** What the Wizard view shows and what the user picked there. Null while the Wizard view is closed. */
+  wizardPlace: WizardPlace | null;
+  /** A key of the sidecar that the assistant asked to show (select {sidecarPath}). The Wizard view answers with wizardShown. */
+  wizardShow: { path: string; at: number } | null;
 }
 
 let state: State = {
@@ -166,6 +183,7 @@ let state: State = {
   proposal: null, acceptedNote: null, proposalOptions: [], decided: [], goTo: false, exportOpen: false, coverageOpen: false, sourcesEdit: null, editCase: null, railOpen: true, toast: null,
   ask: null, asks: [], answerOpen: false, confirm: null, help: false, flagged: null,
   imports: [], importIssues: [], importPaths: {}, importsRev: 0, importsPanel: false, railImported: [],
+  wizardPlace: null, wizardShow: null,
   engine: typeof __ENGINE__ === 'string' ? __ENGINE__ : 'real',
 };
 const listeners = new Set<() => void>();
@@ -177,6 +195,19 @@ export function setState(patch: Partial<State>) {
   listeners.forEach(l => l());
   schedulePush();
 }
+/** The Wizard view tells what it shows and what is picked. Only a real change goes to the state (and to the assistant). */
+export function setWizardPlace(place: WizardPlace | null) {
+  if (JSON.stringify(place) !== JSON.stringify(state.wizardPlace)) setState({ wizardPlace: place });
+}
+const showWaits = new Map<number, (shown: boolean) => void>();
+/** The Wizard view did what select {sidecarPath} asked: `shown` is true when the page of the preview shows the key. */
+export function wizardShown(at: number, shown: boolean) {
+  showWaits.get(at)?.(shown);
+  showWaits.delete(at);
+  if (state.wizardShow?.at === at) setState({ wizardShow: null });
+}
+let showCount = 0;
+
 // the theme changed (the choice of the user, or the system): draw again, so that the selector shows it
 onThemeChange(() => { listeners.forEach(l => l()); });
 export function useStore(): State {
@@ -1077,12 +1108,93 @@ export function buildSnapshot(s: State = state) {
     selection: model ? {
       element: selected ? describeElement(model, selected, true) : null,
       testCase: c ? { name: c.name, inputs: c.inputs, expect: c.expect, result: r?.pass === true ? 'pass' : r?.pass === false ? 'fail' : 'no expectation', values: r?.evaluation?.values ?? null } : null,
+      ...(s.wizardPlace ? { wizard: wizardSelection(s, s.wizardPlace) } : {}),
     } : null,
     tests: describeTests(s),
     wizard: model && s.filePath ? { sidecarFile: sidecarPathFor(s.filePath), hasSidecar: s.sidecar !== null } : null,
     proposal: s.proposal ? { id: s.proposal.id, title: s.proposal.title, status: 'waiting', ...(s.proposalOptions.length > 1 ? { alternatives: s.proposalOptions.map(p => p.title) } : {}) } : null,
     decidedProposals: s.decided,
   };
+}
+
+/**
+ * One key of the sidecar for the assistant: its path, its lines and the numbered text of those lines. A key that the
+ * sidecar does not have yet gets the nearest key around it; a text from the model has no path.
+ */
+export function sidecarPart(s: State, path: string | null, text?: string) {
+  const shown = text !== undefined ? { textOnScreen: text } : {};
+  if (!path) return { path: null, ...shown, comesFrom: 'a name in the model: the sidecar has no text for it yet' };
+  const l = s.sidecar !== null ? keyLines(s.sidecar, path) : null;
+  if (l?.exact) return { path, ...shown, lines: l.from === l.to ? `${l.from}` : `${l.from}-${l.to}`, text: numberedLines(s.sidecar!, l.from, l.to).join('\n') };
+  return { path, ...shown, inSidecar: false, note: 'The sidecar does not have this key yet: the wizard shows its default text. Add the key to change the text.', ...(l ? { nearestKey: { path: l.path, line: l.from } } : {}) };
+}
+
+const lineCount = (text: string) => text.replace(/\n$/, '').split('\n').length;
+/** A path of the sidecar as an agent gives it: "questions.amount.title", or a list such as ["steps", 0, "title"]. */
+function pathInput(v: unknown): string | null {
+  if (typeof v === 'string') return v.trim() || null;
+  if (Array.isArray(v) && v.length) return v.reduce<string>((out, k) => (typeof k === 'number' ? `${out}[${k}]` : out ? `${out}.${k}` : String(k)), '');
+  return null;
+}
+/**
+ * get_wizard_sidecar {path} or {lines}: only one key or a range of lines, with numbers, and the problems on those
+ * lines. Null when neither is given (then the answer is the whole sidecar).
+ */
+function sidecarRange(s: State, pathArg: unknown, linesArg: unknown) {
+  const path = pathInput(pathArg);
+  if (!path && (linesArg === undefined || linesArg === null || linesArg === '')) return null;
+  if (s.sidecar === null) throw new Error('This model has no sidecar yet. Call get_wizard_sidecar without "path" and "lines" for the names that a first sidecar can use.');
+  const total = lineCount(s.sidecar);
+  const check = checkWizard(s.model!, s.sidecar, s.filePath);
+  const base = { sidecarFile: s.filePath ? sidecarPathFor(s.filePath) : null, unsavedChanges: isDirty(s), mode: check.mode, lineCount: total };
+  const problemsIn = (from: number, to: number) => {
+    const list = check.problems.filter(p => p.line !== undefined && p.line >= from && p.line <= to).map(problemLine);
+    return list.length ? { problems: list } : {};
+  };
+  if (path) {
+    const part = sidecarPart(s, path);
+    const l = keyLines(s.sidecar, path);
+    if (!l) throw new Error(`The sidecar has no key on the path "${path}". Call get_wizard_sidecar without "path" for the whole text.`);
+    return { ...base, ...part, ...(l.exact ? problemsIn(l.from, l.to) : {}) };
+  }
+  const m = /^\s*(\d+)\s*(?:(?:-|to|\.\.)\s*(\d+))?\s*$/.exec(Array.isArray(linesArg) ? linesArg.join('-') : String(linesArg));
+  if (!m) throw new Error(`"lines" must be a line or a range of lines, for example "371" or "371-390". The sidecar has ${total} lines.`);
+  const from = Math.max(1, Number(m[1])), to = Math.min(total, Number(m[2] ?? m[1]));
+  if (from > total || to < from) throw new Error(`The sidecar has ${total} lines. Give lines from 1 to ${total}.`);
+  const most = 400;
+  return { ...base, lines: from === to ? `${from}` : `${from}-${Math.min(to, from + most - 1)}`, text: numberedLines(s.sidecar, from, to, most).join('\n'), ...problemsIn(from, to) };
+}
+
+/** The selection of the Wizard view, for get_selection: the page, the picked parts with their lines, and the key at the cursor. */
+function wizardSelection(s: State, w: WizardPlace) {
+  return {
+    sidecarFile: s.filePath ? sidecarPathFor(s.filePath) : null,
+    page: w.page,
+    ...(w.route.length ? { route: w.route } : {}),
+    picked: w.parts.map(p => sidecarPart(s, p.path, p.text)),
+    ...(w.cursor ? { cursor: sidecarPart(s, w.cursor) } : {}),
+    ...(w.parts.length ? {} : { note: 'Nothing is picked in the preview. The user picks a text with a click, an answer or a button with Alt and a click, and more parts with Shift and a click.' }),
+  };
+}
+
+/**
+ * A few lines for the chat of a chat host (the context of the model, sent with the next message of the user): what
+ * the user picked in the Wizard view, or where the cursor of the sidecar is. Empty when nothing is picked there.
+ */
+export function wizardContextText(snapshot: ReturnType<typeof buildSnapshot>): string {
+  const w = (snapshot.selection as { wizard?: ReturnType<typeof wizardSelection> } | null)?.wizard;
+  // only a pick or a cursor in the sidecar text: the Wizard view can stay open in a tile while the user works elsewhere
+  if (!w || (!w.picked.length && !w.cursor)) return '';
+  const where = (p: { path: string | null; lines?: string; inSidecar?: boolean }) =>
+    !p.path ? 'from a name in the model' : p.lines ? `${p.path}, ${p.lines.includes('-') ? 'lines' : 'line'} ${p.lines} of ${w.sidecarFile}` : `${p.path} (not in the sidecar yet)`;
+  const out = [`The user works in the Wizard view of DMN Workbench, on ${w.page}.`];
+  if (w.picked.length) {
+    out.push('Picked in the preview:');
+    for (const p of w.picked) out.push(`- “${(p.textOnScreen ?? '').slice(0, 120)}”: ${where(p)}`);
+  }
+  if (w.cursor) out.push(`The cursor of the sidecar text is on ${where(w.cursor)}.`);
+  out.push('When the user says "this", it means these parts. get_selection gives their lines with numbers; get_wizard_sidecar {path} gives one key.');
+  return out.join('\n');
 }
 
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1130,10 +1242,12 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
     case 'validate_wizard': { open(); return describeWizard(state, typeof input.sidecar === 'string' && input.sidecar.trim() ? input.sidecar : undefined); }
     case 'get_wizard_sidecar': {
       const model = open();
+      const part = sidecarRange(state, input.path, input.lines);
+      if (part) return part;
       const facts = modelFacts(model);
       const about = describeWizard(state);
       return {
-        ...about, unsavedChanges: isDirty(), sidecar: state.sidecar,
+        ...about, unsavedChanges: isDirty(), sidecar: state.sidecar, ...(state.sidecar !== null ? { lineCount: lineCount(state.sidecar) } : {}),
         note: state.sidecar === null ? 'This model has no sidecar yet. It still gives a form wizard with the names from the model. Propose a first sidecar with propose_change {sidecar: "<the full YAML text>"}.' : undefined,
         namesInTheModel: {
           decisions: facts.decisions, topDecision: facts.topDecision,
@@ -1216,8 +1330,33 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
     }
     case 'select': {
       const el = input.element ? needElement(open(), input.element) : undefined;
+      const path = pathInput(input.sidecarPath);
+      if (path) {
+        // check first: a wrong path changes nothing
+        open();
+        if (state.sidecar === null) throw new Error('This model has no sidecar yet, so there is no key to show.');
+        if (!keyLines(state.sidecar, path)) throw new Error(`The sidecar has no key on the path "${path}". get_wizard_sidecar gives the keys with their paths.`);
+      }
       if (el) openFocus(el.id);
       if (input.testCase !== undefined) { const i = state.tests.cases.findIndex(c => c.name === input.testCase); if (i < 0) throw new Error(`There is no test case with the name "${input.testCase}".`); selectCase(i); }
+      if (path) {
+        // The Wizard view marks the key in the text and picks its part in the preview, when the page shows it. It
+        // never changes the answers or the page: when the page does not show the key, a note offers to go there.
+        const at = ++showCount;
+        const shown = new Promise<boolean | null>(done => { showWaits.set(at, done); setTimeout(() => { showWaits.delete(at); done(null); }, 3000); });
+        setView('wizard');
+        setState({ wizardShow: { path, at } });
+        const inPreview = await shown;
+        const part = sidecarPart(state, path);
+        return {
+          ...part,
+          shownInPreview: inPreview === true,
+          note: inPreview === true ? 'The Wizard view marks the lines of the key, and the preview marks its part with the tool bar.'
+            : inPreview === false ? 'The Wizard view marks the lines of the key. The page of the preview does not show it now: a note under the preview offers to go there. The answers of the user stay as they are.'
+            : 'The Wizard view is open. The preview was not ready yet, so the key may not be marked.',
+          ...(el || input.testCase !== undefined ? { selection: buildSnapshot().selection } : {}),
+        };
+      }
       return buildSnapshot().selection;
     }
     default: {

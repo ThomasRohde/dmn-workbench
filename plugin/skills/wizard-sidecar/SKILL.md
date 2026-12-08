@@ -14,6 +14,11 @@ the logic. `build_wizard` makes `name.wizard.html`, one HTML file that runs alon
 
 1. Call `get_wizard_sidecar`. It gives the sidecar text, the mode, the problems, **the names in the
    model that a sidecar can refer to**, and a short reference of the format. Use those names exactly.
+   When the user talks about "this text" or "this question", call `get_selection` first: in the
+   Wizard view, `wizard.picked` has each part that the user picked in the preview, with its text on
+   the screen, its sidecar path and its lines. For a long sidecar, read one key with
+   `get_wizard_sidecar {path}` or some lines with `{lines: "371-390"}`. To show the user a key, call
+   `select {sidecarPath}`: it never changes the answers in the preview.
 2. Write the sidecar text. Check it with `validate_wizard` and the input `sidecar` (your full text)
    before you propose it. Correct each error.
 3. Propose it: for a first sidecar or a large change, give the full text in `sidecar` of

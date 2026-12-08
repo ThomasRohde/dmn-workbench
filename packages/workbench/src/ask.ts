@@ -11,6 +11,7 @@ import { tableCheck, checkLabel } from './insight';
 import { checkWizard } from './store';
 import { baseName, sidecarPathFor } from './wizard/files';
 import { viewInUse } from './tiles';
+import { keyLines, keyMap, numberedLines } from './wizard/key-lines';
 
 export interface AskContext {
   /** The element the request is about. Default: the selected element. */
@@ -23,7 +24,15 @@ export interface AskContext {
   preset?: string;
   /** The request is about the wizard and its sidecar. Default: true while the Wizard view is open. */
   wizard?: boolean;
+  /**
+   * The request has the lines of its parts already (a request about parts picked in the preview): the context gives
+   * only a map of the keys of the sidecar with their lines, not the whole text.
+   */
+  sidecarMap?: boolean;
 }
+
+/** A sidecar up to this length goes whole into the context of a request. A longer one goes as a map of its keys. */
+export const WHOLE_SIDECAR = 12000;
 
 export interface Preset {
   id: string;
@@ -46,7 +55,7 @@ export const HOW = [
 export const HOW_WIZARD = chatHost.readOnlyCompanions ? 'The wizard sidecar is read-only. Explain or validate it.' : [
   'How to work on the wizard:',
   '- The wizard is made from the DMN model and a YAML sidecar next to it (<name>.wizard.yaml). The model has all the logic. The sidecar has only wording, order and look. Never put a business rule in the sidecar.',
-  '- Call get_wizard_sidecar first: it gives the sidecar text, the mode (form or guided), the problems, the names in the model and a reference of the format.',
+  '- Call get_wizard_sidecar first: it gives the sidecar text, the mode (form or guided), the problems, the names in the model and a reference of the format. With {path} or {lines} it gives only one key or some lines, with their numbers.',
   '- To change the sidecar, call propose_change with "sidecar" (the full new YAML text) or with set_sidecar and remove_sidecar operations for small changes. Do not edit the .wizard.yaml file yourself. The user sees a diff and accepts or rejects it.',
   '- Check a draft with validate_wizard {sidecar: "<text>"} before you propose it. Propose only a sidecar without errors.',
   '- Write the texts for the person who fills in the wizard: short, plain, no jargon.',
@@ -120,10 +129,7 @@ export function contextText(s: State, ctx: AskContext = {}): string {
     lines.push('', `Wizard: ${check.mode} mode. Sidecar file: ${s.filePath ? sidecarPathFor(s.filePath) : 'none'}${s.sidecar === null ? ' (it does not exist yet; the wizard works with the names from the model)' : ''}.`);
     if (check.problems.length) lines.push(`Problems of the wizard (${check.problems.length}):`, ...check.problems.slice(0, 10).map(p => `  ${p.severity}: ${p.line ? `line ${p.line}, ` : ''}${p.path ? p.path + ': ' : ''}${p.message}`));
     else lines.push('The wizard has no problems.');
-    if (s.sidecar !== null) {
-      const text = s.sidecar.length > 12000 ? s.sidecar.slice(0, 12000) + '\n… (cut here: get_wizard_sidecar gives the whole text)' : s.sidecar;
-      lines.push(`The sidecar (${s.filePath ? baseName(sidecarPathFor(s.filePath)) : 'sidecar'}) as it is in the canvas now:`, '```yaml', text.trimEnd(), '```');
-    }
+    if (s.sidecar !== null) lines.push(...sidecarText(s, ctx));
   }
   if (testCase) {
     lines.push('', `Selected test case: "${testCase.name}" (${result?.pass === true ? 'passes' : result?.pass === false ? 'FAILS' : 'has no expected results'})`);
@@ -148,6 +154,47 @@ export function contextText(s: State, ctx: AskContext = {}): string {
     if (s.proposal) lines.push(`A proposal is waiting for the user: "${s.proposal.title}". A new proposal replaces it.`);
   }
   return lines.join('\n');
+}
+
+const span = (from: number, to: number) => (from === to ? `line ${from}` : `lines ${from}-${to}`);
+
+/**
+ * The sidecar in the context: the whole text when it is short, else a map of its keys with their lines. Then the parts
+ * that the user picked in the preview and the key at the cursor, with their lines, unless the request has them already.
+ */
+function sidecarText(s: State, ctx: AskContext): string[] {
+  const text = s.sidecar!;
+  const name = s.filePath ? baseName(sidecarPathFor(s.filePath)) : 'sidecar';
+  const whole = !ctx.sidecarMap && text.length <= WHOLE_SIDECAR;
+  const out: string[] = [];
+  const map = whole ? null : keyMap(text, 2, 150);
+  if (whole || !map) {
+    // a text that is not YAML has no map: it goes whole, up to the limit
+    const cut = text.length > WHOLE_SIDECAR ? text.slice(0, WHOLE_SIDECAR) + '\n… (cut here: get_wizard_sidecar gives the whole text)' : text;
+    out.push(`The sidecar (${name}) as it is in the canvas now:`, '```yaml', cut.trimEnd(), '```');
+  } else {
+    const count = text.replace(/\n$/, '').split('\n').length;
+    out.push(`The sidecar (${name}) has ${count} lines. Its keys, with their lines (get_wizard_sidecar {path} or {lines: "a-b"} gives the text of one key or of some lines, with their numbers):`);
+    out.push(...map.keys.map(k => `  ${k.path}: ${span(k.from, k.to)}`));
+    if (map.more) out.push(`  … and ${map.more} more keys.`);
+  }
+  const w = s.wizardPlace;
+  if (!w || ctx.sidecarMap) return out;
+  const partLines = (path: string) => {
+    const l = keyLines(text, path);
+    if (!l?.exact) return [`   Not in the sidecar yet: the wizard shows its default text.${l ? ` The nearest key that it has: ${l.path}, line ${l.from}.` : ''}`];
+    return whole ? [`   In the sidecar at ${span(l.from, l.to)}.`] : [`   In the sidecar at ${span(l.from, l.to)}:`, ...numberedLines(text, l.from, l.to).map(x => '   ' + x)];
+  };
+  if (w.parts.length) {
+    out.push(`Picked in the preview (on ${w.page}):`);
+    w.parts.forEach((p, i) => {
+      out.push(`${w.parts.length > 1 ? `${i + 1}. ` : ''}“${p.text.length > 200 ? p.text.slice(0, 199) + '…' : p.text}”${p.path ? ` (${p.path})` : ' (from a name in the model)'}`);
+      if (p.path) out.push(...partLines(p.path));
+    });
+    if (w.route.length) out.push('How the preview got to this page:', ...w.route.map(r => `  ${r}`));
+  }
+  if (w.cursor && !w.parts.some(p => p.path === w.cursor)) out.push(`The cursor of the sidecar text is on ${w.cursor}.`, ...partLines(w.cursor));
+  return out;
 }
 
 /** The whole text for the agent: the request, the pasted text (if any), the context and how to work. */
