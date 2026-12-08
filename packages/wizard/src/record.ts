@@ -40,7 +40,7 @@ const rich = (text: string, oneLine = false): string => {
       .join('');
   const blocks = parseMarkdown(String(text));
   if (oneLine) return blocks.map((b) => (b.t === 'p' ? inline(b.c) : b.items.map(inline).join('; '))).join(' ');
-  return blocks.map((b) => (b.t === 'p' ? inline(b.c) : b.items.map((item, i) => `${b.t === 'ol' ? `${i + 1}.` : '-'} ${inline(item)}`).join('\n'))).join('\n\n');
+  return blocks.map((b) => (b.t === 'p' ? inline(b.c) : b.items.map((item, i) => `${b.t === 'ol' ? `${(b.start ?? 1) + i}.` : '-'} ${inline(item)}`).join('\n'))).join('\n\n');
 };
 
 function provenance(rows: [string, string | undefined | null][]): string[] {

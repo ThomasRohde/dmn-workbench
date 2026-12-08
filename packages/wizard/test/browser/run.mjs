@@ -194,16 +194,18 @@ const outlineChosenUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-a
 }
 const richGuidanceUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-rich-guidance.html');
 // look.theme and look.density: dark with an own accent, square corners and an own font; auto; compact on a white surface.
-const themeOf = (name, look) => {
+const themeOf = (name, look, change) => {
   const data = yaml.parse(text(name));
   data.look = look;
+  change?.(data);
   writeFileSync(resolve(out, `nav/${name}`), yaml.stringify(data));
   return resolve(out, `nav/${name}`);
 };
 const darkUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { theme: { mode: 'dark', accent: '#6B2C91', corners: 0, font: ['Georgia'] } }) }, 'form-dark.html');
 const darkGuidedUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { theme: { mode: 'dark' } }) }, 'guided-dark.html');
 const autoUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { theme: { mode: 'auto', accent: '#2E7D4F' } }) }, 'guided-auto.html');
-const compactUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { density: 'compact', theme: { surface: 'white', corners: 16 } }) }, 'guided-compact.html');
+// the first question as a list (the example has segments there): the test measures an option of a list
+const compactUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { density: 'compact', theme: { surface: 'white', corners: 16 } }, (d) => delete d.questions['schedule-needed'].display) }, 'guided-compact.html');
 {
   const data = yaml.parse(text('loan-pre-approval.wizard.yaml'));
   data.look = { density: 'compact' };
@@ -1025,7 +1027,9 @@ try {
     await boxes.nth(0).fill('34');
     await boxes.nth(1).fill('5200');
     await boxes.nth(2).fill('668');
-    assert.deepEqual(await form.locator('.wz-radio-row').allInnerTexts(), ['Employed', 'Self-employed', 'Student', 'Retired']);
+    assert.deepEqual(await form.locator('.wz-radio-row .wz-radio-label').allInnerTexts(), ['Employed', 'Self-employed', 'Student', 'Retired']);
+    // a choice with a description has it under the label
+    assert.deepEqual(await form.locator('.wz-radio-row .wz-option-desc').allInnerTexts(), ['You work for an employer.', 'You get a pension.']);
     await form.locator('.wz-radio-row', { hasText: 'Employed' }).first().click();
     await shot(form, 'form-step-2-1280');
     await form.locator('[data-action="next"]').click();
@@ -1752,7 +1756,8 @@ try {
       assert.equal(await p.locator('.wz-input').nth(0).inputValue(), '180000');
     });
     const longSteps = [['Loan request.amount', '180000'], ['Loan request.rate', '0.041'], ['Loan request.months', '240'], ['Applicant.age', '40'], ['Applicant.monthly income', '30000']];
-    const employment = (label) => p.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: new RegExp(`^${label}$`) }).click();
+    // the label alone: a choice can have a description under it
+    const employment = (label) => p.locator('[data-field="Applicant.employment"] .wz-radio-row', { has: p.locator('.wz-radio-label', { hasText: new RegExp(`^${label}$`) }) }).click();
     await p.goto(longFocusUrl);
     await step('layout focus in a long form: the outline in the dialog hides a section that a showIf hides on the page', async () => {
       await p.locator('[data-action="start"]').click();
@@ -2426,7 +2431,9 @@ try {
       await p.locator('[data-action="next"]').click();
       await p.locator('[data-action="example"]').click();
       assert.equal(await data('Policy.months').locator('.wz-unit').innerText(), 'months');
-      assert.deepEqual(await data('Policy.cover').locator('.wz-radio-row').allInnerTexts(), ['Third party only', 'Comprehensive']);
+      // the example shows the cover as segments, in the section "Cover"
+      assert.deepEqual(await data('Policy.cover').locator('.wz-seg-option').allInnerTexts(), ['Third party only', 'Comprehensive']);
+      assert.deepEqual(await p.locator('.wz-step [data-section]').evaluateAll((els) => els.map((el) => el.dataset.section)), ['Dates', 'Cover']);
       await noOverflow(p, width);
       await shot(p, `fleet-sidecar-policy-${width}`);
       await p.locator('[data-action="next"]').click();

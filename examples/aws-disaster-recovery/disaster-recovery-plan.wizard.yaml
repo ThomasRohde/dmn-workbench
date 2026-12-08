@@ -1,10 +1,10 @@
-# Wizard sidecar for disaster-recovery-plan.dmn: a form wizard with three steps.
+# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
+# Wizard sidecar for disaster-recovery-plan.dmn: a form wizard with six steps on one page (layout "document").
 # This file has only the wording and the look. All rules, limits and findings are in the model.
 # The model is an example. It is not from AWS and is not approved by AWS.
 schemaVersion: 1
 mode: form
-contentVersion: '1.0'
-
+contentVersion: '1.1'
 model:
   file: disaster-recovery-plan.dmn
   decision: Recovery plan
@@ -25,12 +25,39 @@ presentation:
   showResult: Show the plan
   restart: Plan a different workload
 
+# All steps on one long page: a step that is done is one line, and a click goes back to it.
+# The help of a field is in its "?" tip, for readers who know the subject.
+look:
+  layout: document
+  help: tips
+
+# The terms are marked once on each page. Own words, after the AWS Well-Architected Framework, Reliability pillar.
+glossary:
+  RTO:
+    text: Recovery time objective. The longest acceptable time from the stop of the service to its return.
+    source: REL13-BP01
+    also: [recovery time objective]
+  RPO:
+    text: Recovery point objective. How much of the newest data can be lost, as time.
+    source: REL13-BP01
+    also: [recovery point objective]
+  Region: One geographic area of the cloud provider, with more than one zone.
+  zone:
+    text: One data centre site of a Region, with its own power and network.
+    also: [zones]
+  pilot light: The data is live at the recovery location, and the servers are off until a disaster.
+  warm standby: A small but complete copy of the workload runs at the recovery location.
+  point-in-time recovery: A restore to a moment that you choose, for example 10:42 yesterday.
+  drift: A difference of configuration between the primary location and the recovery location.
+  restore test:
+    text: A test that restores data from a backup and checks it.
+    source: REL09-BP04
+
 steps:
   - input: Workload
-    title: The workload and its objectives
-    intro: >-
-      Agree the two objectives with the business owner before you start (best practice REL13-BP01).
-      Give the two objectives in minutes.
+    only: [name, business impact]
+    title: The workload
+    intro: Answer for one workload. A workload is a set of components that gives one business value, for example the order service.
     fields:
       name:
         label: Name of the workload
@@ -39,29 +66,41 @@ steps:
         required: true
       business impact:
         label: Impact on the business
-        help: How large is the damage when the workload stops or loses data? Think of money, trust, daily work and law.
-        widget: radio
+        tip: How large is the damage when the workload stops or loses data? Think of money, trust, daily work and law.
+        display: cards
         required: true
         choices:
-          Critical: Critical. The business stops, or the law is broken
-          High: High. Large loss of money or trust
-          Medium: Medium. Work is slower, with small loss
-          Low: Low. The work can wait
+          Critical: {label: Critical, description: 'The business stops, or the law is broken', icon: warning}
+          High: {label: High, description: Large loss of money or trust, icon: trend-down}
+          Medium: {label: Medium, description: 'Work is slower, with small loss', icon: clock}
+          Low: {label: Low, description: The work can wait, icon: leaf}
+
+  - input: Workload
+    only: [RTO minutes, RPO minutes, must survive Region loss, one Region only]
+    title: The recovery objectives
+    tip: Best practice REL13-BP01. The model compares the two objectives with the impact on the business.
+    blocks:
+      - note: Agree the two objectives with the business owner **before** you start. Give them in minutes.
+      - section: How fast, and how much data
+        fields: [RTO minutes, RPO minutes]
+      - section: Where the workload must survive
+        fields: [must survive Region loss, one Region only]
+    fields:
       RTO minutes:
         label: Recovery time objective (RTO)
         unit: minutes
         placeholder: '240'
-        help: The longest acceptable time from the stop of the service to its return. 60 is 1 hour, 240 is 4 hours, 1440 is 24 hours.
+        help: 60 is 1 hour, 240 is 4 hours, 1440 is 24 hours.
         required: true
       RPO minutes:
         label: Recovery point objective (RPO)
         unit: minutes
         placeholder: '60'
-        help: How much of the newest data can be lost, as time. 15 means that the data of the last 15 minutes can be lost. For 30 seconds, write 0.5.
+        help: 15 means that the data of the last 15 minutes can be lost. For 30 seconds, write 0.5.
         required: true
       must survive Region loss:
         label: Must the workload survive the loss of a full Region?
-        help: A Region is one geographic area of the cloud provider. Most workloads only need to survive the loss of one zone (one data centre site) of a Region.
+        help: Most workloads only need to survive the loss of one zone of a Region.
         required: true
       one Region only:
         label: Must the data stay within one Region?
@@ -70,12 +109,12 @@ steps:
 
   - input: Data stores
     title: The data stores
-    intro: >-
-      Give all data stores, also the stores that need no backup (best practice REL09-BP01).
-      Content: primary data cannot be made again. Derived data can be made again from other data: "fast" means within the RTO. Temporary data can be lost.
-      Continuous backup: can this technology restore to a point of time that you choose (point-in-time recovery)?
-      Backed up: does the data store have a backup today?
-      One zone only: answer yes when the data store cannot be in more than one zone, for example a volume of one server.
+    tip: Best practice REL09-BP01. The model gives a backup rule for each data store.
+    blocks:
+      - note: Give **all** data stores, also the stores that need no backup.
+      - text: >-
+          Primary data cannot be made again. Derived data can be made again from other data: "fast" means within the RTO.
+          Temporary data can be lost.
     fields:
       value:
         itemName: data store
@@ -90,16 +129,20 @@ steps:
         required: true
       continuous backup available:
         label: Continuous backup
+        tip: Can this technology restore to a point of time that you choose (point-in-time recovery)?
         required: true
       backed up today:
         label: Backed up
+        tip: Does the data store have a backup today?
         required: true
       one zone only:
         label: One zone only
+        tip: Answer yes when the data store cannot be in more than one zone, for example a volume of one server.
         required: true
 
   - input: Current plan
-    title: What is in place today
+    only: [objectives agreed, strategy, locations]
+    title: The strategy of today
     intro: Answer for the workload as it is today, not as it is planned. The findings come from these answers.
     fields:
       objectives agreed:
@@ -107,22 +150,29 @@ steps:
         required: true
       strategy:
         label: Recovery strategy today
-        widget: radio
+        tip: Best practice REL13-BP02 names four strategies. Each one costs more, and recovers faster, than the one before.
+        display: cards
         required: true
         choices:
-          No strategy: No strategy
-          Backup and restore: Backup and restore. After a disaster, the infrastructure is made again and the data is restored
-          Pilot light: Pilot light. The data is live at the recovery location, the servers are off
-          Warm standby: Warm standby. A small but complete copy runs at the recovery location
-          Multi-site active/active: Multi-site active/active. More than one site serves the users
+          No strategy: {label: No strategy, icon: ban}
+          Backup and restore: {label: Backup and restore, description: After a disaster the infrastructure is made again and the data is restored, icon: database}
+          Pilot light: {label: Pilot light, description: The data is live at the recovery location; the servers are off, icon: lightning}
+          Warm standby: {label: Warm standby, description: A small but complete copy runs at the recovery location, icon: cloud}
+          Multi-site active/active: {label: Multi-site active/active, description: More than one site serves the users, icon: globe}
       locations:
         label: Where does the workload run today?
-        widget: radio
+        display: tiles
         required: true
         choices:
-          One zone: One zone
-          More than one zone: More than one zone of one Region
-          More than one Region: More than one Region
+          One zone: {label: One zone, icon: location}
+          More than one zone: {label: More than one zone of one Region, icon: building}
+          More than one Region: {label: More than one Region, icon: globe}
+
+  - input: Current plan
+    only: [backups are automatic, backups are encrypted, backup copy at a second location, months since restore test]
+    title: The backups of today
+    tip: Best practices REL09-BP02 to REL09-BP04.
+    fields:
       backups are automatic:
         label: Are all backups automatic?
         help: Answer no when a person must start a backup.
@@ -138,13 +188,21 @@ steps:
         label: Last restore test of the backups
         unit: months ago
         placeholder: '2'
-        help: A restore test restores data from a backup and checks it. Leave the field empty when no restore test was done.
+        help: Leave the field empty when no restore test was done.
         required: false
+
+  - input: Current plan
+    only: [months since recovery test, recovery is automated, drift is checked]
+    title: Recovery tests and automation
+    tip: Best practices REL13-BP03 to REL13-BP05.
+    fields:
       months since recovery test:
         label: Last test of the full recovery
         unit: months ago
         placeholder: '5'
         help: A recovery test changes to the recovery location, or makes the workload again there. Leave the field empty when no recovery test was done.
+        # without a strategy there is no recovery to test: the model gets no value, as for an empty field
+        showIf: strategy != "No strategy"
         required: false
       recovery is automated:
         label: Is the recovery automated?
@@ -152,7 +210,7 @@ steps:
         required: true
       drift is checked:
         label: Is the recovery location compared with the primary location regularly?
-        help: The check finds differences of configuration (drift). Answer no when there is no recovery location.
+        help: The check finds drift. Answer no when there is no recovery location.
         required: true
 
 results:

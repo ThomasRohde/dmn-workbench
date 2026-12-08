@@ -138,9 +138,10 @@ try {
     await page.locator('.map [data-node="note_about"]').first().focus(); await page.keyboard.press('Enter'); await sleep(500);
     await page.click('.note-mode button:has-text("Read")'); await page.evaluate(() => document.querySelector('.map [title="Show the whole diagram"]')?.click()); await sleep(500);
   });
+  // a page in the middle of a route: the parts of the outline, a quote of the regulation and the help panel
   await wizardShot('example-psd2-wizard', 'psd2-sca-exemptions/psd2-sca-exemptions.wizard.html', async page => {
-    await page.locator('[data-action="start"]').click().catch(() => {});
-    await sleep(300);
+    const answer = async label => { await page.locator('.wz-option-label', { hasText: new RegExp(`^${label}$`) }).first().click(); await sleep(250); };
+    for (const label of ['Initiates a payment', 'No', 'Yes', 'Yes', 'Remote', 'Card-based payment']) await answer(label);
   });
   await wizardShot('example-dr-wizard', 'aws-disaster-recovery/disaster-recovery-plan.wizard.html', async page => {
     await page.locator('[data-action="start"]').click().catch(() => {});

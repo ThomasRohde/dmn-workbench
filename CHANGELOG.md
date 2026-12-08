@@ -18,6 +18,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A description on a form choice**: a choice of a form field can have `description`, a second line under
   the label, as a guided choice has. It shows with radio buttons and the displays `list`, `cards` and
   `tiles`. Before, the cards of a form showed only the label.
+- **Examples with the new keys**: the examples use the keys of the richer wizard look. The PSD2 example
+  has parts in its route outline and quotes of the regulation, word for word. The AWS example is one page
+  (layout `document`) with sections, notes, tips, `showIf`, a glossary and cards with icons. The loan
+  example has descriptions on choices, the report example has segments and cards with icons, the fleet
+  example has sections, segments and a glossary. Each example starts with the line of the JSON Schema.
 
 ### Changed
 
@@ -27,6 +32,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A numbered list keeps its first number**: a text that starts with "2." (for example a quote of
+  paragraph 2 of an article) showed "1." in the wizard and in the record. Now it shows "2.".
 - The Wizard view in the ChatGPT and Claude apps shows the logo, the pictures and the picture icons of
   the sidecar. Before, it showed only their file names (the built file had the pictures).
 

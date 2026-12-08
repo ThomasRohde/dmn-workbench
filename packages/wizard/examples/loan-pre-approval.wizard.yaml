@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
 # Form mode sidecar for loan-pre-approval.dmn. Every key is optional.
 # The model gives the steps (its inputs), the fields (its types) and the result.
 # This file only adds wording and look.
@@ -34,10 +35,16 @@ steps:
         label: Employment
         widget: radio
         choices:
+          Employed:
+            label: Employed
+            description: You work for an employer.
           Self-employed:
             label: Self-employed
             tip: You own a firm, or you work for yourself. Bring the *tax returns* of the last two years.
           Student: Student
+          Retired:
+            label: Retired
+            description: You get a pension.
 
 results:
   title: Pre-approval
