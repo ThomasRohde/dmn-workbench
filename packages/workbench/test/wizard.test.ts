@@ -158,6 +158,7 @@ describe('a rename in the model changes the sidecar', () => {
     expect(changes.decisions).toEqual(expect.arrayContaining([['Pre-approval', 'Loan answer'], ['Affordability', 'Can pay']]));
     expect(changes.inputs).toEqual([['Applicant', 'Customer']]);
     expect(changes.fields).toEqual([{ input: 'Customer', paths: [['monthly income', 'income']] }]);
+    expect(changes.shapes).toContainEqual({ input: 'Customer', names: ['age', 'monthly income', 'credit score', 'employment'], lists: [] });
     const out = renameInSidecar(sidecar, changes);
     expect(out).toContain('decision: Loan answer');
     expect(out).toContain('- input: Customer');
@@ -180,6 +181,35 @@ describe('a rename in the model changes the sidecar', () => {
     const text = 'steps:\n  - inputs: [Loan request, Applicant]\n    fields:\n      Applicant.monthly income: {label: Income}\n      Loan request.amount: {unit: DKK}\n  - input: Fleet\n    only: [vehicles]\n';
     const out = renameInSidecar(text, { decisions: [], inputs: [['Applicant', 'Customer']], fields: [{ input: 'Customer', paths: [['monthly income', 'income']] }, { input: 'Fleet', paths: [['vehicles', 'cars']] }] });
     expect(out).toBe('steps:\n  - inputs: [Loan request, Customer]\n    fields:\n      Customer.income: {label: Income}\n      Loan request.amount: {unit: DKK}\n  - input: Fleet\n    only: [cars]\n');
+  });
+
+  it('changes the names in a showIf: inputs, and the fields of the input that the condition names alone', () => {
+    const text = 'steps:\n  - input: Applicant\n    blocks:\n      - note: x\n        showIf: monthly income > 100\n    fields:\n      age: {showIf: \'Applicant.employment = "Student" and monthly income < 10\'}\n  - inputs: [Loan request, Applicant]\n    fields:\n      Applicant.age:\n        showIf: monthly income > Loan request.amount\n';
+    const out = renameInSidecar(text, { decisions: [], inputs: [['Applicant', 'Customer'], ['Loan request', 'Loan']], fields: [{ input: 'Customer', paths: [['monthly income', 'income']] }] });
+    expect(out).toBe('steps:\n  - input: Customer\n    blocks:\n      - note: x\n        showIf: \'income > 100\'\n    fields:\n      age: {showIf: \'Customer.employment = "Student" and income < 10\'}\n  - inputs: [Loan, Customer]\n    fields:\n      Customer.age:\n        showIf: \'income > Loan.amount\'\n');
+  });
+
+  it('changes the names of the fields of a list item in the conditions of the fields in the item', () => {
+    const text = 'steps:\n  - input: Fleet\n    fields:\n      vehicles.fuel:\n        showIf: mileage > 1000 and owner = 1\n      vehicles: {showIf: mileage > 5}\n    blocks:\n      - note: x\n        showIf: mileage > 7\n  - inputs: [Fleet]\n    fields:\n      Fleet.vehicles.fuel: {showIf: mileage > 1000}\n';
+    // `mileage` of the input and `mileage` of a vehicle both change; in an item, the field of the item wins
+    const fleet = { input: 'Fleet', paths: [['mileage', 'km'], ['vehicles.mileage', 'vehicles.distance']] as [string, string][] };
+    const shape = { input: 'Fleet', names: ['owner', 'mileage', 'vehicles', 'vehicles.mileage', 'vehicles.fuel'], lists: ['vehicles'] };
+    const out = renameInSidecar(text, { decisions: [], inputs: [], fields: [fleet], shapes: [shape] });
+    expect(out).toBe("steps:\n  - input: Fleet\n    fields:\n      vehicles.fuel:\n        showIf: 'distance > 1000 and owner = 1'\n      vehicles: {showIf: 'km > 5'}\n    blocks:\n      - note: x\n        showIf: 'km > 7'\n  - inputs: [Fleet]\n    fields:\n      Fleet.vehicles.fuel: {showIf: 'distance > 1000'}\n");
+    // a field hides the input with the same name, also when no field has a new name
+    const shadow = 'steps:\n  - input: Fleet\n    fields:\n      vehicles.fuel: {showIf: owner = 1 and mileage > 10000}\n';
+    const only = renameInSidecar(shadow, { decisions: [], inputs: [['owner', 'holder'], ['mileage', 'Distance']], fields: [], shapes: [{ ...shape, names: [...shape.names, 'vehicles.owner'] }] });
+    expect(only).toBe(shadow);
+  });
+  it('knows the lists of records of an input', () => {
+    const before = modelOf('loan-pre-approval.dmn');
+    const type = before.itemDefinitions.find(t => t.components.some(c => c.name === 'monthly income'))!;
+    type.components.push({ id: 'loans', name: 'loans', isCollection: true, components: [{ id: 'loan_amount', name: 'amount', typeRef: 'number', isCollection: false, components: [] }] } as never);
+    const after = structuredClone(before);
+    after.itemDefinitions.find(t => t.components.some(c => c.name === 'loans'))!.components.find(c => c.name === 'loans')!.components[0].name = 'sum';
+    const changes = nameChanges(before, after)!;
+    expect(changes.fields).toEqual([{ input: 'Applicant', paths: [['loans.amount', 'loans.sum']] }]);
+    expect(changes.shapes).toContainEqual({ input: 'Applicant', names: ['age', 'monthly income', 'credit score', 'employment', 'loans', 'loans.amount'], lists: ['loans'] });
   });
 
   it('changes the names of fields in the sections of a step', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFeel, evaluateFeel, evaluateUnaryTests, formatValue, renameInFeel } from '../src';
+import { checkFeel, evaluateFeel, evaluateUnaryTests, formatValue, renameInFeel, unknownNamesInFeel } from '../src';
 
 /** Evaluates and shows the result as FEEL text. */
 function feel(text: string, context?: Record<string, unknown>): string {
@@ -393,6 +393,32 @@ describe('contexts and functions', () => {
     ['{fact: function(n) if n <= 1 then 1 else n * fact(n - 1), r: fact(5)}.r', '120'],
     ['// a comment\n 1 + /* inline */ 2', '3'],
   ]);
+});
+
+describe('more names (options.names)', () => {
+  it('reads a name with spaces of a value that is null now', () => {
+    expect(evaluateFeel('Applicant.credit score = null', { Applicant: null }).issues[0]?.code).toBe('FEEL_SYNTAX');
+    expect(evaluateFeel('Applicant.credit score = null', { Applicant: null }, { names: ['credit score'] }).json).toBe(true);
+    expect(evaluateFeel('count(cars[annual mileage > 5])', { cars: [] }, { names: ['annual mileage'] }).json).toBe(0);
+    expect(evaluateUnaryTests('> credit score', 1, { 'credit score': null }, { names: ['credit score'] }).issues).toEqual([]);
+  });
+});
+
+describe('unknown names without a run', () => {
+  const codes = (text: string) =>
+    unknownNamesInFeel(text, { names: ['Applicant', 'monthly income'], fields: ['credit score'], members: (b) => (b === 'Applicant' ? ['age', 'credit score'] : undefined) }).map((i) => `${i.code} ${i.message}`);
+  it('finds a name in a branch that a run skips, and a field that a known name does not have', () => {
+    expect(codes('if monthly income = null then true else salary > 1000')).toEqual(['UNKNOWN_NAME The name "salary" is not known here.']);
+    expect(codes('if true then 1 else Applicant.salary')).toEqual(['UNKNOWN_FIELD There is no field "salary" in "Applicant".']);
+    expect(codes('Applicant.credit score > 5 and count([1, 2]) > 1')).toEqual([]);
+    // a loop variable, a context key and the fields in a filter are names of the text itself
+    expect(codes('some x in [1, 2] satisfies x > 1')).toEqual([]);
+    expect(codes('{a: 1, b: a + 1}.b > 1')).toEqual([]);
+    expect(codes('count([{p: 1}][p > 0]) > 0')).toEqual([]);
+    // a field name alone is not a name
+    expect(codes('credit score > 5')).toEqual(['UNKNOWN_NAME The name "credit score" is not known here.']);
+    expect(codes('1 +')[0]).toMatch(/^FEEL_SYNTAX/);
+  });
 });
 
 describe('dates, times and durations', () => {

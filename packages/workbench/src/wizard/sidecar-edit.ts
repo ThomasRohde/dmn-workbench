@@ -6,7 +6,7 @@
  * Renames change only the characters of the name, so comments and layout stay as they are.
  */
 import YAML, { isMap, isScalar, isSeq, type Scalar, type YAMLMap } from 'yaml';
-import type { DmnModel } from '../engine';
+import { renameInFeel, type DmnModel } from '../engine';
 import { inputsOf } from '../model-ops';
 import { fieldsOfType } from './facts';
 import { yamlText } from './starter';
@@ -16,6 +16,12 @@ export interface NameChanges {
   inputs: [from: string, to: string][];
   /** By the name of the input data element after the change: field paths that have a new name. */
   fields: { input: string; paths: [from: string, to: string][] }[];
+  /**
+   * By the name of the input data element after the change: all its field paths before the change (`names`), and
+   * the paths of its lists of records (`lists`). They tell which names a condition can use alone, so that a field
+   * name hides an input with the same name, and a field of a list item gets its new name in the item.
+   */
+  shapes?: { input: string; names: string[]; lists: string[] }[];
   /**
    * The name of an import that changed. Every name of a decision or an input that starts with it changes:
    * `rates.Customer` becomes `prices.Customer`, and so does `rates.inner.Customer` (an input of a model that
@@ -46,7 +52,14 @@ export function nameChanges(before: DmnModel, after: DmnModel): NameChanges | nu
       if (paths.length) out.fields.push({ input: input.name, paths });
     }
   }
-  return out.decisions.length || out.inputs.length || out.fields.length ? out : null;
+  if (!out.decisions.length && !out.inputs.length && !out.fields.length) return null;
+  const oldInputs = new Map(inputsOf(before).map(i => [i.id, i]));
+  out.shapes = inputsOf(after).flatMap(input => {
+    const prev = oldInputs.get(input.id);
+    const facts = fieldsOfType(prev ? before : after, (prev ?? input).variable.typeRef).filter(f => !f.whole);
+    return facts.length ? [{ input: input.name, names: facts.map(f => f.path), lists: facts.filter(f => f.list).map(f => f.path) }] : [];
+  });
+  return out;
 }
 
 interface Splice { start: number; end: number; text: string }
@@ -117,8 +130,68 @@ export function renameInSidecar(text: string, changes: NameChanges): string {
     const blocks = get(step, 'blocks')?.value;
     if (isSeq(blocks)) for (const b of blocks.items) items(get(b, 'fields')?.value, to);
   };
+  /**
+   * The names that a condition can use alone, old name to new name: the fields of the input, and, for a field in a
+   * list of records (`at`, its path in the input), the fields of each item that holds it. The nearest wins, as in
+   * the wizard. A section (no `at`) and the input itself (`at` is empty) see the fields of the input or none.
+   */
+  const localNames = (input: string | undefined, at: string | undefined): Map<string, string> => {
+    const out = new Map<string, string>();
+    if (input === undefined || at === '') return out;
+    const entry = changes.fields.find(f => f.input === input);
+    const shape = changes.shapes?.find(f => f.input === input);
+    const to = new Map(entry?.paths ?? []);
+    const lists = (shape?.lists ?? []).filter(l => at !== undefined && at.startsWith(`${l}.`)).sort((x, y) => x.length - y.length);
+    for (const scope of ['', ...lists]) {
+      const prefix = scope ? `${scope}.` : '';
+      for (const path of shape?.names ?? entry?.paths.map(([from]) => from) ?? []) {
+        const name = path.startsWith(prefix) ? path.slice(prefix.length) : '';
+        if (!name || name.includes('.')) continue;
+        const now = to.get(path);
+        out.set(name, now === undefined ? name : now.slice(now.lastIndexOf('.') + 1));
+      }
+    }
+    return out;
+  };
+  /**
+   * A showIf is FEEL: a new name of an input or an import, and of a field that the condition can use alone (see
+   * `localNames`), changes there. A path such as `Applicant.income` keeps its field name; the check then reports it.
+   */
+  const condition = (map: unknown, input: string | undefined, at: string | undefined) => {
+    const node = get(map, 'showIf')?.value;
+    if (!isScalar(node) || typeof node.value !== 'string') return;
+    let feel = node.value;
+    const local = localNames(input, at);
+    // a field name hides an input or an import with the same name
+    const outer = [...changes.inputs, ...(changes.prefixes ?? [])].filter(([from]) => !local.has(from));
+    const pairs = [...outer, ...[...local].filter(([from, to]) => from !== to)];
+    // the old and the new names, so that a name with spaces is read as one name before and after its rename
+    const known = [...pairs.flat(), ...local.keys()];
+    for (const [from, to] of pairs) feel = (from && to && from !== to ? renameInFeel(feel, from, to, known) : null) ?? feel;
+    const s = feel !== node.value && rewrite(node, text, feel);
+    if (s) splices.push(s);
+  };
   const steps = get(root, 'steps')?.value;
   if (isSeq(steps)) for (const step of steps.items) {
+    // the conditions of the blocks of the step: on a step with one input, its fields are names too
+    const stepInput = get(step, 'input')?.value;
+    // the name of an input after the change
+    const nowName = (input: string) => renamed(changes.inputs, input, true) ?? input;
+    const stepNow = isScalar(stepInput) ? nowName(String(stepInput.value)) : undefined;
+    const blockList = get(step, 'blocks')?.value;
+    if (isSeq(blockList)) for (const b of blockList.items) condition(b, stepNow, undefined);
+    // the conditions of the fields
+    const fieldMap = get(step, 'fields')?.value;
+    const list0 = get(step, 'inputs')?.value;
+    const stepNames = isSeq(list0) ? list0.items.filter(isScalar).map(i => i.value).filter((v): v is string => typeof v === 'string') : null;
+    if (isMap(fieldMap)) for (const p of (fieldMap as YAMLMap).items) {
+      if (!isScalar(p.key) || typeof p.key.value !== 'string') continue;
+      const key = p.key.value;
+      const owner = stepNames ? stepNames.filter(n => key === n || key.startsWith(`${n}.`)).sort((x, y) => y.length - x.length)[0] : isScalar(stepInput) ? String(stepInput.value) : undefined;
+      // the path of the field in its input: the key of a step with one input, else the key after the input name
+      const at = owner === undefined ? undefined : stepNames ? key.slice(owner.length + 1) : key === 'value' ? '' : key;
+      condition(p.value, owner === undefined ? undefined : nowName(owner), at);
+    }
     const inputNode = get(step, 'input')?.value;
     const was = isScalar(inputNode) ? String(inputNode.value) : '';
     value(step, 'input', changes.inputs);

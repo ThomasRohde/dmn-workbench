@@ -103,6 +103,10 @@ export interface EngineApi {
   ENGINE_VERSION?: string;
   /** Only on an engine from `engineWithImports`: the imported model with this namespace. */
   importedModel?(namespace: string): EngineModel | undefined;
+  /** Evaluates a FEEL expression with the names of `context` and `options.names` (for `showIf`). */
+  evaluateFeel?(text: string, context?: Record<string, unknown>, options?: { names?: Iterable<string> }): { value: unknown; issues: EngineIssue[] };
+  /** The names in FEEL text that are not known, without a run: also in a branch that a run skips (for the check of `showIf`). */
+  unknownNamesInFeel?(text: string, opts: { names: Iterable<string>; fields?: Iterable<string>; members?: (base: string) => Iterable<string> | undefined }): EngineIssue[];
 }
 
 // ------------------------------------------------------------------ guided sidecar
@@ -178,6 +182,8 @@ export interface BlockCopy {
   source?: string;
   /** Guided questions: `above` the choices (default) or `below` them. */
   place?: 'above' | 'below';
+  /** Form steps: a FEEL condition on the answers. The block shows only when it is true; a hidden section hides its fields. */
+  showIf?: string;
 }
 
 export interface GateGuidance {
@@ -325,6 +331,11 @@ export interface FormFieldCopy {
   itemName?: string;
   /** `true`: the step does not go on while the field is empty. `false`: the field is marked "optional". */
   required?: boolean;
+  /**
+   * A FEEL condition on the answers. The field shows only when it is true. A hidden field sends null to the
+   * model, and `required` counts only while the field shows.
+   */
+  showIf?: string;
 }
 
 export interface FormChoiceCopy {

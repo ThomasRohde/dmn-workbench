@@ -132,7 +132,7 @@ describe('the check of blocks', () => {
     expect(form((d) => (d.steps[1].blocks = [{ tone: 'info' }]))).toEqual(['error steps[1].blocks[0]: A block needs one of the keys section, note, text, quote.']);
     expect(form((d) => (d.steps[1].blocks = [{ note: 'a', text: 'b' }]))).toEqual(['error steps[1].blocks[0]: A block has one of the keys section, note, text, quote, but this one has note and text. Make a block for each.']);
     expect(form((d) => (d.steps[1].blocks = [{ note: 'a', tone: 'red' }]))).toEqual(['error steps[1].blocks[0].tone: "red" is not a tone of a note. Use info, caution, positive.']);
-    expect(form((d) => (d.steps[1].blocks = [{ note: 'a', place: 'below' }]))).toEqual(['warning steps[1].blocks[0].place: "place" is not a known key here, so it is not used. Known keys: note, tone.']);
+    expect(form((d) => (d.steps[1].blocks = [{ note: 'a', place: 'below' }]))).toEqual(['warning steps[1].blocks[0].place: "place" is not a known key here, so it is not used. Known keys: note, tone, showIf.']);
     expect(form((d) => (d.steps[1].blocks = [{ text: '' }]))).toEqual(['error steps[1].blocks[0].text: "text" is empty. Add a text.']);
     expect(form((d) => (d.steps[1].blocks = [{ quote: 'a', source: 3 }]))).toEqual(['error steps[1].blocks[0].source: "source" must be text, but it is the number 3. If you mean text, put it in quotes.']);
   });

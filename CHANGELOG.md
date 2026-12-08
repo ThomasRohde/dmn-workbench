@@ -20,6 +20,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   quotes too, above its options or below them (`place`). The texts can use Markdown and the glossary.
   The check reports a field that is not on the step, a nested field and a field in two sections; the
   editor completes the keys and the field names, and a rename in the model changes them.
+- **Show a field only when it applies**: the new key `showIf` on a field or a block of a form step is a
+  FEEL condition on the answers, for example `employment = "Self-employed"`. The field or block shows
+  only while it is true, and it shows or hides at once when the user changes an answer. A hidden field
+  sends null to the model, is not in the record or the Submit message, and is not required. The check
+  reads each condition with the engine, and a rename in the model changes the names in it.
+- **Engine**: `evaluateFeel` and `evaluateUnaryTests` take `options.names`, more names that the text can
+  use. A name with spaces of a value that is null now (`Applicant.credit score`) is then one name. The new
+  function `unknownNamesInFeel` finds the names that are not known without a run, also in a branch that a
+  run skips; the check of a `showIf` uses it.
 
 ## [1.8.0] - 2026-12-07
 

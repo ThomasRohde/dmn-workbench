@@ -423,6 +423,14 @@ typeOf(due.value);         // "date"
 evaluateFeel('today()', {}, { now: new Date('2026-01-31T10:00:00Z') }).json;   // "2026-01-31"
 ```
 
+A name with spaces is one name only when the engine knows it. The engine knows the names in `context`,
+also the fields of its contexts. When a value is null or an empty list now, give its field names in
+`options.names`:
+
+```ts
+evaluateFeel('Applicant.credit score = null', { Applicant: null }, { names: ['credit score'] }).json;   // true
+```
+
 A syntax error or an unknown name gives `null` and an issue. The function does not throw for them.
 
 ```ts
@@ -472,6 +480,24 @@ checkFeel('< 5, > 10', { mode: 'unaryTests' });                 // []
 checkFeel('if x then')[0].message;                              // "A value is expected here, but the text ends."
 checkFeel('credit score + 1').length;                           // 1
 checkFeel('credit score + 1', { names: ['credit score'] });     // []
+```
+
+### unknownNamesInFeel
+
+```ts
+unknownNamesInFeel(text: string, opts: { names: Iterable<string>; fields?: Iterable<string>; members?: (base: string) => Iterable<string> | undefined; mode?: 'expression' | 'unaryTests' }): Issue[]
+```
+
+Finds the names in FEEL text that are not known, without a run: also in a branch that a run skips.
+`names` are the known names. A built-in function is always known. `fields` are more names with spaces that are
+only fields of values, so that the text is read correctly. `members(base)` gives the fields of a known name:
+then `base.field` with another field is an issue `UNKNOWN_FIELD`. The test of a filter (`list[...]`) is not
+read, because the fields of the items are names there. A syntax error gives its one issue.
+
+```ts
+unknownNamesInFeel('if a = null then true else salary > 1', { names: ['a'] })[0].message;
+// 'The name "salary" is not known here.'
+unknownNamesInFeel('Applicant.credit score > 5', { names: ['Applicant'], fields: ['credit score'] });   // []
 ```
 
 ### renameInFeel
@@ -619,7 +645,7 @@ The package README has more rules and the issue codes for imports.
 | `EvaluationResult`, `DecisionResult` | `api.ts` | The result of `evaluate`. |
 | `TableTrace`, `InvocationTrace` | `api.ts` | The traces. |
 | `FeelResult` | `api.ts` | The result of `evaluateFeel`. |
-| `EvaluateOptions`, `EngineOptions` | `api.ts` | The options `now` and `imports`. |
+| `EvaluateOptions`, `EngineOptions` | `api.ts` | The options `now`, `names` and `imports`. |
 | `ImportSource`, `ImportLoader`, `AsyncImportLoader`, `ResolvedImports` | `api.ts` | The types for imported models. |
 | `EngineInput`, `FoundType` | `api.ts` | The results of `inputsOf` and `findType`. |
 | `TableAnalysis` | `api.ts` | The result of `analyzeTable`. |

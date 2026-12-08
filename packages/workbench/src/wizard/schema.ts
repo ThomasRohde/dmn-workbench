@@ -68,6 +68,10 @@ const exportNode = (required: boolean) => map('Which export buttons the result p
 /** The text of a "?" tip. The same words for each place that can have one. */
 const tipNode = (where: string): KeyNode => text(`A "?" tip ${where}. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).`);
 
+/** A condition in FEEL that shows a field or a block of a form. */
+const SHOW_IF = (what: string): KeyNode =>
+  text(`${what} shows only while this FEEL condition is true, for example employment = "Self-employed". It can name the inputs (Applicant.employment) and the fields of the same input or list item (employment). A hidden field sends null to the model, and "required" counts only while it shows.`);
+
 /** The blocks of a page. Each block has one kind key; the other kind keys cannot stand next to it. */
 const MARKDOWN = 'Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).';
 const blocksNode = (form: boolean): KeyNode => {
@@ -93,7 +97,7 @@ const blocksNode = (form: boolean): KeyNode => {
       text: text(`A text on the page. ${MARKDOWN}`, { notWith: others('text') }),
       quote: text(`A quote, for example from the policy. ${MARKDOWN}`, { notWith: others('quote') }),
       source: text('Where the quote comes from, for example a law and its article.', { notWith: others('quote') }),
-      ...(form ? {} : { place: text('above (default): over the options. below: under the options.', { values: ['above', 'below'] }) }),
+      ...(form ? { showIf: SHOW_IF('The block') } : { place: text('above (default): over the options. below: under the options.', { values: ['above', 'below'] }) }),
     }),
   };
 };
@@ -172,6 +176,7 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
           item: text('For a list of groups: the label of one item, with field names in braces, for example "{id} · {kind}".'),
           itemName: text('For a list: the word for one item, for example vehicle. Used in "Add a vehicle".'),
           required: { doc: 'true: the step waits while the field is empty. false: the field is marked "optional".', kind: 'boolean', values: ['true', 'false'] },
+          showIf: SHOW_IF('The field'),
         }),
       },
       blocks: blocksNode(true),
