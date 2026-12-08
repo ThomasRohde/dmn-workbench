@@ -45,13 +45,22 @@ export interface WidthWatch {
 /**
  * Measures the root and sets `data-w`. `onClass` is called when the class changes, and `onResize` at each
  * change of the width (for the parts that follow the width in pixels, such as lists as tables).
- * Without a width (a test without layout, or a root that is not shown), the width of the window is used.
+ * A root that is not shown (a hidden frame, such as the preview of a narrow Wizard view while the sidecar is on
+ * the screen) has no width: the wizard keeps its class and the last width, so the page does not change while
+ * nobody sees it. Before the first width (a test without layout), the width of the window is used.
  */
 export function watchWidth(root: HTMLElement, win: Window, onClass: (cls: WidthClass) => void, onResize?: () => void): WidthWatch {
-  const measure = () => root.getBoundingClientRect().width || win.innerWidth || 1024;
+  let lastOuter = 0;
+  let lastInner = 0;
+  const measure = () => {
+    const width = root.getBoundingClientRect().width;
+    if (width) lastOuter = width;
+    return width || lastOuter || win.innerWidth || 1024;
+  };
   let cls = widthClassOf(measure());
   root.dataset.w = cls;
   const check = () => {
+    if (!root.getBoundingClientRect().width) return;
     const next = nextWidthClass(cls, measure());
     if (next !== cls) {
       cls = next;
@@ -72,10 +81,11 @@ export function watchWidth(root: HTMLElement, win: Window, onClass: (cls: WidthC
     outer: measure,
     inner() {
       const width = root.clientWidth;
-      if (!width) return (win.innerWidth || 1024) - 32;
+      if (!width) return lastInner || (win.innerWidth || 1024) - 32;
       const style = win.getComputedStyle?.(root);
       const pad = style ? (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0) : 0;
-      return width - pad;
+      lastInner = width - pad;
+      return lastInner;
     },
     stop() {
       observer?.disconnect();
