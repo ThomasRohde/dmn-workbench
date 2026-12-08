@@ -19,7 +19,7 @@ import {
 } from './types';
 import type { Evaluate, Intake } from './runtime';
 import { RESERVED_NAMES, applyBinding, assembleOptions, checkAsk, createGuidedEvaluator, readGuidedResult, resolveBinding, terminalActions } from './runtime';
-import { buildFormPlan, ownerOf, sectionFieldOf, type FormField, type FormPart } from './form';
+import { buildFormPlan, fieldNames, ownerOf, sectionFieldOf, type FormField, type FormPart } from './form';
 import { BLOCK_KEYS, BLOCK_KINDS, NOTE_TONES, kindsOf } from './blocks';
 import { templateFields } from './format';
 import { linksIn } from './md';
@@ -1072,8 +1072,11 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
    * Checks a showIf with the engine: the text must be FEEL, and each name must be an answer. The values are
    * empty here, so only faults of the text and of the names are reported.
    */
+  // the field names of each input: the values here are empty, so the engine finds no names in the lists
+  let names: string[] | undefined;
   const condition = (at: string, text: string, scopes: FormField[]) => {
     if (!text.trim() || !engine.evaluateFeel) return;
+    names ??= fieldNames(plan);
     const context: Record<string, unknown> = {};
     const put = (target: Record<string, unknown>, key: string, value: unknown) => Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
     for (const p of plan.inputs) {
@@ -1091,7 +1094,7 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
     }
     let issues: EngineIssue[] = [];
     try {
-      issues = engine.evaluateFeel(text, context).issues;
+      issues = engine.evaluateFeel(text, context, { names }).issues;
     } catch (e) {
       issues = [{ severity: 'error', code: 'FEEL_SYNTAX', message: e instanceof Error ? e.message : String(e) }];
     }
