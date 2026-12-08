@@ -37,7 +37,8 @@ jobs:
       # Codex installs the plugin in codex-plugin/ from the repository: it must be the build of this tag.
       - name: The committed Codex plugin is the build of this source
         run: |
-          git diff --exit-code -- codex-plugin .agents
+          npm run build -w @dmn-workbench/host-chat -- --codex-copy
+          git status --porcelain -- codex-plugin .agents
           test -z "$(git status --porcelain -- codex-plugin .agents)"
           node scripts/check-codex-marketplace.mjs
       - name: Pack the extension

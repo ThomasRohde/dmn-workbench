@@ -4,16 +4,62 @@ This package also builds the extension for the Claude desktop app, from the same
 
 The preview plugin embeds the workbench in a local ChatGPT desktop chat. Select a decision, rule, cell or test case and use its **ChatGPT actions**, or press **Ctrl I** to write a request. The active chat receives the selection and its current values, including unsaved edits. ChatGPT can explain its answer in the Ask panel or propose a change. The workbench shows the diff and runs the model's tests. **Accept** applies the proposal to the editor. **Save** persists it.
 
-## Install from GitHub Releases
+## Install from GitHub
 
-Install Node.js 22.12 or newer and the Codex CLI. Download the `dmn-workbench-chatgpt-v<VERSION>.zip` asset from [GitHub Releases](https://github.com/ThomasRohde/dmn-workbench/releases). Extract it into a persistent folder. From the extracted directory containing `.agents` and `plugins`, run:
+You need Node.js 22.12 or newer: the plugin server runs with `node`. The repository is a Codex plugin marketplace. Codex reads its catalog `.agents/plugins/marketplace.json` on the default branch. The catalog points to the folder `codex-plugin`, which holds the built plugin of the newest release. So you need no ZIP and no build.
+
+**In the app.** Open **Customize**, then **Plugins**. Select **Add** and **Add a marketplace**. In **Source**, type `ThomasRohde/dmn-workbench`. Leave **Git ref** empty (the default branch) and select **Add marketplace**. On the tab **Personal**, the group **DMN Workbench** shows the plugin. Install it with **+** if it is not installed. Then select **Open plugin**, or **DMN Workbench** in the sidebar.
+
+**With the Codex CLI:**
+
+```sh
+codex plugin marketplace add ThomasRohde/dmn-workbench
+codex plugin add dmn-workbench@dmn-workbench
+```
+
+If the app is open, quit it (**File** > **Quit**) and start it again. Codex copies the plugin into its cache, `~/.codex/plugins/cache/dmn-workbench/dmn-workbench/<version>`, and runs it from there.
+
+For a smaller download, add `--sparse .agents/plugins --sparse codex-plugin` to the first command, or type the two paths in **Sparse paths** in the app. Codex then gets only these folders and the files at the top of the repository.
+
+## Update
+
+**In the app.** Open **Settings**, **Plugins**, the tab **Marketplace**. Select **Upgrade** on **DMN Workbench**.
+
+**With the Codex CLI:**
+
+```sh
+codex plugin marketplace upgrade dmn-workbench
+```
+
+Codex gets the newest default branch and installs its version of the plugin in the place of the old one. Then open the workbench again. If it still shows the old version, quit the app and start it again. The plugin in the repository changes only with a release, and each release has a new version number. The app keeps the page of a plugin for each version number, so a new number makes sure that you get the new page together with the new server.
+
+## Switch from the ZIP to GitHub
+
+A ZIP install and the GitHub repository have the same marketplace name, `dmn-workbench`. When you add the repository, it replaces the ZIP folder as the source of that marketplace.
+
+**In the app.** Add the marketplace `ThomasRohde/dmn-workbench` as in [Install from GitHub](#install-from-github). The app replaces the ZIP folder and installs the version from GitHub at once.
+
+**With the Codex CLI:**
+
+```sh
+codex plugin marketplace add ThomasRohde/dmn-workbench
+codex plugin add dmn-workbench@dmn-workbench
+```
+
+Do the second command too: `marketplace add` alone changes the source, but the old version stays installed and runs until you install again. `codex plugin marketplace remove dmn-workbench` does not remove the installed plugin either.
+
+Your models stay where they are. **Recent models** and the practice copy of the loan example also stay: they are in `~/.dmn-workbench/chatgpt`, not in the plugin. After the switch, updates come from GitHub, and you can delete the folder of the ZIP. `codex plugin list` shows the source of the installed plugin: after the switch it is in `~/.codex/.tmp/marketplaces/dmn-workbench/codex-plugin`.
+
+## Install from a release ZIP
+
+Use this way when the computer cannot reach GitHub, or when you want to keep one version. Download the `dmn-workbench-chatgpt-v<VERSION>.zip` asset from [GitHub Releases](https://github.com/ThomasRohde/dmn-workbench/releases). Extract it into a persistent folder. From the extracted directory containing `.agents` and `plugins`, run:
 
 ```sh
 codex plugin marketplace add .
 codex plugin add dmn-workbench@dmn-workbench
 ```
 
-Reopen ChatGPT desktop and select **DMN Workbench** from the sidebar. To update, extract the newer archive in the same marketplace location and upgrade the installed plugin. For a first installation from the prototype, save any open edits, disable the old development plugin and pin the release entry.
+Reopen the app and select **DMN Workbench** from the sidebar. To update, extract the newer archive in the same marketplace location and run `codex plugin add dmn-workbench@dmn-workbench` again.
 
 ## Opening and saving
 
@@ -51,7 +97,17 @@ npm run pack:release -w @dmn-workbench/host-chat
 npm run test:browser -w @dmn-workbench/host-chat -- --release
 ```
 
-The archive is in `packages/host-chat/dist/`. The GitHub release workflow attaches it alongside the Copilot extension and desktop installers when a reviewed version is tagged. To test before the next release, install the locally built archive with the same commands as above. Give a test build a version number of its own first (for example `1.2.4-test.1` in `plugin.json` and `.codex-plugin/plugin.json` of the extracted folder): the app keeps the page of a plugin for each version number, so a second build with the same number shows the old page. Close the app before `codex plugin add`, because the running plugin server locks the cache folder. For an existing prototype checkout install, `node packages/host-chat/build.mjs --preview` updates its development marketplace at `dist/marketplace`.
+The archive is in `packages/host-chat/dist/`. The GitHub release workflow attaches it alongside the Copilot extension and desktop installers when a reviewed version is tagged.
+
+The build also writes the plugin that Codex installs from the repository: the folder `codex-plugin` and the catalog `.agents/plugins/marketplace.json`, with the same files as the ZIP. These files are committed. They are the build of the last release: `npm run build` writes them again only when the version changes (in the version pull request). To write them on purpose, run `npm run build -w @dmn-workbench/host-chat -- --codex-copy`. `npm run check:codex-marketplace` fails when a catalog points to a plugin folder that is not there, or to a plugin that misses a file. To install the plugin with the real Codex CLI in a profile of its own, start its server and open a model, run:
+
+```sh
+npm run test:codex -w @dmn-workbench/host-chat                                   # from this checkout
+npm run test:codex -w @dmn-workbench/host-chat -- --release                      # from the folder of the ZIP
+npm run test:codex -w @dmn-workbench/host-chat -- --source ThomasRohde/dmn-workbench   # from GitHub
+```
+
+The test needs no sign-in. It uses the app server of Codex, as the desktop app does. To run the browser test below on the files that Codex installed, give their folder: `node packages/host-chat/test/loan.mjs --plugin <folder>`. To test before the next release, install the locally built archive with the same commands as above. Give a test build a version number of its own first (for example `1.2.4-test.1` in `plugin.json` and `.codex-plugin/plugin.json` of the extracted folder): the app keeps the page of a plugin for each version number, so a second build with the same number shows the old page. Close the app before `codex plugin add`, because the running plugin server locks the cache folder. For an existing prototype checkout install, `node packages/host-chat/build.mjs --preview` updates its development marketplace at `dist/marketplace`.
 
 ## Verify the loan workflow
 

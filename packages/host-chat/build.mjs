@@ -134,27 +134,33 @@ await stagePlugin(plugin, manifest);
 
 // The same plugin in the repository: Codex installs it from GitHub with
 // `codex plugin marketplace add ThomasRohde/dmn-workbench`. Codex reads the catalog .agents/plugins/marketplace.json
-// of the repository root. Like the Copilot extension in plugin/, the folder is committed, and CI checks that it is the
-// build of the source.
+// of the repository root. Like the Copilot extension in plugin/, the folder is committed. It is the build of the last
+// release: the build writes it again only when the version changes (in the version pull request), or with
+// --codex-copy. Codex keeps an installed plugin by its version, and the desktop app keeps the page of a version. So a
+// new build must come with a new version, or a user can get a new server with an old page.
 if (!preview) {
   const repository = resolve(here, '../..');
   const folder = 'codex-plugin';
-  await stagePlugin(resolve(repository, folder), manifest);
-  await writeFile(resolve(repository, folder, 'README.md'), [
-    '# DMN Workbench plugin for Codex and ChatGPT desktop',
-    '',
-    'The files in this folder are built. Do not change them by hand. `npm run build` makes them from',
-    '`packages/host-chat`. CI checks that they are the build of the source.',
-    '',
-    'Codex finds this folder through the catalog `.agents/plugins/marketplace.json` of the repository.',
-    'For the install, see [packages/host-chat/README.md](../packages/host-chat/README.md).',
-    '',
-  ].join('\n'));
-  await mkdir(resolve(repository, '.agents/plugins'), { recursive: true });
-  await writeJson(resolve(repository, '.agents/plugins/marketplace.json'), {
-    ...marketplace,
-    plugins: marketplace.plugins.map(entry => ({ ...entry, source: { source: 'local', path: './' + folder } })),
-  });
+  const committed = await readFile(resolve(repository, folder, 'plugin.json'), 'utf8').then(JSON.parse).catch(() => null);
+  if (process.argv.includes('--codex-copy') || committed?.version !== version) {
+    await stagePlugin(resolve(repository, folder), manifest);
+    await writeFile(resolve(repository, folder, 'README.md'), [
+      '# DMN Workbench plugin for Codex and ChatGPT desktop',
+      '',
+      'The files in this folder are built. Do not change them by hand. They are the build of the last release:',
+      '`npm run build` makes them again from `packages/host-chat` when the version changes. To make them again',
+      'on purpose, run `npm run build -w @dmn-workbench/host-chat -- --codex-copy`.',
+      '',
+      'Codex finds this folder through the catalog `.agents/plugins/marketplace.json` of the repository.',
+      'For the install, see [packages/host-chat/README.md](../packages/host-chat/README.md).',
+      '',
+    ].join('\n'));
+    await mkdir(resolve(repository, '.agents/plugins'), { recursive: true });
+    await writeJson(resolve(repository, '.agents/plugins/marketplace.json'), {
+      ...marketplace,
+      plugins: marketplace.plugins.map(entry => ({ ...entry, source: { source: 'local', path: './' + folder } })),
+    });
+  }
 }
 
 // The extension for the Claude desktop app (.mcpb): the same server, with the page that says "Claude".

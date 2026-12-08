@@ -56,6 +56,9 @@ host page from a small server of the plugin, and the page follows changes of the
 - Check app-only tool visibility in desktop and CLI, and pinned page restoration when tool input is delayed or absent.
 - Review the launcher name and existing pins, newer MCP Apps SDK dependencies, and a startup diagnostic for unsupported Node versions.
 - Keep the neutral chat icon pending a decision on the OpenAI mark. Verify the pinned icon and the updated chooser on future desktop versions.
+- Install from GitHub (8 December 2026): `.agents/plugins/marketplace.json` and the built plugin in `codex-plugin`, the build of the last release. Checked with the Codex CLI 0.174.0 (fresh install, update, switch from the ZIP) and in the real app on Windows (switch from the ZIP, model opens). CI installs the plugin with `@openai/codex@0.174.0`: update the fixed version by hand now and then (Dependabot does not see it).
+- Codex gives the MCP server only some variables of the environment (HOME, PATH and others). A setting of the plugin by an environment variable (for example `DMN_WORKBENCH_SAMPLE_DIR`) does not reach the server when Codex starts it.
+- Each release adds a new build of about 6 MB to the history of the repository (about 1.5 MB packed). A Codex user who adds the marketplace gets the whole history, unless they give sparse paths. If the repository gets too large, publish the plugin as an npm package and use the `npm` source of the catalog.
 
 ## Now
 
