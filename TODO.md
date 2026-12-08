@@ -12,7 +12,7 @@ State: everything is merged into `main`. No pull request and no other branch is 
 have version 1.9.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
 have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4, 0.9.0, 0.10.0, 1.0.0, 1.1.0, 1.1.1, 1.2.0, 1.2.1, 1.3.0, 1.4.0, 1.5.0, 1.5.1, 1.6.0, 1.7.0, 1.7.1, 1.8.0 and 1.9.0 have their tags, each with the installer of the desktop app in the release. Version 1.2.3 got no release of its own: its changes came out with 1.3.0.
 
-Release from 1.3.0 on: merge a version pull request. When the checks of `main` pass, the workflow "Tag a new version" (`.github/workflows/tag.yml`) makes the tag and starts the release. No command by hand is necessary. The first release after 1.3.0 is the first real use of that workflow: watch it.
+Release from 1.3.0 on: merge a version pull request. The workflow "Tag a new version" (`.github/workflows/tag.yml`) makes the tag and starts the release: at once after the merge when the pull request had the same files as `main` now and its CI passed (from 1.10.0 on), else when the checks of `main` pass. No command by hand is necessary. The first release after 1.3.0 is the first real use of that workflow: watch it.
 
 ## Claude desktop preview
 
