@@ -66,6 +66,17 @@ describe('completion and help in the sidecar editor', () => {
         <literalExpression><text>Data.value > Amount</text></literalExpression></decision></definitions>`).model as unknown as DmnModel;
     expect(offer('steps:\n  - inputs: [Data, Amount]\n    blocks:\n      - section: All\n        fields: [|', data)).toEqual(['Data.value', 'Data.unit', 'Amount']);
     expect(offer('steps:\n  - inputs: [Data, Amount]\n    fields:\n      |', data)).toEqual(['Data.value', 'Data.unit', 'Amount']);
+    // a list of records is one whole value: "value", or the name of the input on a page with "inputs"; "only" has nothing to offer
+    const people = engine.parseDmn(`<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="m" namespace="n">
+      <itemDefinition name="tPerson"><itemComponent name="name"><typeRef>string</typeRef></itemComponent></itemDefinition>
+      <itemDefinition name="tPeople" isCollection="true"><typeRef>tPerson</typeRef></itemDefinition>
+      <inputData id="i" name="People"><variable name="People" typeRef="tPeople"/></inputData>
+      <inputData id="a" name="Amount"><variable name="Amount" typeRef="number"/></inputData>
+      <decision id="d" name="Many"><variable name="Many"/><informationRequirement><requiredInput href="#i"/></informationRequirement><informationRequirement><requiredInput href="#a"/></informationRequirement>
+        <literalExpression><text>count(People) > Amount</text></literalExpression></decision></definitions>`).model as unknown as DmnModel;
+    expect(offer('steps:\n  - input: People\n    blocks:\n      - section: All\n        fields: [|', people)).toEqual(['value']);
+    expect(offer('steps:\n  - inputs: [People, Amount]\n    blocks:\n      - section: All\n        fields: [|', people)).toEqual(['People', 'Amount']);
+    expect(offer('steps:\n  - input: People\n    only: [|', people)).toEqual([]);
     // a question has no sections, and can place its blocks
     const report = modelOf('example-report-delivery.dmn');
     expect(offer('model:\n  intakeDecision: reportIntake\nquestions:\n  q1:\n    blocks:\n      - |', report)).toEqual(['note', 'tone', 'text', 'quote', 'source', 'place']);

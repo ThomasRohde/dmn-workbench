@@ -74,6 +74,20 @@ export function fieldsOfInput(model: DmnModel, inputName: string): FieldFact[] {
   return input ? fieldsOfType(model, input.variable.typeRef) : [];
 }
 
+/** True when the type of the input is a list (also a list of records): the form wizard shows it as one whole value. */
+export function inputIsList(model: DmnModel, inputName: string): boolean {
+  const input = inputsOf(model).find(i => i.name === inputName);
+  let ref = input?.variable.typeRef;
+  for (let i = 0; i < 20 && ref; i++) {
+    const t = findType(model, ref);
+    if (!t) return false;
+    if (t.isCollection) return true;
+    if (t.components.length) return false;
+    ref = t.typeRef;
+  }
+  return false;
+}
+
 /** The values a decision can give, as the form wizard writes them (text without quotes, Yes and No for true and false). */
 export function resultValues(model: DmnModel, decisionName: string | undefined): string[] {
   const d = decisionsOf(model).find(x => x.name === decisionName);
