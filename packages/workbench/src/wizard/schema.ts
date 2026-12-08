@@ -275,7 +275,10 @@ const choice: KeyNode = {
 const question: KeyNode = map('The wording and the control of one question. The key is the question key that the model asks for.', {
   stage: need('The name of the stage this question belongs to. It shows above the title.'),
   title: need('The question, as the user reads it. With the contract review, {design} and {check} become the labels of the design and the check that the question is about. With the contract basic, {item} becomes the label of the loop item.'),
-  control: need('single: one option, and the guide goes on at once. multiple-or-exclusive: a list of options from the model to confirm, or one fixed choice.', { values: ['single', 'multiple-or-exclusive'] }),
+  control: need(
+    'single: one option, and the guide goes on at once. multiple-or-exclusive: a list of options from the model to confirm, or one fixed choice. number, date and text: the user writes the answer in a box (a date is written YYYY-MM-DD); the bound value is the number, the date or the text. yesno: the answers Yes and No, bound as true and false. With number, date, text and yesno, other answers such as "Not sure yet" go in extraChoices.',
+    { values: ['single', 'multiple-or-exclusive', 'number', 'date', 'text', 'yesno'] },
+  ),
   bind: { ...bind, required: true },
   why,
   source: text('The reference for this question, for example a policy and its section.'),
@@ -293,8 +296,13 @@ const question: KeyNode = map('The wording and the control of one question. The 
   choicesFrom: text('Take options from the model. Always question.optionIds.', { values: ['question.optionIds'] }),
   labelsFrom: text('Where the labels of the model options come from. Needed with choicesFrom. itemLabels is for the contract basic; the others are for the contract review.', { values: ['itemLabels', 'candidateKinds', 'gateLabels', 'candidates'] }),
   extraChoices: { doc: 'Fixed options that come after the options from the model, by option ID.', kind: 'map', each: choice },
-  display: text(`How the options show. With multiple-or-exclusive it is the look of the options of the model. ${DISPLAY_DOC}`, { values: CHOICE_DISPLAYS }),
+  display: text(`How the options show. With multiple-or-exclusive it is the look of the options of the model. With yesno the default is segments. Not used with number, date and text. ${DISPLAY_DOC}`, { values: CHOICE_DISPLAYS }),
   blocks: blocksNode(false),
+  unit: text('control: number. The unit after the box, for example EUR or km.'),
+  placeholder: text('control: number, date or text. An example in the empty box, for example "Paris, customer visit".'),
+  min: { doc: 'control: number: the smallest number. control: date: the first date, written YYYY-MM-DD in quotes.', kind: 'any' },
+  max: { doc: 'control: number: the largest number. control: date: the last date, written YYYY-MM-DD in quotes.', kind: 'any' },
+  multiline: { doc: 'control: text. true: a box with more lines. The answer can have at most 2000 characters.', kind: 'boolean', values: ['true', 'false'] },
 });
 const terminal = map('The wording for one result (terminal action) of the model.', {
   title: need('The heading of this result.'),

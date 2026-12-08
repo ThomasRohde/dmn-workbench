@@ -165,6 +165,36 @@ export function formatNumber(n: number, options: NumberTextOptions = {}): string
   return (n < 0 ? (options.group === false ? '-' : '−') : '') + grouped + (fraction ? `${options.group === false ? '.' : decimalMark}${fraction}` : '') + (options.unit ? `${NBSP}${options.unit}` : '');
 }
 
+/**
+ * Reads a number that a person wrote, or null. Spaces are left out. With a point and a comma, the last of the two
+ * is the decimal mark ("1,234.50" and "1.234,50" are both 1234.5). With only one of them, it is the decimal mark,
+ * unless it is not the decimal mark of the language in use and it marks groups of three digits: "1,500" is 1500
+ * in English and 1.5 in Danish. A minus sign can be "-" or "−".
+ */
+export function readNumberText(text: string): number | null {
+  let t = text.replace(/[\s  ']/g, '').replace(/^−/, '-');
+  const point = t.lastIndexOf('.');
+  const comma = t.lastIndexOf(',');
+  const groups = (mark: string) => new RegExp(`^[+-]?\\d{1,3}(\\${mark}\\d{3})+$`).test(t);
+  if (point >= 0 && comma >= 0) {
+    const decimal = point > comma ? '.' : ',';
+    const group = decimal === '.' ? ',' : '.';
+    const [whole, fraction, ...rest] = t.split(decimal);
+    if (rest.length || !/^[+-]?\d{1,3}([.,]\d{3})*$/.test(whole) || whole.includes(decimal)) return null;
+    t = `${whole.split(group).join('')}.${fraction}`;
+  } else if (comma >= 0) t = decimalMark !== ',' && groups(',') ? t.split(',').join('') : t.replace(',', '.');
+  else if (point >= 0 && decimalMark !== '.' && groups('.')) t = t.split('.').join('');
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** A number for a box where a person can change it: no digit groups, the decimal mark of the language in use. */
+export function numberInputText(n: number): string {
+  const text = /e/i.test(String(n)) ? n.toFixed(Math.min(20, decimalsOf(n))) : String(n);
+  return decimalMark === '.' ? text : text.replace('.', decimalMark);
+}
+
 /** Text typed into a number field, shown with digit groups when it is a plain number. */
 export function formatTypedNumber(text: string): string {
   const t = text.trim();

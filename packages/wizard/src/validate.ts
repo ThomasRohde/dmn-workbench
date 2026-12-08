@@ -14,12 +14,13 @@ import {
   type FormSidecar,
   type GuidedSidecar,
   type NoteTone,
+  type QuestionDef,
   type Problem,
   type Sidecar,
   type WizardMode,
 } from './types';
 import type { Evaluate, Intake } from './runtime';
-import { RESERVED_NAMES, applyBinding, assembleOptions, checkAsk, createGuidedEvaluator, readGuidedResult, resolveBinding, terminalActions } from './runtime';
+import { RESERVED_NAMES, applyBinding, assembleOptions, checkAsk, createGuidedEvaluator, isDateValue, readGuidedResult, resolveBinding, terminalActions, type Answer } from './runtime';
 import { buildFormPlan, fieldNames, ownerOf, sectionFieldOf, type FormField, type FormPart } from './form';
 import { BLOCK_KEYS, BLOCK_KINDS, NOTE_TONES, kindsOf } from './blocks';
 import { templateFields } from './format';
@@ -28,7 +29,7 @@ import { DENSITIES, LAYOUTS, MAX_CORNERS, SURFACES, THEME_MODES, accentProblem, 
 import { CHOICE_DISPLAYS, displayMisfit } from './choices';
 import { ICON_NAMES, isIconName } from './icons';
 import { imageNameProblem, isImageFile } from './images';
-import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, languageOf } from './types';
+import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, labelsOf, languageOf } from './types';
 import { SUBMIT_TIMEOUT_MAX_MS, SUBMIT_TIMEOUT_MIN_MS, isTargetOrigin, isTimeout } from './submit';
 
 /** Place of a path in the YAML text. */
@@ -37,7 +38,9 @@ export type Positions = Map<string, { line: number; column: number }>;
 export const NO_PLACE = Object.freeze({ line: 0, column: 0 });
 
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
-const CONTROLS = ['single', 'multiple-or-exclusive'];
+const CONTROLS = ['single', 'multiple-or-exclusive', 'number', 'date', 'text', 'yesno'];
+/** The keys of a question with a typed answer, and the controls that use each one. */
+const TYPED_KEYS: Record<string, string[]> = { unit: ['number'], placeholder: ['number', 'date', 'text'], min: ['number', 'date'], max: ['number', 'date'], multiline: ['text'] };
 const LABEL_SOURCES = ['candidateKinds', 'gateLabels', 'candidates'];
 /** `labelsFrom` with the contract `basic`: the options of the model have their labels in `itemLabels`. */
 const BASIC_LABEL_SOURCES = ['itemLabels'];
@@ -343,7 +346,7 @@ function guidedShape(d: Obj, c: Check) {
   const questions = c.map(d, 'questions', '');
   if (questions) {
     if (!Object.keys(questions).length) c.error('questions', '"questions" is empty. Add at least one question.');
-    for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels, itemLabels, basic }, c);
+    for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels, itemLabels, basic, yesNo: labelsOf(d as unknown as GuidedSidecar) }, c);
   }
   if (has(d, 'navigation')) guidedNavigation(d, questions, c);
 
@@ -580,7 +583,7 @@ function whyBlock(o: Obj, path: string, c: Check) {
   c.rich(why, 'strategy', `${path}.why`);
 }
 
-function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLabels?: Obj; itemLabels?: Obj; basic: boolean }, c: Check) {
+function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLabels?: Obj; itemLabels?: Obj; basic: boolean; yesNo: { yes: string; no: string } }, c: Check) {
   const p = `questions.${key}`;
   const q = c.map(questions, key, 'questions');
   if (!q) return;
@@ -591,7 +594,9 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
   if (has(q, 'why')) whyBlock(q, p, c);
 
   const control = c.text(q, 'control', p);
-  if (control && !CONTROLS.includes(control)) c.error(`${p}.control`, `"${control}" is not a control. Use single or multiple-or-exclusive.`);
+  if (control && !CONTROLS.includes(control)) c.error(`${p}.control`, `"${control}" is not a control. Use single, multiple-or-exclusive, number, date, text or yesno.`);
+  const typed = control === 'number' || control === 'date' || control === 'text';
+  typedKeys(q, p, control, c);
   if (has(q, 'bind')) bindShape(q.bind, `${p}.bind`, c, maps.basic);
   else c.error(`${p}.bind`, '"bind" is missing. Say where the answer goes, for example {op: set, field: myField}.');
 
@@ -632,14 +637,25 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
   for (const id of dynamicIds ?? []) {
     if (fixedIds.has(id)) c.error(`${p}.${fixedIds.get(id)}.${id}`, `The option ID "${id}" is also an ID in "${q.labelsFrom}", which the model can offer here. Option IDs must be unique across "choices", the model's options and "extraChoices".`);
   }
-  if (!fixedIds.size && !has(q, 'choicesFrom')) c.error(p, 'This question has no options. Add "choices", or "choicesFrom: question.optionIds" with "labelsFrom".');
+  if (typed || control === 'yesno') {
+    // the user writes the answer, or the answers are Yes and No: only other answers (extraChoices) can be added
+    const own = control === 'yesno' ? 'has the answers Yes and No' : 'has no options: the user writes the answer';
+    for (const k of ['choices', 'choicesFrom']) if (has(q, k)) c.error(`${p}.${k}`, `The control ${control} ${own}. Remove "${k}". Other answers, such as "Not sure yet", go in "extraChoices".`);
+    if (control === 'yesno') for (const id of ['yes', 'no']) if (fixedIds.get(id) === 'extraChoices') c.error(`${p}.extraChoices.${id}`, `"${id}" is the ID of the built-in answer ${id === 'yes' ? 'Yes' : 'No'} of the control yesno. Use another ID.`);
+  } else if (!fixedIds.size && !has(q, 'choicesFrom')) c.error(p, 'This question has no options. Add "choices", or "choicesFrom: question.optionIds" with "labelsFrom".');
   if (control === 'multiple-or-exclusive' && !has(q, 'choicesFrom')) {
     c.error(`${p}.control`, 'The control multiple-or-exclusive needs options from the model. Add "choicesFrom: question.optionIds" with "labelsFrom", or use the control single.');
   }
-  displayShape(q, p, c, {
+  if (typed && has(q, 'bind') && isObj(q.bind) && q.bind.op !== undefined && ['setConstant', 'addCandidate'].includes(q.bind.op as string)) {
+    c.error(`${p}.bind.op`, `The binding "${String(q.bind.op)}" cannot take the value that the user writes. With the control ${control} use set${maps.basic ? ' or setMapValue' : ', setCandidate or setCandidateMapValue'}.`);
+  }
+  if (typed && has(q, 'display')) c.warn(`${p}.display`, `"display" is not used with the control ${control}: the answer is a box. Remove it.`);
+  else displayShape(q, p, c, {
     multiple: control === 'multiple-or-exclusive',
     // the labels are known when all options are fixed; with more answers the display is for the options of the model
-    labels: !has(q, 'choicesFrom') && control !== 'multiple-or-exclusive' ? ['choices', 'extraChoices'].flatMap((k) => (isObj(q[k]) ? Object.values(q[k] as Obj) : [])).map((ch) => (typeof ch === 'string' ? ch : isObj(ch) && typeof ch.label === 'string' ? ch.label : '')) : null,
+    labels: !has(q, 'choicesFrom') && control !== 'multiple-or-exclusive'
+      ? [...(control === 'yesno' ? [maps.yesNo.yes, maps.yesNo.no] : []), ...['choices', 'extraChoices'].flatMap((k) => (isObj(q[k]) ? Object.values(q[k] as Obj) : [])).map((ch) => (typeof ch === 'string' ? ch : isObj(ch) && typeof ch.label === 'string' ? ch.label : ''))]
+      : null,
     choices: ['choices', 'extraChoices'].flatMap((k) => (isObj(q[k]) ? Object.entries(q[k] as Obj).map(([id, ch]) => ({ path: `${p}.${k}.${id}`, choice: ch, model: false })) : [])),
   });
 
@@ -669,9 +685,28 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
   placeholders(q, p, c, maps.basic);
   c.unknownKeys(
     q,
-    ['stage', 'title', 'control', 'bind', 'why', 'source', 'help', 'tip', 'guidance', 'helpByGate', 'displayContext', 'comparisonGuidance', 'mapLabel', 'mapSection', 'choices', 'choicesFrom', 'labelsFrom', 'extraChoices', 'display', 'blocks'],
+    ['stage', 'title', 'control', 'bind', 'why', 'source', 'help', 'tip', 'guidance', 'helpByGate', 'displayContext', 'comparisonGuidance', 'mapLabel', 'mapSection', 'choices', 'choicesFrom', 'labelsFrom', 'extraChoices', 'display', 'blocks', ...Object.keys(TYPED_KEYS)],
     p,
   );
+}
+
+/** The keys of a typed answer: each one only with its controls, with values of the right kind, and min not after max. */
+function typedKeys(q: Obj, p: string, control: string | undefined, c: Check) {
+  for (const [k, controls] of Object.entries(TYPED_KEYS)) {
+    if (!has(q, k)) continue;
+    if (!control || !controls.includes(control)) {
+      c.error(`${p}.${k}`, `"${k}" is for the control${controls.length > 1 ? 's' : ''} ${controls.join(', ').replace(/, ([^,]*)$/, ' and $1')}${control ? `, not for ${control}` : ''}. Remove it or change the control.`);
+      continue;
+    }
+    if (k === 'unit' || k === 'placeholder') c.text(q, k, p);
+    if (k === 'multiline' && typeof q[k] !== 'boolean') c.error(`${p}.${k}`, `"multiline" must be true or false, but it is ${describe(q[k])}.`);
+    if ((k === 'min' || k === 'max') && control === 'number' && (typeof q[k] !== 'number' || !Number.isFinite(q[k]))) c.error(`${p}.${k}`, `"${k}" must be a number, but it is ${describe(q[k])}.`);
+    if ((k === 'min' || k === 'max') && control === 'date' && !isDateValue(q[k])) {
+      c.error(`${p}.${k}`, `"${k}" must be a date written as YYYY-MM-DD in quotes, for example '2026-01-31', but it is ${describe(q[k])}.`);
+    }
+  }
+  const ok = (v: unknown) => (control === 'number' ? typeof v === 'number' && Number.isFinite(v) : control === 'date' && isDateValue(v));
+  if (ok(q.min) && ok(q.max) && (q.min as number | string) > (q.max as number | string)) c.error(`${p}.min`, `"min" (${String(q.min)}) is after "max" (${String(q.max)}). No answer can fit.`);
 }
 
 function choiceShape(choice: unknown, path: string, c: Check, basic: boolean) {
@@ -1172,10 +1207,14 @@ function walkRoutes(s: GuidedSidecar, evaluate: Evaluate, c: Check) {
     if (expanded.has(identity)) continue;
     expanded.add(identity);
     const def = s.questions[q.key];
-    for (const o of assembleOptions(s, q, input).options) {
+    // A model option of multiple-or-exclusive is a list with that one option. A typed answer gets sample values.
+    const tries: { answer: Answer; label: string }[] = [
+      ...typedSamples(def).map((value) => ({ answer: { value }, label: String(value) })),
+      ...assembleOptions(s, q, input).options.map((o) => ({ answer: def.control === 'multiple-or-exclusive' && o.source === 'dynamic' ? [o.id] : o.id, label: o.label })),
+    ];
+    for (const o of tries) {
       if (queue.length >= ROUTE_WALK_LIMIT) break;
-      // A model option of multiple-or-exclusive is a list with that one option.
-      const answer = def.control === 'multiple-or-exclusive' && o.source === 'dynamic' ? [o.id] : o.id;
+      const answer = o.answer;
       let next: Intake;
       try {
         const { bind, value } = resolveBinding(def, answer);
@@ -1192,6 +1231,25 @@ function walkRoutes(s: GuidedSidecar, evaluate: Evaluate, c: Check) {
       queue.push({ input: next, answers: [...answers, `"${o.label}" ("${q.key}")`] });
     }
   }
+}
+
+/**
+ * The values that the route walk gives to a typed question: the limits of the question when it has them,
+ * else 0 for a number, a fixed date and a short text. The walk does not find every route of a typed answer.
+ */
+function typedSamples(def: QuestionDef): (number | string)[] {
+  if (def.control === 'number') {
+    const min = typeof def.min === 'number' && Number.isFinite(def.min) ? def.min : undefined;
+    const max = typeof def.max === 'number' && Number.isFinite(def.max) ? def.max : undefined;
+    const out = min !== undefined || max !== undefined ? [min, max].filter((x): x is number => x !== undefined) : [0];
+    return [...new Set(out)];
+  }
+  if (def.control === 'date') {
+    const out = [def.min, def.max].filter((x): x is string => isDateValue(x));
+    return out.length ? [...new Set(out)] : ['2026-01-01'];
+  }
+  if (def.control === 'text') return ['Text'];
+  return [];
 }
 
 /** An answer with no values: a group has its fields (empty), a list is empty, a value is null. */

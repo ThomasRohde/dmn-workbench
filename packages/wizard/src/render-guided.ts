@@ -5,17 +5,17 @@
 import { append, disclosure, h, icon, uid } from './dom';
 import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blocks';
 import { exportActions } from './export-ui';
-import { fillWords } from './format';
+import { fillWords, formatDate, formatNumber, numberInputText, readNumberText } from './format';
 import { pageTexts } from './glossary';
 import { routeButton } from './layout';
 import { routeOutline, type OutlineGroup, type OutlineLine, type OutlinePart, type OutlineState, type RouteOutline } from './outline';
 import { guidedRecord, recordFileName } from './record';
-import type { GuidedWizard, Option } from './runtime';
+import { checkTypedValue, isTypedAnswer, type GuidedWizard, type Option, type TypedProblem } from './runtime';
 import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
 import { layoutOf } from './theme';
 import { tip, tipWords } from './tip';
-import { contractOf, labelsOf, presentationOf, type ChoiceDisplay, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
-import { gateStateLabel, questionView, resultView, type DesignView, type QuestionView } from './view';
+import { MAX_TEXT_ANSWER, contractOf, labelsOf, presentationOf, type ChoiceDisplay, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
+import { gateStateLabel, questionView, resultView, type DesignView, type QuestionView, type TypedBox } from './view';
 
 const STATE_ICON: Record<GateState, string> = { met: 'check', mitigated: 'wrench', failed: 'cross', unknown: 'question', waiting: 'clock', skipped: 'dash' };
 const MARK_ICON: Partial<Record<OutlineState, string>> = { done: 'check', skipped: 'dash' };
@@ -171,14 +171,14 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       v.blocks.above.map((b) => textBlockNode(b, T, options.images)),
       notice && h('p', { class: 'wz-alert', role: 'alert', tabindex: '-1' }, notice),
       // 3. The choices
-      v.control === 'single' ? singleChoices(v) : multipleChoices(v),
+      v.typed ? typedChoice(v) : v.control === 'multiple-or-exclusive' ? multipleChoices(v) : singleChoices(v),
       v.blocks.below.map((b) => textBlockNode(b, T, options.images)),
     ];
     const card = h('article', { class: 'wz-card wz-question', 'data-question': v.key, 'data-candidate': step.result.question!.candidateId, 'data-gate': step.result.question!.gateId });
     if (where === 'panel') {
       // The card keeps the question and the answers. The help is in a panel at the side.
       const more = detailsBody(v);
-      append(card, [h('div', { class: 'wz-card-body' }, head, answer, v.control === 'single' && v.display !== 'dropdown' ? footer() : null)]);
+      append(card, [h('div', { class: 'wz-card-body' }, head, answer, oneClick(v) ? footer() : null)]);
       const panel = h('aside', { class: 'wz-help-panel', 'aria-label': L.help }, help, more && h('section', { class: 'wz-panel-more' }, h('h3', { class: 'wz-h3' }, P.helpDisclosure), more));
       return h('div', { class: 'wz-with-panel' }, card, panel);
     }
@@ -192,11 +192,14 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         answer,
         // 4. Details and evidence
         layout === 'focus' ? details(v, help) : details(v),
-        v.control === 'single' && v.display !== 'dropdown' ? footer() : null,
+        oneClick(v) ? footer() : null,
       ),
     ]);
     return card;
   };
+
+  /** A question where one click on an answer goes on: the page has only the Back button under the answers. */
+  const oneClick = (v: QuestionView) => !v.typed && v.control !== 'multiple-or-exclusive' && v.display !== 'dropdown';
 
   /** Up and Down (and Left and Right, for cards, tiles, chips and segments) move between the answers, as in a menu. Tab still works as usual. */
   const arrowKeys = (list: HTMLElement) =>
@@ -274,6 +277,110 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     });
     next.addEventListener('click', () => select.value && act(() => wizard.answer(select.value)));
     return h('div', null, h('div', { class: 'wz-options wz-display-dropdown' }, select), footer(next));
+  };
+
+  /** The limits of a typed answer in words: "From 0 to 10 000", "1 Jan 2026 or later". */
+  const limitHint = (box: TypedBox): string | null => {
+    const show = (x: number | string) => (typeof x === 'number' ? formatNumber(x) : formatDate(x));
+    const date = box.kind === 'date';
+    if (box.min !== undefined && box.max !== undefined) return fillWords(L.hintFromTo, { min: show(box.min), max: show(box.max) });
+    if (box.min !== undefined) return fillWords(date ? L.hintOrLater : L.hintOrMore, { value: show(box.min) });
+    if (box.max !== undefined) return fillWords(date ? L.hintOrEarlier : L.hintOrLess, { value: show(box.max) });
+    return null;
+  };
+
+  /** What is wrong with a typed value, in the words of the page. */
+  const typedProblemWords = (box: TypedBox, problem: TypedProblem): string => {
+    const show = (x: number | string | undefined) => (typeof x === 'number' ? formatNumber(x) : typeof x === 'string' ? formatDate(x) : '');
+    switch (problem) {
+      case 'empty':
+        return L.answerEmpty;
+      case 'number':
+        return L.answerNotNumber;
+      case 'date':
+        return L.answerNotDate;
+      case 'min':
+        return fillWords(box.kind === 'date' ? L.dateAtLeast : L.answerAtLeast, { value: show(box.min) });
+      case 'max':
+        return fillWords(box.kind === 'date' ? L.dateAtMost : L.answerAtMost, { value: show(box.max) });
+      case 'long':
+        return fillWords(L.answerTooLong, { count: MAX_TEXT_ANSWER });
+    }
+  };
+
+  /**
+   * A typed answer: a box for a number, a date or a text, with a Next button. Enter in a one-line box is Next too.
+   * The other answers of the question (extraChoices) are buttons under the box.
+   */
+  const typedChoice = (v: QuestionView) => {
+    const box = v.typed!;
+    const def = s.questions[v.key];
+    const id = uid('wz-q');
+    const errorId = `${id}-e`;
+    const hintId = `${id}-h`;
+    const key = `${wizard.cursor}:${v.key}`;
+    const before = isTypedAnswer(v.previousAnswer) ? v.previousAnswer.value : null;
+    // a text not confirmed yet stays when the page is drawn again for a new width
+    const startText = pending?.key === key ? (pending.ids[0] ?? '') : before === null ? '' : typeof before === 'number' ? numberInputText(before) : before;
+    const hint = limitHint(box);
+    const error = h('p', { class: 'wz-field-error', id: errorId, hidden: true });
+    const common = { id, 'aria-label': v.title, 'aria-describedby': [hint ? hintId : '', errorId].filter(Boolean).join(' '), 'data-answer-box': box.kind, placeholder: box.placeholder ?? null };
+    const input: HTMLInputElement | HTMLTextAreaElement =
+      box.kind === 'text' && box.multiline
+        ? h('textarea', { ...common, class: 'wz-input wz-textarea', rows: '4', maxlength: String(MAX_TEXT_ANSWER) })
+        : h('input', {
+            ...common,
+            class: `wz-input wz-input-${box.kind === 'number' ? 'number' : box.kind}`,
+            type: box.kind === 'date' ? 'date' : 'text',
+            inputmode: box.kind === 'number' ? 'decimal' : null,
+            autocomplete: 'off',
+            maxlength: box.kind === 'text' ? String(MAX_TEXT_ANSWER) : null,
+            min: box.kind === 'date' && typeof box.min === 'string' ? box.min : null,
+            max: box.kind === 'date' && typeof box.max === 'string' ? box.max : null,
+          });
+    input.value = startText;
+    const next = h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'confirm' }, L.next, icon('chevron'));
+    const showProblem = (text: string | null) => {
+      error.textContent = text ?? '';
+      error.hidden = !text;
+      if (text) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    };
+    const submit = () => {
+      const raw = input.value;
+      // a number is read in the form of the language in use; a date box gives YYYY-MM-DD
+      const value = box.kind === 'number' ? (raw.trim() ? (readNumberText(raw) ?? NaN) : '') : raw;
+      const checked = checkTypedValue(def, value);
+      if (checked.problem) {
+        showProblem(typedProblemWords(box, checked.problem));
+        input.focus();
+        return;
+      }
+      act(() => wizard.answer({ value: checked.value! }));
+    };
+    input.addEventListener('input', () => {
+      pending = { key, ids: [input.value] };
+      if (!error.hidden) showProblem(null);
+    });
+    if (input instanceof HTMLInputElement) {
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault();
+          submit();
+        }
+      });
+    }
+    next.addEventListener('click', submit);
+    const field = box.unit ? h('div', { class: 'wz-input-unit' }, input, h('span', { class: 'wz-unit' }, box.unit)) : input;
+    const others = v.options.length
+      ? h('div', { class: 'wz-or', role: 'group', 'aria-label': L.or }, h('p', { class: 'wz-or-label' }, h('span', null, L.or)), v.options.map((o) => optionButton(o, v.previousAnswer === o.id)))
+      : null;
+    return h(
+      'div',
+      null,
+      h('div', { class: `wz-options wz-answer-box wz-answer-${box.kind}`, 'data-typed': box.kind }, field, hint ? h('p', { class: 'wz-field-help', id: hintId }, hint) : null, error, others),
+      footer(next),
+    );
   };
 
   const multipleChoices = (v: QuestionView) => {

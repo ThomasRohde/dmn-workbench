@@ -922,10 +922,14 @@
                 "type": "string"
               },
               "control": {
-                "description": "single: one option, and the guide goes on at once. multiple-or-exclusive: a list of options from the model to confirm, or one fixed choice.",
+                "description": "single: one option, and the guide goes on at once. multiple-or-exclusive: a list of options from the model to confirm, or one fixed choice. number, date and text: the user writes the answer in a box (a date is written YYYY-MM-DD); the bound value is the number, the date or the text. yesno: the answers Yes and No, bound as true and false. With number, date, text and yesno, other answers such as \"Not sure yet\" go in extraChoices.",
                 "enum": [
                   "single",
-                  "multiple-or-exclusive"
+                  "multiple-or-exclusive",
+                  "number",
+                  "date",
+                  "text",
+                  "yesno"
                 ]
               },
               "bind": {
@@ -1409,7 +1413,7 @@
                 }
               },
               "display": {
-                "description": "How the options show. With multiple-or-exclusive it is the look of the options of the model. list (default): rows. cards: a grid of cards. tiles: squares with a large icon, for 2 to 8 choices. chips: small pills. segments: one bar, for 2 to 4 short choices and one answer. dropdown: a list box, for one answer. A display that does not fit shows as list.",
+                "description": "How the options show. With multiple-or-exclusive it is the look of the options of the model. With yesno the default is segments. Not used with number, date and text. list (default): rows. cards: a grid of cards. tiles: squares with a large icon, for 2 to 8 choices. chips: small pills. segments: one bar, for 2 to 4 short choices and one answer. dropdown: a list box, for one answer. A display that does not fit shows as list.",
                 "enum": [
                   "list",
                   "cards",
@@ -1471,6 +1475,24 @@
                     }
                   }
                 }
+              },
+              "unit": {
+                "description": "control: number. The unit after the box, for example EUR or km.",
+                "type": "string"
+              },
+              "placeholder": {
+                "description": "control: number, date or text. An example in the empty box, for example \"Paris, customer visit\".",
+                "type": "string"
+              },
+              "min": {
+                "description": "control: number: the smallest number. control: date: the first date, written YYYY-MM-DD in quotes."
+              },
+              "max": {
+                "description": "control: number: the largest number. control: date: the last date, written YYYY-MM-DD in quotes."
+              },
+              "multiline": {
+                "description": "control: text. true: a box with more lines. The answer can have at most 2000 characters.",
+                "type": "boolean"
               }
             },
             "required": [

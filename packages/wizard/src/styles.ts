@@ -167,6 +167,9 @@ const BASE_CSS = /* css */ `
 .wz-display-segments .wz-option:focus-visible { outline-offset: -4px; }
 .wz-display-segments .wz-option.is-before { background: var(--wz-sky-700); color: var(--wz-on-fill); box-shadow: none; }
 .wz-display-dropdown .wz-select { max-width: 480px; }
+.wz-answer-number > .wz-input, .wz-answer-number > .wz-input-unit, .wz-answer-date > .wz-input { max-width: 280px; }
+.wz-answer-text > input.wz-input { max-width: 560px; }
+.wz-answer-box > .wz-or { margin-top: 8px; }
 
 /* ------------------------------------------------------------ buttons */
 .wz-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--wz-n-300); border-radius: var(--wz-r-ctl); background: var(--wz-paper); color: var(--wz-navy-500); font-size: 15px; font-weight: 500; white-space: nowrap; transition: background 120ms, border-color 120ms; }

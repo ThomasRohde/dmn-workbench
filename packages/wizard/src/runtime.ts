@@ -11,7 +11,7 @@
  *     Scalar answers are compared exactly, multi-select answers without regard to order.
  *  4. A changed answer discards the later answers. The model computes the new route.
  */
-import { RESULT_RESERVED_KEYS, contractOf, type Bind, type Choice, type EngineApi, type EngineModel, type GuidedSidecar, type QuestionDef } from './types';
+import { MAX_TEXT_ANSWER, RESULT_RESERVED_KEYS, contractOf, isTypedControl, labelsOf, type Bind, type Choice, type EngineApi, type EngineModel, type GuidedSidecar, type QuestionDef } from './types';
 
 export const RESERVED_NAMES = ['constructor', 'prototype', '__proto__'];
 
@@ -58,8 +58,13 @@ export interface GuidedResult {
   progress?: { remaining: number } | null;
 }
 
-/** The selected option ID, or the list of selected IDs. Never a label or a bound value. */
-export type Answer = string | string[];
+/** The value that the user wrote, for a question with `control: number`, `date` or `text`. */
+export interface TypedAnswer {
+  value: number | string;
+}
+/** The selected option ID, the list of selected IDs, or the value that the user wrote. Never a label. */
+export type Answer = string | string[] | TypedAnswer;
+export const isTypedAnswer = (a: unknown): a is TypedAnswer => typeof a === 'object' && a !== null && !Array.isArray(a) && Object.keys(a).length === 1 && Object.prototype.hasOwnProperty.call(a, 'value');
 
 export interface AnswerEvent {
   /** `[key, candidateId, gateId]`, with null for a missing ID. */
@@ -308,8 +313,16 @@ export function assembleOptions(sidecar: GuidedSidecar, question: QuestionRef, i
       });
     }
   };
-  fixed('choices');
-  if (def.choicesFrom) {
+  if (def.control === 'yesno') {
+    // the two answers of a yes-no question, in the language of the wizard; they bind true and false
+    const L = labelsOf(sidecar);
+    push({ id: 'yes', label: L.yes, source: 'choices' });
+    push({ id: 'no', label: L.no, source: 'choices' });
+  } else if (!isTypedControl(def.control)) fixed('choices');
+  if (isTypedControl(def.control)) {
+    // the user writes the answer: the options are only the other answers (extraChoices), for example "Not sure yet"
+    if (question.optionIds?.length) problem ??= `the model sent "optionIds" for the question "${question.key}", but the user writes the answer of this question (control "${def.control}"). Make the model send no options for it.`;
+  } else if (def.choicesFrom) {
     if (!question.optionIds) problem ??= `the question "${question.key}" takes options from the model ("choicesFrom"), but the model sent no "optionIds".`;
     for (const id of question.optionIds ?? []) {
       let label: string | undefined;
@@ -331,7 +344,7 @@ export function assembleOptions(sidecar: GuidedSidecar, question: QuestionRef, i
     problem ??= `the model sent "optionIds" with ${question.optionIds.length === 1 ? 'an option' : 'options'} (${question.optionIds.map((id) => `"${id}"`).join(', ')}) for the question "${question.key}", but the sidecar does not take them. Add "choicesFrom: question.optionIds" and "labelsFrom" to the question, or make the model send no options for it.`;
   }
   fixed('extraChoices');
-  if (!options.length) problem ??= `the question "${question.key}" has no options to choose from.`;
+  if (!options.length && !isTypedControl(def.control)) problem ??= `the question "${question.key}" has no options to choose from.`;
   return { options, ...(problem ? { problem } : {}) };
 }
 
@@ -361,8 +374,64 @@ export function checkAsk(result: GuidedResult, sidecar: GuidedSidecar, input: Re
 
 // ------------------------------------------------------------------ answers and bindings
 
+/** What is wrong with a typed value: no value, not a number or a date, out of the limits, or too long. */
+export type TypedProblem = 'empty' | 'number' | 'date' | 'min' | 'max' | 'long';
+
+const DATE_TEXT = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** True for a real date written as YYYY-MM-DD. */
+export function isDateValue(v: unknown): v is string {
+  const m = typeof v === 'string' ? DATE_TEXT.exec(v) : null;
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
+
+/**
+ * Checks the value of a typed answer against the control and the limits of the question (`min`, `max`).
+ * A text is trimmed. The page and the answer log use the same rules.
+ */
+export function checkTypedValue(def: QuestionDef, value: unknown): { value?: number | string; problem?: TypedProblem } {
+  if (def.control === 'number') {
+    if (value === null || value === undefined || value === '') return { problem: 'empty' };
+    if (typeof value !== 'number' || !Number.isFinite(value)) return { problem: 'number' };
+    if (typeof def.min === 'number' && value < def.min) return { problem: 'min' };
+    if (typeof def.max === 'number' && value > def.max) return { problem: 'max' };
+    return { value };
+  }
+  if (def.control === 'date') {
+    if (value === null || value === undefined || value === '') return { problem: 'empty' };
+    if (!isDateValue(value)) return { problem: 'date' };
+    if (isDateValue(def.min) && value < def.min) return { problem: 'min' };
+    if (isDateValue(def.max) && value > def.max) return { problem: 'max' };
+    return { value };
+  }
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) return { problem: 'empty' };
+  if (text.length > MAX_TEXT_ANSWER) return { problem: 'long' };
+  return { value: text };
+}
+
+/** The problem of a typed value in plain English, for the answer log and the tools. The page uses the words of its language. */
+function typedProblemText(def: QuestionDef, problem: TypedProblem): string {
+  switch (problem) {
+    case 'empty':
+      return 'The answer is empty.';
+    case 'number':
+      return 'The answer must be a number.';
+    case 'date':
+      return 'The answer must be a date, written as YYYY-MM-DD.';
+    case 'min':
+      return `The answer must be ${String(def.min)} or ${def.control === 'date' ? 'later' : 'more'}.`;
+    case 'max':
+      return `The answer must be ${String(def.max)} or ${def.control === 'date' ? 'earlier' : 'less'}.`;
+    case 'long':
+      return `The answer is longer than ${MAX_TEXT_ANSWER} characters.`;
+  }
+}
+
 /** True when two answers are the same: scalars exactly, lists without regard to order. */
 export function sameAnswer(a: Answer, b: Answer): boolean {
+  if (isTypedAnswer(a) || isTypedAnswer(b)) return isTypedAnswer(a) && isTypedAnswer(b) && a.value === b.value;
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
     return a.every((x) => b.includes(x)) && b.every((x) => a.includes(x));
@@ -373,6 +442,15 @@ export function sameAnswer(a: Answer, b: Answer): boolean {
 /** Checks an answer against the control and the offered options. Gives the answer in the offered order. */
 export function validateAnswer(def: QuestionDef, options: Option[], answer: unknown): { answer?: Answer; problem?: string } {
   const offered = (id: unknown) => options.find((o) => o.id === id);
+  if (isTypedControl(def.control)) {
+    if (isTypedAnswer(answer)) {
+      const checked = checkTypedValue(def, answer.value);
+      return checked.problem ? { problem: typedProblemText(def, checked.problem) } : { answer: { value: checked.value! } };
+    }
+    if (typeof answer === 'string' && offered(answer)) return { answer };
+    return { problem: `Write the answer as { value: ... }${options.length ? `, or choose one of the other answers (${options.map((o) => `"${o.id}"`).join(', ')})` : ''}.` };
+  }
+  if (isTypedAnswer(answer)) return { problem: 'This question has options. The answer must be an option ID.' };
   if (typeof answer === 'string') {
     const o = offered(answer);
     if (!o) return { problem: `"${answer}" is not one of the offered options.` };
@@ -395,6 +473,9 @@ export function validateAnswer(def: QuestionDef, options: Option[], answer: unkn
 
 /** Finds the binding and the value to bind for a valid answer. */
 export function resolveBinding(def: QuestionDef, answer: Answer): { bind: Bind; value: unknown } {
+  if (isTypedAnswer(answer)) return { bind: def.bind, value: answer.value };
+  // Yes and No of a yes-no question bind true and false. Other answers (extraChoices) bind as usual.
+  if (def.control === 'yesno' && (answer === 'yes' || answer === 'no') && !(def.extraChoices && has(def.extraChoices, answer))) return { bind: def.bind, value: answer === 'yes' };
   if (typeof answer === 'string') {
     const choice = (def.choices && has(def.choices, answer) ? def.choices[answer] : undefined) ?? (def.extraChoices && has(def.extraChoices, answer) ? def.extraChoices[answer] : undefined);
     if (choice !== undefined) {

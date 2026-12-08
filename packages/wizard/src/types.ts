@@ -111,7 +111,18 @@ export interface EngineApi {
 
 // ------------------------------------------------------------------ guided sidecar
 
-export type Control = 'single' | 'multiple-or-exclusive';
+/**
+ * How the user answers a guided question. `single`: one option. `multiple-or-exclusive`: options of the model,
+ * or one other answer. Typed answers: `number`, `date` (a date as YYYY-MM-DD) and `text` give the value that
+ * the user writes; `yesno` gives true or false, with the built-in words Yes and No.
+ */
+export type Control = 'single' | 'multiple-or-exclusive' | 'number' | 'date' | 'text' | 'yesno';
+/** The controls where the user writes the answer. */
+export const TYPED_CONTROLS = ['number', 'date', 'text'] as const;
+export type TypedControl = (typeof TYPED_CONTROLS)[number];
+export const isTypedControl = (control: unknown): control is TypedControl => (TYPED_CONTROLS as readonly unknown[]).includes(control);
+/** The longest text answer, in characters. */
+export const MAX_TEXT_ANSWER = 2000;
 export type LabelsFrom = 'candidateKinds' | 'gateLabels' | 'candidates' | 'itemLabels';
 
 /**
@@ -184,6 +195,16 @@ export interface QuestionDef {
   display?: ChoiceDisplay;
   /** Notes, texts and quotes on the page of the question, above the choices or below them (`place`). */
   blocks?: BlockCopy[];
+  /** `control: number`: the unit after the box, for example EUR. */
+  unit?: string;
+  /** `control: number`, `date` or `text`: the example text in the empty box. */
+  placeholder?: string;
+  /** `control: number`: the smallest number. `control: date`: the first date (YYYY-MM-DD). */
+  min?: number | string;
+  /** `control: number`: the largest number. `control: date`: the last date (YYYY-MM-DD). */
+  max?: number | string;
+  /** `control: text`: a box with more lines. */
+  multiline?: boolean;
 }
 
 /** The look of a note: `info` (default), `caution` or `positive`. */
@@ -679,6 +700,16 @@ export const DEFAULT_LABELS = {
   sourceLabel: 'Source',
   helpDisclosure: 'More help',
   conditionsTitle: 'Before you answer',
+  answerEmpty: 'Write your answer first.',
+  answerNotNumber: 'Write a number.',
+  answerNotDate: 'Write a full date.',
+  answerAtLeast: 'The answer must be {value} or more.',
+  answerAtMost: 'The answer must be {value} or less.',
+  dateAtLeast: 'The date must be {value} or later.',
+  dateAtMost: 'The date must be {value} or earlier.',
+  answerTooLong: 'The answer is too long. Use at most {count} characters.',
+  hintOrLater: '{value} or later',
+  hintOrEarlier: '{value} or earlier',
 } as const;
 
 export type Labels = Record<keyof typeof DEFAULT_LABELS, string>;
