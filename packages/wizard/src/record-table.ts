@@ -1,7 +1,8 @@
 /**
  * The record as a table of two columns: a name and a value on each row. "Copy for Confluence" puts it on the
- * clipboard as HTML, so that it pastes into a Confluence page as a table. In the Page Properties macro of a
- * record page, the Page Properties Report of another page then lists all records, one column for each name.
+ * clipboard as HTML, so that it pastes into a Confluence page as a table. In the Content properties macro (Page
+ * Properties) of a record page, the Content properties report of another page then lists all records, one column
+ * for each name.
  * No DOM.
  */
 import { formatNumber, labelOf } from './format';

@@ -76,18 +76,19 @@ another language has its own names. The same wizard always gives the same names.
 
 Make this once for each space:
 
-1. **A page template "Decision record".** In the space settings, make a template. Put a
-   **Page Properties** macro in it. Give the macro a label, for example `decision-record`. Leave the body of
-   the macro empty, or type "Paste the table here".
-2. **A report page.** Make a page "Decision records" with the macro **Page Properties Report**. Set the
-   label `decision-record` and the space. Under "Columns to show", give the names of the rows that you want as
-   columns, for example `Record, Result, Date, Model version`.
+1. **A page template "Decision record".** In the space settings, make a template. Give it the page label
+   `decision-record`. Put a **Content properties** macro in it (the old name is **Page Properties**; type
+   `/content properties` in the editor). Leave its table as it is: the paste fills it.
+2. **A report page.** Make a page "Decision records" with the macro **Content properties report** (the old
+   name is **Page Properties Report**). Set the label `decision-record` and the space. Under "Columns to show",
+   give the names of the rows that you want as columns, for example `Record, Result, Date, Model version`.
 
 Then for each result:
 
 1. In the wizard, select **Copy for Confluence**.
 2. Make a page from the template "Decision record".
-3. Click in the body of the Page Properties macro and paste. The table goes into the macro.
+3. Click in the first cell of the table in the Content properties macro and paste. The rows of the record fill
+   the table.
 4. Publish.
 
 The report page then shows the new record as a row, with a link to its page.
@@ -104,5 +105,7 @@ as text with a tab between name and value.
 
 ## Tested
 
-Tested on 8 December 2026 on a Confluence Cloud site with HTML Just Add+, with the PSD2 example wizard:
-the questions and the result in the page, the height of the frame, Copy record and Copy for Confluence.
+Tested on 8 December 2026 on a Confluence Cloud site with HTML Just Add+, with the PSD2 example wizard built
+with `--target confluence` and pasted into the macro with no change: the questions and the result in the page,
+the height of the frame (it grows and gets smaller with the wizard), Copy record, and Copy for Confluence. The
+copied table, pasted into the first cell of a Content properties macro, filled the macro with 11 rows.

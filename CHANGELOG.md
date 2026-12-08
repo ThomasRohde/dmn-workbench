@@ -14,8 +14,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Submit and no Print, and the page does not take the full height of the window. The guide
   `docs/wizard-confluence.md` tells how to put the wizard in a page and how to keep the results.
 - **The button "Copy for Confluence"** (`export.explicitActions: [copy-confluence]`). It copies the record as a
-  table with two columns. Paste it into the Page Properties macro of a Confluence page, and a Page Properties
-  Report collects the records of all pages. A build for Confluence adds the button. It works in other builds too.
+  table with two columns. Paste it into the Content properties macro (Page Properties) of a Confluence page,
+  and a Content properties report collects the records of all pages. A build for Confluence adds the button. It works in other builds too.
 
 ### Fixed
 
