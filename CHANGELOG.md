@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-08
+
 ### Added
 
 - **Narrow wizards get one button for the navigation.** The wizard now measures its own width (in a frame, the
