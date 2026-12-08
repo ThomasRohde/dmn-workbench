@@ -5,7 +5,8 @@
  * The token and the port stay the same, so that the settings of an assistant stay valid after a new start.
  */
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { replaceWith } from '@dmn-workbench/host-core';
 import { dirname } from 'node:path';
 
 /** The theme of the app: as the system has it, or always light, or always dark. */
@@ -60,7 +61,7 @@ export function writeSettings(file: string, settings: Settings): void {
   mkdirSync(dirname(file), { recursive: true });
   const part = file + '.part';
   writeFileSync(part, JSON.stringify(settings, null, 2) + '\n', { mode: 0o600 });
-  renameSync(part, file);
+  replaceWith(part, file);
 }
 
 /** Windows does not care about the case of a path, or about the kind of slash at its end. */

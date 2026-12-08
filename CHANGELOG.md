@@ -6,6 +6,13 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Windows: the workbench keeps the layout when another program reads its file.** The desktop app and the
+  Copilot canvas keep the layout of the tiles in a file of the user. On Windows, a virus scanner can hold that file
+  for a moment after each write, and the next write then failed with an error (status 500 in the page). The write
+  now tries again for a short time. The settings file of the desktop app gets the same fix.
+
 ## [1.12.2] - 2026-12-08
 
 ### Changed

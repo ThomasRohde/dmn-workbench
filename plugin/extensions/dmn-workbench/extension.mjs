@@ -761,7 +761,7 @@ import { readFile as readFile3, stat as stat2, unlink as unlink2 } from "node:fs
 import { extname, join as join3, relative as relative4, resolve as resolve3, sep as sep5 } from "node:path";
 
 // ../host-core/src/view-store.ts
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname as dirname3 } from "node:path";
 var MAX_VIEW_BYTES = 512 * 1024;
 var MAX_VIEW_KEYS = 400;
@@ -789,7 +789,26 @@ function writeView(file, view) {
   mkdirSync(dirname3(file), { recursive: true });
   const part = `${file}.${process.pid}.part`;
   writeFileSync(part, JSON.stringify(view, null, 2) + "\n", { mode: 384 });
-  renameSync(part, file);
+  replaceWith(part, file);
+}
+var BUSY = /* @__PURE__ */ new Set(["EPERM", "EACCES", "EBUSY"]);
+var pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+function replaceWith(part, file, rename2 = renameSync, tries = 10) {
+  for (let i = 1; ; i++) {
+    try {
+      rename2(part, file);
+      return;
+    } catch (error) {
+      if (i >= tries || !BUSY.has(error.code ?? "")) {
+        try {
+          unlinkSync(part);
+        } catch {
+        }
+        throw error;
+      }
+      pause(10 * i);
+    }
+  }
 }
 function mergeView(view, set, remove) {
   const merged = { ...view, ...parseView(JSON.stringify(set ?? null) ?? null) };

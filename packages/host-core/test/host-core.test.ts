@@ -2,11 +2,11 @@
  * The host core alone, without a host around it: the file rules, the list of actions, and a workbench that is
  * started with the options that a host gives (its UI folder and its assistant).
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ACTIONS, HOST_VERSION, MAX_VIEW_BYTES, cleanRoot, insideRoot, listModels, mergeView, modelHead, parseView, readView, startWorkbench, viewScript, writeView, type Workbench } from '../src/index';
+import { ACTIONS, HOST_VERSION, MAX_VIEW_BYTES, cleanRoot, insideRoot, listModels, mergeView, modelHead, parseView, readView, replaceWith, startWorkbench, viewScript, writeView, type Workbench } from '../src/index';
 
 let workspace = '';
 let ui = '';
@@ -210,6 +210,32 @@ describe('a workbench with the options of a host', () => {
     expect(mergeView({ a: '1', b: '2' }, { b: '3', c: 4 }, ['a', 5])).toEqual({ b: '3' });
     expect(viewScript(null)).not.toContain('fetch');
     void writeView;
+  });
+  it('gives a busy file on Windows more tries before the view file is replaced', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wb-replace-'));
+    try {
+      const part = join(dir, 'view.json.part');
+      const file = join(dir, 'view.json');
+      const busy = (code: string) => Object.assign(new Error(code), { code });
+      // busy two times, then the rename works
+      writeFileSync(part, 'new');
+      let calls = 0;
+      replaceWith(part, file, (from, to) => { calls++; if (calls < 3) throw busy('EPERM'); renameSync(from, to); });
+      expect(calls).toBe(3);
+      expect(readFileSync(file, 'utf8')).toBe('new');
+      // always busy: the error goes up after the last try, and the part file is gone
+      writeFileSync(part, 'newer');
+      calls = 0;
+      expect(() => replaceWith(part, file, () => { calls++; throw busy('EBUSY'); }, 4)).toThrow('EBUSY');
+      expect(calls).toBe(4);
+      expect(existsSync(part)).toBe(false);
+      expect(readFileSync(file, 'utf8')).toBe('new');
+      // another error gets no second try
+      writeFileSync(part, 'newer');
+      calls = 0;
+      expect(() => replaceWith(part, file, () => { calls++; throw busy('ENOSPC'); })).toThrow('ENOSPC');
+      expect(calls).toBe(1);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
   it('has no dev routes when the host does not ask for them', async () => {
     expect((await get('dev/asks')).status).toBe(404);
