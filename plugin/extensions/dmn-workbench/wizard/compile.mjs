@@ -18505,8 +18505,6 @@ var BASE_CSS = (
 .wz-display-chips .wz-option-label { font-size: 15px; line-height: 20px; }
 .wz-display-chips :is(.wz-option-row, .wz-choice-row) { gap: 4px; }
 .wz-display-chips :is(.wz-option-row, .wz-choice-row) > :is(.wz-option, .wz-radio-row) { flex: none; }
-.wz-display-chips :is(.wz-option-check, .wz-radio-row):has(:checked) { background: var(--wz-sky-700); border-color: var(--wz-sky-700); box-shadow: none; color: var(--wz-on-fill); }
-.wz-display-chips :is(.wz-option-check, .wz-radio-row):has(:checked) :is(.wz-choice-mark, .wz-option-icon) { color: var(--wz-on-fill); }
 .wz-display-segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; max-width: 560px; border: 1px solid var(--wz-n-300); border-radius: var(--wz-r-box); background: var(--wz-paper); overflow: hidden; }
 .wz-display-segments .wz-option { justify-content: center; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 0; text-align: center; }
 .wz-display-segments .wz-option + .wz-option { border-left: 1px solid var(--wz-n-300); }
@@ -18726,6 +18724,9 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-radio-row:hover { background: var(--wz-sky-50); border-color: var(--wz-sky-500); }
 .wz-radio-row:has(.wz-radio:checked) { border-color: var(--wz-sky-700); box-shadow: inset 0 0 0 1px var(--wz-sky-700); background: var(--wz-sky-50); font-weight: 500; }
 .wz-radio-row:has(.wz-radio:focus-visible) { outline: 2px solid var(--wz-sky-500); outline-offset: 2px; }
+/* a chosen chip is filled: after the radio rows, which have the same weight */
+.wz-display-chips :is(.wz-option-check, .wz-radio-row):has(:checked) { background: var(--wz-sky-700); border-color: var(--wz-sky-700); box-shadow: none; color: var(--wz-on-fill); }
+.wz-display-chips :is(.wz-option-check, .wz-radio-row):has(:checked) :is(.wz-choice-mark, .wz-option-icon) { color: var(--wz-on-fill); }
 .wz-seg-group { display: inline-flex; align-self: flex-start; border: 1px solid var(--wz-n-300); border-radius: var(--wz-r-box); background: var(--wz-paper); overflow: hidden; }
 .wz-seg-option { position: relative; display: flex; cursor: pointer; }
 .wz-seg-option + .wz-seg-option { border-left: 1px solid var(--wz-n-300); }

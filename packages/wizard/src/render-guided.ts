@@ -48,7 +48,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const openGroups = new Map<string, boolean>();
   let notice: string | null = null;
   let first = true;
-  /** Boxes that the user ticked and did not confirm yet: they stay when the page is drawn again for a new width. */
+  /** Boxes that the user ticked, or a list box choice, not confirmed yet: they stay when the page is drawn again for a new width. */
   let pending: { key: string; ids: string[] } | null = null;
 
   const act = (fn: () => { ok: boolean; problem?: string } | boolean | void) => {
@@ -239,14 +239,20 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   /** One answer from a list box, with a Next button. */
   const dropdownChoice = (v: QuestionView) => {
     const id = uid('wz-q');
+    // a choice not confirmed yet stays when the page is drawn again for a new width
+    const key = `${wizard.cursor}:${v.key}`;
+    const chosen = pending?.key === key ? (pending.ids[0] ?? '') : typeof v.previousAnswer === 'string' ? v.previousAnswer : '';
     const select = h(
       'select',
       { id, class: 'wz-input wz-select', 'aria-label': v.title, 'data-choice-select': v.key },
       h('option', { value: '' }, `${L.choose}…`),
-      v.options.map((o) => h('option', { value: o.id, selected: v.previousAnswer === o.id }, o.label)),
+      v.options.map((o) => h('option', { value: o.id, selected: chosen === o.id }, o.label)),
     );
     const next = h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'confirm', disabled: !select.value }, L.next, icon('chevron'));
-    select.addEventListener('change', () => (next.disabled = !select.value));
+    select.addEventListener('change', () => {
+      pending = { key, ids: select.value ? [select.value] : [] };
+      next.disabled = !select.value;
+    });
     next.addEventListener('click', () => select.value && act(() => wizard.answer(select.value)));
     return h('div', null, h('div', { class: 'wz-options wz-display-dropdown' }, select), footer(next));
   };

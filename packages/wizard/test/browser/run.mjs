@@ -229,6 +229,21 @@ const displayUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-d
   writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
 }
 const formTilesUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-tiles.html');
+{
+  const data = yaml.parse(text('loan-pre-approval.wizard.yaml'));
+  delete data.steps[1].fields.employment.widget;
+  data.steps[1].fields.employment.display = 'chips';
+  writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
+}
+const formChipsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-chips.html');
+// a list box on a page with the help panel: a new width draws the page again
+{
+  const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
+  data.look = { help: 'panel' };
+  data.questions['failure-cover'].display = 'dropdown';
+  writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), yaml.stringify(data));
+}
+const dropdownPanelUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-dropdown-panel.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -1419,6 +1434,65 @@ try {
       await p.keyboard.press('ArrowRight');
       assert.equal(await group.locator('.wz-radio-row', { hasText: 'Retired' }).locator('input').isChecked(), true, 'the arrow key chooses the next tile');
       await shot(p, 'display-tiles-form-1280', false);
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'display-form-chips');
+    await p.goto(formChipsUrl);
+    await step('display chips in a form: a chosen chip is filled with the accent and has white text', async () => {
+      await p.locator('[data-action="start"]').click();
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      const chip = p.locator('[data-field="Applicant.employment"] .wz-display-chips .wz-radio-row', { hasText: 'Student' });
+      await chip.click();
+      await p.mouse.move(0, 0);
+      await p.waitForFunction(() => {
+        const row = [...document.querySelectorAll('.wz-display-chips .wz-radio-row')].find((el) => el.textContent.includes('Student'));
+        return row && getComputedStyle(row).backgroundColor === 'rgb(0, 119, 164)';
+      }, null, { timeout: 2000 });
+      assert.equal(await chip.evaluate((el) => getComputedStyle(el).color), 'rgb(255, 255, 255)');
+      await shot(p, 'display-chips-form-1280', false);
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'dropdown-panel');
+    await p.goto(dropdownPanelUrl);
+    const select = p.locator('select[data-choice-select="failure-cover"]');
+    const panel = p.locator('.wz-help-panel');
+    await step('display dropdown with the help panel: a new width keeps the choice that the user did not confirm', async () => {
+      for (const a of ['yes', 'external', 'named', 'no']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await questionOf(p), 'failure-cover');
+      await panel.waitFor();
+      await select.selectOption('covered');
+      await p.setViewportSize({ width: 1000, height: 900 });
+      await panel.waitFor({ state: 'detached' });
+      assert.equal(await select.inputValue(), 'covered');
+      assert.equal(await p.locator('[data-action="confirm"]').isEnabled(), true);
+      await p.locator('[data-action="confirm"]').click();
+      assert.notEqual(await questionOf(p), 'failure-cover');
+    });
+    await step('display dropdown with the help panel: a new choice on Back stays after a new width, and Next takes it', async () => {
+      await p.locator('[data-action="back"]').click();
+      assert.equal(await questionOf(p), 'failure-cover');
+      assert.equal(await select.inputValue(), 'covered');
+      const other = await select.locator('option').evaluateAll((os) => os.map((o) => o.value).find((v) => v && v !== 'covered'));
+      await select.selectOption(other);
+      await p.setViewportSize({ width: 1440, height: 900 });
+      await panel.waitFor();
+      assert.equal(await select.inputValue(), other, 'not the earlier answer');
+      await select.selectOption('');
+      await p.setViewportSize({ width: 1000, height: 900 });
+      await panel.waitFor({ state: 'detached' });
+      assert.equal(await select.inputValue(), '');
+      assert.equal(await p.locator('[data-action="confirm"]').isDisabled(), true, 'no choice: Next waits');
     });
     await ctx.close();
   }
