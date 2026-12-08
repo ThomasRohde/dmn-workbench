@@ -14,6 +14,9 @@
 // ONLY=coverage runs the Coverage view alone (smoke-coverage.mjs).
 // ONLY=tiles runs the tiled layout alone (smoke-tiles.mjs).
 // ONLY=notes runs the notes with Markdown alone (smoke-notes.mjs).
+// PARTS=core,wizard,... runs these parts (a list of the names above; "core" is the part on the main page that
+// has no name of its own: load, results, keyboard, undo, save, the dividers and the widths). CI runs the parts
+// in three jobs at the same time (.github/workflows/ci.yml). Each part prints the seconds it took.
 // Set SHOTS=<folder> to get screenshots of every screen at 570, 1360 and 2280 px.
 // Playwright is not a dependency of this repository: install it globally (npm i -g playwright) or locally.
 import { spawn, execSync } from 'node:child_process';
@@ -63,6 +66,13 @@ await copyFile(resolve(here, '../samples/example-report-delivery.dmn'), join(ws,
 // a model without tests and without a sidecar, that the other parts of this test do not change
 await copyFile(resolve(here, '../samples/order-price.dmn'), join(ws, 'models', 'plain.dmn'));
 const ONLY = process.env.ONLY;
+/** The parts to run: PARTS (a list), else ONLY (one part), else all. */
+const PARTS = new Set((process.env.PARTS ?? ONLY ?? '').split(',').map(p => p.trim()).filter(Boolean));
+const KNOWN_PARTS = ['core', 'wizard', 'copilot', 'imports', 'help', 'neutral', 'export', 'coverage', 'tiles', 'notes', 'types', 'warnings', 'preview'];
+for (const p of PARTS) if (!KNOWN_PARTS.includes(p)) { console.log(`"${p}" is not a part. The parts are: ${KNOWN_PARTS.join(', ')}.`); process.exit(2); }
+const want = part => !PARTS.size || PARTS.has(part);
+/** Runs a part and prints how long it took. */
+const timed = async (part, fn) => { const at = Date.now(); try { return await fn(); } finally { console.log(`---- ${part}: ${Math.round((Date.now() - at) / 1000)} s`); } };
 const startServer = async (port, extra = [], root = ws) => {
   const child = spawn(process.execPath, [extension, '--dev', '--port', String(port), '--root', root, ...extra], { stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise(done => child.stdout.once('data', done));
@@ -123,7 +133,8 @@ try {
   await page.waitForSelector('.cases tbody tr');
   let s = await state();
   core: {
-  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports' || ONLY === 'neutral' || ONLY === 'preview' || ONLY === 'export' || ONLY === 'warnings' || ONLY === 'types' || ONLY === 'coverage' || ONLY === 'tiles' || ONLY === 'notes') break core;
+  if (!want('core')) break core;
+  const coreAt = Date.now();
   // ---------------------------------------------------------------- load, results, keyboard, undo
   // the theme: as the system at first, and the button in the top bar goes round system, light, dark
   const themeOf = () => page.evaluate(() => ({ shown: document.documentElement.dataset.theme, choice: document.querySelector('[data-theme-choice]')?.dataset.themeChoice, canvas: getComputedStyle(document.body).backgroundColor }));
@@ -609,72 +620,57 @@ try {
   }
   await reader.cancel().catch(() => {});
   check('polling reports the changed tests file', /file-changed[\s\S]*loan-pre-approval\.tests\.yaml/.test(seen), seen.slice(0, 200));
-
+  console.log(`---- core (first half): ${Math.round((Date.now() - coreAt) / 1000)} s`);
   } // core
 
   // ---------------------------------------------------------------- the wizard
-  if (!ONLY || ONLY === 'wizard') {
+  if (want('wizard')) await timed('wizard', async () => {
     try { await wizardChecks({ page, check, action, shot, ws, URL, count, text }); } catch (e) {
       if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, 'stopped.png') }).catch(() => {}); }
       throw e;
     }
-  }
+  });
 
   // ---------------------------------------------------------------- the Copilot actions
-  if (!ONLY || ONLY === 'copilot') {
+  if (want('copilot')) await timed('copilot', async () => {
     try { await copilotChecks({ page, check, action, post, shot, ws, URL, count, text }); } catch (e) {
       if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, 'stopped.png') }).catch(() => {}); }
       throw e;
     }
     await action('open_file', { path: 'models/order-price.dmn' });
-  }
+  });
 
   // ---------------------------------------------------------------- imported models
-  if (!ONLY || ONLY === 'imports') {
+  if (want('imports')) await timed('imports', async () => {
     try { await importsChecks({ page, check, action, shot, ws, URL, count, text }); } catch (e) {
       if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, 'stopped-imports.png') }).catch(() => {}); }
       throw e;
     }
     await action('open_file', { path: 'models/order-price.dmn' });
-  }
+  });
 
   // ---------------------------------------------------------------- the Help view
-  if (!ONLY || ONLY === 'help') {
+  if (want('help')) await timed('help', async () => {
     try { await helpChecks({ page, check, action, shot, count, text }); } catch (e) {
       if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, 'stopped-help.png') }).catch(() => {}); }
       throw e;
     }
-  }
-
-  // ---------------------------------------------------------------- a host without Copilot
-  if (!ONLY || ONLY === 'help') {
     try { await helpWithoutModelChecks({ browser, startServer, port: PORT + 9, check }); } catch (e) { check('the part for the help without a model ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
-  }
-  if (!ONLY || ONLY === 'neutral') await neutralChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 2, check });
-  if (!ONLY || ONLY === 'export') {
-    try { await exportChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 4, check }); } catch (e) { check('the export part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
-  }
-  if (!ONLY || ONLY === 'coverage') {
-    try { await coverageChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 6, check }); } catch (e) { check('the coverage part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
-  }
-  if (!ONLY || ONLY === 'tiles') {
-    try { await tilesChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 7, check }); } catch (e) { check('the tiles part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
-  }
-  if (!ONLY || ONLY === 'notes') {
-    try { await notesChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 8, check }); } catch (e) { check('the notes part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
-  }
-  if (!ONLY || ONLY === 'types') {
-    try { await typeChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 10, check }); } catch (e) { check('the static types part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
-  }
-  if (!ONLY || ONLY === 'warnings') {
-    try { await warningChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 5, check }); } catch (e) { check('the warnings part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
-  }
-  if (!ONLY || ONLY === 'preview') {
-    try { await previewChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 3, check }); } catch (e) { check('the preview part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
-  }
+  });
+
+  // ---------------------------------------------------------------- parts with a server of their own
+  if (want('neutral')) await timed('neutral', () => neutralChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 2, check }));
+  if (want('export')) await timed('export', async () => { try { await exportChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 4, check }); } catch (e) { check('the export part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); } });
+  if (want('coverage')) await timed('coverage', async () => { try { await coverageChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 6, check }); } catch (e) { check('the coverage part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); } });
+  if (want('tiles')) await timed('tiles', async () => { try { await tilesChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 7, check }); } catch (e) { check('the tiles part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); } });
+  if (want('notes')) await timed('notes', async () => { try { await notesChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 8, check }); } catch (e) { check('the notes part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); } });
+  if (want('types')) await timed('types', async () => { try { await typeChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 10, check }); } catch (e) { check('the static types part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); } });
+  if (want('warnings')) await timed('warnings', async () => { try { await warningChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 5, check }); } catch (e) { check('the warnings part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); } });
+  if (want('preview')) await timed('preview', async () => { try { await previewChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 3, check }); } catch (e) { check('the preview part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); } });
 
   // ---------------------------------------------------------------- open the same path again after a change on disk
-  {
+  const tailAt = Date.now();
+  if (want('core')) {
     const reopen = (allowed) => `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="reopen" name="Reopen" namespace="https://example.org/reopen">
   <inputData id="i" name="items"><variable name="items"/></inputData>
@@ -718,7 +714,7 @@ try {
   }
 
   // ---------------------------------------------------------------- dividers between the panes
-  if (ONLY !== 'wizard') {
+  if (want('core')) {
     const size = (sel, side = 'width') => page.evaluate(([s, k]) => Math.round(document.querySelector(s)?.getBoundingClientRect()[k] ?? -1), [sel, side]);
     const grip = async (pane) => { const b = await page.locator(`.sash[data-pane="${pane}"]`).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
     const drag = async (pane, dx, dy) => { const g = await grip(pane); await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.move(g.x + dx / 2, g.y + dy / 2); await page.mouse.move(g.x + dx, g.y + dy); await page.mouse.up(); await page.waitForTimeout(150); };
@@ -790,7 +786,7 @@ try {
   }
 
   // ---------------------------------------------------------------- views and widths
-  if (ONLY === 'wizard') await action('open_file', { path: 'models/order-price.dmn' });
+  if (want('core')) {
   await page.click('.views button:has-text("Split")');
   await page.click('[data-node="d_rate"] .shape').catch(() => {});
   await shot('14-order-split');
@@ -807,6 +803,8 @@ try {
     check(`width ${width}: no page overflow, ${width < 900 ? 4 : 5} views`, overflow <= 0 && views === (width < 900 ? 4 : 5), `overflow ${overflow}, views ${views}`);
     const clipped = await page.evaluate(() => [...document.querySelectorAll('.topbar button, .topbar .brand')].filter(el => { const r = el.getBoundingClientRect(); return r.right > window.innerWidth + 1 || r.left < -1; }).length);
     check(`width ${width}: every control of the top bar is inside the panel`, clipped === 0, String(clipped));
+  }
+  console.log(`---- core (second half): ${Math.round((Date.now() - tailAt) / 1000)} s`);
   }
   check('no errors in the browser console', errors.length === 0, errors.join(' | '));
 } catch (e) {

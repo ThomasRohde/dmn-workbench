@@ -87,11 +87,13 @@ Notes:
 - The browser tests use Playwright with Microsoft Edge, or with Chromium when Edge is not there.
   Playwright is not a dependency of the project. Install it outside the project, for example with
   `npm i -g playwright`.
-- CI runs the browser smoke tests of the workbench (`npm run check`) on every pull request. It
-  does not run the browser tests of the wizard. Run those by hand when you change the wizard.
-- The browser smoke test of the workbench has parts. To run one part alone, set the environment
-  variable `ONLY` to `wizard`, `copilot`, `help` or `imports`. Set `PORT` to use another port. Set
-  `SHOTS` to a folder to get screenshots.
+- CI runs the browser smoke tests of the workbench (`npm run check`), the browser tests of the
+  wizard and of the chat apps on every pull request, in three jobs at the same time.
+- The browser smoke test of the workbench has parts: `core`, `wizard`, `copilot`, `imports`, `help`,
+  `neutral`, `export`, `coverage`, `tiles`, `notes`, `types`, `warnings` and `preview`. To run some
+  parts, set the environment variable `PARTS` to a list, for example `PARTS=core,wizard` (or `ONLY`
+  to one part). Each part prints the seconds it took. Set `PORT` to use another port. Set `SHOTS` to
+  a folder to get screenshots.
 - The TCK test is skipped when `packages/engine/tck` does not exist. Git ignores this folder.
 - Add a test with each change of behaviour. For a correction, add a test that fails without the
   correction.
