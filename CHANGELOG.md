@@ -25,6 +25,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   only while it is true, and it shows or hides at once when the user changes an answer. A hidden field
   sends null to the model, is not in the record or the Submit message, and is not required. The check
   reads each condition with the engine, and a rename in the model changes the names in it.
+- **Engine**: `evaluateFeel` and `evaluateUnaryTests` take `options.names`, more names that the text can
+  use. A name with spaces of a value that is null now (`Applicant.credit score`) is then one name.
 
 ## [1.8.0] - 2026-12-07
 

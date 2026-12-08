@@ -96,6 +96,11 @@ export interface FeelResult {
 export interface EvaluateOptions {
   /** Fixed "now" for `now()` and `today()`, so that tests give the same result each time. */
   now?: Date;
+  /**
+   * More names that the text can use, in addition to the names in the context. A name with spaces (`credit score`)
+   * is read as one name only when the engine knows it: give the fields of a value that is null or an empty list now.
+   */
+  names?: Iterable<string>;
 }
 
 /**

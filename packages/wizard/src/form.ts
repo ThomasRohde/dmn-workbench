@@ -656,6 +656,8 @@ export class FormWizard {
     const evaluate = this.engine.evaluateFeel;
     if (evaluate && hasConditions(this.plan)) {
       const put = (target: Record<string, unknown>, key: string, value: unknown) => Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+      // the field names, also of an input that is hidden (null) or a list with no items: a name with spaces is one name
+      const names = fieldNames(this.plan);
       // a number text as the engine reads it: exact, also a number with more digits than a JavaScript number has
       const numbers = new Map<string, unknown>();
       const num: NumberReader = (text) => {
@@ -709,7 +711,7 @@ export class FormWizard {
             if (isObj(v)) for (const k of Object.keys(v)) put(context, k, v[k]);
           }
           try {
-            return evaluate.call(this.engine, text, context).value === true;
+            return evaluate.call(this.engine, text, context, { names }).value === true;
           } catch {
             return false;
           }
@@ -1441,6 +1443,17 @@ const GONE: Readonly<Record<string, never>> = Object.freeze({});
 function hasConditions(plan: FormPlan): boolean {
   const field = (f: FormField): boolean => !!f.showIf || f.children.some(field);
   return plan.steps.some((st) => (st.blocks ?? []).some((b) => !!b.showIf) || st.parts.some((p) => field(p.root)));
+}
+
+/** The names of all the fields of the inputs of the form. */
+function fieldNames(plan: FormPlan): string[] {
+  const out = new Set<string>();
+  const walk = (f: FormField) => {
+    if (f.name) out.add(f.name);
+    f.children.forEach(walk);
+  };
+  for (const p of plan.inputs) walk(p.root);
+  return [...out];
 }
 
 /** Reads a number text as the engine does (exact, also beyond 15 digits), or null. */

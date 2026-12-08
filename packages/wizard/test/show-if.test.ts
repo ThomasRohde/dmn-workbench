@@ -180,6 +180,17 @@ describe('showIf on a field and a block', () => {
     expect([...v.hidden()]).toEqual([]);
   });
 
+  it('a hidden input still has the names of its fields: a name with spaces is one name', () => {
+    const w = new FormWizard(api, loan(), {
+      steps: [
+        { input: 'Applicant', fields: { value: { showIf: 'false' } } },
+        { input: 'Loan request', fields: { amount: { showIf: 'Applicant.credit score = null' } } },
+      ],
+    });
+    w.setValue('Applicant', [], applicant);
+    expect([...w.hidden()]).toEqual(['Applicant']);
+  });
+
   it('reads each number text that the engine takes', () => {
     const w = new FormWizard(api, loan(), { steps: [{ input: 'Applicant', fields: { age: { showIf: 'monthly income > 1000' } } }] });
     for (const text of ['10000', '10000.', '1e4', '+10000', '.5e5']) {

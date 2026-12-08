@@ -12087,7 +12087,7 @@ function safely(run, rt) {
   }
 }
 function evaluateFeel(text, context, options) {
-  const { vars, names } = prepare(context);
+  const { vars, names } = prepare(context, options?.names);
   const c = compile(text, "expression", names);
   if (!c.node) return { value: null, json: null, issues: [c.error] };
   const rt = runtime(options);
@@ -12095,7 +12095,7 @@ function evaluateFeel(text, context, options) {
   return { value, json: toJson(value), issues: rt.warnings.map((w) => warningToIssue(w, { source: text })) };
 }
 function evaluateUnaryTests(text, input, context, options) {
-  const { vars, names } = prepare(context);
+  const { vars, names } = prepare(context, options?.names);
   const c = compile(text, "unaryTests", names);
   if (!c.node) return { matches: null, issues: [c.error] };
   const rt = runtime(options);

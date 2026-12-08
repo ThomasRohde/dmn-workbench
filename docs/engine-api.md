@@ -423,6 +423,14 @@ typeOf(due.value);         // "date"
 evaluateFeel('today()', {}, { now: new Date('2026-01-31T10:00:00Z') }).json;   // "2026-01-31"
 ```
 
+A name with spaces is one name only when the engine knows it. The engine knows the names in `context`,
+also the fields of its contexts. When a value is null or an empty list now, give its field names in
+`options.names`:
+
+```ts
+evaluateFeel('Applicant.credit score = null', { Applicant: null }, { names: ['credit score'] }).json;   // true
+```
+
 A syntax error or an unknown name gives `null` and an issue. The function does not throw for them.
 
 ```ts
@@ -619,7 +627,7 @@ The package README has more rules and the issue codes for imports.
 | `EvaluationResult`, `DecisionResult` | `api.ts` | The result of `evaluate`. |
 | `TableTrace`, `InvocationTrace` | `api.ts` | The traces. |
 | `FeelResult` | `api.ts` | The result of `evaluateFeel`. |
-| `EvaluateOptions`, `EngineOptions` | `api.ts` | The options `now` and `imports`. |
+| `EvaluateOptions`, `EngineOptions` | `api.ts` | The options `now`, `names` and `imports`. |
 | `ImportSource`, `ImportLoader`, `AsyncImportLoader`, `ResolvedImports` | `api.ts` | The types for imported models. |
 | `EngineInput`, `FoundType` | `api.ts` | The results of `inputsOf` and `findType`. |
 | `TableAnalysis` | `api.ts` | The result of `analyzeTable`. |
