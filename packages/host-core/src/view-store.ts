@@ -11,7 +11,7 @@
  *
  * The page itself knows nothing of this. Without a file (the dev server) the script does nothing.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export type ViewStore = Record<string, string>;
@@ -38,7 +38,33 @@ export function writeView(file: string, view: ViewStore): void {
   mkdirSync(dirname(file), { recursive: true });
   const part = `${file}.${process.pid}.part`;
   writeFileSync(part, JSON.stringify(view, null, 2) + '\n', { mode: 0o600 });
-  renameSync(part, file);
+  replaceWith(part, file);
+}
+
+/** The errors of a rename on Windows while another program (a virus scanner, the search index) has the file open for a moment. */
+const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
+let waitCell: Int32Array | null = null;
+const pause = (ms: number) => Atomics.wait((waitCell ??= new Int32Array(new SharedArrayBuffer(4))), 0, 0, ms);
+
+/**
+ * Puts the file `part` in the place of `file`. On Windows a rename fails when another program reads `file` at that
+ * moment (Windows Defender scans a file that was just written), so on Windows a busy file gets some more tries, for at
+ * most about half a second. On other systems these errors are real (no permission), so they go up at once. When the
+ * rename fails, `part` is removed and the error goes up.
+ */
+export function replaceWith(part: string, file: string, rename: (from: string, to: string) => void = renameSync, tries = process.platform === 'win32' ? 10 : 1): void {
+  for (let i = 1; ; i++) {
+    try {
+      rename(part, file);
+      return;
+    } catch (error) {
+      if (i >= tries || !BUSY.has((error as NodeJS.ErrnoException).code ?? '')) {
+        try { unlinkSync(part); } catch { /* gone already */ }
+        throw error;
+      }
+      pause(10 * i);
+    }
+  }
 }
 
 /** The entries of the file with the changes of one page: `set` (key and text) and `remove` (keys). Other entries stay. */
