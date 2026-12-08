@@ -189,7 +189,7 @@
 :is(.wz-display-tiles, .wz-display-chips) :is(.wz-check, .wz-radio) { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
 :is(.wz-display-cards, .wz-display-tiles) :is(.wz-option, .wz-radio-row) { position: relative; flex-direction: column; height: 100%; }
 :is(.wz-display-cards, .wz-display-tiles) :is(.wz-option-row, .wz-choice-row) { position: relative; align-items: stretch; }
-:is(.wz-display-cards, .wz-display-tiles) :is(.wz-option-row, .wz-choice-row) > .wz-tip-btn { position: absolute; top: 8px; right: 8px; margin: 0; }
+:is(.wz-display-cards, .wz-display-tiles) :is(.wz-option-row, .wz-choice-row) > .wz-tip-btn { position: absolute; bottom: 8px; right: 8px; margin: 0; }
 :is(.wz-display-cards, .wz-display-tiles) :is(.wz-option-row, .wz-choice-row) > :is(.wz-option, .wz-radio-row) { padding-right: 40px; }
 .wz-display-cards, .wz-radios.wz-display-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; }
 .wz-display-cards :is(.wz-option, .wz-radio-row) { align-items: flex-start; gap: 8px; min-height: 104px; padding: 16px; }
