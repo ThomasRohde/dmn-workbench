@@ -62,6 +62,9 @@ describe('keyMap', () => {
   });
   it('gives null for a text that is not YAML', () => {
     expect(keyMap('a: [1, 2')).toBeNull();
+  });
+});
+
 describe('sidecarPathArg', () => {
   it('gives the path of a field text as a list when the key of the field has a dot', () => {
     expect(sidecarPathArg('steps[0].fields.address.city.label')).toEqual(['steps', 0, 'fields', 'address.city', 'label']);
