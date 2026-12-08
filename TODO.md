@@ -121,7 +121,9 @@ Phase 4, look and choices (all in version 1.10.0):
    each and 2 MB together; the build checks the content and puts each file into the HTML file as a data
    address. The Wizard view reads the files from the folder of the model. Not done: the preview of the
    chat apps (ChatGPT, Claude) shows the file names, not the pictures.
-4. Next: `look.layout: card | focus | document`.
+4. Done: `look.layout: card | focus | document`. Focus: one question or step, large, with the route in a
+   dialog behind a button in the header (guided: the help goes into the closed section under the choices).
+   Document: all parts on one page, done parts are one line, the card is in its part. `conversation` is phase 5.
 5. Next: a Look tab in the Wizard view with a live preview.
 
 Later phase: 5 the basic contract, typed answers in guided mode, hub, conversation.

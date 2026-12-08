@@ -296,7 +296,16 @@ export interface GuidedSidecar {
 /** Where the help of a question or a field goes. */
 export type HelpPlace = 'inline' | 'tips' | 'panel';
 
+/** How the page is laid out: `card` (default), `focus` or `document`. */
+export type WizardLayout = 'card' | 'focus' | 'document';
+
 export interface LookCopy {
+  /**
+   * `card` (default): a card, with the route at the side on a wide screen. `focus`: one question, large, in the
+   * middle, and the route behind a button (for phones and kiosks). `document`: all parts on one long page, and a
+   * part that is done folds to one line (for forms that people print).
+   */
+  layout?: WizardLayout;
   /**
    * `inline` (default): the help is in the page. `tips`: the longer help goes into the "?" tips.
    * `panel` (guided mode): the help of a question is in a panel at the side on a wide screen.

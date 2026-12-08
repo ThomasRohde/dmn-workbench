@@ -94,6 +94,11 @@ text on it must have a contrast of 4.5 to 1, so use a dark or middle colour), `s
 fonts). `look.density: compact` gives less room, for long forms. Keep the default look unless the user
 asks for a brand colour or a dark page.
 
+`look.layout` sets the layout: `card` (default), `focus` (one question, large, in the middle, with the
+route behind a button; for phones and kiosks) or `document` (all parts on one long page, a part that is
+done folds to one line; for forms that people print). Use `focus` or `document` only when the user says
+where the wizard runs or how it is used. The help panel is only for `card`.
+
 ## Form mode
 
 A good form sidecar for the sample model `loan-pre-approval.dmn`:

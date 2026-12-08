@@ -269,6 +269,11 @@ const dropdownPanelUrl = await build({ sidecarPath: resolve(out, 'nav/example-re
   writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
 }
 const picturesUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-pictures.html');
+// look.layout: focus (the route behind a button) and document (all parts in the page), in both modes
+const focusGuidedUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { layout: 'focus' }) }, 'guided-focus.html');
+const documentGuidedUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { layout: 'document' }) }, 'guided-document.html');
+const focusFormUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'focus' }) }, 'form-focus.html');
+const documentFormUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'document' }) }, 'form-document.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -1569,6 +1574,156 @@ try {
       const img = await p.locator('figure.wz-picture img').boundingBox();
       assert.ok(img.width <= 360, `the picture fits (${img.width}px)`);
       await shot(p, 'pictures-form-360');
+    });
+    await ctx.close();
+  }
+  // ------------------------------------------------------------------ look.layout
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'layout-focus');
+    await p.goto(focusGuidedUrl);
+    const first = await questionOf(p);
+    const drawer = p.locator('dialog.wz-drawer');
+    await step('layout focus: one question, large, and the route is behind a button in the header', async () => {
+      assert.equal(await p.locator('.wz-route').count(), 0, 'no outline at the side');
+      for (const a of ['yes', 'external', 'named']) await p.locator(`[data-option="${a}"]`).click();
+      const button = p.locator('.wz-top [data-action="route"]');
+      assert.match(await button.innerText(), /3 answers/);
+      assert.equal(await p.locator('.wz-title').evaluate((el) => getComputedStyle(el).fontSize), '34px');
+      assert.equal(await p.locator('.wz-question .wz-why').isVisible(), false, '"Why we ask" is with the details, under the answers');
+      await p.locator('.wz-question .wz-details .wz-disclosure-button').click();
+      assert.equal(await p.locator('.wz-question .wz-details .wz-why').isVisible(), true);
+      await shot(p, 'layout-focus-guided-1280', false);
+    });
+    await step('layout focus: the route opens in a dialog; Escape closes it, and the focus goes back to the button', async () => {
+      await p.locator('[data-action="route"]').click();
+      await drawer.waitFor();
+      assert.equal(await drawer.evaluate((d) => d.open && d.matches(':modal')), true);
+      assert.ok((await drawer.locator('.wz-route-part').count()) >= 3);
+      assert.equal(await drawer.locator('.wz-route-line.is-now').count(), 1);
+      await shot(p, 'layout-focus-route-1280', false);
+      await p.keyboard.press('Escape');
+      await drawer.waitFor({ state: 'detached' });
+      assert.equal(await p.evaluate(() => document.activeElement?.getAttribute('data-action')), 'route');
+    });
+    await step('layout focus: an answer in the route goes back to its question, and the dialog closes', async () => {
+      await p.locator('[data-action="route"]').click();
+      await drawer.waitFor();
+      await drawer.locator('.wz-route-part.is-done > button.wz-row').first().click();
+      await drawer.locator('.wz-route-line.is-done > button.wz-row').first().click();
+      await drawer.waitFor({ state: 'detached' });
+      assert.equal(await questionOf(p), first);
+    });
+    await p.setViewportSize({ width: 360, height: 800 });
+    await step('layout focus at 360px: no sideways scroll, and the route button and Start again fit in one line', async () => {
+      await p.locator('[data-option="yes"]').click();
+      await noOverflow(p, 360);
+      const [route, restart] = await Promise.all(['[data-action="route"]', '[data-action="restart"]'].map((sel) => p.locator(sel).boundingBox()));
+      assert.equal(Math.round(route.y + route.height / 2), Math.round(restart.y + restart.height / 2), 'in one line');
+      await shot(p, 'layout-focus-guided-360');
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'layout-document');
+    await p.goto(documentGuidedUrl);
+    const first = await questionOf(p);
+    const parts = p.locator('.wz-doc-tree > .wz-route-part');
+    await step('layout document: the parts are the page; a part that is done is one line, and the question is in its part', async () => {
+      assert.equal(await p.locator('.wz-route, [data-action="route"]').count(), 0, 'no outline at the side and no route button');
+      for (const a of ['yes', 'external', 'named']) await p.locator(`[data-option="${a}"]`).click();
+      const done = p.locator('.wz-doc-tree > .wz-route-part.is-done');
+      assert.ok((await done.count()) >= 1);
+      assert.equal(await done.first().locator(':scope > ol').isVisible(), false, 'folded to one line');
+      assert.match(await done.first().locator(':scope > .wz-row .wz-row-summary').innerText(), /Yes/);
+      assert.equal(await p.locator('.wz-doc-tree > .wz-route-part.is-now .wz-doc-here > .wz-question').count(), 1);
+      assert.equal(await p.locator('.wz-question .wz-title').evaluate((el) => el === document.activeElement), true, 'the focus is on the new question');
+      await shot(p, 'layout-document-guided-1280');
+    });
+    await step('layout document: a part that is done opens, and an answer in it goes back to its question', async () => {
+      const done = p.locator('.wz-doc-tree > .wz-route-part.is-done').first();
+      await done.locator(':scope > button.wz-row').click();
+      assert.equal(await done.locator(':scope > ol').isVisible(), true);
+      await done.locator('.wz-route-line.is-done > button.wz-row').first().click();
+      assert.equal(await questionOf(p), first);
+      assert.equal(await p.locator('.wz-doc-tree > .wz-route-part.is-now .wz-question').count(), 1);
+    });
+    await step('layout document: the result comes after the parts, and all parts are one line', async () => {
+      for (let i = 0; i < 60 && !(await p.locator('.wz-result').count()); i++) {
+        const option = p.locator('.wz-question button.wz-option').first();
+        if (await option.count()) await option.click();
+        else {
+          await p.locator('.wz-question input.wz-check').first().check();
+          await p.locator('[data-action="confirm"]').click();
+        }
+      }
+      await p.locator('.wz-doc > .wz-result').waitFor();
+      assert.equal(await p.locator('.wz-doc-tree > .wz-route-part.is-now').count(), 0);
+      assert.equal(await p.locator('.wz-doc-tree .wz-doc-here').count(), 0);
+      assert.ok((await parts.count()) >= 3);
+      await shot(p, 'layout-document-guided-result-1280');
+    });
+    await p.setViewportSize({ width: 360, height: 800 });
+    await step('layout document at 360px: no sideways scroll on the result and on a question in a design', async () => {
+      await noOverflow(p, 360);
+      await p.locator('[data-action="back"]').first().click();
+      await p.locator('.wz-doc-here .wz-question').waitFor();
+      await noOverflow(p, 360);
+      const card = await p.locator('.wz-doc-here > .wz-question').boundingBox();
+      assert.ok(card.width >= 290, `the card keeps its width (${card.width}px)`);
+      await shot(p, 'layout-document-guided-360');
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'layout-form');
+    await p.goto(focusFormUrl);
+    const drawer = p.locator('dialog.wz-drawer');
+    await step('layout focus in a form: no step bar and no answers so far; the steps are behind a button', async () => {
+      await p.locator('[data-action="start"]').click();
+      await p.locator('.wz-step').waitFor();
+      assert.equal(await p.locator('.wz-stepper, .wz-route, .wz-sofar').count(), 0);
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      await p.locator('.wz-step .wz-kicker', { hasText: 'Step 2 of 2' }).waitFor();
+      assert.equal(await p.locator('.wz-sofar').count(), 0);
+      assert.match(await p.locator('[data-action="route"]').innerText(), /Step 2 of 2/);
+      await p.locator('[data-action="route"]').click();
+      await drawer.waitFor();
+      assert.deepEqual(await drawer.locator('.wz-tree > .wz-route-part').evaluateAll((els) => els.map((el) => el.className.replace('wz-route-part ', ''))), ['is-done', 'is-now', 'is-later']);
+      await shot(p, 'layout-focus-form-route-1280', false);
+      await drawer.locator('button[data-goto="0"]').click();
+      await drawer.waitFor({ state: 'detached' });
+      assert.equal(await p.locator('.wz-input').nth(0).inputValue(), '180000');
+    });
+    await p.goto(documentFormUrl);
+    await step('layout document in a form: a step that is done is one line with what was entered; Change goes back', async () => {
+      await p.locator('[data-action="start"]').click();
+      assert.equal(await p.locator('.wz-doc-steps > .wz-doc-here .wz-step').count(), 1);
+      assert.equal(await p.locator('.wz-doc-steps > .wz-doc-step.is-later').count(), 2, 'the next step and the result');
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      const done = p.locator('.wz-doc-step.is-done[data-page="0"] > button.wz-doc-row');
+      await done.waitFor();
+      assert.match(await done.innerText(), /180[\s,.]?000/);
+      assert.equal(await p.locator('.wz-doc-step[data-page="1"].wz-doc-here .wz-step').count(), 1);
+      assert.equal(await p.locator('.wz-stepper, .wz-route, .wz-sofar').count(), 0);
+      await shot(p, 'layout-document-form-1280');
+      await p.emulateMedia({ media: 'print' });
+      assert.equal(await p.locator('.wz-doc-change').first().isVisible(), false, 'a printed page has no "Change"');
+      await p.emulateMedia({ media: 'screen' });
+      await done.click();
+      assert.equal(await p.locator('.wz-doc-step[data-page="0"].wz-doc-here .wz-step').count(), 1);
+      assert.equal(await p.locator('.wz-doc-step.is-done').count(), 0);
     });
     await ctx.close();
   }

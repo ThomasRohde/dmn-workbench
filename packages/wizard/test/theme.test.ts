@@ -7,7 +7,7 @@ import { parse, stringify } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { validateWizard } from '../src/sidecar';
 import { buildWizardHtml } from '../src/compile';
-import { accentProblem, contrast, lookClasses, pageCss, parseHex, themeVariables } from '../src/theme';
+import { accentProblem, contrast, layoutOf, lookClasses, pageCss, parseHex, themeVariables } from '../src/theme';
 import { LOAN_DMN, LOAN_YAML, REPORT_DMN, REPORT_YAML, api } from './helpers';
 
 const WHITE = [255, 255, 255] as [number, number, number];
@@ -61,6 +61,16 @@ describe('the classes and the variables of the root element', () => {
     expect(lookClasses({ theme: { mode: 'dark' } })).toEqual(['wz-dark']);
     expect(lookClasses({ theme: { mode: 'auto', surface: 'white' }, density: 'compact' })).toEqual(['wz-auto', 'wz-surface-white', 'wz-compact']);
     expect(lookClasses({ theme: { surface: 'sand' }, density: 'comfortable' })).toEqual([]);
+  });
+
+  it('gives a class for the layouts focus and document, and none for card or a layout it does not know', () => {
+    expect(lookClasses({ layout: 'focus' })).toEqual(['wz-layout-focus']);
+    expect(lookClasses({ layout: 'document', density: 'compact' })).toEqual(['wz-layout-document', 'wz-compact']);
+    expect(lookClasses({ layout: 'card' })).toEqual([]);
+    expect(lookClasses({ layout: 'conversation' as never })).toEqual([]);
+    expect(layoutOf(undefined)).toBe('card');
+    expect(layoutOf({ layout: 'conversation' as never })).toBe('card');
+    expect(layoutOf({ layout: 'document' })).toBe('document');
   });
 
   it('makes the tints of an accent, and a dark mode text colour that is easy to read', () => {

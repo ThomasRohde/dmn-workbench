@@ -10,8 +10,10 @@ import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blo
 import { dragToMove } from './drag';
 import { fillWords, lowerFirst, withArticle } from './format';
 import { pageTexts } from './glossary';
+import { routeButton } from './layout';
 import { formRecord, recordFileName } from './record';
 import { formSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
+import { layoutOf } from './theme';
 import { tip, tipWords } from './tip';
 import { labelsOf, languageOf, type WizardMeta } from './types';
 import { isStructured, plainText, valueView, type ValueViewOptions } from './value-view';
@@ -51,6 +53,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   const submitSetting = submitSettingOf(s);
   const submitMemory = newSubmitMemory();
   const steps = wizard.plan.steps;
+  // look.layout: card (the step bar or the outline), focus (the outline behind a button) or document (all steps in the page)
+  const layout = layoutOf(s?.look);
   const win = root.ownerDocument.defaultView ?? window;
   const title = () => wizard.intro().title;
 
@@ -74,6 +78,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   let refreshLive: () => void = () => {};
   /** The outline of the page that is drawn (navigation style outline), or null. */
   let rail: HTMLElement | null = null;
+  /** The sections of the step on the page, for the outline behind the button of the focus layout. */
+  let pageSections: { title: string; index: number; key?: string }[] = [];
   /** The outline is open on a wide screen. On a narrow screen it is above the card, and closed. */
   let railOpen = win.matchMedia?.('(min-width: 960px)').matches ?? true;
 
@@ -94,9 +100,13 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     drawnPage = key;
     T.reset();
     rail = null;
-    const page = key === 'start' ? startPage() : key === 'result' ? resultPage() : stepPage();
+    pageSections = [];
+    const card = key === 'start' ? startPage() : key === 'result' ? resultPage() : stepPage();
+    // document: all the steps are in the page, and the step where the user is holds the card
+    const page = layout === 'document' && key !== 'start' ? documentPage(wizard.atResult ? steps.length : wizard.cursor, card) : card;
     // The outline shows what was entered on each step: then the list "Your answers so far" is not needed.
-    const side = key.startsWith('step-') && !rail ? soFar() : null;
+    // The focus layout has the outline behind a button, and the document layout has the steps in the page.
+    const side = key.startsWith('step-') && !rail && layout === 'card' ? soFar() : null;
     root.replaceChildren(...[key === 'start' ? null : header(), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}` }, rail, h('main', { class: 'wz-main' }, page, side))].filter((x): x is HTMLElement => !!x));
     if (samePage) {
       const target = focusNext?.();
@@ -123,19 +133,38 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     wizard.restart();
   };
 
-  const header = () =>
-    h(
+  const header = () => {
+    const current = wizard.atResult ? steps.length : wizard.cursor;
+    return h(
       'header',
       { class: 'wz-top' },
       h('div', { class: 'wz-top-text' }, logoNode(s?.look, options.images), h('h1', { class: 'wz-app-title' }, title())),
-      h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-btn-sm wz-restart', 'data-action': 'restart', onClick: restart }, icon('restart'), L.restart),
+      h(
+        'div',
+        { class: 'wz-top-tools' },
+        // focus: the outline of the steps is behind a button (with the step bar or the outline as the style)
+        layout === 'focus' && navStyle !== 'none' ? routeButton({ label: L.route, count: progressText(current), close: L.close, content: () => outlineTree(current, pageSections) }) : null,
+        h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-btn-sm wz-restart', 'data-action': 'restart', onClick: restart }, icon('restart'), L.restart),
+      ),
     );
+  };
 
   // navigation: the step bar above the card (steps), the outline at the left (outline), or neither (none).
   // Without a style, a long form has the outline. "Step 2 of 3" (progress) can be left out.
+  // Only the card layout has the step bar or the outline in the page.
   const navStyle = s?.navigation?.style ?? (steps.length > LONG_FORM_STEPS ? 'outline' : 'steps');
-  const stepBar = (current: number) => (navStyle === 'steps' ? stepper(current) : null);
+  const stepBar = (current: number) => (navStyle === 'steps' && layout === 'card' ? stepper(current) : null);
   const showProgress = s?.navigation?.progress !== 'none';
+  /** "Step 2 of 5", or "5 steps" on the result page. Empty with progress none. */
+  const progressText = (current: number) => (!showProgress ? '' : current >= steps.length ? fillWords(L.steps, { count: steps.length }) : `${L.step} ${current + 1} ${L.of} ${steps.length}`);
+
+  /** The mark of a row of the outline: a check mark when the step is done. */
+  const rowMark = (done: boolean) => h('span', { class: 'wz-mk', 'aria-hidden': 'true' }, done ? icon('check', 10) : null);
+  const rowText = (label: string, sub?: string) => h('span', { class: 'wz-row-text' }, h('span', { class: 'wz-row-label' }, label), sub ? h('span', { class: 'wz-row-sub' }, sub) : null);
+  const goBackTo = (i: number) => {
+    showProblems = false;
+    wizard.goTo(i);
+  };
 
   /** Goes to a section of the page: the section is at the top, and its first field has the focus. */
   const goToSection = (blockIndex: number) => {
@@ -151,17 +180,16 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
    * The outline of a long form: each step with what was entered, then the result. A step that is done is a button
    * back to it. The step on the page lists its sections; a section is a button to it.
    */
-  const outlineRail = (current: number, sections: { title: string; index: number; key?: string }[] = []) => {
+  const outlineTree = (current: number, sections: { title: string; index: number; key?: string }[] = []) => {
     const atResult = current >= steps.length;
-    const mark = (done: boolean) => h('span', { class: 'wz-mk', 'aria-hidden': 'true' }, done ? icon('check', 10) : null);
-    const rowText = (label: string, sub?: string) => h('span', { class: 'wz-row-text' }, h('span', { class: 'wz-row-label' }, label), sub ? h('span', { class: 'wz-row-sub' }, sub) : null);
+    const mark = rowMark;
     const nowTag = () => h('span', { class: 'wz-row-now' }, L.now);
     const stepItem = (title: string, i: number) => {
       const state = i < current ? 'done' : i === current ? 'now' : 'later';
       const attrs = { class: `wz-route-part is-${state}`, 'data-page': String(i) };
       if (state === 'done') {
         const summary = wizard.stepSummary(i) || L.nothingEntered;
-        return h('li', attrs, h('button', { type: 'button', class: 'wz-row', 'data-goto': String(i), title: `${L.change}: ${title}`, onClick: () => { showProblems = false; wizard.goTo(i); } }, mark(true), rowText(title, summary)));
+        return h('li', attrs, h('button', { type: 'button', class: 'wz-row', 'data-goto': String(i), title: `${L.change}: ${title}`, onClick: () => goBackTo(i) }, mark(true), rowText(title, summary)));
       }
       const row = h('div', { class: 'wz-row', 'aria-current': state === 'now' ? 'step' : null }, mark(false), rowText(title), state === 'now' ? nowTag() : null);
       if (state === 'later' || !sections.length) return h('li', attrs, row);
@@ -169,10 +197,36 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       return h('li', attrs, row, list);
     };
     const resultItem = h('li', { class: `wz-route-part is-${atResult ? 'now' : 'later'}`, 'data-page': 'result' }, h('div', { class: 'wz-row', 'aria-current': atResult ? 'step' : null }, mark(false), rowText(L.result), atResult ? nowTag() : null));
-    const count = !showProgress ? '' : atResult ? fillWords(L.steps, { count: steps.length }) : `${L.step} ${current + 1} ${L.of} ${steps.length}`;
+    return h('div', { class: 'wz-route-body' }, h('ol', { class: 'wz-tree' }, steps.map((st, i) => stepItem(st.title, i)), resultItem));
+  };
+
+  const outlineRail = (current: number, sections: { title: string; index: number; key?: string }[] = []) => {
+    const count = progressText(current);
     const head = h('span', { class: 'wz-route-head' }, h('span', { class: 'wz-route-title' }, L.route), count ? h('span', { class: 'wz-route-count' }, count) : null);
-    const body = h('div', null, h('ol', { class: 'wz-tree' }, steps.map((st, i) => stepItem(st.title, i)), resultItem));
-    return h('nav', { class: 'wz-route wz-form-route', 'aria-label': L.route }, disclosure(head, body, { open: railOpen, class: 'wz-route-disclosure', onToggle: (v) => (railOpen = v) }));
+    return h('nav', { class: 'wz-route wz-form-route', 'aria-label': L.route }, disclosure(head, outlineTree(current, sections), { open: railOpen, class: 'wz-route-disclosure', onToggle: (v) => (railOpen = v) }));
+  };
+
+  /**
+   * The document layout: every step in the page, one below the other, then the result. A step that is done is one
+   * line with what was entered, and a click goes back to it. The step where the user is holds the card.
+   */
+  const documentPage = (current: number, card: HTMLElement) => {
+    const here = (page: string) => h('li', { class: 'wz-doc-step is-now wz-doc-here', 'data-page': page }, card);
+    const later = (page: string, label: string) => h('li', { class: 'wz-doc-step is-later', 'data-page': page }, h('div', { class: 'wz-row wz-doc-row' }, rowMark(false), rowText(label)));
+    return h(
+      'ol',
+      { class: 'wz-doc wz-doc-steps' },
+      steps.map((st, i) => {
+        if (i === current) return here(String(i));
+        if (i > current) return later(String(i), st.title);
+        return h(
+          'li',
+          { class: 'wz-doc-step is-done', 'data-page': String(i) },
+          h('button', { type: 'button', class: 'wz-row wz-doc-row', 'data-goto': String(i), title: `${L.change}: ${st.title}`, onClick: () => goBackTo(i) }, rowMark(true), rowText(st.title, wizard.stepSummary(i) || L.nothingEntered), h('span', { class: 'wz-doc-change' }, L.change)),
+        );
+      }),
+      current >= steps.length ? here('result') : later('result', L.result),
+    );
   };
 
   /** The steps by name, with the place of the user. Steps that were visited are buttons. */
@@ -808,10 +862,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         form,
       ),
     );
-    if (navStyle === 'outline') {
-      const sections = (step.blocks ?? []).flatMap((b, i) => (b.kind === 'section' ? [{ title: b.title, index: i, key: b.showIf ? FormWizard.blockKey(index, i) : undefined }] : []));
-      rail = outlineRail(index, sections);
-    }
+    pageSections = (step.blocks ?? []).flatMap((b, i) => (b.kind === 'section' ? [{ title: b.title, index: i, key: b.showIf ? FormWizard.blockKey(index, i) : undefined }] : []));
+    if (navStyle === 'outline' && layout === 'card') rail = outlineRail(index, pageSections);
     refreshLive();
     return card;
   };
@@ -830,7 +882,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   const rowWidth = (fields: FormField[]) => 116 + fields.reduce((sum, c) => sum + 8 + cellWidth(c), 0);
   const rowsFit = (width: number, depth: number) => mainWidth() - 64 - depth * 34 >= width;
   /** The width of the card. With the outline at the left (a wide screen), the card has less room. */
-  const mainWidth = () => (navStyle === 'outline' && win.innerWidth >= 960 ? Math.min(win.innerWidth - 64, 1120) - 336 : Math.min(win.innerWidth - 32, 800));
+  const mainWidth = () => (navStyle === 'outline' && layout === 'card' && win.innerWidth >= 960 ? Math.min(win.innerWidth - 64, 1120) - 336 : Math.min(win.innerWidth - 32, 800));
 
   /** What was entered on the earlier steps, one line for each, with a way back. */
   const soFar = () => {
@@ -858,7 +910,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
 
   const resultPage = () => {
     refreshLive = () => {};
-    if (navStyle === 'outline') rail = outlineRail(steps.length);
+    if (navStyle === 'outline' && layout === 'card') rail = outlineRail(steps.length);
     const r = wizard.result();
     const none = r.value === null;
     const view = (path: string[], extra: ValueViewOptions = {}): ValueViewOptions => ({ none: '—', yes: L.yes, no: L.no, showAll: L.showAll, showFewer: L.showFewer, path, format: (p) => wizard.formatOf(p), label: (p) => wizard.labelAt(p), ...extra });
