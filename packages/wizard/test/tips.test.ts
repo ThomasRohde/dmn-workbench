@@ -133,8 +133,8 @@ describe('the key tip', () => {
   });
 
   it('on a form choice: a label or a map with label and tip, shown with radio buttons', () => {
-    expect(issues(form((d) => (d.steps[1].fields.employment.choices.Student = { label: 'Student', tips: 'x' })))).toEqual(['warning steps[1].fields.employment.choices.Student.tips: "tips" is not a known key here, so it is not used. Known keys: label, tip, icon.']);
-    expect(issues(form((d) => (d.steps[1].fields.employment.choices.Student = 4)))).toEqual(['error steps[1].fields.employment.choices.Student: A choice must be a label (text) or a map with one or more of "label", "tip" and "icon", but it is the number 4.']);
+    expect(issues(form((d) => (d.steps[1].fields.employment.choices.Student = { label: 'Student', tips: 'x' })))).toEqual(['warning steps[1].fields.employment.choices.Student.tips: "tips" is not a known key here, so it is not used. Known keys: label, description, tip, icon.']);
+    expect(issues(form((d) => (d.steps[1].fields.employment.choices.Student = 4)))).toEqual(['error steps[1].fields.employment.choices.Student: A choice must be a label (text) or a map with one or more of "label", "description", "tip" and "icon", but it is the number 4.']);
     expect(issues(form((d) => (d.steps[1].fields.employment.widget = 'select')))).toEqual([
       'warning steps[1].fields.employment.choices.Self-employed.tip: A tip on a choice shows only with radio buttons, but "employment" shows a list to choose from (widget select). Add "widget: radio", or put the text in the tip of the field.',
     ]);

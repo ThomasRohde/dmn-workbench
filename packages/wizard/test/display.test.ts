@@ -168,6 +168,26 @@ describe('display in form mode', () => {
     expect(issues(form((d) => (employment(d).display = 'cards')))).toEqual(['warning steps[1].fields.employment.widget: "display" wins over "widget" for the choices. Remove "widget: radio".']);
   });
 
+  it('a choice can have a description: the plan has it, and a short display leaves it out with a warning', () => {
+    const cards = plan((d) => {
+      employment(d).display = 'cards';
+      delete employment(d).widget;
+      employment(d).choices.Employed = { label: 'Employed', description: 'A contract with an employer.', icon: 'building' };
+    });
+    expect(cards.choices!.find((c) => c.value === 'Employed')).toEqual({ value: 'Employed', label: 'Employed', description: 'A contract with an employer.', icon: 'building' });
+    expect(issues(form((d) => {
+      employment(d).display = 'cards';
+      delete employment(d).widget;
+      employment(d).choices.Employed = { label: 'Employed', description: 'A contract with an employer.' };
+    }))).toEqual([]);
+    expect(issues(form((d) => {
+      employment(d).display = 'segments';
+      delete employment(d).widget;
+      delete employment(d).choices['Self-employed'].tip;
+      employment(d).choices.Employed = { label: 'Employed', description: 'A contract with an employer.' };
+    }))).toEqual(['warning steps[1].fields.employment.choices.Employed.description: A description does not show with the display segments. Use cards, tiles or list, or put the text in a tip.']);
+  });
+
   it('warns when the display is for another field, or does not show a tip', () => {
     expect(issues(form((d) => (d.steps[1].fields['monthly income'] = { display: 'tiles' })))).toEqual([
       'warning steps[1].fields.monthly income.display: "display" is for a field with allowed values to choose one from, and "monthly income" is not such a field. Remove it.',

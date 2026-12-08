@@ -959,10 +959,11 @@ function formShape(d: Obj, c: Check) {
               if (!one.trim()) c.error(cp, `The label of the choice "${v}" is empty. Add a text.`);
             } else if (isObj(one)) {
               c.text(one, 'label', cp, false);
+              c.text(one, 'description', cp, false);
               c.tip(one, cp);
               iconShape(one, cp, c);
-              c.unknownKeys(one, ['label', 'tip', 'icon'], cp);
-            } else c.error(cp, `A choice must be a label (text) or a map with one or more of "label", "tip" and "icon", but it is ${describe(one)}.`);
+              c.unknownKeys(one, ['label', 'description', 'tip', 'icon'], cp);
+            } else c.error(cp, `A choice must be a label (text) or a map with one or more of "label", "description", "tip" and "icon", but it is ${describe(one)}.`);
           }
           const display = c.text(copy, 'display', fp, false);
           if (display && !(CHOICE_DISPLAYS as string[]).includes(display)) c.error(`${fp}.display`, `"${display}" is not a display. Use one of: ${CHOICE_DISPLAYS.join(', ')}.`);

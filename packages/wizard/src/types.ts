@@ -407,6 +407,8 @@ export interface FormFieldCopy {
 
 export interface FormChoiceCopy {
   label?: string;
+  /** A second line under the label. It shows with radio buttons and the displays list, cards and tiles. */
+  description?: string;
   /** The name of a built-in line icon. It shows with the displays list, cards, tiles and chips (not with segments and dropdown). */
   icon?: string;
   /** A "?" tip next to the choice. It shows when the field has radio buttons (widget `radio`). */
