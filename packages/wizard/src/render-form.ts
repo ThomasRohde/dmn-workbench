@@ -25,6 +25,8 @@ export interface FormPageOptions {
 const ROW_FIELDS_MAX = 6;
 /** A list with this many items or more has a search box. So has a choice list with this many choices. */
 const SEARCH_FROM = 10;
+/** A form with more steps than this has the outline at the left, when `navigation.style` does not say otherwise. */
+export const LONG_FORM_STEPS = 5;
 
 export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormPageOptions): () => void {
   const s = wizard.sidecar;
@@ -68,6 +70,10 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   let notice = '';
   /** Things on the page that follow the values while the user types: messages, item titles. */
   let refreshLive: () => void = () => {};
+  /** The outline of the page that is drawn (navigation style outline), or null. */
+  let rail: HTMLElement | null = null;
+  /** The outline is open on a wide screen. On a narrow screen it is above the card, and closed. */
+  let railOpen = win.matchMedia?.('(min-width: 960px)').matches ?? true;
 
   const pageKey = () => (!wizard.started ? 'start' : wizard.atResult ? 'result' : `step-${wizard.cursor}`);
 
@@ -85,9 +91,11 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     redrawWanted = false;
     drawnPage = key;
     T.reset();
+    rail = null;
     const page = key === 'start' ? startPage() : key === 'result' ? resultPage() : stepPage();
-    const side = key.startsWith('step-') ? soFar() : null;
-    root.replaceChildren(...[key === 'start' ? null : header(), h('div', { class: 'wz-body wz-body-single' }, h('main', { class: 'wz-main' }, page, side))].filter((x): x is HTMLElement => !!x));
+    // The outline shows what was entered on each step: then the list "Your answers so far" is not needed.
+    const side = key.startsWith('step-') && !rail ? soFar() : null;
+    root.replaceChildren(...[key === 'start' ? null : header(), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}` }, rail, h('main', { class: 'wz-main' }, page, side))].filter((x): x is HTMLElement => !!x));
     if (samePage) {
       const target = focusNext?.();
       if (target) target.focus();
@@ -121,9 +129,47 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-btn-sm wz-restart', 'data-action': 'restart', onClick: restart }, icon('restart'), L.restart),
     );
 
-  // navigation: the step bar (style) and "Step 2 of 3" (progress) can be left out.
-  const stepBar = (current: number) => (s?.navigation?.style === 'none' ? null : stepper(current));
+  // navigation: the step bar above the card (steps), the outline at the left (outline), or neither (none).
+  // Without a style, a long form has the outline. "Step 2 of 3" (progress) can be left out.
+  const navStyle = s?.navigation?.style ?? (steps.length > LONG_FORM_STEPS ? 'outline' : 'steps');
+  const stepBar = (current: number) => (navStyle === 'steps' ? stepper(current) : null);
   const showProgress = s?.navigation?.progress !== 'none';
+
+  /** Goes to a section of the page: the section is at the top, and its first field has the focus. */
+  const goToSection = (blockIndex: number) => {
+    const el = find(`.wz-step [data-block-index="${blockIndex}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'start' });
+    el.querySelector<HTMLElement>('input, select, textarea, button')?.focus({ preventScroll: true });
+  };
+
+  /**
+   * The outline of a long form: each step with what was entered, then the result. A step that is done is a button
+   * back to it. The step on the page lists its sections; a section is a button to it.
+   */
+  const outlineRail = (current: number, sections: { title: string; index: number; key?: string }[] = []) => {
+    const atResult = current >= steps.length;
+    const mark = (done: boolean) => h('span', { class: 'wz-mk', 'aria-hidden': 'true' }, done ? icon('check', 10) : null);
+    const rowText = (label: string, sub?: string) => h('span', { class: 'wz-row-text' }, h('span', { class: 'wz-row-label' }, label), sub ? h('span', { class: 'wz-row-sub' }, sub) : null);
+    const nowTag = () => h('span', { class: 'wz-row-now' }, L.now);
+    const stepItem = (title: string, i: number) => {
+      const state = i < current ? 'done' : i === current ? 'now' : 'later';
+      const attrs = { class: `wz-route-part is-${state}`, 'data-page': String(i) };
+      if (state === 'done') {
+        const summary = wizard.stepSummary(i) || L.nothingEntered;
+        return h('li', attrs, h('button', { type: 'button', class: 'wz-row', 'data-goto': String(i), title: `${L.change}: ${title}`, onClick: () => { showProblems = false; wizard.goTo(i); } }, mark(true), rowText(title, summary)));
+      }
+      const row = h('div', { class: 'wz-row', 'aria-current': state === 'now' ? 'step' : null }, mark(false), rowText(title), state === 'now' ? nowTag() : null);
+      if (state === 'later' || !sections.length) return h('li', attrs, row);
+      const list = h('ol', null, sections.map((sec) => h('li', { class: 'wz-route-line', 'data-if': sec.key ?? null }, h('button', { type: 'button', class: 'wz-row', 'data-to-block': String(sec.index), onClick: () => goToSection(sec.index) }, mark(false), rowText(sec.title)))));
+      return h('li', attrs, row, list);
+    };
+    const resultItem = h('li', { class: `wz-route-part is-${atResult ? 'now' : 'later'}`, 'data-page': 'result' }, h('div', { class: 'wz-row', 'aria-current': atResult ? 'step' : null }, mark(false), rowText(L.result), atResult ? nowTag() : null));
+    const count = !showProgress ? '' : atResult ? fillWords(L.steps, { count: steps.length }) : `${L.step} ${current + 1} ${L.of} ${steps.length}`;
+    const head = h('span', { class: 'wz-route-head' }, h('span', { class: 'wz-route-title' }, L.route), count ? h('span', { class: 'wz-route-count' }, count) : null);
+    const body = h('div', null, h('ol', { class: 'wz-tree' }, steps.map((st, i) => stepItem(st.title, i)), resultItem));
+    return h('nav', { class: 'wz-route wz-form-route', 'aria-label': L.route }, disclosure(head, body, { open: railOpen, class: 'wz-route-disclosure', onToggle: (v) => (railOpen = v) }));
+  };
 
   /** The steps by name, with the place of the user. Steps that were visited are buttons. */
   const stepper = (current: number) => {
@@ -670,6 +716,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         const one = (f: SectionField) => (f.segments.length ? fieldNode(f.input, f.field, f.segments, f.field.label, 0) : f.field.list ? listNode(f.input, f.field, [], f.field.label, 0) : control(f.input, f.field, [], f.field.label));
         return h('section', { class: 'wz-part wz-section', 'data-section': b.title }, h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(b.title)), b.fields.length ? h('div', { class: 'wz-fields' }, b.fields.map(one)) : null);
       })();
+      node.setAttribute('data-block-index', String(blockIndex));
       if (b.showIf) node.setAttribute('data-if', FormWizard.blockKey(index, blockIndex));
       return node;
     };
@@ -680,7 +727,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
      */
     live.push(() => {
       const off = wizard.hidden();
-      for (const el of form.querySelectorAll<HTMLElement>('[data-if]')) {
+      // the sections in the outline follow their sections on the page
+      for (const el of [form, rail].flatMap((n) => (n ? [...n.querySelectorAll<HTMLElement>('[data-if]')] : []))) {
         const hide = off.has(el.getAttribute('data-if') ?? '');
         if (el.classList.contains('wz-cell')) el.toggleAttribute('data-off', hide);
         else el.hidden = hide;
@@ -742,6 +790,10 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         form,
       ),
     );
+    if (navStyle === 'outline') {
+      const sections = (step.blocks ?? []).flatMap((b, i) => (b.kind === 'section' ? [{ title: b.title, index: i, key: b.showIf ? FormWizard.blockKey(index, i) : undefined }] : []));
+      rail = outlineRail(index, sections);
+    }
     refreshLive();
     return card;
   };
@@ -758,7 +810,9 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
    * A text and a choice need room for their content: when a row would cut them, each item is a card.
    */
   const rowWidth = (fields: FormField[]) => 116 + fields.reduce((sum, c) => sum + 8 + cellWidth(c), 0);
-  const rowsFit = (width: number, depth: number) => Math.min(win.innerWidth - 32, 800) - 64 - depth * 34 >= width;
+  const rowsFit = (width: number, depth: number) => mainWidth() - 64 - depth * 34 >= width;
+  /** The width of the card. With the outline at the left (a wide screen), the card has less room. */
+  const mainWidth = () => (navStyle === 'outline' && win.innerWidth >= 960 ? Math.min(win.innerWidth - 64, 1120) - 336 : Math.min(win.innerWidth - 32, 800));
 
   /** What was entered on the earlier steps, one line for each, with a way back. */
   const soFar = () => {
@@ -786,6 +840,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
 
   const resultPage = () => {
     refreshLive = () => {};
+    if (navStyle === 'outline') rail = outlineRail(steps.length);
     const r = wizard.result();
     const none = r.value === null;
     const view = (path: string[], extra: ValueViewOptions = {}): ValueViewOptions => ({ none: '—', yes: L.yes, no: L.no, showAll: L.showAll, showFewer: L.showFewer, path, format: (p) => wizard.formatOf(p), label: (p) => wizard.labelAt(p), ...extra });

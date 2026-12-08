@@ -215,8 +215,8 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
   labels,
   glossary,
   look: look(false),
-  navigation: map('The step bar and the text "Step 2 of 3". Both keys are optional.', {
-    style: text('steps (default): the step bar above each step. none: no step bar.', { values: ['steps', 'none'] }),
+  navigation: map('The step bar or the outline, and the text "Step 2 of 3". Both keys are optional.', {
+    style: text('steps: the step bar above each step. outline: the steps at the left, with what was entered and the sections of the page. none: neither. Default: steps, and outline for a form with more than 5 steps.', { values: ['steps', 'outline', 'none'] }),
     progress: text('steps (default): "Step 2 of 3" above the title of a step. none: no text.', { values: ['steps', 'none'] }),
   }),
 });

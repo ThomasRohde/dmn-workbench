@@ -126,15 +126,16 @@ describe('progress from the model', () => {
 describe('navigation in a form sidecar', () => {
   const form = (navigation: unknown) => loadSidecar(`${LOAN_YAML}\nnavigation: ${JSON.stringify(navigation)}\n`).problems.map((p) => [p.severity, p.path, p.message]);
 
-  it('can leave out the step bar and "Step 2 of 3"', () => {
+  it('can leave out the step bar and "Step 2 of 3", or show the outline', () => {
     expect(form({ style: 'none', progress: 'none' })).toEqual([]);
     expect(form({ style: 'steps', progress: 'steps' })).toEqual([]);
+    expect(form({ style: 'outline' })).toEqual([]);
   });
 
-  it('refuses a style or progress of a guided wizard, and parts', () => {
-    expect(form({ style: 'outline', progress: 'answers', parts: [] }).sort()).toEqual([
+  it('refuses another style, a progress of a guided wizard, and parts', () => {
+    expect(form({ style: 'map', progress: 'answers', parts: [] }).sort()).toEqual([
       ['error', 'navigation.progress', '"answers" is not a progress of a form. Use steps or none.'],
-      ['error', 'navigation.style', '"outline" is not a style of a form. Use steps or none.'],
+      ['error', 'navigation.style', '"map" is not a style of a form. Use steps, outline or none.'],
       ['warning', 'navigation.parts', expect.stringMatching(/not a known key/)],
     ]);
   });

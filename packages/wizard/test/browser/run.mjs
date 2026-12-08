@@ -142,6 +142,31 @@ const guidedBlocksUrl = await build({ sidecarPath: resolve(out, 'nav/example-rep
 const showIfUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-show-if.html');
 writeFileSync(resolve(out, 'nav/fleet-insurance.wizard.yaml'), yaml.stringify({ schemaVersion: 1, mode: 'form', model: { file: 'fleet-insurance.dmn', decision: 'Quote summary' }, steps: [{ input: 'Fleet', fields: { 'vehicles.garaged': { showIf: 'mileage > 10000' } } }] }));
 const showIfFleetUrl = await build({ sidecarPath: resolve(out, 'nav/fleet-insurance.wizard.yaml') }, 'fleet-show-if.html');
+// A long form (6 steps): the outline at the left, with sections of the page; one section has a showIf.
+{
+  const data = yaml.parse(text('loan-pre-approval.wizard.yaml'));
+  const loanFields = data.steps[0].fields;
+  const you = data.steps[1].fields;
+  data.steps = [
+    { input: 'Loan request', title: 'Amount', only: ['amount'], fields: { amount: loanFields.amount } },
+    { input: 'Loan request', title: 'Rate', only: ['rate'], fields: { rate: loanFields.rate } },
+    { input: 'Loan request', title: 'Term', only: ['months'], fields: { months: loanFields.months } },
+    { input: 'Applicant', title: 'Age', only: ['age'], fields: { age: you.age } },
+    { input: 'Applicant', title: 'Income', only: ['monthly income'], fields: { 'monthly income': you['monthly income'] } },
+    {
+      input: 'Applicant',
+      title: 'Work and credit',
+      only: ['employment', 'credit score'],
+      fields: { employment: you.employment, 'credit score': you['credit score'] },
+      blocks: [
+        { section: 'Work', fields: ['employment'] },
+        { section: 'Credit', fields: ['credit score'], showIf: 'employment != "Student"' },
+      ],
+    },
+  ];
+  writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
+}
+const longFormUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-long.html');
 // Help texts with paragraphs and lists keep them: the recovery advice and the guidance of a comparison lens.
 {
   const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
@@ -719,6 +744,60 @@ try {
     await nav.locator('[data-field="Fleet.vehicles[2].mileage"] input').fill('15000');
     assert.equal(await cell(2).getAttribute('data-off'), null);
   });
+  await nav.goto(longFormUrl);
+  await step('long form: the outline at the left, with what was entered, a way back, and the sections of the page', async () => {
+    await nav.locator('[data-action="start"]').click();
+    const rail = nav.locator('nav.wz-form-route');
+    assert.equal(await nav.locator('.wz-stepper').count(), 0);
+    assert.equal(await rail.locator('.wz-route-disclosure > .wz-disclosure-button').getAttribute('aria-expanded'), 'true');
+    assert.equal(await rail.locator('.wz-route-count').innerText(), 'Step 1 of 6');
+    // the rail is at the left of the card
+    assert.ok((await rail.boundingBox()).x + (await rail.boundingBox()).width <= (await nav.locator('.wz-main').boundingBox()).x);
+    const states = () => rail.locator('.wz-tree > .wz-route-part').evaluateAll((els) => els.map((e) => `${e.dataset.page}:${e.className.replace('wz-route-part is-', '')}`));
+    assert.deepEqual(await states(), ['0:now', '1:later', '2:later', '3:later', '4:later', '5:later', 'result:later']);
+    const answers = [['Loan request.amount', '180000'], ['Loan request.rate', '0.041'], ['Loan request.months', '240'], ['Applicant.age', '35'], ['Applicant.monthly income', '42000']];
+    for (const [field, value] of answers) {
+      await nav.locator(`[data-field="${field}"] input`).fill(value);
+      await nav.locator('[data-action="next"]').click();
+    }
+    assert.equal(await nav.locator('.wz-step .wz-title').innerText(), 'Work and credit');
+    assert.equal(await rail.locator('.wz-route-count').innerText(), 'Step 6 of 6');
+    assert.equal(await nav.locator('.wz-sofar').count(), 0);
+    // a step that is done shows what was entered
+    assert.match(await rail.locator('[data-page="0"] .wz-row-sub').innerText(), /180/);
+    // the sections of the page, and a section with showIf follows the field it reads
+    const sections = rail.locator('[data-page="5"] .wz-route-line');
+    assert.deepEqual(await sections.allInnerTexts(), ['Work', 'Credit']);
+    await nav.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: 'Student' }).click();
+    assert.equal(await sections.nth(1).isVisible(), false);
+    assert.equal(await nav.locator('.wz-step [data-section="Credit"]').isVisible(), false);
+    await nav.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: 'Retired' }).click();
+    assert.equal(await sections.nth(1).isVisible(), true);
+    await sections.nth(1).locator('button').click();
+    assert.equal(await nav.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field')), 'Applicant.credit score');
+    await shot(nav, 'form-long-outline-1280');
+    // a step that is done is a way back to it
+    await rail.locator('[data-page="1"] button').click();
+    assert.equal(await nav.locator('.wz-step .wz-title').innerText(), 'Rate');
+    assert.deepEqual((await states()).slice(0, 3), ['0:done', '1:now', '2:later']);
+  });
+  {
+    const narrow = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2 });
+    const p = await narrow.newPage();
+    watch(p, 'form-long-360');
+    await p.goto(longFormUrl);
+    await step('long form, 360px: the outline is a closed button above the card, with no sideways scroll', async () => {
+      await p.locator('[data-action="start"]').click();
+      const button = p.locator('.wz-form-route .wz-route-disclosure > .wz-disclosure-button');
+      assert.equal(await button.getAttribute('aria-expanded'), 'false');
+      assert.ok((await p.locator('.wz-form-route').boundingBox()).y < (await p.locator('.wz-main').boundingBox()).y);
+      await button.click();
+      assert.equal(await p.locator('.wz-form-route [data-page="0"]').isVisible(), true);
+      await noOverflow(p, 360);
+      await shot(p, 'form-long-outline-360');
+    });
+    await narrow.close();
+  }
   await nav.goto(richGuidanceUrl);
   await step('guided: the recovery advice and the guidance of a lens keep their paragraphs and lists', async () => {
     for (const a of [...SCOPE, 'file', 'none', 'met']) await nav.locator(`[data-option="${a}"]`).click();

@@ -424,6 +424,8 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-cell .wz-seg-option input:checked + .wz-seg-text .wz-icon { display: none; }
 .wz-row:focus-within { background: var(--wz-sky-50); }
 .wz-row-head:focus-within { background: var(--wz-sand); }
+/* the rows of an outline are not rows of a table */
+.wz-tree .wz-row { align-items: start; gap: 8px; padding: 5px 6px; }
 
 /* what was entered on the earlier steps */
 .wz-sofar { margin-top: 16px; padding: 16px 16px 8px; border-radius: 8px; background: #fff; box-shadow: var(--wz-shadow); }

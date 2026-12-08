@@ -427,8 +427,11 @@ export interface FormSidecar {
   /** The language of the built-in words: `en` (default), `da`, `sv`, `nb` or `de`. */
   language?: string;
   labels?: Record<string, string>;
-  /** `style`: the step bar (`steps`, default) or none. `progress`: "Step 2 of 3" (`steps`, default) or none. */
-  navigation?: { style?: 'steps' | 'none'; progress?: 'steps' | 'none' };
+  /**
+   * `style`: the step bar above the card (`steps`), the outline at the left (`outline`), or none. Default: `steps`,
+   * and `outline` for a form with more than 5 steps. `progress`: "Step 2 of 3" (`steps`, default) or none.
+   */
+  navigation?: { style?: 'steps' | 'outline' | 'none'; progress?: 'steps' | 'none' };
   /** Terms and what they mean. The page marks a term the first time it is on a page. */
   glossary?: Record<string, string | GlossaryCopy>;
   /** How the page looks. `look.help: panel` is for guided mode: a form shows its help in the page. */
