@@ -195,6 +195,7 @@ try {
   const mark = '[data-assistant-icon="ChatGPT"]';
   await frame.getByRole('button', { name: 'Ask ChatGPT', exact: true }).first().locator(mark + ' path').waitFor();
   assert.equal(await frame.locator(mark + ' image').count(), 0);
+  assert.equal(await frame.locator('.ask-btn ' + mark).first().getAttribute('data-mark'), 'openai-blossom');
   await frame.locator('.rail-head .cp-btn ' + mark + ' path').waitFor();
   await frame.getByRole('button', { name: 'Go to', exact: true }).click();
   await frame.locator('.goto-input').fill('ChatGPT');

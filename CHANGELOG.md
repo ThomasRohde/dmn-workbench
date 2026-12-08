@@ -6,6 +6,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Official marks for Copilot and ChatGPT.** The buttons and menus that ask the assistant show GitHub's
+  own Copilot icon (Octicons) in the Copilot app, and the OpenAI Blossom in the ChatGPT and Codex app, in
+  place of our own drawings. The Blossom is black in the light theme and white in the dark theme, as
+  OpenAI's guidelines ask. Claude keeps the neutral chat mark: Anthropic lets others use its marks only
+  with its written approval. [docs/brand-marks.md](docs/brand-marks.md) gives the sources and the terms.
+
 ## [1.12.1] - 2026-12-08
 
 ### Fixed

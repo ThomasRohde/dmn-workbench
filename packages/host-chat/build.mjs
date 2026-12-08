@@ -27,7 +27,7 @@ async function buildPage(hostName) {
     loader: { '.otf': 'dataurl' },
     define: {
       __ENGINE__: '"real"', __WORKBENCH_CHAT_HOST__: JSON.stringify({
-        name: hostName, icon: 'chat', readOnlyCompanions: false,
+        name: hostName, icon: hostName === 'ChatGPT' ? 'chatgpt' : 'chat', readOnlyCompanions: false,
         howToRead: '- Use the DMN Workbench MCP tools for the editorId in this request. Read get_model_summary and inspect the relevant rule or element before proposing.',
       }),
     },

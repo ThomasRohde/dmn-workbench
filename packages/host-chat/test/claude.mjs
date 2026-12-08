@@ -115,6 +115,7 @@ try {
   // The page names Claude, with the neutral chat icon.
   await frame.getByRole('button', { name: 'Ask Claude', exact: true }).first().locator('[data-assistant-icon="Claude"] path').waitFor();
   assert.equal(await frame.getByRole('button', { name: /ChatGPT|Copilot/ }).count(), 0);
+  assert.equal(await frame.locator('[data-mark="openai-blossom"]').count(), 0);
 
   const action = async (tool, input = {}) => {
     const reply = await client.callTool({ name: tool, arguments: { editorId, ...input } });
