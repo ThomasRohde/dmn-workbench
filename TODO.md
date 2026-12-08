@@ -142,7 +142,9 @@ Phase 5, guided wizards for any model (for version 1.11.0):
    `presentation.title` is necessary (the other texts come from the built-in words), `why`, `source` and
    `help` of a question are optional. Example: `travel-claim`. Not done: the record and the outline do
    not show a loop item that has no answer yet.
-2. Typed answers in guided mode (`control: number | date | text | yesno`).
+2. Done: typed answers in guided mode (`control: yesno | number | date | text`, with `unit`, `min`, `max`,
+   `placeholder`, `multiline`). Not done: a time or a date with a time; the route walk tries only
+   sample values (the limits, or 0, a fixed date, a short text).
 3. Hub for a loop (`navigation.parts[].repeat.display: hub`): warn before a changed answer removes the
    later answers.
 4. `look.layout: conversation`.

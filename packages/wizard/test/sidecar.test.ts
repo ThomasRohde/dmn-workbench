@@ -76,7 +76,7 @@ describe('shape problems, each with a path and a plain message', () => {
     ['no questions', (d) => (d.questions = {}), 'questions', /at least one question/],
     ['question without a stage', (d) => delete d.questions['schedule-needed'].stage, 'questions.schedule-needed.stage', /missing/],
     ['question without why.strategy', (d) => delete d.questions['schedule-needed'].why.strategy, 'questions.schedule-needed.why.strategy', /missing/],
-    ['unknown control', (d) => (d.questions['schedule-needed'].control = 'dropdown'), 'questions.schedule-needed.control', /single or multiple-or-exclusive/],
+    ['unknown control', (d) => (d.questions['schedule-needed'].control = 'dropdown'), 'questions.schedule-needed.control', /single, multiple-or-exclusive, number, date, text or yesno/],
     ['unknown bind op', (d) => (d.questions['schedule-needed'].bind.op = 'append'), 'questions.schedule-needed.bind.op', /not a binding operation/],
     ['bind field with a path', (d) => (d.questions['schedule-needed'].bind.field = 'scope.schedule'), 'questions.schedule-needed.bind.field', /Start with a letter/],
     ['bind field with a reserved name', (d) => (d.questions['schedule-needed'].bind.field = 'constructor'), 'questions.schedule-needed.bind.field', /reserved object name/],

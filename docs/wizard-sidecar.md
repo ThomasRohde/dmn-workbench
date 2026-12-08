@@ -675,7 +675,7 @@ Then the check walks the routes: it gives each option of a question as the answe
 | `source` | No | Text: the reference for the question. |
 | `help` | No | The help text. |
 | `tip` | No | A ["?" tip](#-tips) next to the title. It can have `{design}` and `{check}`, as the title can. |
-| `control` | Yes | `single` or `multiple-or-exclusive`. |
+| `control` | Yes | `single`, `multiple-or-exclusive`, `yesno`, `number`, `date` or `text`. See [Typed answers](#typed-answers-yesno-number-date-and-text). |
 | `bind` | Yes | Where the answer goes. See [Bindings](#bindings). |
 | `choices` | See below | A map from an option id to a choice. These are fixed options. |
 | `choicesFrom` | See below | Must be `question.optionIds`: the model gives the options. |
@@ -688,6 +688,10 @@ Then the check walks the routes: it gives each option of a question as the answe
 | `comparisonGuidance` | No | A map of texts. |
 | `mapLabel` | No | The short label of the question in the route outline. The default is `title`. A question about a check shows the label of the check. |
 | `blocks` | No | Notes, texts and quotes on the page of the question, above the options or below them. See [Blocks on a page](#blocks-on-a-page). |
+| `unit` | No | `control: number`: the unit after the box, for example `EUR`. |
+| `placeholder` | No | `control: number`, `date` or `text`: an example in the empty box. |
+| `min`, `max` | No | `control: number`: the smallest and the largest number. `control: date`: the first and the last date, written `'YYYY-MM-DD'` in quotes. |
+| `multiline` | No | `control: text`: `true` gives a box with more lines. |
 
 #### Names in a question text
 
@@ -712,7 +716,7 @@ The model always sends a design for a question that writes to a design (`setCand
 
 Rules for the options:
 
-- A question needs options: `choices`, or `choicesFrom` with `labelsFrom`.
+- A question needs options: `choices`, or `choicesFrom` with `labelsFrom`. A question with a [typed answer](#typed-answers-yesno-number-date-and-text) needs none.
 - The options show in this order: `choices`, then the options of the model, then `extraChoices`.
 - An option id must be unique across `choices`, `extraChoices` and the map that `labelsFrom` names.
 - `labelsFrom` is allowed only together with `choicesFrom`.
@@ -721,6 +725,37 @@ Rules for the options:
 - With `labelsFrom: candidateKinds` the sidecar must have `candidateKinds`. With `labelsFrom: gateLabels` it must have `gateLabels`. With `labelsFrom: itemLabels` it must have `itemLabels`.
 - The control `multiple-or-exclusive` needs `choicesFrom`. The user selects a list of model options, or one fixed choice.
 - The control `single` goes on when the user selects one option.
+
+#### Typed answers: `yesno`, `number`, `date` and `text`
+
+With these controls the user does not choose from your options:
+
+| `control` | The page shows | The value that the binding writes |
+|---|---|---|
+| `yesno` | The answers Yes and No, in the language of the wizard. The default `display` is `segments`. | `true` or `false`. |
+| `number` | A box for a number, with `unit` after it. The user can write `1250.50` or `1250,50`, as the language of the computer writes numbers. | The number. |
+| `date` | A date box. | The date as text: `'2026-03-02'`. |
+| `text` | A box for one line, or more lines with `multiline: true`. At most 2000 characters. | The text, without spaces at the start and the end. |
+
+```yaml
+total:
+  stage: About the claim
+  title: What did the trip cost in total?
+  control: number
+  unit: EUR
+  min: 0
+  bind: {op: set, field: total}
+```
+
+Rules:
+
+- `yesno` has no `choices` and no `choicesFrom`. The ids `yes` and `no` are its own; `extraChoices` can add other answers.
+- `number`, `date` and `text` have no `choices`, `choicesFrom` or `display`. The model sends no `optionIds` for them. Other answers, such as "Not sure yet", go in `extraChoices`: they show as buttons under the box.
+- `unit` is only for `number`, `multiline` only for `text`, `min` and `max` only for `number` and `date`. `min` must not be after `max`.
+- The page checks the value before it goes on: an empty box, a number that is not a number, or a value outside `min` and `max` gives a message in the language of the wizard.
+- The bindings `setConstant` and `addCandidate` cannot take a typed value.
+- An answer with a typed value is `{ value: ... }` in the answer log. The record shows the value as the user reads it ("2 Mar 2026", "850.50 EUR"), with the value that went to the model.
+- The check walks the routes with sample values: `min` and `max` when they are there, else 0, a fixed date or a short text. So it does not find every route that a typed answer can take.
 
 A choice is a label (text), or a map with these keys:
 

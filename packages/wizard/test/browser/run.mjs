@@ -962,7 +962,7 @@ try {
       await p.locator('[data-option="yes"]').click();
       await p.locator('[data-option="international"]').click();
       assert.equal(await p.locator('.wz-question .wz-title').innerText(), 'Do you have a receipt for Train, flight or car?');
-      assert.equal(await p.locator('.wz-kicker').innerText(), 'About 4 questions left');
+      assert.equal(await p.locator('.wz-kicker').innerText(), 'About 7 questions left');
       await p.locator('[data-option="yes"]').click();
       await p.locator('[data-option="no"]').click();
       assert.equal(await p.locator('.wz-question .wz-title').innerText(), 'Do you have a receipt for Meals?');
@@ -979,6 +979,63 @@ try {
       assert.match(result, /At least one cost of the trip has no receipt\./);
       assert.doesNotMatch(result, /Preferred design|Designs/);
       await shot(p, 'travel-claim-result-1280');
+    });
+    await step('typed answers: a date, a number with its unit and a text, each with its check', async () => {
+      // back to the answer No for the hotel, then Yes: the route goes on to the typed questions
+      await p.locator('[data-action="back"]').click();
+      await p.locator('[data-action="back"]').click();
+      await p.locator('[data-action="back"]').click();
+      assert.equal(await p.locator('.wz-question .wz-title').innerText(), 'Do you have a receipt for Hotel?');
+      for (let i = 0; i < 3; i++) await p.locator('[data-option="yes"]').click();
+      // date: a date box with its first day; a day before 2026 gives the result "old form"
+      assert.equal(await questionOf(p), 'trip-start');
+      const date = p.locator('[data-answer-box="date"]');
+      assert.equal(await date.getAttribute('type'), 'date');
+      assert.equal(await date.getAttribute('min'), '2025-01-01');
+      assert.equal(await p.locator('.wz-answer-box .wz-field-help').innerText(), '1 Jan 2025 or later');
+      await p.locator('[data-action="confirm"]').click();
+      assert.equal(await p.locator('.wz-answer-box .wz-field-error').innerText(), 'Write your answer first.');
+      assert.equal(await date.getAttribute('aria-invalid'), 'true');
+      await date.fill('2025-06-30');
+      await p.locator('[data-action="confirm"]').click();
+      assert.match(await p.locator('.wz-result').innerText(), /Use the old claim form[\s\S]*The trip started before 1 January 2026\./);
+      await p.locator('[data-action="back"]').click();
+      assert.equal(await p.locator('[data-answer-box="date"]').inputValue(), '2025-06-30');
+      await p.locator('[data-answer-box="date"]').fill('2026-03-02');
+      await p.locator('[data-action="confirm"]').click();
+      // number: a text box for a number, with the unit after it; Enter is Next
+      assert.equal(await questionOf(p), 'total');
+      const total = p.locator('[data-answer-box="number"]');
+      assert.equal(await total.getAttribute('inputmode'), 'decimal');
+      assert.equal(await p.locator('.wz-answer-number .wz-unit').innerText(), 'EUR');
+      assert.equal(await total.getAttribute('placeholder'), '1250');
+      await total.fill('a lot');
+      await total.press('Enter');
+      assert.equal(await p.locator('.wz-answer-box .wz-field-error').innerText(), 'Write a number.');
+      await total.fill('-20');
+      await total.press('Enter');
+      assert.equal(await p.locator('.wz-answer-box .wz-field-error').innerText(), 'The answer must be 0 or more.');
+      // a new letter takes the problem away
+      await total.fill('2,450.75');
+      assert.equal(await p.locator('.wz-answer-box .wz-field-error').isHidden(), true);
+      await shot(p, 'travel-claim-number-1280');
+      await total.press('Enter');
+      // text: a box with more lines; Enter makes a new line, Next goes on
+      assert.equal(await questionOf(p), 'purpose');
+      const purpose = p.locator('[data-answer-box="text"]');
+      assert.equal(await purpose.evaluate((el) => el.tagName), 'TEXTAREA');
+      await purpose.fill('Meeting with a customer\nin Paris');
+      await purpose.press('Enter');
+      assert.equal(await questionOf(p), 'purpose');
+      await p.locator('[data-action="confirm"]').click();
+      const result = await p.locator('.wz-result').innerText();
+      assert.match(result, /Your claim needs the approval of your manager/);
+      assert.match(result, /The total is more than 2000 EUR\./);
+      // the outline has the answers as the user reads them
+      const about = await p.locator('.wz-route [data-part="About the claim"]').innerText();
+      assert.match(about, /First day[\s\S]*2 Mar 2026/);
+      assert.match(about, /Total[\s\S]*2450\.75\sEUR/);
+      await shot(p, 'travel-claim-typed-result-1280');
     });
     await ctx.close();
   }
