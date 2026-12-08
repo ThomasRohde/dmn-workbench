@@ -119,6 +119,10 @@ try {
       await frame.addStyleTag({ content: `${FONT} html, body, body * { font-family: "Inter", system-ui, sans-serif !important; }` });
       console.log('wizard frame fonts:', await frame.evaluate(() => [...new Set([...document.querySelectorAll('body *')].slice(0, 300).map(e => getComputedStyle(e).fontFamily.split(',')[0]))].join(' | ')));
     }
+    // a click on the title of the preview: the sidecar marks its line, and the tool bar for the assistant opens
+    await page.frameLocator('.wv-frame').locator('[data-src="presentation.title"]').first().click();
+    await page.waitForSelector('[data-pick-bar]');
+    await sleep(500);
   });
   await shot('help', 'loan-pre-approval.dmn', async ({ view, max, page }) => {
     await view('help'); await max('Help');
