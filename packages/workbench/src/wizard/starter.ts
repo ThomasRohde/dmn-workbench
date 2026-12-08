@@ -8,6 +8,7 @@ import * as engine from '../engine';
 import type { DmnModel } from '../engine';
 import { decisionsOf, inputsOf, linksOf } from '../model-ops';
 import { fieldsOfType, modelFacts, resultValues } from './facts';
+import { SIDECAR_SCHEMA_ID } from './json-schema';
 
 /** `monthly income` becomes "Monthly income"; `creditScore` becomes "Credit score". */
 export function sentence(name: string): string {
@@ -39,12 +40,16 @@ export function inputsFor(model: DmnModel, decisionName: string | undefined) {
   return [...inputsOf(model).filter(i => seen.has(i.id)), ...imported];
 }
 
+/** For another editor with a YAML extension: completion and help from the JSON Schema of the sidecar. */
+const SCHEMA_LINE = `# yaml-language-server: $schema=${SIDECAR_SCHEMA_ID}`;
+
 export function formStarter(model: DmnModel, fileName: string): string {
   const facts = modelFacts(model);
   const decision = facts.topDecision;
   const title = sentence((model.name || fileName.replace(/\.dmn$/i, '')).replace(/-/g, ' '));
   const out: string[] = [
     `# Wizard sidecar for ${fileName} (form mode).`,
+    SCHEMA_LINE,
     '# The model gives the steps (its input data, and the inputs of imported models that it needs), the fields (its data types) and the result.',
     '# This file only adds wording and look. Every key is optional: remove what you do not need.',
     'schemaVersion: 1',
@@ -96,6 +101,7 @@ export function guidedStarter(model: DmnModel, fileName: string): string {
   const actions = facts.actions.length ? facts.actions : ['DONE'];
   const out: string[] = [
     `# Wizard sidecar for ${fileName} (guided mode).`,
+    SCHEMA_LINE,
     `# The decision "${intake.decision}" decides what to ask and what the result is.`,
     '# This file has the wording, the controls, the answer bindings and the result texts.',
     '# The names below were found in the FEEL text of the model. Replace every text that starts with TODO.',

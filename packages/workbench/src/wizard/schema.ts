@@ -32,6 +32,8 @@ export interface KeyNode {
   item?: KeyNode;
   /** The value is one of these texts. */
   values?: string[];
+  /** The values are offered, and other texts are allowed too: an icon (a built-in name or a picture file), a language (da-DK counts as da). */
+  openValues?: boolean;
   /** The value is a name from the model. */
   ref?: Ref;
   /** Needed in guided mode. */
@@ -48,7 +50,7 @@ const map = (doc: string, keys: Record<string, KeyNode>, more: Partial<KeyNode> 
 export const WIDGETS = ['radio', 'select', 'toggle', 'textarea', 'number', 'text', 'date'];
 export const CHOICE_DISPLAYS: string[] = [...WIZARD_DISPLAYS];
 const DISPLAY_DOC = 'list (default): rows. cards: a grid of cards. tiles: squares with a large icon, for 2 to 8 choices. chips: small pills. segments: one bar, for 2 to 4 short choices and one answer. dropdown: a list box, for one answer. A display that does not fit shows as list.';
-const iconNode: KeyNode = text('The name of a built-in line icon, for example globe or card, or a picture file next to the sidecar, for example icons/team.svg (PNG, SVG, JPEG, WebP or GIF; the build puts it into the HTML file). It shows with the displays list, cards, tiles and chips.', { values: ICON_NAMES });
+const iconNode: KeyNode = text('The name of a built-in line icon, for example globe or card, or a picture file next to the sidecar, for example icons/team.svg (PNG, SVG, JPEG, WebP or GIF; the build puts it into the HTML file). It shows with the displays list, cards, tiles and chips.', { values: ICON_NAMES, openValues: true });
 export const TONES = ['positive', 'caution', 'negative', 'neutral'];
 export const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
 export const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
@@ -58,7 +60,7 @@ export const LABEL_KEYS: string[] = Object.keys(DEFAULT_LABELS);
 const schemaVersion: KeyNode = { doc: 'The version of the sidecar format. Always the number 1, without quotes.', values: ['1'], kind: 'number' };
 const mode: KeyNode = text('guided or form. Not needed: a sidecar with "model.intakeDecision" is guided, every other sidecar is form.', { values: ['form', 'guided'] });
 const contentVersion = text('Your own version of the wording, for example \'1.2\'. It goes into the record.');
-const language: KeyNode = text('The language of the built-in words (Next, Back, Copy record, ...). Default: en. Words in "labels" still win. Dates and numbers follow the system of the user.', { values: Object.keys(LANGUAGES) });
+const language: KeyNode = text('The language of the built-in words (Next, Back, Copy record, ...). Default: en. Words in "labels" still win. Dates and numbers follow the system of the user.', { values: Object.keys(LANGUAGES), openValues: true });
 const labels: KeyNode = { doc: 'Other words for the built-in buttons and headings, for example "next: Continue".', kind: 'map', each: text('The word to show.'), eachRef: 'label' };
 const exportNode = (required: boolean) => map('Which export buttons the result page shows next to "Copy record".', {
   explicitActions: { doc: 'The list of export actions. Use [] for none. "submit" adds a Submit button and needs the "submit" key below.', kind: 'list', required, item: text('One export action.', { values: EXPORT_ACTIONS }) },
