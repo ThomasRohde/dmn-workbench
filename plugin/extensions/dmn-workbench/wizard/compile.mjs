@@ -15791,7 +15791,11 @@ var da = {
   hintOrMore: "{value} eller mere",
   hintMoreThan: "Mere end {value}",
   hintOrLess: "{value} eller mindre",
-  hintLessThan: "Mindre end {value}"
+  hintLessThan: "Mindre end {value}",
+  whyTitle: "Hvorfor vi sp\xF8rger",
+  sourceLabel: "Kilde",
+  helpDisclosure: "Mere hj\xE6lp",
+  conditionsTitle: "F\xF8r du svarer"
 };
 
 // ../wizard/src/words/de.ts
@@ -15924,7 +15928,11 @@ var de = {
   hintOrMore: "{value} oder mehr",
   hintMoreThan: "Mehr als {value}",
   hintOrLess: "{value} oder weniger",
-  hintLessThan: "Weniger als {value}"
+  hintLessThan: "Weniger als {value}",
+  whyTitle: "Warum wir fragen",
+  sourceLabel: "Quelle",
+  helpDisclosure: "Mehr Hilfe",
+  conditionsTitle: "Bevor Sie antworten"
 };
 
 // ../wizard/src/words/nb.ts
@@ -16057,7 +16065,11 @@ var nb = {
   hintOrMore: "{value} eller mer",
   hintMoreThan: "Mer enn {value}",
   hintOrLess: "{value} eller mindre",
-  hintLessThan: "Mindre enn {value}"
+  hintLessThan: "Mindre enn {value}",
+  whyTitle: "Hvorfor vi sp\xF8r",
+  sourceLabel: "Kilde",
+  helpDisclosure: "Mer hjelp",
+  conditionsTitle: "F\xF8r du svarer"
 };
 
 // ../wizard/src/words/sv.ts
@@ -16190,7 +16202,11 @@ var sv = {
   hintOrMore: "{value} eller mer",
   hintMoreThan: "Mer \xE4n {value}",
   hintOrLess: "{value} eller mindre",
-  hintLessThan: "Mindre \xE4n {value}"
+  hintLessThan: "Mindre \xE4n {value}",
+  whyTitle: "Varf\xF6r vi fr\xE5gar",
+  sourceLabel: "K\xE4lla",
+  helpDisclosure: "Mer hj\xE4lp",
+  conditionsTitle: "Innan du svarar"
 };
 
 // ../wizard/src/words/index.ts
@@ -16333,7 +16349,11 @@ var DEFAULT_LABELS = {
   hintOrMore: "{value} or more",
   hintMoreThan: "More than {value}",
   hintOrLess: "{value} or less",
-  hintLessThan: "Less than {value}"
+  hintLessThan: "Less than {value}",
+  whyTitle: "Why we ask",
+  sourceLabel: "Source",
+  helpDisclosure: "More help",
+  conditionsTitle: "Before you answer"
 };
 var LABELS_THAT_CAN_BE_EMPTY = [
   "noChecks",
@@ -16349,6 +16369,7 @@ var LABELS_THAT_CAN_BE_EMPTY = [
   "answers",
   "moreCanFollow"
 ];
+var contractOf = (sidecar) => sidecar.model?.contract === "basic" ? "basic" : "review";
 var LANGUAGES = { en: "English", da: "Danish", sv: "Swedish", nb: "Norwegian", de: "German" };
 function languageOf(sidecar) {
   const raw = sidecar?.language;
@@ -16357,10 +16378,11 @@ function languageOf(sidecar) {
   const known2 = code === "no" || code === "nn" ? "nb" : code;
   return Object.prototype.hasOwnProperty.call(LANGUAGES, known2) ? known2 : "en";
 }
+var PRESENTATION_WORDS = ["back", "restart", "next", "showResult", "start", "helpDisclosure", "whyTitle", "sourceLabel", "conditionsTitle"];
 function labelsOf(sidecar) {
   const out = { ...DEFAULT_LABELS, ...WORD_LISTS[languageOf(sidecar)] ?? {} };
   const p = sidecar?.presentation ?? {};
-  for (const k of ["back", "restart", "next", "showResult", "start"]) if (typeof p[k] === "string" && p[k]) out[k] = p[k];
+  for (const k of PRESENTATION_WORDS) if (typeof p[k] === "string" && p[k]) out[k] = p[k];
   const own2 = sidecar?.labels;
   const guided = modeOf(sidecar) === "guided";
   if (own2 && typeof own2 === "object") {
@@ -16411,19 +16433,26 @@ function readGuidedResult(value, sidecar) {
   const v = value;
   if (typeof v.action !== "string" || !v.action) return fail('the result has no "action" text.');
   const optionalText = (key) => v[key] === void 0 || v[key] === null || typeof v[key] === "string";
+  const basic = contractOf(sidecar) === "basic";
   let question = null;
   if (v.action === "ASK") {
     const q = v.question;
     if (!isObj2(q) || typeof q.key !== "string") return fail('the action is ASK, but "question" has no "key".');
     if (!has2(sidecar.questions, q.key)) return fail(`the model asks the question "${q.key}", but "questions" in the sidecar has no such key. The keys are: ${Object.keys(sidecar.questions).join(", ")}.`);
-    for (const k of ["candidateId", "gateId"]) {
+    const ids = basic ? ["item"] : ["candidateId", "gateId"];
+    for (const k of ids) {
       if (q[k] !== void 0 && q[k] !== null && typeof q[k] !== "string") return fail(`"question.${k}" must be a text or null.`);
+    }
+    if (basic) {
+      for (const k of ["candidateId", "gateId"]) {
+        if (q[k] !== void 0 && q[k] !== null) return fail(`"question.${k}" belongs to the contract review. With "contract: basic" the model sends the loop item in "question.item".`);
+      }
     }
     if (q.optionIds !== void 0 && q.optionIds !== null && !isTextList(q.optionIds)) return fail('"question.optionIds" must be a list of texts.');
     question = {
       key: q.key,
-      candidateId: q.candidateId ?? null,
-      gateId: q.gateId ?? null,
+      candidateId: (basic ? q.item : q.candidateId) ?? null,
+      gateId: basic ? null : q.gateId ?? null,
       optionIds: q.optionIds ?? null
     };
   } else {
@@ -16432,6 +16461,27 @@ function readGuidedResult(value, sidecar) {
   }
   if (String(v.modelVersion) !== sidecar.model.version || typeof v.modelVersion !== "string") {
     return fail(`the model says modelVersion ${JSON.stringify(v.modelVersion ?? null)}, but the sidecar is for version "${sidecar.model.version}" ("model.version").`);
+  }
+  const progress = readProgress(v.progress);
+  if (progress === void 0) return fail('"progress" must be a context with "remaining": a number of 0 or more (the questions still to answer, with the one on the page).');
+  if (basic) {
+    if (!optionalText("reason")) return fail('"reason" must be a text (a code of "results.reasons") or null.');
+    return {
+      result: {
+        action: v.action,
+        question,
+        modelVersion: v.modelVersion,
+        // the review fields, empty: the contract basic has no designs and no approval
+        validation: "",
+        placementApproval: "",
+        candidateFindings: [],
+        provisionalCandidateIds: [],
+        basis: v.reason || null,
+        preferredCandidateId: null,
+        comparisonLenses: [],
+        progress
+      }
+    };
   }
   if (v.validation !== "SELF_REPORTED") return fail(`"validation" must be SELF_REPORTED, but it is ${JSON.stringify(v.validation ?? null)}.`);
   if (v.placementApproval !== "OUTSIDE_MODEL") return fail(`"placementApproval" must be OUTSIDE_MODEL, but it is ${JSON.stringify(v.placementApproval ?? null)}.`);
@@ -16447,13 +16497,6 @@ function readGuidedResult(value, sidecar) {
   if (!isTextList(v.comparisonLenses)) return fail('"comparisonLenses" must be a list of texts.');
   if (!optionalText("basis")) return fail('"basis" must be a text or null.');
   if (!optionalText("preferredCandidateId")) return fail('"preferredCandidateId" must be a text or null.');
-  let progress = null;
-  if (v.progress !== void 0 && v.progress !== null) {
-    const raw = isObj2(v.progress) ? v.progress.remaining : void 0;
-    const remaining = typeof raw === "string" && /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
-    if (typeof remaining !== "number" || !Number.isFinite(remaining) || remaining < 0) return fail('"progress" must be a context with "remaining": a number of 0 or more (the questions still to answer, with the one on the page).');
-    progress = { remaining: Math.round(remaining) };
-  }
   return {
     result: {
       action: v.action,
@@ -16482,14 +16525,23 @@ function readGuidedResult(value, sidecar) {
     }
   };
 }
+function readProgress(value) {
+  if (value === void 0 || value === null) return null;
+  const raw = isObj2(value) ? value.remaining : void 0;
+  const remaining = typeof raw === "string" && /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
+  if (typeof remaining !== "number" || !Number.isFinite(remaining) || remaining < 0) return void 0;
+  return { remaining: Math.round(remaining) };
+}
 var findCandidate = (input, id) => Array.isArray(input.candidates) ? input.candidates.find((c) => isObj2(c) && c.candidateId === id) : void 0;
 function candidateLabel(sidecar, input, candidateId) {
+  if (contractOf(sidecar) === "basic") return itemLabel(sidecar, candidateId);
   const c = findCandidate(input, candidateId);
   const kind = c ? sidecar.candidateKinds?.[c.kind] ?? c.kind : void 0;
   if (!kind) return candidateId;
   const template = sidecar.navigation?.parts?.find((p) => p.repeat?.title)?.repeat?.title;
   return template ? template.replace(/\{(kind|id)\}/g, (_all, name) => name === "kind" ? kind : candidateId) : `${kind} (${candidateId})`;
 }
+var itemLabel = (sidecar, id) => sidecar.itemLabels && has2(sidecar.itemLabels, id) ? sidecar.itemLabels[id] : id;
 var choiceLabel = (c) => typeof c === "string" ? c : c.label;
 function assembleOptions(sidecar, question, input) {
   const def = sidecar.questions[question.key];
@@ -16523,6 +16575,7 @@ function assembleOptions(sidecar, question, input) {
       if (def.labelsFrom === "candidateKinds") label = sidecar.candidateKinds && has2(sidecar.candidateKinds, id) ? sidecar.candidateKinds[id] : void 0;
       else if (def.labelsFrom === "gateLabels") label = sidecar.gateLabels && has2(sidecar.gateLabels, id) ? sidecar.gateLabels[id] : void 0;
       else if (def.labelsFrom === "candidates") label = findCandidate(input, id) ? candidateLabel(sidecar, input, id) : void 0;
+      else if (def.labelsFrom === "itemLabels") label = itemLabel(sidecar, id);
       if (label === void 0) {
         problem ??= def.labelsFrom === "candidates" ? `the model offers the design "${id}" for the question "${question.key}", but there is no design with this ID.` : `the model offers the option "${id}" for the question "${question.key}", but "${def.labelsFrom}" in the sidecar has no label for it.`;
         label = id;
@@ -16550,6 +16603,10 @@ function checkAsk(result, sidecar, input) {
     if (b.op === "setCandidateMapValue") {
       if (!q.gateId) return `the question "${q.key}" writes an answer for a check ("setCandidateMapValue"), but the model sent no "gateId".`;
       if (RESERVED_NAMES.includes(q.gateId)) return `the check ID "${q.gateId}" is a reserved object name and cannot be used.`;
+    }
+    if (b.op === "setMapValue") {
+      if (!q.candidateId) return `the question "${q.key}" writes an answer for a loop item ("setMapValue"), but the model sent no "question.item".`;
+      if (RESERVED_NAMES.includes(q.candidateId)) return `the item "${q.candidateId}" is a reserved object name and cannot be used.`;
     }
   }
   return assembleOptions(sidecar, q, input).problem ?? null;
@@ -16603,6 +16660,12 @@ function applyBinding(input, bind, value, question) {
       if (!question.gateId) throw new Error('The binding "setCandidateMapValue" needs a check ID, but the question names no check.');
       if (!has2(c, bind.field) || !isObj2(c[bind.field])) setOwn(c, bind.field, {});
       setOwn(c[bind.field], question.gateId, value);
+      break;
+    }
+    case "setMapValue": {
+      if (!question.candidateId) throw new Error('The binding "setMapValue" needs a loop item, but the model sent no "question.item".');
+      if (!has2(next, bind.field) || !isObj2(next[bind.field])) setOwn(next, bind.field, {});
+      setOwn(next[bind.field], question.candidateId, value);
       break;
     }
     default:
@@ -17217,6 +17280,9 @@ var NO_PLACE = Object.freeze({ line: 0, column: 0 });
 var FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 var CONTROLS = ["single", "multiple-or-exclusive"];
 var LABEL_SOURCES = ["candidateKinds", "gateLabels", "candidates"];
+var BASIC_LABEL_SOURCES = ["itemLabels"];
+var CONTRACTS = ["review", "basic"];
+var REVIEW_ONLY_KEYS = ["candidateKinds", "gateLabels", "gateGuidance", "recoveryGuidance"];
 var GATE_STATES = ["met", "mitigated", "failed", "unknown", "waiting", "skipped"];
 var ROUTE_TEXTS = ["here", "notApproved", "empty", "compared", "preferred", "mitigation"];
 var ROUTE_KEYS_NOT_USED = ["title", "boundary", "nodes"];
@@ -17245,7 +17311,8 @@ var GUIDED_KEYS = [
   "language",
   "navigation",
   "glossary",
-  "look"
+  "look",
+  "itemLabels"
 ];
 var GUIDED_NAV_STYLES = ["outline", "none"];
 var GUIDED_PROGRESS = ["parts", "answers", "model", "none"];
@@ -17426,7 +17493,12 @@ function guidedShape(d, c) {
   if (d.schemaVersion !== 1) c.error("schemaVersion", `"schemaVersion" must be the integer 1 (without quotes), but it is ${has5(d, "schemaVersion") ? describe2(d.schemaVersion) : "missing"}.`);
   c.text(d, "contentVersion", "", false);
   const model = c.map(d, "model", "");
+  const contract = model && typeof model.contract === "string" && CONTRACTS.includes(model.contract) ? model.contract : "review";
+  const basic = contract === "basic";
   if (model) {
+    if (has5(model, "contract") && (typeof model.contract !== "string" || !CONTRACTS.includes(model.contract))) {
+      c.error("model.contract", `"contract" must be review or basic, but it is ${describe2(model.contract)}.`);
+    }
     const file = c.text(model, "file", "model");
     if (file && /[\\/]/.test(file)) c.error("model.file", `"file" must be the file name only, without a folder: "${file.split(/[\\/]/).pop()}".`);
     const spec = c.text(model, "specification", "model");
@@ -17435,23 +17507,29 @@ function guidedShape(d, c) {
     const intake = c.text(model, "intakeDecision", "model");
     const input = c.text(model, "intakeInput", "model");
     if (input && fieldNameProblem(input)) c.error("model.intakeInput", `"intakeInput" is not a valid name. ${fieldNameProblem(input)}`);
-    const formal = c.text(model, "formalDecision", "model");
+    const formal = c.text(model, "formalDecision", "model", !basic);
     if (intake && formal && intake === formal) c.error("model.formalDecision", `"formalDecision" must name a different decision than "intakeDecision" ("${intake}").`);
     if (has5(model, "formalInputs")) c.textList(model, "formalInputs", "model");
   }
   const pres = c.map(d, "presentation", "");
-  if (pres) for (const k of PRESENTATION_TEXTS) c.text(pres, k, "presentation");
+  if (pres) for (const k of PRESENTATION_TEXTS) c.text(pres, k, "presentation", k === "title");
   const replay = c.map(d, "replay", "");
   if (replay) {
     const initial = c.map(replay, "initial", "replay");
     if (initial) {
-      if (!Array.isArray(initial.candidates) || initial.candidates.length) c.error("replay.initial.candidates", '"replay.initial" must include "candidates: []" (an empty list).');
+      if (!basic && (!Array.isArray(initial.candidates) || initial.candidates.length)) c.error("replay.initial.candidates", '"replay.initial" must include "candidates: []" (an empty list).');
       for (const k of Object.keys(initial)) {
         const why = fieldNameProblem(k);
         if (why) c.error(`replay.initial.${k}`, `The start value "${k}" is not a valid field name. ${why}`);
       }
     }
   }
+  if (basic) {
+    for (const k of REVIEW_ONLY_KEYS) if (has5(d, k)) c.warn(k, `"${k}" is for the contract review (designs and checks). With "contract: basic" it is not used. Remove it, or use "itemLabels" for the labels of the loop items.`);
+  }
+  const itemLabels = c.textMap(d, "itemLabels", "", false);
+  if (itemLabels && !basic) c.warn("itemLabels", '"itemLabels" is for the contract basic (the loop items of "question.item"). With the contract review it is not used. Add "contract: basic" to "model", or use "candidateKinds" and "gateLabels".');
+  for (const id of Object.keys(itemLabels ?? {})) if (RESERVED_NAMES.includes(id)) c.error(`itemLabels.${id}`, `"${id}" is a reserved object name and cannot be an item ID.`);
   const kinds = c.textMap(d, "candidateKinds", "", false);
   const gateLabels = c.textMap(d, "gateLabels", "", false);
   for (const id of Object.keys(gateLabels ?? {})) if (RESERVED_NAMES.includes(id)) c.error(`gateLabels.${id}`, `"${id}" is a reserved object name and cannot be a check ID.`);
@@ -17480,7 +17558,7 @@ function guidedShape(d, c) {
   const questions = c.map(d, "questions", "");
   if (questions) {
     if (!Object.keys(questions).length) c.error("questions", '"questions" is empty. Add at least one question.');
-    for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels }, c);
+    for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels, itemLabels, basic }, c);
   }
   if (has5(d, "navigation")) guidedNavigation(d, questions, c);
   const results = c.map(d, "results", "");
@@ -17688,12 +17766,13 @@ function questionShape(questions, key, maps, c) {
   const p = `questions.${key}`;
   const q = c.map(questions, key, "questions");
   if (!q) return;
-  for (const k of ["stage", "title", "source"]) c.text(q, k, p);
-  c.rich(q, "help", p);
-  whyBlock(q, p, c);
+  for (const k of ["stage", "title"]) c.text(q, k, p);
+  c.text(q, "source", p, false);
+  c.rich(q, "help", p, false);
+  if (has5(q, "why")) whyBlock(q, p, c);
   const control = c.text(q, "control", p);
   if (control && !CONTROLS.includes(control)) c.error(`${p}.control`, `"${control}" is not a control. Use single or multiple-or-exclusive.`);
-  if (has5(q, "bind")) bindShape(q.bind, `${p}.bind`, c);
+  if (has5(q, "bind")) bindShape(q.bind, `${p}.bind`, c, maps.basic);
   else c.error(`${p}.bind`, '"bind" is missing. Say where the answer goes, for example {op: set, field: myField}.');
   const fixedIds = /* @__PURE__ */ new Map();
   for (const source of ["choices", "extraChoices"]) {
@@ -17703,14 +17782,18 @@ function questionShape(questions, key, maps, c) {
       const cp = `${p}.${source}.${id}`;
       if (fixedIds.has(id)) c.error(cp, `The option ID "${id}" is used in both "choices" and "extraChoices". Option IDs must be unique.`);
       fixedIds.set(id, source);
-      choiceShape(m[id], cp, c);
+      choiceShape(m[id], cp, c, maps.basic);
     }
   }
   let dynamicIds;
   if (has5(q, "choicesFrom")) {
     if (q.choicesFrom !== "question.optionIds") c.error(`${p}.choicesFrom`, `"choicesFrom" must be question.optionIds, but it is ${describe2(q.choicesFrom)}.`);
     const from = c.text(q, "labelsFrom", p);
-    if (from && !LABEL_SOURCES.includes(from)) c.error(`${p}.labelsFrom`, `"labelsFrom" must be one of ${LABEL_SOURCES.join(", ")}, but it is "${from}".`);
+    const sources = maps.basic ? BASIC_LABEL_SOURCES : LABEL_SOURCES;
+    if (from && !sources.includes(from)) {
+      c.error(`${p}.labelsFrom`, maps.basic && LABEL_SOURCES.includes(from) ? `"${from}" is for the contract review. With "contract: basic" the labels of the options of the model are in "itemLabels": use "labelsFrom: itemLabels".` : `"labelsFrom" must be ${sources.length > 1 ? `one of ${sources.join(", ")}` : sources[0]}, but it is "${from}".`);
+    }
+    if (from === "itemLabels") dynamicIds = Object.keys(maps.itemLabels ?? {});
     if (from === "candidateKinds") {
       if (!maps.kinds) c.error(`${p}.labelsFrom`, 'This question takes its labels from "candidateKinds", but the sidecar has no "candidateKinds" map.');
       dynamicIds = Object.keys(maps.kinds ?? {});
@@ -17741,6 +17824,9 @@ function questionShape(questions, key, maps, c) {
     c.text(guidance, "example", `${p}.guidance`, false);
     c.unknownKeys(guidance, ["consider", "example"], `${p}.guidance`);
   }
+  if (maps.basic) {
+    for (const k of ["helpByGate", "displayContext", "comparisonGuidance"]) if (has5(q, k)) c.warn(`${p}.${k}`, `"${k}" is for the contract review (designs and checks). With "contract: basic" it is not used. Remove it.`);
+  }
   const helpByGate = c.textMap(q, "helpByGate", p, false);
   for (const id of Object.keys(helpByGate ?? {})) {
     if (!maps.gateLabels || !has5(maps.gateLabels, id)) c.error(`${p}.helpByGate.${id}`, `"${id}" is not a check in "gateLabels".`);
@@ -17754,14 +17840,14 @@ function questionShape(questions, key, maps, c) {
   c.tip(q, p);
   c.blocks(q, p, false);
   if (has5(q, "mapSection")) c.warn(`${p}.mapSection`, '"mapSection" is not used: the route outline puts each answer in the part of its "stage". Remove it.');
-  placeholders(q, p, c);
+  placeholders(q, p, c, maps.basic);
   c.unknownKeys(
     q,
     ["stage", "title", "control", "bind", "why", "source", "help", "tip", "guidance", "helpByGate", "displayContext", "comparisonGuidance", "mapLabel", "mapSection", "choices", "choicesFrom", "labelsFrom", "extraChoices", "display", "blocks"],
     p
   );
 }
-function choiceShape(choice, path, c) {
+function choiceShape(choice, path, c, basic) {
   if (typeof choice === "string") {
     if (!choice.trim()) c.error(path, "The label of this option is empty.");
     return;
@@ -17771,7 +17857,7 @@ function choiceShape(choice, path, c) {
   c.text(choice, "description", path, false);
   c.tip(choice, path);
   iconShape(choice, path, c);
-  if (has5(choice, "bind")) bindShape(choice.bind, `${path}.bind`, c);
+  if (has5(choice, "bind")) bindShape(choice.bind, `${path}.bind`, c, basic);
   c.unknownKeys(choice, ["label", "description", "tip", "icon", "value", "bind"], path);
 }
 function iconShape(choice, path, c) {
@@ -17847,12 +17933,23 @@ function guidedNavigation(d, questions, c) {
   if (repeats > 1) c.error("navigation.parts", 'Only one part can have "repeat": the designs are one loop.');
   for (const stage of stages) if (!placed.has(stage)) c.error("navigation.parts", `The stage "${stage}" is in no part. Add it to the "stages" of a part.`);
 }
-function placeholders(q, p, c) {
+function placeholders(q, p, c, basic) {
   const ops = [isObj5(q.bind) ? q.bind.op : void 0];
   for (const k of ["choices", "extraChoices"]) {
     if (isObj5(q[k])) {
       for (const ch of Object.values(q[k])) if (isObj5(ch) && isObj5(ch.bind)) ops.push(ch.bind.op);
     }
+  }
+  if (basic) {
+    for (const key of ["title", "mapLabel", "tip"]) {
+      const text = q[key];
+      if (typeof text !== "string") continue;
+      for (const [, name] of text.matchAll(/\{([^{}\s]*)\}/g)) {
+        if (name !== "item") c.warn(`${p}.${key}`, `"{${name}}" is not filled in: with "contract: basic" a question text can use only {item}.`);
+        else if (!ops.includes("setMapValue")) c.warn(`${p}.${key}`, '"{item}" needs a question that writes an answer for a loop item (setMapValue). The model can ask this question with no item: then the page shows the word "Item".');
+      }
+    }
+    return;
   }
   const hasDesign = ops.some((op) => op === "setCandidate" || op === "setCandidateMapValue");
   const hasCheck = ops.includes("setCandidateMapValue");
@@ -17866,7 +17963,7 @@ function placeholders(q, p, c) {
     }
   }
 }
-function bindShape(bind, path, c) {
+function bindShape(bind, path, c, basic = false) {
   if (!isObj5(bind)) return c.error(path, `"bind" must be a map such as {op: set, field: myField}, but it is ${describe2(bind)}.`);
   const op = bind.op;
   const field = (forbidden) => {
@@ -17878,13 +17975,21 @@ function bindShape(bind, path, c) {
   const only = (keys) => {
     for (const k of Object.keys(bind)) if (!keys.includes(k)) c.error(`${path}.${k}`, `The binding "${op}" does not use "${k}". It uses: ${keys.join(", ")}.`);
   };
+  const REVIEW_OPS = ["addCandidate", "setCandidate", "setCandidateMapValue"];
+  if (basic && typeof op === "string" && REVIEW_OPS.includes(op)) {
+    return c.error(`${path}.op`, `The binding "${op}" is for the designs of the contract review. With "contract: basic" use set, setConstant or setMapValue (an answer for the loop item "question.item").`);
+  }
+  if (!basic && op === "setMapValue") {
+    return c.error(`${path}.op`, 'The binding "setMapValue" is for the loop items of the contract basic. Add "contract: basic" to "model", or use setCandidateMapValue for a check of a design.');
+  }
+  const managed = basic ? [] : ["candidates"];
   switch (op) {
     case "set":
-      field(["candidates"]);
+      field(managed);
       only(["op", "field"]);
       break;
     case "setConstant":
-      field(["candidates"]);
+      field(managed);
       if (!has5(bind, "value")) c.error(`${path}.value`, 'The binding "setConstant" needs "value": the constant to write.');
       only(["op", "field", "value"]);
       break;
@@ -17904,8 +18009,13 @@ function bindShape(bind, path, c) {
       if (bind.keyFrom !== "question.gateId") c.error(`${path}.keyFrom`, `The binding "setCandidateMapValue" needs "keyFrom: question.gateId"${has5(bind, "keyFrom") ? `, but "keyFrom" is ${describe2(bind.keyFrom)}` : ""}.`);
       only(["op", "field", "keyFrom"]);
       break;
+    case "setMapValue":
+      field([]);
+      if (bind.keyFrom !== "question.item") c.error(`${path}.keyFrom`, `The binding "setMapValue" needs "keyFrom: question.item"${has5(bind, "keyFrom") ? `, but "keyFrom" is ${describe2(bind.keyFrom)}` : ""}.`);
+      only(["op", "field", "keyFrom"]);
+      break;
     default:
-      c.error(`${path}.op`, `${has5(bind, "op") ? `"${String(op)}" is not a binding operation` : '"op" is missing'}. Use set, setConstant, addCandidate, setCandidate or setCandidateMapValue.`);
+      c.error(`${path}.op`, `${has5(bind, "op") ? `"${String(op)}" is not a binding operation` : '"op" is missing'}. Use ${basic ? "set, setConstant or setMapValue" : "set, setConstant, addCandidate, setCandidate or setCandidateMapValue"}.`);
   }
 }
 function formShape(d, c) {
@@ -18113,8 +18223,9 @@ function guidedModelCheck(s, model, engine2, c) {
   const names = quote(decisions.map((d) => d.name));
   const intake = decisions.find((d) => d.name === s.model.intakeDecision);
   if (!intake) c.error("model.intakeDecision", `The model has no decision with the name "${s.model.intakeDecision}". The decisions are: ${names}.`);
-  const formal = decisions.find((d) => d.name === s.model.formalDecision);
-  if (!formal) c.error("model.formalDecision", `The model has no decision with the name "${s.model.formalDecision}". The decisions are: ${names}.`);
+  const formal = s.model.formalDecision === void 0 ? void 0 : decisions.find((d) => d.name === s.model.formalDecision);
+  if (s.model.formalDecision === void 0) {
+  } else if (!formal) c.error("model.formalDecision", `The model has no decision with the name "${s.model.formalDecision}". The decisions are: ${names}.`);
   else {
     const inputs = engine2.createEngine(model).inputsOf(formal.id).map((i) => i.name);
     const missing = (s.model.formalInputs ?? []).filter((n) => !inputs.includes(n));

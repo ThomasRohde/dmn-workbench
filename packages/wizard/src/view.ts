@@ -3,7 +3,7 @@
  * designs with their checks, and the result. No DOM. The renderer and the record export both use it,
  * so the page and the exported record always say the same.
  */
-import { labelsOf, type BlockCopy, type ChoiceDisplay, type GateState, type GuidedSidecar, type Why } from './types';
+import { contractOf, labelsOf, type BlockCopy, type ChoiceDisplay, type GateState, type GuidedSidecar, type Why } from './types';
 import { choiceDisplay } from './choices';
 import { textBlockOf, type TextBlock } from './blocks';
 import { candidateLabel, type Answer, type CandidateFinding, type GuidedWizard, type Option, type Step } from './runtime';
@@ -46,13 +46,18 @@ export const gateLabel = (sidecar: GuidedSidecar, id: string): string => (has(si
 export function fillQuestionText(sidecar: GuidedSidecar, text: string, input: Record<string, unknown>, candidateId: string | null, gateId: string | null): string {
   if (!text.includes('{')) return text;
   const L = labelsOf(sidecar);
+  // the contract basic has a loop item, `{item}`, in place of the design and the check
+  if (contractOf(sidecar) === 'basic') return text.replace(/\{item\}/g, () => (candidateId ? candidateLabel(sidecar, input, candidateId) : L.item));
   return text.replace(/\{(design|check)\}/g, (_all, name: string) =>
     name === 'design' ? (candidateId ? candidateLabel(sidecar, input, candidateId) : L.design) : gateId ? gateLabel(sidecar, gateId) : L.check,
   );
 }
 
-/** True when the text names the design or the check with a placeholder: then the page does not repeat it. */
-export const namesInText = (text: string) => ({ design: text.includes('{design}'), check: text.includes('{check}') });
+/**
+ * True when the text names the design (or the loop item of the contract `basic`) or the check with a
+ * placeholder: then the page does not repeat it.
+ */
+export const namesInText = (text: string) => ({ design: text.includes('{design}') || text.includes('{item}'), check: text.includes('{check}') });
 
 /** The stage names in the order they first appear in `questions`. */
 export function stagesOf(sidecar: GuidedSidecar): string[] {
@@ -76,13 +81,15 @@ export interface QuestionView {
   designLabel: string | null;
   /** Label of the check the question is about, or null. */
   gateLabel: string | null;
-  /** Rationale and reference: from the check's guidance when the question names a check that has guidance. */
-  why: Why;
+  /** Rationale and reference: from the check's guidance when the question names a check that has guidance. Null when the sidecar gives none. */
+  why: Why | null;
+  /** The reference, or an empty text. */
   source: string;
   /** The check text and its conditions (from the check's guidance). */
   check: { text: string; conditions: string[] } | null;
   /** The shared recovery instructions, when the check has `recovery: true`. */
   recovery: { check: string; evidence: string; source: string } | null;
+  /** The help text, or an empty text. */
   help: string;
   /** The "?" tip of the question, with `{design}` and `{check}` filled in, or null. */
   tip: string | null;
@@ -130,11 +137,11 @@ export function questionView(sidecar: GuidedSidecar, step: Step, previousAnswer?
     names: namesInText(def.title),
     designLabel: q.candidateId ? candidateLabel(sidecar, step.input, q.candidateId) : null,
     gateLabel: q.gateId ? gateLabel(sidecar, q.gateId) : null,
-    why: guidance ? guidance.why : def.why,
-    source: guidance ? guidance.source : def.source,
+    why: guidance ? guidance.why : def.why && (def.why.matters || def.why.strategy) ? def.why : null,
+    source: (guidance ? guidance.source : def.source) ?? '',
     check: guidance ? { text: guidance.check, conditions: guidance.conditions ?? [] } : null,
     recovery: guidance?.recovery === true && sidecar.recoveryGuidance ? sidecar.recoveryGuidance : null,
-    help: q.gateId && has(def.helpByGate, q.gateId) ? def.helpByGate![q.gateId] : def.help,
+    help: (q.gateId && has(def.helpByGate, q.gateId) ? def.helpByGate![q.gateId] : def.help) ?? '',
     tip: typeof def.tip === 'string' && def.tip ? fillQuestionText(sidecar, def.tip, step.input, q.candidateId, q.gateId) : null,
     lenses,
     consider: def.guidance?.consider ?? [],

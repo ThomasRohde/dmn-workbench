@@ -131,4 +131,8 @@ export const sv: Labels = {
   hintMoreThan: 'Mer än {value}',
   hintOrLess: '{value} eller mindre',
   hintLessThan: 'Mindre än {value}',
+  whyTitle: 'Varför vi frågar',
+  sourceLabel: 'Källa',
+  helpDisclosure: 'Mer hjälp',
+  conditionsTitle: 'Innan du svarar',
 };

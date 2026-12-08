@@ -77,8 +77,19 @@ describe('the format as data', () => {
     expect(looksGuided(read('loan-pre-approval.wizard.yaml'))).toBe(false);
     expect(formatReference('form')).toMatch(/steps \(list\)/);
   });
+  it('knows the keys of the contract basic', () => {
+    expect(nodeAt(GUIDED_SCHEMA, ['model', 'contract'])?.values).toEqual(['review', 'basic']);
+    expect(nodeAt(GUIDED_SCHEMA, ['model', 'formalDecision'])?.required).toBeFalsy();
+    expect(nodeAt(GUIDED_SCHEMA, ['questions', 'any-key', 'bind', 'op'])?.values).toContain('setMapValue');
+    expect(nodeAt(GUIDED_SCHEMA, ['questions', 'any-key', 'bind', 'keyFrom'])?.values).toContain('question.item');
+    expect(nodeAt(GUIDED_SCHEMA, ['questions', 'any-key', 'labelsFrom'])?.values).toContain('itemLabels');
+    expect(nodeAt(GUIDED_SCHEMA, ['itemLabels', 'hotel'])?.kind).toBe('text');
+    expect(nodeAt(GUIDED_SCHEMA, ['presentation', 'title'])?.required).toBe(true);
+    expect(nodeAt(GUIDED_SCHEMA, ['presentation', 'whyTitle'])?.required).toBeFalsy();
+    expect(nodeAt(GUIDED_SCHEMA, ['questions', 'any-key', 'why'])?.required).toBeFalsy();
+  });
   it('has every key that the sample sidecars use', () => {
-    for (const [file, schema] of [['loan-pre-approval.wizard.yaml', FORM_SCHEMA], ['example-report-delivery.wizard.yaml', GUIDED_SCHEMA]] as const) {
+    for (const [file, schema] of [['loan-pre-approval.wizard.yaml', FORM_SCHEMA], ['example-report-delivery.wizard.yaml', GUIDED_SCHEMA], ['../../wizard/examples/travel-claim.wizard.yaml', GUIDED_SCHEMA]] as const) {
       const loaded = loadSidecar(read(file));
       const unknown = loaded.problems.filter(p => /not a known key/.test(p.message)).map(p => p.path);
       const walk = (value: unknown, path: (string | number)[]) => {

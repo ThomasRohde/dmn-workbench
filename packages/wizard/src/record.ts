@@ -5,7 +5,7 @@
  * from (model file and version, guidance version, date). For checks it keeps unanswered, uncertain,
  * skipped and failed apart, and it keeps a proposed change apart from evidence that the change works.
  */
-import { labelsOf, type GuidedSidecar, type WizardMeta } from './types';
+import { contractOf, labelsOf, presentationOf, type GuidedSidecar, type WizardMeta } from './types';
 import type { GuidedWizard } from './runtime';
 import { answerTrail, designViews, fillQuestionText, resultView, type DesignView } from './view';
 import type { FormWizard } from './form';
@@ -71,8 +71,12 @@ export function guidedRecord(wizard: GuidedWizard, options: RecordOptions = {}):
   const designs = designViews(wizard);
   const out: string[] = [];
   const line = (...l: string[]) => out.push(...l);
+  const P = presentationOf(s);
+  // the contract basic has no designs and no approval: the record leaves those parts out
+  const basic = contractOf(s) === 'basic';
 
-  line(`# ${md(s.presentation.title)}`, '', `**Status: ${L.proposed}.** ${md(L.proposedNote)}`, '', `> ${md(s.presentation.disclaimer)}`, '');
+  line(`# ${md(P.title)}`, '', `**Status: ${L.proposed}.** ${md(L.proposedNote)}`, '');
+  if (P.disclaimer) line(`> ${md(P.disclaimer)}`, '');
   line(
     ...provenance([
       ['Date', day(date)],
@@ -82,8 +86,8 @@ export function guidedRecord(wizard: GuidedWizard, options: RecordOptions = {}):
       ['Guidance file', meta.sidecarFile],
       ['Guidance version', s.contentVersion],
       ['Intake decision', s.model.intakeDecision],
-      ['Answers are', step ? `${step.result.validation} (declared by the user, not verified)` : undefined],
-      ['Approval', step ? `${step.result.placementApproval} (this guide does not approve anything)` : undefined],
+      ['Answers are', step ? (basic ? 'declared by the user, not verified' : `${step.result.validation} (declared by the user, not verified)`) : undefined],
+      ['Approval', step && !basic ? `${step.result.placementApproval} (this guide does not approve anything)` : undefined],
     ]),
     '',
   );
@@ -94,11 +98,13 @@ export function guidedRecord(wizard: GuidedWizard, options: RecordOptions = {}):
     line(`**${md(result.title)}** (${code(result.action)})`, '', rich(result.next), '');
     if (result.routeReason) line(rich(result.routeReason), '');
     if (result.basis) line(`- ${L.reasons}: ${rich(result.basis.text, true)} (${code(result.basis.code)})`);
-    line(
-      result.preferred
-        ? `- ${L.preferredDesign}: ${md(result.preferred.label)}. ${md(s.routeMap?.notApproved ?? L.notAnApproval)}`
-        : `- ${L.preferredDesign}: none.`,
-    );
+    if (!basic) {
+      line(
+        result.preferred
+          ? `- ${L.preferredDesign}: ${md(result.preferred.label)}. ${md(s.routeMap?.notApproved ?? L.notAnApproval)}`
+          : `- ${L.preferredDesign}: none.`,
+      );
+    }
     if (result.lenses.length) line(`- ${L.lenses}: ${result.lenses.map(md).join('; ')}`);
     line('');
   } else if (wizard.fatal) {
@@ -108,9 +114,9 @@ export function guidedRecord(wizard: GuidedWizard, options: RecordOptions = {}):
     line(`No result yet. The guide stopped at the question "${md(fillQuestionText(s, s.questions[q.key].title, step!.input, q.candidateId, q.gateId))}".`, '');
   }
 
-  // Designs
-  line(`## ${L.designs}`, '');
-  if (!designs.length) line(md(s.routeMap?.empty ?? 'No design was entered.'), '');
+  // Designs (the contract review)
+  if (!basic) line(`## ${L.designs}`, '');
+  if (!basic && !designs.length) line(md(s.routeMap?.empty ?? 'No design was entered.'), '');
   for (const d of designs) {
     const g = checkGroups(s, d);
     const tags = [d.statusLabel, d.compared ? s.routeMap?.compared ?? 'Offered for comparison' : null, d.preferred ? s.routeMap?.preferred ?? 'Preferred' : null].filter(Boolean);

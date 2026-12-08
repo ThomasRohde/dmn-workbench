@@ -39,6 +39,11 @@ export const NO_PLACE = Object.freeze({ line: 0, column: 0 });
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 const CONTROLS = ['single', 'multiple-or-exclusive'];
 const LABEL_SOURCES = ['candidateKinds', 'gateLabels', 'candidates'];
+/** `labelsFrom` with the contract `basic`: the options of the model have their labels in `itemLabels`. */
+const BASIC_LABEL_SOURCES = ['itemLabels'];
+const CONTRACTS = ['review', 'basic'];
+/** Keys of the contract `review` (designs and checks). With `contract: basic` they are not used. */
+const REVIEW_ONLY_KEYS = ['candidateKinds', 'gateLabels', 'gateGuidance', 'recoveryGuidance'];
 const GATE_STATES = ['met', 'mitigated', 'failed', 'unknown', 'waiting', 'skipped'];
 const ROUTE_TEXTS = ['here', 'notApproved', 'empty', 'compared', 'preferred', 'mitigation'];
 /** Keys of the route map of 1.6 and before. The route outline does not use them. */
@@ -49,6 +54,7 @@ const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
 const GUIDED_KEYS = [
   'schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'replay', 'questions', 'candidateKinds', 'gateLabels',
   'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels', 'language', 'navigation', 'glossary', 'look',
+  'itemLabels',
 ];
 const GUIDED_NAV_STYLES = ['outline', 'none'];
 const GUIDED_PROGRESS = ['parts', 'answers', 'model', 'none'];
@@ -260,7 +266,12 @@ function guidedShape(d: Obj, c: Check) {
 
   // model
   const model = c.map(d, 'model', '');
+  const contract = model && typeof model.contract === 'string' && CONTRACTS.includes(model.contract) ? (model.contract as 'review' | 'basic') : 'review';
+  const basic = contract === 'basic';
   if (model) {
+    if (has(model, 'contract') && (typeof model.contract !== 'string' || !CONTRACTS.includes(model.contract))) {
+      c.error('model.contract', `"contract" must be review or basic, but it is ${describe(model.contract)}.`);
+    }
     const file = c.text(model, 'file', 'model');
     if (file && /[\\/]/.test(file)) c.error('model.file', `"file" must be the file name only, without a folder: "${file.split(/[\\/]/).pop()}".`);
     const spec = c.text(model, 'specification', 'model');
@@ -269,21 +280,24 @@ function guidedShape(d: Obj, c: Check) {
     const intake = c.text(model, 'intakeDecision', 'model');
     const input = c.text(model, 'intakeInput', 'model');
     if (input && fieldNameProblem(input)) c.error('model.intakeInput', `"intakeInput" is not a valid name. ${fieldNameProblem(input)}`);
-    const formal = c.text(model, 'formalDecision', 'model');
+    // the formal decision belongs to a review; a basic wizard can name one too
+    const formal = c.text(model, 'formalDecision', 'model', !basic);
     if (intake && formal && intake === formal) c.error('model.formalDecision', `"formalDecision" must name a different decision than "intakeDecision" ("${intake}").`);
     if (has(model, 'formalInputs')) c.textList(model, 'formalInputs', 'model');
   }
 
   // presentation
+  // only the title is necessary: the other texts have built-in words
   const pres = c.map(d, 'presentation', '');
-  if (pres) for (const k of PRESENTATION_TEXTS) c.text(pres, k, 'presentation');
+  if (pres) for (const k of PRESENTATION_TEXTS) c.text(pres, k, 'presentation', k === 'title');
 
   // replay
   const replay = c.map(d, 'replay', '');
   if (replay) {
     const initial = c.map(replay, 'initial', 'replay');
     if (initial) {
-      if (!Array.isArray(initial.candidates) || initial.candidates.length) c.error('replay.initial.candidates', '"replay.initial" must include "candidates: []" (an empty list).');
+      // the designs of a review start empty; the contract basic has no designs
+      if (!basic && (!Array.isArray(initial.candidates) || initial.candidates.length)) c.error('replay.initial.candidates', '"replay.initial" must include "candidates: []" (an empty list).');
       for (const k of Object.keys(initial)) {
         const why = fieldNameProblem(k);
         if (why) c.error(`replay.initial.${k}`, `The start value "${k}" is not a valid field name. ${why}`);
@@ -291,6 +305,12 @@ function guidedShape(d: Obj, c: Check) {
     }
   }
 
+  if (basic) {
+    for (const k of REVIEW_ONLY_KEYS) if (has(d, k)) c.warn(k, `"${k}" is for the contract review (designs and checks). With "contract: basic" it is not used. Remove it, or use "itemLabels" for the labels of the loop items.`);
+  }
+  const itemLabels = c.textMap(d, 'itemLabels', '', false);
+  if (itemLabels && !basic) c.warn('itemLabels', '"itemLabels" is for the contract basic (the loop items of "question.item"). With the contract review it is not used. Add "contract: basic" to "model", or use "candidateKinds" and "gateLabels".');
+  for (const id of Object.keys(itemLabels ?? {})) if (RESERVED_NAMES.includes(id)) c.error(`itemLabels.${id}`, `"${id}" is a reserved object name and cannot be an item ID.`);
   const kinds = c.textMap(d, 'candidateKinds', '', false);
   const gateLabels = c.textMap(d, 'gateLabels', '', false);
   for (const id of Object.keys(gateLabels ?? {})) if (RESERVED_NAMES.includes(id)) c.error(`gateLabels.${id}`, `"${id}" is a reserved object name and cannot be a check ID.`);
@@ -323,7 +343,7 @@ function guidedShape(d: Obj, c: Check) {
   const questions = c.map(d, 'questions', '');
   if (questions) {
     if (!Object.keys(questions).length) c.error('questions', '"questions" is empty. Add at least one question.');
-    for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels }, c);
+    for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels, itemLabels, basic }, c);
   }
   if (has(d, 'navigation')) guidedNavigation(d, questions, c);
 
@@ -560,17 +580,19 @@ function whyBlock(o: Obj, path: string, c: Check) {
   c.rich(why, 'strategy', `${path}.why`);
 }
 
-function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLabels?: Obj }, c: Check) {
+function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLabels?: Obj; itemLabels?: Obj; basic: boolean }, c: Check) {
   const p = `questions.${key}`;
   const q = c.map(questions, key, 'questions');
   if (!q) return;
-  for (const k of ['stage', 'title', 'source']) c.text(q, k, p);
-  c.rich(q, 'help', p);
-  whyBlock(q, p, c);
+  for (const k of ['stage', 'title']) c.text(q, k, p);
+  // the why, the reference and the help are optional: a page without them is shorter
+  c.text(q, 'source', p, false);
+  c.rich(q, 'help', p, false);
+  if (has(q, 'why')) whyBlock(q, p, c);
 
   const control = c.text(q, 'control', p);
   if (control && !CONTROLS.includes(control)) c.error(`${p}.control`, `"${control}" is not a control. Use single or multiple-or-exclusive.`);
-  if (has(q, 'bind')) bindShape(q.bind, `${p}.bind`, c);
+  if (has(q, 'bind')) bindShape(q.bind, `${p}.bind`, c, maps.basic);
   else c.error(`${p}.bind`, '"bind" is missing. Say where the answer goes, for example {op: set, field: myField}.');
 
   // options
@@ -582,14 +604,20 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
       const cp = `${p}.${source}.${id}`;
       if (fixedIds.has(id)) c.error(cp, `The option ID "${id}" is used in both "choices" and "extraChoices". Option IDs must be unique.`);
       fixedIds.set(id, source);
-      choiceShape(m[id], cp, c);
+      choiceShape(m[id], cp, c, maps.basic);
     }
   }
   let dynamicIds: string[] | undefined;
   if (has(q, 'choicesFrom')) {
     if (q.choicesFrom !== 'question.optionIds') c.error(`${p}.choicesFrom`, `"choicesFrom" must be question.optionIds, but it is ${describe(q.choicesFrom)}.`);
     const from = c.text(q, 'labelsFrom', p);
-    if (from && !LABEL_SOURCES.includes(from)) c.error(`${p}.labelsFrom`, `"labelsFrom" must be one of ${LABEL_SOURCES.join(', ')}, but it is "${from}".`);
+    const sources = maps.basic ? BASIC_LABEL_SOURCES : LABEL_SOURCES;
+    if (from && !sources.includes(from)) {
+      c.error(`${p}.labelsFrom`, maps.basic && LABEL_SOURCES.includes(from)
+        ? `"${from}" is for the contract review. With "contract: basic" the labels of the options of the model are in "itemLabels": use "labelsFrom: itemLabels".`
+        : `"labelsFrom" must be ${sources.length > 1 ? `one of ${sources.join(', ')}` : sources[0]}, but it is "${from}".`);
+    }
+    if (from === 'itemLabels') dynamicIds = Object.keys(maps.itemLabels ?? {});
     if (from === 'candidateKinds') {
       if (!maps.kinds) c.error(`${p}.labelsFrom`, 'This question takes its labels from "candidateKinds", but the sidecar has no "candidateKinds" map.');
       dynamicIds = Object.keys(maps.kinds ?? {});
@@ -622,6 +650,9 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
     c.text(guidance, 'example', `${p}.guidance`, false);
     c.unknownKeys(guidance, ['consider', 'example'], `${p}.guidance`);
   }
+  if (maps.basic) {
+    for (const k of ['helpByGate', 'displayContext', 'comparisonGuidance']) if (has(q, k)) c.warn(`${p}.${k}`, `"${k}" is for the contract review (designs and checks). With "contract: basic" it is not used. Remove it.`);
+  }
   const helpByGate = c.textMap(q, 'helpByGate', p, false);
   for (const id of Object.keys(helpByGate ?? {})) {
     if (!maps.gateLabels || !has(maps.gateLabels, id)) c.error(`${p}.helpByGate.${id}`, `"${id}" is not a check in "gateLabels".`);
@@ -635,7 +666,7 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
   c.tip(q, p);
   c.blocks(q, p, false);
   if (has(q, 'mapSection')) c.warn(`${p}.mapSection`, '"mapSection" is not used: the route outline puts each answer in the part of its "stage". Remove it.');
-  placeholders(q, p, c);
+  placeholders(q, p, c, maps.basic);
   c.unknownKeys(
     q,
     ['stage', 'title', 'control', 'bind', 'why', 'source', 'help', 'tip', 'guidance', 'helpByGate', 'displayContext', 'comparisonGuidance', 'mapLabel', 'mapSection', 'choices', 'choicesFrom', 'labelsFrom', 'extraChoices', 'display', 'blocks'],
@@ -643,7 +674,7 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
   );
 }
 
-function choiceShape(choice: unknown, path: string, c: Check) {
+function choiceShape(choice: unknown, path: string, c: Check, basic: boolean) {
   if (typeof choice === 'string') {
     if (!choice.trim()) c.error(path, 'The label of this option is empty.');
     return;
@@ -653,7 +684,7 @@ function choiceShape(choice: unknown, path: string, c: Check) {
   c.text(choice, 'description', path, false);
   c.tip(choice, path);
   iconShape(choice, path, c);
-  if (has(choice, 'bind')) bindShape(choice.bind, `${path}.bind`, c);
+  if (has(choice, 'bind')) bindShape(choice.bind, `${path}.bind`, c, basic);
   c.unknownKeys(choice, ['label', 'description', 'tip', 'icon', 'value', 'bind'], path);
 }
 
@@ -749,10 +780,22 @@ function guidedNavigation(d: Obj, questions: Obj | undefined, c: Check) {
  * writes to a design, and a check for a question that writes an answer for a check. For another question
  * the page shows the word "Design" or "Check", so the check gives a warning.
  */
-function placeholders(q: Obj, p: string, c: Check) {
+function placeholders(q: Obj, p: string, c: Check, basic: boolean) {
   const ops: unknown[] = [isObj(q.bind) ? q.bind.op : undefined];
   for (const k of ['choices', 'extraChoices']) {
     if (isObj(q[k])) for (const ch of Object.values(q[k] as Obj)) if (isObj(ch) && isObj(ch.bind)) ops.push(ch.bind.op);
+  }
+  if (basic) {
+    // the contract basic has one name: the loop item of the question
+    for (const key of ['title', 'mapLabel', 'tip']) {
+      const text = q[key];
+      if (typeof text !== 'string') continue;
+      for (const [, name] of text.matchAll(/\{([^{}\s]*)\}/g)) {
+        if (name !== 'item') c.warn(`${p}.${key}`, `"{${name}}" is not filled in: with "contract: basic" a question text can use only {item}.`);
+        else if (!ops.includes('setMapValue')) c.warn(`${p}.${key}`, '"{item}" needs a question that writes an answer for a loop item (setMapValue). The model can ask this question with no item: then the page shows the word "Item".');
+      }
+    }
+    return;
   }
   const hasDesign = ops.some((op) => op === 'setCandidate' || op === 'setCandidateMapValue');
   const hasCheck = ops.includes('setCandidateMapValue');
@@ -767,7 +810,7 @@ function placeholders(q: Obj, p: string, c: Check) {
   }
 }
 
-function bindShape(bind: unknown, path: string, c: Check) {
+function bindShape(bind: unknown, path: string, c: Check, basic = false) {
   if (!isObj(bind)) return c.error(path, `"bind" must be a map such as {op: set, field: myField}, but it is ${describe(bind)}.`);
   const op = bind.op;
   const field = (forbidden: string[]) => {
@@ -779,13 +822,23 @@ function bindShape(bind: unknown, path: string, c: Check) {
   const only = (keys: string[]) => {
     for (const k of Object.keys(bind)) if (!keys.includes(k)) c.error(`${path}.${k}`, `The binding "${op}" does not use "${k}". It uses: ${keys.join(', ')}.`);
   };
+  // each contract has its own operations: the designs of a review, or the loop items of basic
+  const REVIEW_OPS = ['addCandidate', 'setCandidate', 'setCandidateMapValue'];
+  if (basic && typeof op === 'string' && REVIEW_OPS.includes(op)) {
+    return c.error(`${path}.op`, `The binding "${op}" is for the designs of the contract review. With "contract: basic" use set, setConstant or setMapValue (an answer for the loop item "question.item").`);
+  }
+  if (!basic && op === 'setMapValue') {
+    return c.error(`${path}.op`, 'The binding "setMapValue" is for the loop items of the contract basic. Add "contract: basic" to "model", or use setCandidateMapValue for a check of a design.');
+  }
+  // the guide manages the list of designs of a review
+  const managed = basic ? [] : ['candidates'];
   switch (op) {
     case 'set':
-      field(['candidates']);
+      field(managed);
       only(['op', 'field']);
       break;
     case 'setConstant':
-      field(['candidates']);
+      field(managed);
       if (!has(bind, 'value')) c.error(`${path}.value`, 'The binding "setConstant" needs "value": the constant to write.');
       only(['op', 'field', 'value']);
       break;
@@ -805,8 +858,13 @@ function bindShape(bind: unknown, path: string, c: Check) {
       if (bind.keyFrom !== 'question.gateId') c.error(`${path}.keyFrom`, `The binding "setCandidateMapValue" needs "keyFrom: question.gateId"${has(bind, 'keyFrom') ? `, but "keyFrom" is ${describe(bind.keyFrom)}` : ''}.`);
       only(['op', 'field', 'keyFrom']);
       break;
+    case 'setMapValue':
+      field([]);
+      if (bind.keyFrom !== 'question.item') c.error(`${path}.keyFrom`, `The binding "setMapValue" needs "keyFrom: question.item"${has(bind, 'keyFrom') ? `, but "keyFrom" is ${describe(bind.keyFrom)}` : ''}.`);
+      only(['op', 'field', 'keyFrom']);
+      break;
     default:
-      c.error(`${path}.op`, `${has(bind, 'op') ? `"${String(op)}" is not a binding operation` : '"op" is missing'}. Use set, setConstant, addCandidate, setCandidate or setCandidateMapValue.`);
+      c.error(`${path}.op`, `${has(bind, 'op') ? `"${String(op)}" is not a binding operation` : '"op" is missing'}. Use ${basic ? 'set, setConstant or setMapValue' : 'set, setConstant, addCandidate, setCandidate or setCandidateMapValue'}.`);
   }
 }
 
@@ -1033,8 +1091,10 @@ function guidedModelCheck(s: GuidedSidecar, model: EngineModel, engine: EngineAp
   const names = quote(decisions.map((d) => d.name));
   const intake = decisions.find((d) => d.name === s.model.intakeDecision);
   if (!intake) c.error('model.intakeDecision', `The model has no decision with the name "${s.model.intakeDecision}". The decisions are: ${names}.`);
-  const formal = decisions.find((d) => d.name === s.model.formalDecision);
-  if (!formal) c.error('model.formalDecision', `The model has no decision with the name "${s.model.formalDecision}". The decisions are: ${names}.`);
+  const formal = s.model.formalDecision === undefined ? undefined : decisions.find((d) => d.name === s.model.formalDecision);
+  if (s.model.formalDecision === undefined) {
+    // no formal decision (the contract basic): nothing to check
+  } else if (!formal) c.error('model.formalDecision', `The model has no decision with the name "${s.model.formalDecision}". The decisions are: ${names}.`);
   else {
     const inputs = engine.createEngine(model).inputsOf(formal.id).map((i) => i.name);
     const missing = (s.model.formalInputs ?? []).filter((n) => !inputs.includes(n));

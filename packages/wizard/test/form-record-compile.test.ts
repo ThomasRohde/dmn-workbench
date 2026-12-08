@@ -24,7 +24,7 @@ describe('views of the guided wizard', () => {
     answerAll(w, [...SCOPE, 'file', 'none', 'met']);
     const v = questionView(w.sidecar, w.current!);
     expect(v).toMatchObject({ key: 'gate-feasibility', designLabel: 'File export (c1)', gateLabel: 'Delivery window', source: 'Example report brief, timing' });
-    expect(v.why.matters).toMatch(/arrives before people need it/);
+    expect(v.why!.matters).toMatch(/arrives before people need it/);
     expect(v.check).toEqual({ text: expect.stringMatching(/inside the agreed window/), conditions: expect.arrayContaining([expect.stringMatching(/largest sample/)]) });
     expect(v.recovery!.check).toMatch(/delivery fails/);
     expect(v.help).toMatch(/busiest day/);

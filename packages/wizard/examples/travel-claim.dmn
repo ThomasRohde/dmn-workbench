@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/"
+             id="travel_claim" name="Travel claim" namespace="https://example.org/dmn/travel-claim">
+  <description>Fictional example for a guided wizard with the basic contract. The decision "Travel claim guide" reads the answers so far and gives the next question or the result. It asks for a receipt for each cost of the trip, one cost at a time: the cost is the loop item of the question.</description>
+
+  <inputData id="in_intake" name="intake">
+    <description>The answers so far: "workTrip" (true or false), "tripType" (Domestic or International) and "receipts", a map from a cost (travel, hotel, meals, visa) to true or false.</description>
+    <variable name="intake"/>
+  </inputData>
+
+  <decision id="d_costs" name="Costs of the trip">
+    <description>The costs that need a receipt. A trip abroad also has the cost of a visa.</description>
+    <variable name="Costs of the trip"/>
+    <informationRequirement id="ir_costs_1"><requiredInput href="#in_intake"/></informationRequirement>
+    <literalExpression id="expr_costs">
+      <text>if intake.tripType = "International" then ["travel", "hotel", "meals", "visa"] else ["travel", "hotel", "meals"]</text>
+    </literalExpression>
+  </decision>
+
+  <decision id="d_guide" name="Travel claim guide">
+    <description>The next step of the wizard: the action "ASK" with the key of the next question (and the cost in "item" for a receipt), or a result. The reason of a result is in "reason". "progress.remaining" is the number of questions that are still to answer.</description>
+    <variable name="Travel claim guide"/>
+    <informationRequirement id="ir_guide_1"><requiredInput href="#in_intake"/></informationRequirement>
+    <informationRequirement id="ir_guide_2"><requiredDecision href="#d_costs"/></informationRequirement>
+    <literalExpression id="expr_guide">
+      <text>{
+  receipts: if intake.receipts = null then {} else intake.receipts,
+  open: Costs of the trip[get value(receipts, item) = null],
+  missing: Costs of the trip[get value(receipts, item) = false],
+  left: (if intake.workTrip = null then 1 else 0) + (if intake.tripType = null then 1 else 0) + count(open),
+  next:
+    if intake.workTrip = null then
+      {action: "ASK", question: {key: "work-trip", item: null, optionIds: null}, modelVersion: "1.0", progress: {remaining: left}}
+    else if intake.workTrip = false then
+      {action: "NOT_A_WORK_TRIP", question: null, modelVersion: "1.0", reason: "PRIVATE_TRIP"}
+    else if intake.tripType = null then
+      {action: "ASK", question: {key: "trip-type", item: null, optionIds: null}, modelVersion: "1.0", progress: {remaining: left}}
+    else if count(open) &gt; 0 then
+      {action: "ASK", question: {key: "receipt", item: open[1], optionIds: null}, modelVersion: "1.0", progress: {remaining: left}}
+    else if count(missing) &gt; 0 then
+      {action: "RECEIPTS_MISSING", question: null, modelVersion: "1.0", reason: "MISSING_RECEIPTS"}
+    else
+      {action: "READY", question: null, modelVersion: "1.0", reason: "ALL_RECEIPTS"}
+}.next</text>
+    </literalExpression>
+  </decision>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_1" name="DRD">
+      <dmndi:DMNShape id="s_guide" dmnElementRef="d_guide"><dc:Bounds x="200" y="40" width="200" height="52"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_costs" dmnElementRef="d_costs"><dc:Bounds x="360" y="160" width="180" height="52"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_in_intake" dmnElementRef="in_intake"><dc:Bounds x="235" y="290" width="130" height="40"/></dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>
