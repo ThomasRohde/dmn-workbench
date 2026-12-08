@@ -15413,7 +15413,7 @@ function analyzeTable(model, elementId, options = {}) {
 }
 
 // ../engine/src/index.ts
-var ENGINE_VERSION = "1.13.1";
+var ENGINE_VERSION = "1.14.0";
 
 // ../wizard/src/image-files.ts
 import { readFileSync, realpathSync, statSync } from "node:fs";
@@ -17380,7 +17380,7 @@ function pageCss(look) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.13.1";
+var WIZARD_VERSION = "1.14.0";
 
 // ../wizard/src/submit.ts
 var SUBMIT_TIMEOUT_MIN_MS = 1e3;
@@ -17753,7 +17753,9 @@ function lookShape(d, c, guided) {
   if (layout === "conversation" && !guided) c.warn("look.layout", "The layout conversation is for guided wizards. A form shows as with the layout card. Use card, focus or document.");
   const nav = d.navigation;
   if (layout === "document" && nav && typeof nav === "object" && !Array.isArray(nav) && has5(nav, "style")) {
-    c.warn("navigation.style", 'The document layout shows all the parts in the page, so "style" has no effect. Remove it, or use the layout card or focus.');
+    const style = nav.style;
+    if (guided) c.warn("navigation.style", 'The document layout shows all the parts in the page, so "style" has no effect. Remove it, or use the layout card or focus.');
+    else if (style !== "none") c.warn("navigation.style", `The document layout shows the steps in the page, so "style: ${String(style)}" has no effect. Use "none" to show only the steps that are done and the step on the page. Or use the layout card or focus.`);
   }
   if (layout === "conversation" && guided && nav && typeof nav === "object" && !Array.isArray(nav) && has5(nav, "style")) {
     c.warn("navigation.style", 'The conversation layout shows the answers as a log, not as an outline, so "style" has no effect. Remove it, or use the layout card or focus.');
