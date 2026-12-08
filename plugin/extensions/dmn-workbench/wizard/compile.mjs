@@ -16748,6 +16748,7 @@ function sentence(name) {
   return s[0].toUpperCase() + (s === s.toUpperCase() ? s.slice(1) : s.slice(1).replace(/ ([A-Z])(?=[a-z])/g, (_, c) => ` ${c.toLowerCase()}`));
 }
 var HIDDEN = Object.freeze({});
+var GONE = Object.freeze({});
 
 // ../wizard/src/md.ts
 function safeHref(raw) {
