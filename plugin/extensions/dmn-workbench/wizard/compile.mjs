@@ -16378,10 +16378,11 @@ function languageOf(sidecar) {
   const known2 = code === "no" || code === "nn" ? "nb" : code;
   return Object.prototype.hasOwnProperty.call(LANGUAGES, known2) ? known2 : "en";
 }
+var PRESENTATION_WORDS = ["back", "restart", "next", "showResult", "start", "helpDisclosure", "whyTitle", "sourceLabel", "conditionsTitle"];
 function labelsOf(sidecar) {
   const out = { ...DEFAULT_LABELS, ...WORD_LISTS[languageOf(sidecar)] ?? {} };
   const p = sidecar?.presentation ?? {};
-  for (const k of ["back", "restart", "next", "showResult", "start"]) if (typeof p[k] === "string" && p[k]) out[k] = p[k];
+  for (const k of PRESENTATION_WORDS) if (typeof p[k] === "string" && p[k]) out[k] = p[k];
   const own2 = sidecar?.labels;
   const guided = modeOf(sidecar) === "guided";
   if (own2 && typeof own2 === "object") {

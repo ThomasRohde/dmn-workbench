@@ -136,8 +136,12 @@ describe('the texts of presentation', () => {
     expect(labelsOf({ ...s, language: 'de' } as GuidedSidecar).conditionsTitle).toBe('Bevor Sie antworten');
   });
 
-  it('a text of the sidecar wins over the built-in word', () => {
-    expect(presentationOf(reportSidecar()).whyTitle).toBe(reportSidecar().presentation.whyTitle);
+  it('a text of presentation wins over the built-in word, and a word of labels wins over both', () => {
+    const report = reportSidecar();
+    expect(presentationOf(report).whyTitle).toBe(report.presentation.whyTitle);
+    const own = { ...report, presentation: { ...report.presentation, back: 'Go back', restart: 'From the start' } } as GuidedSidecar;
+    expect(presentationOf(own)).toMatchObject({ back: 'Go back', restart: 'From the start' });
+    expect(presentationOf({ ...own, labels: { back: 'Previous', whyTitle: 'Reason' } } as GuidedSidecar)).toMatchObject({ back: 'Previous', restart: 'From the start', whyTitle: 'Reason' });
   });
 });
 

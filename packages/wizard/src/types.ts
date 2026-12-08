@@ -707,20 +707,21 @@ export const contractOf = (sidecar: GuidedSidecar): GuidedContract => (sidecar.m
 
 /**
  * The texts of `presentation`, with the built-in words for the texts that the sidecar does not give.
- * `intro` and `disclaimer` are empty then: the page leaves them out.
+ * `intro` and `disclaimer` are empty then: the page leaves them out. For the words (whyTitle, back, ...) the
+ * order is the same as for every built-in word: the word list of the language, then `presentation`, then `labels`.
  */
 export function presentationOf(sidecar: GuidedSidecar): GuidedPresentation {
   const L = labelsOf(sidecar);
   const p = (sidecar.presentation ?? {}) as Record<string, unknown>;
-  const text = (k: string, fallback: string) => (typeof p[k] === 'string' && p[k] ? (p[k] as string) : fallback);
+  const text = (k: string) => (typeof p[k] === 'string' ? (p[k] as string) : '');
   return {
-    title: text('title', ''),
-    intro: text('intro', ''),
-    disclaimer: text('disclaimer', ''),
-    helpDisclosure: text('helpDisclosure', L.helpDisclosure),
-    whyTitle: text('whyTitle', L.whyTitle),
-    sourceLabel: text('sourceLabel', L.sourceLabel),
-    conditionsTitle: text('conditionsTitle', L.conditionsTitle),
+    title: text('title'),
+    intro: text('intro'),
+    disclaimer: text('disclaimer'),
+    helpDisclosure: L.helpDisclosure,
+    whyTitle: L.whyTitle,
+    sourceLabel: L.sourceLabel,
+    conditionsTitle: L.conditionsTitle,
     back: L.back,
     restart: L.restart,
   };
@@ -745,10 +746,13 @@ export function languageOf(sidecar: Sidecar | null | undefined): string {
  * The built-in words for a wizard. First the word list of the language, then the texts of `presentation`
  * for the main buttons, then `labels`: a label of the sidecar always wins.
  */
+/** Built-in words that `presentation` can give too. A word in `labels` wins over the text in `presentation`. */
+const PRESENTATION_WORDS = ['back', 'restart', 'next', 'showResult', 'start', 'helpDisclosure', 'whyTitle', 'sourceLabel', 'conditionsTitle'];
+
 export function labelsOf(sidecar: Sidecar | null | undefined): Labels {
   const out: Record<string, string> = { ...DEFAULT_LABELS, ...(WORD_LISTS[languageOf(sidecar)] ?? {}) };
   const p = (sidecar?.presentation ?? {}) as Record<string, unknown>;
-  for (const k of ['back', 'restart', 'next', 'showResult', 'start']) if (typeof p[k] === 'string' && p[k]) out[k] = p[k] as string;
+  for (const k of PRESENTATION_WORDS) if (typeof p[k] === 'string' && p[k]) out[k] = p[k] as string;
   const own = sidecar?.labels;
   const guided = modeOf(sidecar) === 'guided';
   if (own && typeof own === 'object') {

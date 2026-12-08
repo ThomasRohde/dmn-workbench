@@ -480,7 +480,7 @@ computer.
 `labels` is a map of texts. It replaces the built-in words of the wizard, for example `confirm`, `back`, `restart`, `copy`, `download`, `print`, `yes` and `no`.
 The keys are the keys of `DEFAULT_LABELS` in `packages/wizard/src/types.ts`. A key that is not in that list is not used.
 
-For `back`, `restart`, `next`, `showResult` and `start`, a text in `labels` wins over the text in `presentation`.
+For `back`, `restart`, `next`, `showResult` and `start` (and in guided mode `helpDisclosure`, `whyTitle`, `sourceLabel` and `conditionsTitle`), a text in `labels` wins over the text in `presentation`.
 
 In guided mode a heading or a note can be an empty text: `noChecks: ''`. The page then leaves that line out.
 This works for `noChecks`, `noAnswers`, `noPreferred`, `kept`, `selectHint`, `proposedNote`, `nextStep`, `reasons`, `openItems`, `designs`, `answers` and `findings`.
@@ -636,7 +636,7 @@ Only `title` is necessary. The other texts are optional:
 | `back` | "Back". |
 | `restart` | "Start again". |
 
-The defaults come from the [language](#language) of the wizard (Danish, Swedish, Norwegian and German have their own words), and `labels` can change them too. A text in `presentation` wins.
+The defaults come from the [language](#language) of the wizard (Danish, Swedish, Norwegian and German have their own words). A text in `presentation` wins over the default. A word in [labels](#labels) wins over both, as for all built-in words: `labels: {back: Previous}` changes the Back button also when `presentation.back` is there.
 Other keys in `presentation` are accepted and not used.
 
 ### replay
