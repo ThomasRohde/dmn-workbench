@@ -46,14 +46,19 @@ describe('the key look.layout', () => {
     }
   });
 
-  it('refuses another layout, also the conversation of a later version', () => {
-    expect(issues(guided({ layout: 'conversation' }))).toEqual(['error look.layout: "conversation" is not a layout. Use card, focus, document.']);
+  it('refuses another layout', () => {
+    expect(issues(guided({ layout: 'chat' }))).toEqual(['error look.layout: "chat" is not a layout. Use card, focus, document, conversation.']);
     expect(issues(form({ layout: 3 })).map((i) => i.split(':')[0])).toEqual(['error look.layout']);
+  });
+
+  it('accepts the conversation layout in a guided wizard, and warns in a form', () => {
+    expect(issues(guided({ layout: 'conversation' }))).toEqual([]);
+    expect(issues(form({ layout: 'conversation' }))).toEqual(['warning look.layout: The layout conversation is for guided wizards. A form shows as with the layout card. Use card, focus or document.']);
   });
 
   it('warns that the help panel needs the card layout', () => {
     expect(issues(guided({ layout: 'card', help: 'panel' }))).toEqual([]);
-    for (const layout of ['focus', 'document']) {
+    for (const layout of ['focus', 'document', 'conversation']) {
       expect(issues(guided({ layout, help: 'panel' }))).toEqual([`warning look.help: The help panel is for the card layout. With the layout ${layout}, the help is in the page, as with "inline".`]);
     }
   });
@@ -67,5 +72,13 @@ describe('the key look.layout', () => {
     // progress still counts: it is the line above the title of the question
     data.navigation = { progress: 'answers' };
     expect(issues(validateWizard({ sidecarText: stringify(data), xml: REPORT_DMN, fileName: 'example-report-delivery.dmn' }, api))).toEqual([]);
+  });
+
+  it('warns that the conversation layout has no use for navigation.style', () => {
+    const data = parse(REPORT_YAML);
+    data.look = { layout: 'conversation' };
+    data.navigation = { style: 'outline', progress: 'answers' };
+    const r = validateWizard({ sidecarText: stringify(data), xml: REPORT_DMN, fileName: 'example-report-delivery.dmn' }, api);
+    expect(issues(r)).toEqual(['warning navigation.style: The conversation layout shows the answers as a log, not as an outline, so "style" has no effect. Remove it, or use the layout card or focus.']);
   });
 });

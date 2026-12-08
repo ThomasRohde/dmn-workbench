@@ -339,8 +339,8 @@ export interface GuidedSidecar {
 /** Where the help of a question or a field goes. */
 export type HelpPlace = 'inline' | 'tips' | 'panel';
 
-/** How the page is laid out: `card` (default), `focus` or `document`. */
-export type WizardLayout = 'card' | 'focus' | 'document';
+/** How the page is laid out: `card` (default), `focus`, `document` or `conversation` (guided wizards only; a form shows as `card`). */
+export type WizardLayout = 'card' | 'focus' | 'document' | 'conversation';
 
 export interface LookCopy {
   /**

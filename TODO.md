@@ -123,7 +123,7 @@ Phase 4, look and choices (all in version 1.10.0):
    Claude; done after 1.10.0: before, they showed the file names).
 4. Done: `look.layout: card | focus | document`. Focus: one question or step, large, with the route in a
    dialog behind a button in the header (guided: the help goes into the closed section under the choices).
-   Document: all parts on one page, done parts are one line, the card is in its part. `conversation` is phase 5.
+   Document: all parts on one page, done parts are one line, the card is in its part. `conversation` came in phase 5.
 5. Done: a Look tab in the Wizard view (`Text` | `Look` above the sidecar). Each control writes its key of
    `look` into the sidecar text (a default value takes the key out); the preview shows it with the answers.
    An accent that fails the contrast check stays in the field with the reason and is not written.
@@ -148,7 +148,8 @@ Phase 5, guided wizards for any model (for version 1.11.0):
 3. Done: hub for the loop of the designs (`navigation.parts[].repeat.display: hub`), with a warning before
    a changed answer removes the later answers. Not done: a hub for the loop items of the contract `basic`
    (the model chooses their order, so there is no question that adds one).
-4. `look.layout: conversation`.
+4. Done: `look.layout: conversation` (guided only; a form shows as `card`). The answers so far are a chat
+   log with "Change"; the question card comes after it.
 
 Done after 1.10.0: the examples use the keys of phases 1 to 4 (PSD2: parts and quotes of the regulation;
 AWS: layout `document`, sections, notes, tips, `showIf`; loan, report, fleet and travel claim: displays,

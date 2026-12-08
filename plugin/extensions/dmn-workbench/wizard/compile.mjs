@@ -17331,7 +17331,7 @@ function linksIn(text) {
 }
 
 // ../wizard/src/theme.ts
-var LAYOUTS = ["card", "focus", "document"];
+var LAYOUTS = ["card", "focus", "document", "conversation"];
 var THEME_MODES = ["light", "dark", "auto"];
 var SURFACES = ["sand", "white"];
 var DENSITIES = ["comfortable", "compact"];
@@ -17749,10 +17749,14 @@ function lookShape(d, c, guided) {
   const help = c.text(look, "help", "look", false);
   if (help && !HELP_PLACES.includes(help)) c.error("look.help", `"${help}" is not a place for the help. Use inline, tips or panel.`);
   if (help === "panel" && !guided) c.warn("look.help", 'The help panel is for guided wizards. A form shows the help in the page, as with "inline". Use "tips" to put the help of the fields into their "?" tips.');
-  else if (help === "panel" && (layout === "focus" || layout === "document")) c.warn("look.help", `The help panel is for the card layout. With the layout ${layout}, the help is in the page, as with "inline".`);
+  else if (help === "panel" && (layout === "focus" || layout === "document" || layout === "conversation")) c.warn("look.help", `The help panel is for the card layout. With the layout ${layout}, the help is in the page, as with "inline".`);
+  if (layout === "conversation" && !guided) c.warn("look.layout", "The layout conversation is for guided wizards. A form shows as with the layout card. Use card, focus or document.");
   const nav = d.navigation;
   if (layout === "document" && nav && typeof nav === "object" && !Array.isArray(nav) && has5(nav, "style")) {
     c.warn("navigation.style", 'The document layout shows all the parts in the page, so "style" has no effect. Remove it, or use the layout card or focus.');
+  }
+  if (layout === "conversation" && guided && nav && typeof nav === "object" && !Array.isArray(nav) && has5(nav, "style")) {
+    c.warn("navigation.style", 'The conversation layout shows the answers as a log, not as an outline, so "style" has no effect. Remove it, or use the layout card or focus.');
   }
   const density = c.text(look, "density", "look", false);
   if (density && !DENSITIES.includes(density)) c.error("look.density", `"${density}" is not a density. Use comfortable or compact.`);
@@ -19501,6 +19505,19 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-layout-focus :is(.wz-display-list, .wz-display-cards) .wz-option-label { font-size: 18px; line-height: 26px; }
 .wz-layout-focus .wz-input { min-height: 48px; font-size: 17px; }
 .wz-layout-focus .wz-actions .wz-btn { min-height: 48px; }
+
+/* ------------------------------------------------------------ look.layout: conversation */
+/* the answers so far are a log, as in a chat: the question at the left, the answer at the right */
+.wz-convo { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 760px; margin: 0 auto; }
+.wz-convo-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.wz-convo-turn { display: flex; flex-direction: column; gap: 6px; }
+.wz-convo-ask { align-self: flex-start; max-width: 85%; background: var(--wz-paper); box-shadow: var(--wz-shadow); border-radius: 2px var(--wz-r-card) var(--wz-r-card) var(--wz-r-card); padding: 10px 16px; }
+.wz-convo-stage { margin: 0 0 2px; font-size: 12px; line-height: 16px; color: var(--wz-n-600); }
+.wz-convo-question { margin: 0; font-size: 15px; line-height: 22px; color: var(--wz-navy-500); }
+.wz-convo-answer { align-self: flex-end; max-width: 85%; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 4px 14px; background: var(--wz-sky-100); border-radius: var(--wz-r-card) 2px var(--wz-r-card) var(--wz-r-card); padding: 10px 16px; }
+.wz-convo-said { margin: 0; font-weight: 500; color: var(--wz-navy-500); overflow-wrap: anywhere; white-space: pre-line; }
+.wz-convo-answer .wz-link { padding: 0; font-size: 13px; line-height: 20px; }
+.wz-convo-now > .wz-card { border-top-left-radius: 2px; }
 
 /* ------------------------------------------------------------ look.layout: document */
 /* all parts in the page: a part that is done is one line, and the part where the user is holds the card */

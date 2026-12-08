@@ -63,13 +63,15 @@ describe('the classes and the variables of the root element', () => {
     expect(lookClasses({ theme: { surface: 'sand' }, density: 'comfortable' })).toEqual([]);
   });
 
-  it('gives a class for the layouts focus and document, and none for card or a layout it does not know', () => {
+  it('gives a class for the layouts focus, document and conversation, and none for card or a layout it does not know', () => {
     expect(lookClasses({ layout: 'focus' })).toEqual(['wz-layout-focus']);
     expect(lookClasses({ layout: 'document', density: 'compact' })).toEqual(['wz-layout-document', 'wz-compact']);
+    expect(lookClasses({ layout: 'conversation' })).toEqual(['wz-layout-conversation']);
     expect(lookClasses({ layout: 'card' })).toEqual([]);
-    expect(lookClasses({ layout: 'conversation' as never })).toEqual([]);
+    expect(lookClasses({ layout: 'chat' as never })).toEqual([]);
     expect(layoutOf(undefined)).toBe('card');
-    expect(layoutOf({ layout: 'conversation' as never })).toBe('card');
+    expect(layoutOf({ layout: 'chat' as never })).toBe('card');
+    expect(layoutOf({ layout: 'conversation' })).toBe('conversation');
     expect(layoutOf({ layout: 'document' })).toBe('document');
   });
 

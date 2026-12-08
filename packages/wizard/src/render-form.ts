@@ -54,7 +54,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   const submitMemory = newSubmitMemory();
   const steps = wizard.plan.steps;
   // look.layout: card (the step bar or the outline), focus (the outline behind a button) or document (all steps in the page)
-  const layout = layoutOf(s?.look);
+  // the layout conversation is for guided wizards: a form shows as card
+  const layout = ((l) => (l === 'conversation' ? 'card' : l))(layoutOf(s?.look));
   const win = root.ownerDocument.defaultView ?? window;
   const title = () => wizard.intro().title;
 
