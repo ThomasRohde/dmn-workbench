@@ -1022,6 +1022,31 @@ try {
       assert.equal(await p.evaluate(() => document.activeElement?.className), 'wz-narrow-nav');
       await noOverflow(p, 360);
     });
+    await step('form, a new width class: the field with the focus keeps it, with its selected text, and the same radio button', async () => {
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.goto(formUrl);
+      await p.locator('[data-action="start"]').click();
+      const boxes = p.locator('.wz-step [data-field] input:not([type="radio"])');
+      for (const [i, v] of ['180000', '0.041', '240'].entries()) await boxes.nth(i).fill(v);
+      await boxes.nth(0).evaluate((el) => { el.focus(); el.setSelectionRange(1, 4); });
+      const here = () => p.evaluate(() => {
+        const el = document.activeElement;
+        return [el?.closest('[data-field]')?.getAttribute('data-field'), el?.type, el?.value, el?.selectionStart ?? null, el?.selectionEnd ?? null];
+      });
+      const before = await here();
+      await p.setViewportSize({ width: 900, height: 900 });
+      await p.locator('.wz[data-w="m"]').waitFor();
+      assert.deepEqual(await here(), before);
+      assert.deepEqual(before.slice(3), [1, 4]);
+      await p.locator('[data-action="next"]').click();
+      const radios = p.locator('.wz-step input[type="radio"]');
+      await radios.nth(1).focus();
+      const radio = await here();
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.locator('.wz[data-w="l"]').waitFor();
+      assert.deepEqual(await here(), radio);
+      await p.setViewportSize({ width: 360, height: 740 });
+    });
     await step('form with 40 steps, 360px: the narrow button has one line that fills up, not 40 dots, and fits', async () => {
       await p.goto(fortyUrl);
       await p.locator('[data-action="start"]').click();

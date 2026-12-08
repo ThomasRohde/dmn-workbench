@@ -3,7 +3,7 @@
  * result with its reasons. Vanilla DOM. All state that matters lives in the FormWizard; this file
  * only keeps what is open on the screen.
  */
-import { append, disclosure, h, icon, uid } from './dom';
+import { append, disclosure, h, icon, selectionOf, setSelection, uid } from './dom';
 import { exportParts } from './export-ui';
 import { FormWizard, type FormBlock, type FormField, type FormPart, type SectionField, type Segment } from './form';
 import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blocks';
@@ -26,6 +26,8 @@ export interface FormPageOptions {
   images?: ImageLookup;
 }
 
+/** The controls of a field: the one with the focus keeps it when the page is drawn again for a new width. */
+const CONTROLS = 'input, select, textarea';
 /** A list of groups with a few plain fields is edited as rows of a table when the screen is wide enough. */
 const ROW_FIELDS_MAX = 6;
 /** A list with this many items or more has a search box. So has a choice list with this many choices. */
@@ -68,9 +70,20 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     root,
     win,
     () => {
+      // the same control of the same field gets the focus (the same radio button of a group), with its selected text
       const active = root.ownerDocument.activeElement;
-      const field = active && root.contains(active) ? active.closest('[data-field]')?.getAttribute('data-field') : null;
-      redraw(field ? () => find(`[data-field="${esc(field)}"] :is(input, select, textarea)`) : undefined);
+      const box = active && root.contains(active) ? active.closest('[data-field]') : null;
+      const field = box?.getAttribute('data-field');
+      if (field && active) {
+        const at = Math.max(0, [...box!.querySelectorAll(CONTROLS)].indexOf(active));
+        const range = selectionOf(active);
+        redraw(() => {
+          const again = root.querySelector(`[data-field="${esc(field)}"]`)?.querySelectorAll<HTMLElement>(CONTROLS)[at] ?? null;
+          again?.focus();
+          setSelection(again, range);
+          return null;
+        });
+      } else redraw();
       draw();
     },
     () => onResize(),

@@ -2,7 +2,7 @@
  * The page of a guided wizard: one question at a time, the route outline and the result.
  * Vanilla DOM. All state lives in the GuidedWizard; this file only draws it.
  */
-import { append, disclosure, h, icon, uid } from './dom';
+import { append, disclosure, h, icon, selectionOf, setSelection, uid } from './dom';
 import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blocks';
 import { exportActions } from './export-ui';
 import { fillWords, formatDate, formatNumber, numberInputText, readNumberText, sentenceList } from './format';
@@ -32,25 +32,6 @@ export interface GuidedPageOptions {
 }
 
 /** Draws the wizard into `root` and keeps it up to date. Returns a function that stops it. */
-/** The selected text of a box, or null for a box with no text selection (a date box). */
-function selectionOf(box: HTMLInputElement | HTMLTextAreaElement): [number, number, 'forward' | 'backward' | 'none'] | null {
-  try {
-    if (box.selectionStart === null || box.selectionEnd === null) return null;
-    return [box.selectionStart, box.selectionEnd, box.selectionDirection ?? 'none'];
-  } catch {
-    return null;
-  }
-}
-
-/** Puts back the selected text of a box. A box with no text selection (a date box) is left as it is. */
-function setSelection(box: HTMLInputElement | HTMLTextAreaElement, range: [number, number, 'forward' | 'backward' | 'none']) {
-  try {
-    box.setSelectionRange(range[0], range[1], range[2]);
-  } catch {
-    // no text selection in this kind of box
-  }
-}
-
 export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: GuidedPageOptions): () => void {
   const s = wizard.sidecar;
   const L = labelsOf(s);
@@ -835,14 +816,14 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     const option = inside?.closest<HTMLElement>('[data-option]')?.dataset.option;
     // a typed answer or a list box: the new control gets the focus, and a typed answer keeps its selected text
     const control = inside?.matches('[data-answer-box], [data-choice-select]') ? (inside as HTMLElement) : null;
-    const box = control?.hasAttribute('data-answer-box') ? (control as HTMLInputElement | HTMLTextAreaElement) : null;
-    const range = box ? selectionOf(box) : null;
+    const box = control?.hasAttribute('data-answer-box') ? control : null;
+    const range = selectionOf(box);
     first = true;
     draw();
     if (control) {
       const again = root.querySelector<HTMLElement>(box ? '[data-answer-box]' : '[data-choice-select]');
       again?.focus();
-      if (again && range) setSelection(again as HTMLInputElement | HTMLTextAreaElement, range);
+      setSelection(again, range);
       return;
     }
     if (option === undefined) return;
