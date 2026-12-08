@@ -149,7 +149,7 @@ export function safely<T>(run: () => T, rt: Runtime): T | null {
 
 /** Evaluates a FEEL expression. `context` gives the variables. */
 export function evaluateFeel(text: string, context?: Record<string, unknown>, options?: EvaluateOptions): FeelResult {
-  const { vars, names } = prepare(context);
+  const { vars, names } = prepare(context, options?.names);
   const c = compile(text, 'expression', names);
   if (!c.node) return { value: null, json: null, issues: [c.error!] };
   const rt = runtime(options);
@@ -164,7 +164,7 @@ export function evaluateUnaryTests(
   context?: Record<string, unknown>,
   options?: EvaluateOptions,
 ): { matches: boolean | null; issues: Issue[] } {
-  const { vars, names } = prepare(context);
+  const { vars, names } = prepare(context, options?.names);
   const c = compile(text, 'unaryTests', names);
   if (!c.node) return { matches: null, issues: [c.error!] };
   const rt = runtime(options);

@@ -395,6 +395,15 @@ describe('contexts and functions', () => {
   ]);
 });
 
+describe('more names (options.names)', () => {
+  it('reads a name with spaces of a value that is null now', () => {
+    expect(evaluateFeel('Applicant.credit score = null', { Applicant: null }).issues[0]?.code).toBe('FEEL_SYNTAX');
+    expect(evaluateFeel('Applicant.credit score = null', { Applicant: null }, { names: ['credit score'] }).json).toBe(true);
+    expect(evaluateFeel('count(cars[annual mileage > 5])', { cars: [] }, { names: ['annual mileage'] }).json).toBe(0);
+    expect(evaluateUnaryTests('> credit score', 1, { 'credit score': null }, { names: ['credit score'] }).issues).toEqual([]);
+  });
+});
+
 describe('dates, times and durations', () => {
   table([
     ['date("2026-01-31")', 'date("2026-01-31")'],

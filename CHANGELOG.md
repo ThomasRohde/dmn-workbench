@@ -25,6 +25,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   only while it is true, and it shows or hides at once when the user changes an answer. A hidden field
   sends null to the model, is not in the record or the Submit message, and is not required. The check
   reads each condition with the engine, and a rename in the model changes the names in it.
+- **Engine**: `evaluateFeel` and `evaluateUnaryTests` take `options.names`, more names that the text can
+  use. A name with spaces of a value that is null now (`Applicant.credit score`) is then one name.
 - **The outline of a long form**: a form with more than 5 steps shows its steps at the left of the card,
   as a guided wizard does (`navigation.style: outline`; `steps` keeps the bar). A step that is done shows
   what was entered and goes back to it; the step on the page lists its sections, and a click goes to the

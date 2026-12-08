@@ -103,8 +103,8 @@ export interface EngineApi {
   ENGINE_VERSION?: string;
   /** Only on an engine from `engineWithImports`: the imported model with this namespace. */
   importedModel?(namespace: string): EngineModel | undefined;
-  /** Evaluates a FEEL expression with the names of `context` (for `showIf`). */
-  evaluateFeel?(text: string, context?: Record<string, unknown>): { value: unknown; issues: EngineIssue[] };
+  /** Evaluates a FEEL expression with the names of `context` and `options.names` (for `showIf`). */
+  evaluateFeel?(text: string, context?: Record<string, unknown>, options?: { names?: Iterable<string> }): { value: unknown; issues: EngineIssue[] };
 }
 
 // ------------------------------------------------------------------ guided sidecar
