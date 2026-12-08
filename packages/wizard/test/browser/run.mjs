@@ -195,6 +195,13 @@ const darkUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yam
 const darkGuidedUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { theme: { mode: 'dark' } }) }, 'guided-dark.html');
 const autoUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { theme: { mode: 'auto', accent: '#2E7D4F' } }) }, 'guided-auto.html');
 const compactUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { density: 'compact', theme: { surface: 'white', corners: 16 } }) }, 'guided-compact.html');
+{
+  const data = yaml.parse(text('loan-pre-approval.wizard.yaml'));
+  data.look = { density: 'compact' };
+  data.steps[1].fields.employment.widget = 'select';
+  writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
+}
+const compactFormUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-compact.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -1258,6 +1265,24 @@ try {
       assert.equal(await p.locator('.wz-option').first().evaluate((el) => getComputedStyle(el).minHeight), '44px');
       await noOverflow(p, 360);
       await shot(p, 'theme-compact-360');
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'theme-compact-form');
+    await p.goto(compactFormUrl);
+    await step('look.density compact in a form: lower fields, and a list box keeps the room for its arrow', async () => {
+      await p.locator('[data-action="start"]').click();
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      const select = p.locator('select.wz-select').first();
+      await select.waitFor();
+      const box = await select.evaluate((el) => { const c = getComputedStyle(el); return [c.minHeight, c.paddingTop, c.paddingRight]; });
+      assert.deepEqual(box, ['36px', '6px', '36px']);
     });
     await ctx.close();
   }

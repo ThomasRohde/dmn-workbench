@@ -623,7 +623,8 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-compact .wz-option { min-height: 44px; padding: 8px 12px 8px 14px; }
 .wz-compact .wz-options, .wz-compact .wz-fieldset { gap: 6px; }
 .wz-compact .wz-radio-row { min-height: 36px; padding: 6px 12px; }
-.wz-compact .wz-input { min-height: 36px; padding: 6px 10px; }
+/* only the height: the room at the sides stays, so the arrow of a list box keeps its place */
+.wz-compact .wz-input { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
 .wz-compact .wz-btn { min-height: 36px; }
 
 @media print {
