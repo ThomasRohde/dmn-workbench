@@ -140,7 +140,9 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     const el = find(`.wz-step [data-block-index="${blockIndex}"]`);
     if (!el) return;
     el.scrollIntoView({ block: 'start' });
-    el.querySelector<HTMLElement>('input, select, textarea, button')?.focus({ preventScroll: true });
+    // the first field that shows: a field that a showIf hides stays in the page, hidden
+    const controls = [...el.querySelectorAll<HTMLElement>('input, select, textarea, button')];
+    controls.find((c) => !c.closest('[hidden], [data-off]') && !(c as HTMLInputElement).disabled)?.focus({ preventScroll: true });
   };
 
   /**

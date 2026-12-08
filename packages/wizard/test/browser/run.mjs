@@ -167,6 +167,15 @@ const showIfFleetUrl = await build({ sidecarPath: resolve(out, 'nav/fleet-insura
   writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
 }
 const longFormUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-long.html');
+// A short form with the outline by choice; the first field of a section has a showIf.
+{
+  const data = yaml.parse(text('loan-pre-approval.wizard.yaml'));
+  data.navigation = { style: 'outline' };
+  data.steps[1].fields['credit score'] = { ...data.steps[1].fields['credit score'], showIf: 'employment != "Student"' };
+  data.steps[1].blocks = [{ section: 'Money', fields: ['credit score', 'monthly income'] }];
+  writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
+}
+const outlineChosenUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-outline-chosen.html');
 // Help texts with paragraphs and lists keep them: the recovery advice and the guidance of a comparison lens.
 {
   const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
@@ -775,6 +784,7 @@ try {
     assert.equal(await sections.nth(1).isVisible(), true);
     await sections.nth(1).locator('button').click();
     assert.equal(await nav.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field')), 'Applicant.credit score');
+
     await shot(nav, 'form-long-outline-1280');
     // a step that is done is a way back to it
     await rail.locator('[data-page="1"] button').click();
@@ -798,6 +808,18 @@ try {
     });
     await narrow.close();
   }
+  await nav.goto(outlineChosenUrl);
+  await step('outline by choice on a short form; a section goes to its first field that shows', async () => {
+    await nav.locator('[data-action="start"]').click();
+    assert.equal(await nav.locator('nav.wz-form-route').count(), 1);
+    assert.equal(await nav.locator('.wz-stepper').count(), 0);
+    for (const [field, value] of [['Loan request.amount', '180000'], ['Loan request.rate', '0.041'], ['Loan request.months', '240']]) await nav.locator(`[data-field="${field}"] input`).fill(value);
+    await nav.locator('[data-action="next"]').click();
+    await nav.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: 'Student' }).click();
+    assert.equal(await nav.locator('[data-field="Applicant.credit score"]').isVisible(), false);
+    await nav.locator('.wz-form-route .wz-route-line button', { hasText: 'Money' }).click();
+    assert.equal(await nav.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field')), 'Applicant.monthly income');
+  });
   await nav.goto(richGuidanceUrl);
   await step('guided: the recovery advice and the guidance of a lens keep their paragraphs and lists', async () => {
     for (const a of [...SCOPE, 'file', 'none', 'met']) await nav.locator(`[data-option="${a}"]`).click();
