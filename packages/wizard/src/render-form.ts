@@ -113,7 +113,10 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       if (target) target.focus();
     } else if (!first) {
       root.querySelector<HTMLElement>('.wz-title')?.focus({ preventScroll: true });
-      if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
+      // document: the steps that are done come before the card, so the card is brought into view
+      const here = layout === 'document' ? root.querySelector<HTMLElement>('.wz-doc-here') : null;
+      if (here) here.scrollIntoView({ block: 'start' });
+      else if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
     }
     focusNext = null;
     first = false;
@@ -193,7 +196,9 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       }
       const row = h('div', { class: 'wz-row', 'aria-current': state === 'now' ? 'step' : null }, mark(false), rowText(title), state === 'now' ? nowTag() : null);
       if (state === 'later' || !sections.length) return h('li', attrs, row);
-      const list = h('ol', null, sections.map((sec) => h('li', { class: 'wz-route-line', 'data-if': sec.key ?? null }, h('button', { type: 'button', class: 'wz-row', 'data-to-block': String(sec.index), onClick: () => goToSection(sec.index) }, mark(false), rowText(sec.title)))));
+      // a section that a showIf hides now is hidden here too: the outline in the dialog of the focus layout is made later than the page
+      const off = wizard.hidden();
+      const list = h('ol', null, sections.map((sec) => h('li', { class: 'wz-route-line', 'data-if': sec.key ?? null, hidden: !!sec.key && off.has(sec.key) }, h('button', { type: 'button', class: 'wz-row', 'data-to-block': String(sec.index), onClick: () => goToSection(sec.index) }, mark(false), rowText(sec.title)))));
       return h('li', attrs, row, list);
     };
     const resultItem = h('li', { class: `wz-route-part is-${atResult ? 'now' : 'later'}`, 'data-page': 'result' }, h('div', { class: 'wz-row', 'aria-current': atResult ? 'step' : null }, mark(false), rowText(L.result), atResult ? nowTag() : null));

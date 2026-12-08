@@ -167,6 +167,15 @@ const showIfFleetUrl = await build({ sidecarPath: resolve(out, 'nav/fleet-insura
   writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
 }
 const longFormUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-long.html');
+// the same long form in the layouts focus and document
+const longLayoutUrl = async (layout) => {
+  const data = yaml.parse(readFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), 'utf8'));
+  data.look = { layout };
+  writeFileSync(resolve(out, `nav/loan-long-${layout}.wizard.yaml`), yaml.stringify(data));
+  return build({ sidecarPath: resolve(out, `nav/loan-long-${layout}.wizard.yaml`) }, `form-long-${layout}.html`);
+};
+const longFocusUrl = await longLayoutUrl('focus');
+const longDocumentUrl = await longLayoutUrl('document');
 // A short form with the outline by choice; the first field of a section has a showIf.
 {
   const data = yaml.parse(text('loan-pre-approval.wizard.yaml'));
@@ -1703,6 +1712,42 @@ try {
       await drawer.waitFor({ state: 'detached' });
       assert.equal(await p.locator('.wz-input').nth(0).inputValue(), '180000');
     });
+    const longSteps = [['Loan request.amount', '180000'], ['Loan request.rate', '0.041'], ['Loan request.months', '240'], ['Applicant.age', '40'], ['Applicant.monthly income', '30000']];
+    const employment = (label) => p.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: new RegExp(`^${label}$`) }).click();
+    await p.goto(longFocusUrl);
+    await step('layout focus in a long form: the outline in the dialog hides a section that a showIf hides on the page', async () => {
+      await p.locator('[data-action="start"]').click();
+      for (const [field, value] of longSteps) {
+        await p.locator(`[data-field="${field}"] input`).fill(value);
+        await p.locator('[data-action="next"]').click();
+      }
+      await employment('Student');
+      await p.locator('[data-action="route"]').click();
+      await drawer.waitFor();
+      assert.equal(await drawer.locator('.wz-route-line', { hasText: 'Work' }).isVisible(), true);
+      assert.equal(await drawer.locator('.wz-route-line', { hasText: 'Credit' }).isVisible(), false);
+      await p.keyboard.press('Escape');
+      await drawer.waitFor({ state: 'detached' });
+      await employment('Employed');
+      await p.locator('[data-action="route"]').click();
+      await drawer.locator('.wz-route-line button', { hasText: 'Credit' }).click();
+      await drawer.waitFor({ state: 'detached' });
+      assert.equal(await p.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field')), 'Applicant.credit score');
+    });
+    await p.setViewportSize({ width: 1280, height: 600 });
+    await p.goto(longDocumentUrl);
+    await step('layout document in a long form: Next brings the card of the new step into view', async () => {
+      await p.locator('[data-action="start"]').click();
+      for (const [field, value] of longSteps) {
+        await p.locator(`[data-field="${field}"] input`).fill(value);
+        await p.locator('[data-action="next"]').click();
+      }
+      assert.equal(await p.locator('.wz-doc-step.is-done').count(), 5);
+      const view = await p.locator('.wz-doc-here').evaluate((el) => ({ top: el.getBoundingClientRect().top, y: scrollY, end: Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1 }));
+      assert.ok(view.y > 0 && view.top >= -2 && (view.top <= 2 || view.end), JSON.stringify(view));
+      assert.equal(await p.locator('.wz-doc-here .wz-title').evaluate((el) => el === document.activeElement), true);
+    });
+    await p.setViewportSize({ width: 1280, height: 900 });
     await p.goto(documentFormUrl);
     await step('layout document in a form: a step that is done is one line with what was entered; Change goes back', async () => {
       await p.locator('[data-action="start"]').click();
