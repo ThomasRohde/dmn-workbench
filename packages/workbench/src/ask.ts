@@ -130,6 +130,8 @@ export function contextText(s: State, ctx: AskContext = {}): string {
     if (check.problems.length) lines.push(`Problems of the wizard (${check.problems.length}):`, ...check.problems.slice(0, 10).map(p => `  ${p.severity}: ${p.line ? `line ${p.line}, ` : ''}${p.path ? p.path + ': ' : ''}${p.message}`));
     else lines.push('The wizard has no problems.');
     if (s.sidecar !== null) lines.push(...sidecarText(s, ctx));
+    // a request about picked parts has them already; a model with no sidecar has picks too (its default texts)
+    if (!ctx.sidecarMap) lines.push(...pickedText(s));
   }
   if (testCase) {
     lines.push('', `Selected test case: "${testCase.name}" (${result?.pass === true ? 'passes' : result?.pass === false ? 'FAILS' : 'has no expected results'})`);
@@ -178,12 +180,23 @@ function sidecarText(s: State, ctx: AskContext): string[] {
     out.push(...map.keys.map(k => `  ${k.path}: ${span(k.from, k.to)}`));
     if (map.more) out.push(`  … and ${map.more} more keys.`);
   }
+  return out;
+}
+
+/**
+ * The parts that the user picked in the preview, with their lines (numbered when the context does not have the whole
+ * sidecar), the route to the page, and the key at the cursor of the sidecar text.
+ */
+function pickedText(s: State): string[] {
   const w = s.wizardPlace;
-  if (!w || ctx.sidecarMap) return out;
+  if (!w) return [];
+  const text = s.sidecar;
+  const whole = text !== null && text.length <= WHOLE_SIDECAR;
+  const out: string[] = [];
   const partLines = (path: string) => {
-    const l = keyLines(text, path);
-    if (!l?.exact) return [`   Not in the sidecar yet: the wizard shows its default text.${l ? ` The nearest key that it has: ${l.path}, line ${l.from}.` : ''}`];
-    return whole ? [`   In the sidecar at ${span(l.from, l.to)}.`] : [`   In the sidecar at ${span(l.from, l.to)}:`, ...numberedLines(text, l.from, l.to).map(x => '   ' + x)];
+    const l = text !== null ? keyLines(text, path) : null;
+    if (!l?.exact) return [`   Not in the sidecar yet: the wizard shows its default text.${l ? ` The nearest key that it has: ${l.path}, line ${l.from}.` : text === null ? ' The model has no sidecar yet.' : ''}`];
+    return whole ? [`   In the sidecar at ${span(l.from, l.to)}.`] : [`   In the sidecar at ${span(l.from, l.to)}:`, ...numberedLines(text!, l.from, l.to).map(x => '   ' + x)];
   };
   if (w.parts.length) {
     out.push(`Picked in the preview (on ${w.page}):`);

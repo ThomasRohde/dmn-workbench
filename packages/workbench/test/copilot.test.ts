@@ -432,6 +432,13 @@ describe('the selection of the Wizard view for the assistant', () => {
     const short = contextText(getState(), { wizard: true });
     expect(short).toContain('```yaml');
     expect(short).toMatch(/“Loan” \(presentation\.title\)\n {3}In the sidecar at line \d+\./);
+    // a model with no sidecar: the preview shows the default texts, and the picks still go into the request
+    load('loan-pre-approval');
+    setState({ wizardPlace: { page: 'step 1 of 2, “Loan request”', parts: [{ path: 'steps[0].fields.amount.label', text: 'amount' }], route: ['Step 1 of 2: “Loan request”.'], cursor: null } });
+    const none = contextText(getState(), { wizard: true });
+    expect(none).toContain('Picked in the preview (on step 1 of 2, “Loan request”):\n“amount” (steps[0].fields.amount.label)\n   Not in the sidecar yet: the wizard shows its default text. The model has no sidecar yet.');
+    expect(none).toContain('How the preview got to this page:');
+    expect(contextText(getState(), { wizard: true, sidecarMap: true })).not.toContain('Picked in the preview');
   });
   it('get_selection has the page, the picked parts with their lines, and the key at the cursor', () => {
     loadPsd2();
