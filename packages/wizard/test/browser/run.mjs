@@ -174,6 +174,21 @@ const showIfFleetUrl = await build({ sidecarPath: resolve(out, 'nav/fleet-insura
   writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
 }
 const longFormUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-long.html');
+// A form with 40 steps: a model with 40 text inputs, one step for each
+{
+  const names = Array.from({ length: 40 }, (_, i) => `Input ${i + 1}`);
+  writeFileSync(
+    resolve(out, 'nav/forty.dmn'),
+    `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Forty" namespace="n">
+${names.map((name, i) => `  <inputData id="i${i}" name="${name}"><variable name="${name}" typeRef="string"/></inputData>`).join('\n')}
+  <decision id="d" name="All"><variable name="All" typeRef="string"/>
+${names.map((_, i) => `    <informationRequirement><requiredInput href="#i${i}"/></informationRequirement>`).join('\n')}
+    <literalExpression><text>${names.join(' + ')}</text></literalExpression></decision>
+</definitions>`,
+  );
+  writeFileSync(resolve(out, 'nav/forty.wizard.yaml'), yaml.stringify({ schemaVersion: 1, mode: 'form', title: 'Forty steps', model: { file: 'forty.dmn', decision: 'All' }, steps: names.map((input) => ({ input })) }));
+}
+const fortyUrl = await build({ sidecarPath: resolve(out, 'nav/forty.wizard.yaml') }, 'form-forty.html');
 // the same long form in the layouts focus and document
 const longLayoutUrl = async (layout) => {
   const data = yaml.parse(readFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), 'utf8'));
@@ -1007,6 +1022,18 @@ try {
       assert.equal(await p.evaluate(() => document.activeElement?.className), 'wz-narrow-nav');
       await noOverflow(p, 360);
     });
+    await step('form with 40 steps, 360px: the narrow button has one line that fills up, not 40 dots, and fits', async () => {
+      await p.goto(fortyUrl);
+      await p.locator('[data-action="start"]').click();
+      const button = p.locator('.wz-narrow-nav');
+      assert.equal(await button.locator('.wz-narrow-where').innerText(), 'Step 1 of 40');
+      assert.equal(await button.locator('.wz-narrow-bar.is-line > i').count(), 1);
+      const open = await button.locator('.wz-narrow-open').boundingBox();
+      const edge = await button.boundingBox();
+      assert.ok(open.x + open.width <= edge.x + edge.width, 'the label "Steps" is in the button');
+      await noOverflow(p, 360);
+      await shot(p, 'form-forty-360', false);
+    });
     await narrow.close();
   }
   await nav.goto(outlineChosenUrl);
@@ -1129,6 +1156,16 @@ try {
       await purpose.fill('Meeting with a customer\nin Paris');
       await purpose.press('Enter');
       assert.equal(await questionOf(p), 'purpose');
+      // a new width class draws the page again: the box keeps its text, the focus and the selected text
+      await purpose.evaluate((el) => el.setSelectionRange(0, 7));
+      for (const [width, cls] of [[900, 'm'], [1280, 'l']]) {
+        await p.setViewportSize({ width, height: 900 });
+        await p.locator(`.wz[data-w="${cls}"]`).waitFor();
+        assert.deepEqual(await p.evaluate(() => {
+          const el = document.activeElement;
+          return [el?.getAttribute('data-answer-box'), el?.value, el?.selectionStart, el?.selectionEnd];
+        }), ['text', 'Meeting with a customer\nin Paris\n', 0, 7]);
+      }
       await p.locator('[data-action="confirm"]').click();
       const result = await p.locator('.wz-result').innerText();
       assert.match(result, /Your claim needs the approval of your manager/);

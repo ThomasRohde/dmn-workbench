@@ -641,6 +641,8 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-narrow-bar > i { width: 6px; height: 6px; border-radius: 50%; background: var(--wz-n-300); }
 .wz-narrow-bar > i.is-done { background: var(--wz-sky-700); }
 .wz-narrow-bar > i.is-now { width: 14px; border-radius: 3px; background: var(--wz-sky-500); }
+.wz-narrow-bar.is-line { width: 64px; height: 6px; border-radius: 3px; background: var(--wz-n-300); overflow: hidden; }
+.wz-narrow-bar.is-line > i { display: block; height: 100%; border-radius: 0; }
 .wz-narrow-open { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--wz-accent-text); }
 .wz-narrow-open .wz-icon { transform: rotate(90deg); }
 .wz[data-w="xs"] .wz-drawer { inset: auto 0 0 0; width: 100%; max-width: 100%; height: auto; max-height: 85%; }

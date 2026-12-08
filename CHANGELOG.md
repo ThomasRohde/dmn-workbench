@@ -12,7 +12,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   width of the frame), not the width of the screen. In a wizard less than 480 pixels wide (Teams on a phone, the
   Teams meeting panel, a narrow SharePoint column), the step bar or the outline is one button above the card. It
   shows where the user is ("Amount · Step 1 of 6", or the part and the number of answers) and opens the outline
-  from the bottom. The route dialog of the focus layout also comes from the bottom there.
+  from the bottom; a form with more than 10 steps shows one line that fills up in place of a dot for each step.
+  The route dialog of the focus layout also comes from the bottom there.
 - **`look.fields`** (form mode): `columns` (default) puts short fields two in a row when the card is wide enough;
   a one-line text joins them from a card of 700 pixels. `single` gives each field a row of its own. The Look tab
   has it in the group Page.
