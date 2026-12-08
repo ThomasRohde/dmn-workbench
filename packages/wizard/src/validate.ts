@@ -418,11 +418,13 @@ function themeShape(look: Obj, c: Check) {
   }
   if (has(theme, 'font') && theme.font !== undefined) {
     const v = theme.font;
-    const list = Array.isArray(v) ? v : [v];
-    if (!list.length) c.error(`${p}.font`, '"font" is an empty list. Give one or more font names, or remove the key.');
+    // a text can have more names, split by commas: "Inter, Segoe UI"
+    const list: unknown[] = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : [v];
+    if (Array.isArray(v) && !v.length) c.error(`${p}.font`, '"font" is an empty list. Give one or more font names, or remove the key.');
     list.forEach((name, i) => {
       const at = Array.isArray(v) ? `${p}.font[${i}]` : `${p}.font`;
-      if (typeof name !== 'string' || !name.trim()) c.error(at, `A font name must be a text, but it is ${describe(name)}.`);
+      if (typeof name === 'string' && !name.trim()) c.error(at, 'A font name is empty. Remove the extra comma, or write a name.');
+      else if (typeof name !== 'string') c.error(at, `A font name must be a text, but it is ${describe(name)}.`);
       else {
         const problem = fontProblem(name.trim());
         if (problem) c.error(at, problem);

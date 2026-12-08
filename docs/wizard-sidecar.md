@@ -984,7 +984,7 @@ look:
     accent: "#2E7D4F"       # in quotes: in YAML, # starts a comment
     surface: white          # sand (default) | white
     corners: 12             # 0 to 16 pixels, default 8
-    font: [Segoe UI, Arial] # one name or a list
+    font: Segoe UI, Arial   # names split by commas, or a list
 ```
 
 | Key | What it does |
@@ -993,7 +993,7 @@ look:
 | `accent` | The colour of the main button, the links, the focus ring and the selected option, as `#RRGGBB` (or `#RGB`). The wizard makes the darker shade and the light tints from it, and a lighter text colour for dark mode. White text is on the main button, so the contrast of white on the accent must be 4.5 to 1 or more (WCAG AA). The check refuses a lighter colour and gives the contrast it found. |
 | `surface` | The page behind the card: `sand` (default, a warm light grey) or `white`. In dark mode, `white` makes the page the same colour as the card. |
 | `corners` | The radius of the card corners in pixels, a whole number from 0 (square) to 16. Default 8. Boxes, options and buttons get three quarters of it, fields and small controls half. |
-| `font` | A font name, or a list of font names, that the page uses before its default fonts (Inter, the system font). The file does not contain font files: the font must be on the computer of the user, else the next name or the default is used. A name can have letters, digits, spaces, hyphens and underscores. |
+| `font` | Font names, split by commas, or a list of font names, that the page uses before its default fonts (Inter, the system font). The file does not contain font files: the font must be on the computer of the user, else the next name or the default is used. A name can have letters, digits, spaces, hyphens and underscores. |
 | `density` | `compact` gives less room around the questions and the fields: lower options, buttons and fields, and smaller gaps. Good for a long form or for a user who knows the subject. Touch targets stay 36 pixels or more. |
 
 The built file has no style text that it makes while it runs: the page puts the colours, the corners and the font as CSS variables on the wizard when it starts, which the content security policy of the file allows. The page behind the wizard (`html` and `body`) follows the surface and the mode in the style of the file.

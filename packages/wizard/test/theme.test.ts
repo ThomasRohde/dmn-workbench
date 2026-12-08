@@ -91,6 +91,7 @@ describe('the classes and the variables of the root element', () => {
   it('puts the font names before the default fonts', () => {
     expect(themeVariables({ theme: { font: 'Segoe UI' } })['--wz-font']).toMatch(/^"Segoe UI", "Inter", system-ui, /);
     expect(themeVariables({ theme: { font: ['IBM Plex Sans', 'Arial'] } })['--wz-font']).toMatch(/^"IBM Plex Sans", "Arial", "Inter", /);
+    expect(themeVariables({ theme: { font: 'IBM Plex Sans, Arial' } })['--wz-font']).toMatch(/^"IBM Plex Sans", "Arial", "Inter", /);
   });
 });
 
@@ -135,6 +136,10 @@ describe('the check of look.theme and look.density', () => {
     expect(issues(form({ theme: { corners: '8px' } }))).toEqual([expect.stringMatching(/^error look\.theme\.corners: .* but it is the text "8px"\.$/)]);
     expect(issues(form({ theme: { font: ['Inter', 'Comic";x'] } }))).toEqual([expect.stringMatching(/^error look\.theme\.font\[1\]: "Comic";x" is not a font name/)]);
     expect(issues(form({ theme: { font: [] } }))).toEqual(['error look.theme.font: "font" is an empty list. Give one or more font names, or remove the key.']);
+    expect(issues(form({ theme: { font: 'Inter, Segoe UI' } }))).toEqual([]);
+    expect(issues(form({ theme: { font: 'Inter,,Arial' } }))).toEqual(['error look.theme.font: A font name is empty. Remove the extra comma, or write a name.']);
+    expect(issues(form({ theme: { font: ['Inter', 3] } }))).toEqual(['error look.theme.font[1]: A font name must be a text, but it is the number 3.']);
+    expect(issues(form({ theme: { font: 'Inter; color: red' } }))).toEqual([expect.stringMatching(/^error look\.theme\.font: "Inter; color: red" is not a font name/)]);
     expect(issues(form({ theme: 'dark' })).map((i) => i.split(':')[0])).toEqual(['error look.theme']);
     expect(issues(form({ theme: { colour: 'red' } }))).toEqual([expect.stringMatching(/^warning look\.theme\.colour: /)]);
   });

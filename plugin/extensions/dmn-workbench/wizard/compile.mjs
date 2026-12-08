@@ -17245,11 +17245,12 @@ function themeShape(look, c) {
   }
   if (has5(theme, "font") && theme.font !== void 0) {
     const v = theme.font;
-    const list2 = Array.isArray(v) ? v : [v];
-    if (!list2.length) c.error(`${p}.font`, '"font" is an empty list. Give one or more font names, or remove the key.');
+    const list2 = Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : [v];
+    if (Array.isArray(v) && !v.length) c.error(`${p}.font`, '"font" is an empty list. Give one or more font names, or remove the key.');
     list2.forEach((name, i) => {
       const at = Array.isArray(v) ? `${p}.font[${i}]` : `${p}.font`;
-      if (typeof name !== "string" || !name.trim()) c.error(at, `A font name must be a text, but it is ${describe2(name)}.`);
+      if (typeof name === "string" && !name.trim()) c.error(at, "A font name is empty. Remove the extra comma, or write a name.");
+      else if (typeof name !== "string") c.error(at, `A font name must be a text, but it is ${describe2(name)}.`);
       else {
         const problem = fontProblem(name.trim());
         if (problem) c.error(at, problem);

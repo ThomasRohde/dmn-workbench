@@ -70,14 +70,11 @@ export function accentProblem(text: string): string | null {
 /** A font name: letters, digits, spaces, hyphens and underscores. No quotes, so that the CSS stays safe. */
 const FONT_NAME = /^[\p{L}\p{N} _-]{1,64}$/u;
 
-/** The font names of `look.theme.font` (one text or a list), or null when there is none. */
+/** The font names of `look.theme.font` (a text with names split by commas, or a list), or null when there is none. */
 export function fontNames(font: unknown): string[] | null {
-  if (typeof font === 'string') return font.trim() ? [font.trim()] : null;
-  if (Array.isArray(font)) {
-    const names = font.filter((f): f is string => typeof f === 'string' && f.trim() !== '').map((f) => f.trim());
-    return names.length ? names : null;
-  }
-  return null;
+  const list = typeof font === 'string' ? font.split(',') : Array.isArray(font) ? font : [];
+  const names = list.filter((f): f is string => typeof f === 'string' && f.trim() !== '').map((f) => f.trim());
+  return names.length ? names : null;
 }
 
 export function fontProblem(name: string): string | null {
