@@ -8,6 +8,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The route outline of a guided wizard shows the answer that the model uses.** When the model asks the same
+  question again after an answer (for example, the travel claim example asks for the total again after 0 EUR),
+  the line of a closed part showed the first answer. Now it shows the later answer. The open part still has both
+  answers in their order: the first one is struck through, and a click on it goes back to it, as before. Answers
+  to the same question about different loop items or designs never replace each other.
 - **"Show it" in a narrow Wizard view.** When the preview and the sidecar take turns (a narrow view), a key of
   another page (from the cursor of the sidecar, or from `select {sidecarPath}` of the assistant) gave its note
   with *Show it* in the hidden preview. Now the note is in the pane on the screen. *Show it* (and "Show in the
