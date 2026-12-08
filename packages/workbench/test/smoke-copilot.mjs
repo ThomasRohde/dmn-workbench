@@ -418,7 +418,7 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
   await page.waitForSelector('.wv-src [data-action="improve-wording"]');
   const part = await page.getAttribute('.wv-src[data-from="sidecar"] [data-action="improve-wording"]', 'aria-label');
   ask = await sent(() => page.click('.wv-src[data-from="sidecar"] [data-action="improve-wording"]'));
-  check('each part of the wizard page has "Improve this wording"', /^Improve this wording: /.test(part) && /One part of the wizard: /.test(ask.prompt) && /in the sidecar at: /.test(ask.prompt) && /its value now: /.test(ask.prompt) && /How to work on the wizard/.test(ask.prompt), ask.prompt.slice(0, 400));
+  check('each part of the wizard page has "Improve this wording"', /^Improve this wording: /.test(part) && /One part of the wizard: /.test(ask.prompt) && /Sidecar path: /.test(ask.prompt) && /How to work on the wizard/.test(ask.prompt), ask.prompt.slice(0, 400));
   await closePanel();
   before = await st();
   await page.click('.sc-editor .cm-content');

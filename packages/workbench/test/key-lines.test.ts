@@ -1,0 +1,44 @@
+/** The lines of one key of the sidecar: the Wizard view marks them for a picked part, and a request gets them. */
+import { describe, expect, it } from 'vitest';
+import { keyLines, numberedLines } from '../src/wizard/key-lines';
+
+const TEXT = [
+  'schemaVersion: 1',            // 1
+  'questions:',                  // 2
+  '  amount:',                   // 3
+  '    title: How much?',        // 4
+  '    help: >-',                // 5
+  '      The amount in EUR,',    // 6
+  '      without fees.',         // 7
+  '    choices:',                // 8
+  '      low: { label: Low }',   // 9
+  '      "high.value": High',    // 10
+  '',                            // 11
+  'steps:',                      // 12
+  '  - title: First',            // 13
+  '    fields:',                 // 14
+  '      age: { label: Age }',   // 15
+  '  - title: Second',           // 16
+].join('\n');
+
+describe('keyLines', () => {
+  it('gives the lines of a key with its whole value', () => {
+    expect(keyLines(TEXT, 'questions.amount.help')).toEqual({ path: 'questions.amount.help', exact: true, from: 5, to: 7 });
+    expect(keyLines(TEXT, 'questions.amount')).toEqual({ path: 'questions.amount', exact: true, from: 3, to: 10 });
+    expect(keyLines(TEXT, 'questions.amount.title')).toMatchObject({ from: 4, to: 4, exact: true });
+  });
+  it('finds list places and keys with a dot', () => {
+    expect(keyLines(TEXT, 'steps[1]')).toMatchObject({ from: 16, to: 16, exact: true });
+    expect(keyLines(TEXT, 'steps[0].fields.age.label')).toMatchObject({ from: 15, to: 15, exact: true });
+    expect(keyLines(TEXT, 'questions.amount.choices.high.value')).toMatchObject({ path: 'questions.amount.choices.high.value', from: 10, exact: true });
+  });
+  it('gives the nearest key around a key that the text does not have', () => {
+    expect(keyLines(TEXT, 'questions.amount.why.matters')).toEqual({ path: 'questions.amount', exact: false, from: 3, to: 10 });
+    expect(keyLines(TEXT, 'labels.back')).toBeNull();
+    expect(keyLines('a: [', 'a')).toBeNull();
+  });
+  it('numbers the lines', () => {
+    expect(numberedLines(TEXT, 4, 5)).toEqual(['    4      title: How much?', '    5      help: >-']);
+    expect(numberedLines(TEXT, 1, 16, 2)).toEqual(['    1  schemaVersion: 1', '    2  questions:', '      (14 more lines)']);
+  });
+});

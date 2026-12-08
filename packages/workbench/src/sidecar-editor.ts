@@ -24,6 +24,8 @@ export interface SidecarEditorOptions {
   onChange(text: string): void;
   /** The cursor moved (also by typing). */
   onCursor?(pos: number): void;
+  /** A right click in the text, at `pos`. True when the caller opened its own menu. Shift and a right click give the menu of the browser. */
+  onContextMenu?(pos: number, event: MouseEvent): boolean;
   suggest(text: string, pos: number): Suggestions | null;
   help(text: string, pos: number): KeyHelp | null;
   onUndo(): void;
@@ -38,6 +40,11 @@ export interface SidecarEditor {
   setRefs(marks: RefMark[]): void;
   /** Show a place and put the cursor there (1-based line and column). */
   jump(line: number, column?: number): void;
+  /**
+   * Mark lines (1-based, both included) for the parts picked in the preview, and scroll the first one
+   * into view when `scroll` is true. The cursor and the focus stay where they are. An empty list removes the marks.
+   */
+  markLines(ranges: { from: number; to: number }[], scroll?: boolean): void;
   destroy(): void;
 }
 
@@ -60,6 +67,16 @@ const refField = StateField.define<DecorationSet>({
   provide: f => EditorView.decorations.from(f),
 });
 const refMark = Decoration.mark({ class: 'sc-ref', attributes: { title: 'A name from the model' } });
+const setLineMarks = StateEffect.define<DecorationSet>();
+const lineField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, tr) {
+    for (const e of tr.effects) if (e.is(setLineMarks)) return e.value;
+    return marks.map(tr.changes);
+  },
+  provide: f => EditorView.decorations.from(f),
+});
+const pickedLine = Decoration.line({ class: 'sc-picked' });
 
 /** The end of the key or value that starts at `from` on its line. */
 function tokenEnd(line: string, from: number): number {
@@ -142,6 +159,7 @@ export function createSidecarEditor(opts: SidecarEditorOptions): SidecarEditor {
     yaml(),
     syntaxHighlighting(yamlClasses),
     refField,
+    lineField,
     autocompletion({ override: [source], activateOnTyping: true, icons: false, defaultKeymap: true, maxRenderedOptions: 60 }),
     hover,
     keymap.of([...closeBracketsKeymap, ...completionKeymap, ...defaultKeymap]),
@@ -150,6 +168,15 @@ export function createSidecarEditor(opts: SidecarEditorOptions): SidecarEditor {
     EditorState.readOnly.of(!!opts.readOnly),
     EditorView.editable.of(!opts.readOnly),
     EditorView.contentAttributes.of({ 'aria-label': 'Wizard sidecar, YAML', ...(opts.readOnly && { 'aria-readonly': 'true', tabindex: '0' }), spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
+    EditorView.domEventHandlers({
+      contextmenu(event, view) {
+        if (event.shiftKey || !opts.onContextMenu) return false;
+        const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        if (pos === null || !opts.onContextMenu(pos, event)) return false;
+        event.preventDefault();
+        return true;
+      },
+    }),
     EditorView.updateListener.of(u => {
       if (u.docChanged && !u.transactions.some(tr => tr.annotation(external))) opts.onChange(u.state.doc.toString());
       if (u.selectionSet || u.docChanged || u.focusChanged) opts.onCursor?.(u.state.selection.main.head);
@@ -206,6 +233,14 @@ export function createSidecarEditor(opts: SidecarEditorOptions): SidecarEditor {
       const { pos } = place(line, column);
       view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
       view.focus();
+    },
+    markLines(ranges, scroll = false) {
+      const doc = view.state.doc;
+      const starts = new Set<number>();
+      for (const r of ranges) for (let n = Math.max(1, r.from); n <= Math.min(r.to, doc.lines); n++) starts.add(doc.line(n).from);
+      const set = Decoration.set([...starts].sort((a, b) => a - b).map(at => pickedLine.range(at)));
+      const first = ranges.length && ranges[0].from <= doc.lines ? doc.line(Math.max(1, ranges[0].from)).from : null;
+      view.dispatch({ effects: [setLineMarks.of(set), ...(scroll && first !== null ? [EditorView.scrollIntoView(first, { y: 'nearest', yMargin: 48 })] : [])] });
     },
     destroy() { view.destroy(); },
   };

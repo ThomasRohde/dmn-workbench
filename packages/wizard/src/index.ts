@@ -12,8 +12,8 @@ export * from './types';
 // Read and check a sidecar
 export { loadSidecar, parseSidecarYaml, validateWizard, formatProblems, hasErrors, applySidecarOverrides, overridesProblem } from './sidecar';
 export type { LoadedSidecar, ValidateInput, ValidatedWizard } from './sidecar';
-export { validateSidecarShape, checkSidecarAgainstModel, fieldNameProblem } from './validate';
-export type { ModelSource, Positions, ShapeResult } from './validate';
+export { validateSidecarShape, checkSidecarAgainstModel, fieldNameProblem, findRoutes, ROUTE_FIND_LIMIT } from './validate';
+export type { ModelSource, Positions, ShapeResult, FoundRoute } from './validate';
 
 // Imported models
 export { engineWithImports, importsByNamespace, importedTypes } from './imports';

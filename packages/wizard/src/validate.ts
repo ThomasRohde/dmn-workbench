@@ -19,7 +19,7 @@ import {
   type Sidecar,
   type WizardMode,
 } from './types';
-import type { Evaluate, Intake } from './runtime';
+import type { AnswerEvent, Evaluate, Intake } from './runtime';
 import { RESERVED_NAMES, applyBinding, assembleOptions, checkAsk, createGuidedEvaluator, isDateValue, readGuidedResult, resolveBinding, terminalActions, type Answer } from './runtime';
 import { buildFormPlan, fieldNames, ownerOf, sectionFieldOf, type FormField, type FormPart } from './form';
 import { BLOCK_KEYS, BLOCK_KINDS, NOTE_TONES, kindsOf } from './blocks';
@@ -1236,6 +1236,71 @@ function walkRoutes(s: GuidedSidecar, evaluate: Evaluate, c: Check) {
       if (seen.has(key)) continue;
       seen.add(key);
       queue.push({ input: next, answers: [...answers, `"${o.label}" ("${q.key}")`] });
+    }
+  }
+}
+
+/** A way from the start to a place of a guided wizard: the answer log to replay, and the labels of its answers. */
+export interface FoundRoute { events: AnswerEvent[]; labels: string[] }
+
+/** The largest number of evaluations of `findRoutes`. It runs on demand, not after each change, so it may look further than the route walk. */
+export const ROUTE_FIND_LIMIT = 1500;
+
+/**
+ * The shortest ways that a breadth-first walk finds to the questions, the checks and the results of a
+ * guided wizard, by the keys `q:<question key>`, `g:<gate ID>` and `a:<action>`. It gives each option as the
+ * answer, as the route walk of the check does. A first, quick walk tries each question once; a second walk
+ * tries each new state of the answers, up to `limit` evaluations. With `want`, it stops as soon as it finds
+ * that place. A place that it does not find needs answers that the walk did not try (a typed value), or
+ * more evaluations.
+ */
+export function findRoutes(s: GuidedSidecar, evaluate: Evaluate, limit = ROUTE_FIND_LIMIT, want?: string): Map<string, FoundRoute> {
+  const found = new Map<string, FoundRoute>();
+  walkFor(s, evaluate, found, limit, want, true);
+  if (!want || !found.has(want)) walkFor(s, evaluate, found, limit, want, false);
+  return found;
+}
+
+function walkFor(s: GuidedSidecar, evaluate: Evaluate, found: Map<string, FoundRoute>, limit: number, want: string | undefined, quick: boolean) {
+  interface Node { input: Intake; events: AnswerEvent[]; labels: string[] }
+  const note = (key: string, n: Node) => { if (!found.has(key)) found.set(key, { events: n.events, labels: n.labels }); };
+  const start = JSON.parse(JSON.stringify(s.replay.initial)) as Intake;
+  const queue: Node[] = [{ input: start, events: [], labels: [] }];
+  const seen = new Set<string>([JSON.stringify(start)]);
+  const expanded = new Set<string>();
+  for (let at = 0; at < queue.length && at < limit && !(want && found.has(want)); at++) {
+    const n = queue[at];
+    const out = evaluate(JSON.parse(JSON.stringify(n.input)));
+    const read = out.problem ? undefined : readGuidedResult(out.value, s);
+    if (!read?.result) continue;
+    const q = read.result.question;
+    if (!q) { note(`a:${read.result.action}`, n); continue; }
+    if (n.events.length && checkAsk(read.result, s, n.input)) continue;
+    note(`q:${q.key}`, n);
+    if (q.gateId) note(`g:${q.gateId}`, n);
+    // a question that comes again on one route (a loop: "add another design?") is tried 3 times at most;
+    // the quick walk tries each question only once for each time that it comes on a route
+    const id = JSON.stringify([q.key, q.candidateId, q.gateId]);
+    const again = n.events.filter((e) => JSON.stringify(e.question) === id).length;
+    if (again >= 3 || (quick && expanded.has(`${id}#${again}`))) continue;
+    expanded.add(`${id}#${again}`);
+    const def = s.questions[q.key];
+    const tries: { answer: Answer; label: string }[] = [
+      ...typedSamples(def).map((value) => ({ answer: { value }, label: String(value) })),
+      ...assembleOptions(s, q, n.input).options.map((o) => ({ answer: def.control === 'multiple-or-exclusive' && o.source === 'dynamic' ? [o.id] : o.id, label: o.label })),
+    ];
+    for (const t of tries) {
+      let next: Intake;
+      try {
+        const { bind, value } = resolveBinding(def, t.answer);
+        next = applyBinding(n.input, bind, value, q);
+      } catch {
+        continue;
+      }
+      const key = JSON.stringify(next);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      queue.push({ input: next, events: [...n.events, { question: [q.key, q.candidateId, q.gateId], answer: t.answer }], labels: [...n.labels, t.label] });
     }
   }
 }

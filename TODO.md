@@ -62,6 +62,21 @@ host page from a small server of the plugin, and the page follows changes of the
 
 ## Now
 
+**Wizard preview and sidecar text find each other** (8 December 2026): Thomas approved option B of
+https://claude.ai/artifact/67iYcyRswxJ3qwGXWe6hAu with changes (no top bar, no "What Copilot gets" panel;
+a tool bar on the selection; 2 PRs, then version 1.13.0). Thomas: the selection and a test of the wizard
+must not conflict, so the cursor of the sidecar only marks the part and never changes the answers.
+
+1. Done in this PR: path marks in the preview (`@dmn-workbench/wizard/marks`), click and Alt/Shift click,
+   the tool bar (Improve, Shorter, Ask…, Copy reference, Add to the sidecar), right click menus,
+   "Follow the cursor" with "Show it" and example routes (`findRoutes`), "Back to my answers".
+2. Next PR: requests and agent tools about the selection on all hosts: `get_selection` gives the picked
+   parts, `select {sidecarPath}`, `get_wizard_sidecar {path, lines}`, the Ask context without the cut of
+   the whole sidecar, the chat hosts tell the model the selection.
+3. Later: the form result page from the cursor (a test case with that result); the choices of a form field
+   (`fields.<key>.choices.<value>`) as parts of their own.
+
+
 **Richer wizard look and sidecar** (7 December 2026): Thomas approved the design (option B, "building
 blocks": https://claude.ai/artifact/YUr4RUQs6y51Nn5WrEtUf5) with all recommendations. Greenfield: an
 old key may change or go when the new design is cleaner. Five phases, one minor release for each.

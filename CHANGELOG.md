@@ -6,6 +6,25 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Find a part of the wizard preview in the sidecar, and back.** Click a text in the preview of the
+  Wizard view: the sidecar marks the lines of its key, and a small tool bar opens above the text. Hold Alt
+  to pick an answer or a button (a plain click still answers), and Shift to pick more than one part. The
+  tool bar shows the line and the key, and has **Improve**, **Shorter** and **Ask…** for the assistant: the
+  request gets the text on the screen, the key and the lines of each part, and the answers that lead to the
+  page. **⋯** has **Copy reference** and **Add to the sidecar** (for a text that has no key yet). A right
+  click opens the same tools, in the preview and in the sidecar text.
+- **The preview follows the cursor of the sidecar.** With "Follow the cursor" on (the default), the preview
+  marks the part of the key at the cursor. It never changes your answers or the page: a test of the wizard
+  in the preview goes on as before. When the page does not show the key, **Show it** goes to a page that
+  shows it, on your route or on an example route that the workbench finds. "Back to my answers" brings your
+  answers back.
+
+### Not changed
+
+- The built HTML file is the same as before: the marks are only in the preview of the workbench.
+
 ## [1.12.0] - 2026-12-08
 
 Codex and the ChatGPT desktop app install the plugin from GitHub, as Copilot and Claude do.
