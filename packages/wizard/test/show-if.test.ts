@@ -210,6 +210,19 @@ describe('showIf on a field and a block', () => {
     expect([...w.hidden()]).toEqual(['Applicant.age']);
   });
 
+  it('reads a big number of a choice of numbers as a number', () => {
+    const from = '<itemComponent id="t_applicant_income" name="monthly income"><typeRef>number</typeRef>';
+    expect(LOAN_DMN).toContain(from);
+    const xml = LOAN_DMN.replace(from, `${from}<allowedValues><text>1000, 9007199254740993</text></allowedValues>`);
+    const w = new FormWizard(api, api.parseDmn(xml).model!, { steps: [{ input: 'Applicant', fields: { age: { showIf: 'monthly income > 2000' } } }] });
+    const income = w.plan.steps[0].parts[0].root.children.find((c) => c.name === 'monthly income')!;
+    expect(income.kind).toBe('choice');
+    w.setValue('Applicant', ['monthly income'], income.choices![1].value);
+    expect([...w.hidden()]).toEqual([]);
+    w.setValue('Applicant', ['monthly income'], income.choices![0].value);
+    expect([...w.hidden()]).toEqual(['Applicant.age']);
+  });
+
   it('value.showIf on one page of a split input hides each page of it', () => {
     const w = new FormWizard(api, loan(), {
       steps: [
