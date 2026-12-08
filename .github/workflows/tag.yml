@@ -1,9 +1,19 @@
 name: Tag a new version
 
-# When the checks of `main` pass and the version of the repository has no tag yet, this workflow makes the tag
-# (for example v1.3.0) on that commit and starts the release for it. So a merged version pull request is all
-# that a release needs. Nothing happens when the version has its tag already.
+# When the version of the repository has no tag yet, this workflow makes the tag (for example v1.3.0) on the
+# newest commit of `main` and starts the release for it. So a merged version pull request is all that a release
+# needs. Nothing happens when the version has its tag already.
+#
+# Two ways, the first one that can:
+# - At once after the push to `main` (the merge of the pull request), when the pull request had the same files
+#   (the same tree) and its CI passed. CI then does not run a second time on the same files before the release:
+#   that saves about 8 minutes. CI on `main` still runs, after the release has started.
+# - Else when CI of `main` passes, as before. For example: the pull request was behind `main` at the merge.
 on:
+  push:
+    branches: [main]
+    # a version pull request changes the version in package.json
+    paths: [package.json]
   workflow_run:
     workflows: [CI]
     types: [completed]
@@ -12,19 +22,21 @@ on:
 permissions:
   contents: write
   actions: write
+  # to find the merged pull request of a commit (the push way)
+  pull-requests: read
 
 concurrency: tag-a-new-version
 
 jobs:
   tag:
     name: Make the tag and start the release
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    if: github.event_name == 'push' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event_name == 'push' && github.sha || github.event.workflow_run.head_sha }}
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -49,6 +61,19 @@ jobs:
           fi
           # the commit must still be the newest of main: an older commit does not get the tag
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$HEAD_SHA" ]; then echo "new=no" >> "$GITHUB_OUTPUT"; echo "main has a newer commit."; exit 0; fi
+          # At the push: only when the merged pull request had the same files and its CI passed. Else CI of main decides.
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            wait_for_ci() { echo "new=no" >> "$GITHUB_OUTPUT"; echo "$1 The tag waits for CI of main."; exit 0; }
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0] // empty | "\(.number) \(.head.sha)"') || wait_for_ci "The pull requests of this commit cannot be read."
+            pr_number=${pr%% *}; pr_head=${pr#* }
+            if [ -z "$pr" ] || [ -z "$pr_head" ]; then wait_for_ci "No merged pull request for this commit."; fi
+            tree() { gh api "repos/$GITHUB_REPOSITORY/git/commits/$1" --jq .tree.sha; }
+            if [ "$(tree "$HEAD_SHA")" != "$(tree "$pr_head")" ]; then wait_for_ci "Pull request #$pr_number had other files than main has now."; fi
+            # the query narrows the list; the filter makes sure of the commit and the conclusion
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$pr_head&event=pull_request&status=success&per_page=100" --jq "[.workflow_runs[] | select(.head_sha == \"$pr_head\" and .event == \"pull_request\" and .conclusion == \"success\")] | length" 2>/dev/null || echo 0)
+            if [ "$passed" = "0" ]; then wait_for_ci "CI of pull request #$pr_number did not pass on its last commit."; fi
+            echo "Pull request #$pr_number had the same files, and its CI passed."
+          fi
           echo "new=yes" >> "$GITHUB_OUTPUT"
           echo "start=yes" >> "$GITHUB_OUTPUT"
         shell: bash
@@ -71,4 +96,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run release.yml --ref "${{ steps.version.outputs.tag }}"
     env:
-      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_SHA: ${{ github.event_name == 'push' && github.sha || github.event.workflow_run.head_sha }}
