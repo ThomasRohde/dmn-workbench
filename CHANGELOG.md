@@ -6,6 +6,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-08
+
+Codex and the ChatGPT desktop app install the plugin from GitHub, as Copilot and Claude do.
+
 ### Added
 
 - **Install the Codex plugin from GitHub.** The repository is now a Codex plugin marketplace too:
