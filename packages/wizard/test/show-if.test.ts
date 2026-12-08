@@ -45,7 +45,7 @@ describe('showIf on a field and a block', () => {
     expect([...w.hidden()]).toEqual([FormWizard.blockKey(0, 0)]);
     w.setValue('Applicant', ['employment'], 'Student');
     // a hidden field reads as null for each condition, also for one above it: the age reads the credit score
-    expect([...w.hidden()]).toEqual(['Applicant.credit score', 'Applicant.age']);
+    expect([...w.hidden()]).toEqual(['Applicant.age', 'Applicant.credit score']);
     // the value that the user typed stays, for when the field shows again
     expect(w.getValue('Applicant', ['credit score'])).toBe(700);
   });
@@ -141,10 +141,43 @@ describe('showIf on a field and a block', () => {
     w.setValue('Applicant', [], applicant);
     expect([...w.hidden()]).toEqual([]);
     w.setValue('Loan request', ['amount'], 50000);
-    expect([...w.hidden()]).toEqual(['Applicant', 'Applicant.age']);
+    // the hidden input reads as null, so the section is hidden too
+    expect([...w.hidden()]).toEqual(['Applicant', FormWizard.blockKey(1, 0), 'Applicant.age']);
     expect(() => w.engineValues()).not.toThrow();
     expect(() => w.stepSummary(1)).not.toThrow();
     expect(w.engineValues()).not.toHaveProperty('Applicant');
+  });
+
+  it('a field shows again when the field that its condition reads is hidden (the order does not matter)', () => {
+    const w = new FormWizard(api, loan(), { steps: [{ input: 'Applicant', fields: { age: { showIf: 'credit score = null' }, 'credit score': { showIf: 'false' } } }] });
+    w.setValue('Applicant', [], applicant);
+    expect([...w.hidden()]).toEqual(['Applicant.credit score']);
+    expect(w.engineValues().Applicant).toMatchObject({ age: 30 });
+    // the same in sections, in the other order
+    const v = new FormWizard(api, loan(), {
+      steps: [{ input: 'Applicant', fields: { age: { showIf: 'credit score = null' }, 'credit score': { showIf: 'false' } }, blocks: [{ section: 'Score', fields: ['credit score'] }, { section: 'Age', fields: ['age'] }] }],
+    });
+    v.setValue('Applicant', [], applicant);
+    expect([...v.hidden()]).toEqual(['Applicant.credit score']);
+  });
+
+  it('conditions that read each other in a loop end, and hide both fields', () => {
+    const w = new FormWizard(api, loan(), { steps: [{ input: 'Applicant', fields: { age: { showIf: 'credit score = null' }, 'credit score': { showIf: 'age = null' } } }] });
+    w.setValue('Applicant', [], applicant);
+    expect([...w.hidden()].sort()).toEqual(['Applicant.age', 'Applicant.credit score']);
+  });
+
+  it('a hidden input reads as null; an input with no answer has its fields', () => {
+    const w = new FormWizard(api, loan(), {
+      steps: [
+        { input: 'Applicant', fields: { value: { showIf: 'false' } } },
+        { input: 'Loan request', fields: { amount: { showIf: 'Applicant != null' }, rate: { showIf: 'Applicant.age = null' } } },
+      ],
+    });
+    w.setValue('Applicant', [], applicant);
+    expect([...w.hidden()]).toEqual(['Applicant', 'Loan request.amount']);
+    const v = new FormWizard(api, loan(), { steps: [{ input: 'Applicant' }, { input: 'Loan request', fields: { amount: { showIf: 'Applicant != null' } } }] });
+    expect([...v.hidden()]).toEqual([]);
   });
 
   it('a condition can name a field that has no answer yet', () => {

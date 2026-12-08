@@ -640,108 +640,125 @@ export class FormWizard {
 
   private findHidden(): { fields: { input: string; segments: Segment[] }[]; keys: Set<string> } {
     if (this.hiddenFor?.values === this.values) return this.hiddenFor;
-    const fields: { input: string; segments: Segment[] }[] = [];
-    const keys = new Set<string>();
+    type Found = { fields: { input: string; segments: Segment[] }[]; keys: Set<string> };
+    let found: Found = { fields: [], keys: new Set<string>() };
     const evaluate = this.engine.evaluateFeel;
     if (evaluate && hasConditions(this.plan)) {
-      // The answers that the conditions read. A hidden field is null here.
-      const view = JSON.parse(JSON.stringify(this.values)) as Record<string, unknown>;
-      const at = (input: string, segments: Segment[]) => {
-        let v: unknown = has(view, input) ? view[input] : undefined;
-        for (const x of segments) v = Array.isArray(v) && typeof x === 'number' ? v[x] : isObj(v) && typeof x === 'string' && has(v, x) ? v[x] : undefined;
-        return v;
-      };
-      const hide = (input: string, segments: Segment[]) => {
-        const label = FormWizard.engineLabel(input, segments);
-        if (keys.has(label)) return;
-        fields.push({ input, segments });
-        keys.add(label);
-        const parent = segments.length ? at(input, segments.slice(0, -1)) : view;
-        const last = segments.length ? segments[segments.length - 1] : input;
-        if (Array.isArray(parent) && typeof last === 'number') parent[last] = null;
-        else if (isObj(parent) && typeof last === 'string' && has(parent, last)) parent[last] = null;
-      };
-      /** A place whose fields are names in a condition: the input of the field, and the item of a list. */
-      type Scope = { field: FormField; input: string; segments: Segment[] };
-      const shows = (text: string, scopes: Scope[]): boolean => {
-        const context: Record<string, unknown> = {};
-        const put = (target: Record<string, unknown>, key: string, value: unknown) => Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
-        for (const p of this.plan.inputs) {
-          const value = withAllFields(p.root, typedValue(p.root, view[p.input]));
-          // an input of an imported model: `rates.Customer` is the field Customer of rates
-          const dot = p.input.indexOf('.');
-          if (dot > 0) {
-            const ns = p.input.slice(0, dot);
-            const box = isObj(context[ns]) ? (context[ns] as Record<string, unknown>) : {};
-            put(box, p.input.slice(dot + 1), value);
-            put(context, ns, box);
-          } else put(context, p.input, value);
-        }
-        // the fields of the input and of the item are names too; the nearest wins
-        for (const sc of scopes) {
-          const v = withAllFields(sc.field, typedValue(sc.field, at(sc.input, sc.segments)));
-          if (isObj(v)) for (const k of Object.keys(v)) put(context, k, v[k]);
-        }
-        try {
-          return evaluate.call(this.engine, text, context).value === true;
-        } catch {
-          return false;
-        }
-      };
-      const walk = (input: string, f: FormField, segments: Segment[], scopes: Scope[]) => {
-        if (keys.has(FormWizard.engineLabel(input, segments))) return;
-        if (f.showIf && !shows(f.showIf, scopes)) return hide(input, segments);
-        if (f.list) {
-          const items = at(input, segments);
-          if (!Array.isArray(items) || f.kind !== 'group') return;
-          const item: FormField = { ...f, list: false };
-          items.forEach((_, i) => {
-            const own = [...scopes, { field: item, input, segments: [...segments, i] }];
-            for (const c of f.children) walk(input, c, [...segments, i, c.name], own);
+      const put = (target: Record<string, unknown>, key: string, value: unknown) => Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+      /** One pass over all conditions. It reads the answers with each place that the last pass hid as null. */
+      const pass = (last: Found): Found => {
+        const fields: Found['fields'] = [];
+        const keys = new Set<string>();
+        const view = JSON.parse(JSON.stringify(this.values)) as Record<string, unknown>;
+        for (const { input, segments } of last.fields) markGone(view, [input, ...segments]);
+        const at = (input: string, segments: Segment[]) => {
+          let v: unknown = has(view, input) ? view[input] : undefined;
+          for (const x of segments) v = Array.isArray(v) && typeof x === 'number' ? v[x] : isObj(v) && typeof x === 'string' && has(v, x) ? v[x] : undefined;
+          return v;
+        };
+        const hide = (input: string, segments: Segment[]) => {
+          const label = FormWizard.engineLabel(input, segments);
+          if (keys.has(label)) return;
+          fields.push({ input, segments });
+          keys.add(label);
+        };
+        /** A place whose fields are names in a condition: the input of the field, and the item of a list. */
+        type Scope = { field: FormField; input: string; segments: Segment[] };
+        const shows = (text: string, scopes: Scope[]): boolean => {
+          const context: Record<string, unknown> = {};
+          for (const p of this.plan.inputs) {
+            const value = conditionValue(p.root, view[p.input]);
+            // an input of an imported model: `rates.Customer` is the field Customer of rates
+            const dot = p.input.indexOf('.');
+            if (dot > 0) {
+              const ns = p.input.slice(0, dot);
+              const box = isObj(context[ns]) ? (context[ns] as Record<string, unknown>) : {};
+              put(box, p.input.slice(dot + 1), value);
+              put(context, ns, box);
+            } else put(context, p.input, value);
+          }
+          // the fields of the input and of the item are names too; the nearest wins
+          for (const sc of scopes) {
+            const raw = at(sc.input, sc.segments);
+            const v = conditionValue(sc.field, raw === GONE ? null : raw);
+            if (isObj(v)) for (const k of Object.keys(v)) put(context, k, v[k]);
+          }
+          try {
+            return evaluate.call(this.engine, text, context).value === true;
+          } catch {
+            return false;
+          }
+        };
+        const walk = (input: string, f: FormField, segments: Segment[], scopes: Scope[]) => {
+          if (keys.has(FormWizard.engineLabel(input, segments))) return;
+          if (f.showIf && !shows(f.showIf, scopes)) return hide(input, segments);
+          if (f.list) {
+            const items = at(input, segments);
+            if (!Array.isArray(items) || f.kind !== 'group') return;
+            const item: FormField = { ...f, list: false };
+            items.forEach((_, i) => {
+              const own = [...scopes, { field: item, input, segments: [...segments, i] }];
+              for (const c of f.children) walk(input, c, [...segments, i, c.name], own);
+            });
+          } else if (f.kind === 'group') for (const c of f.children) walk(input, c, [...segments, c.name], scopes);
+        };
+        const inputScope = (part: FormPart): Scope[] => (part.root.kind === 'group' && !part.root.list ? [{ field: part.root, input: part.input, segments: [] }] : []);
+        this.plan.steps.forEach((step, si) => {
+          const placed = new Set<string>();
+          const one = step.parts.length === 1 ? step.parts[0] : null;
+          // the showIf of an input with fields (`value.showIf`) first: it hides the fields in sections too
+          for (const part of step.parts) {
+            const r = part.root;
+            if (r.kind === 'group' && !r.list && r.showIf && !keys.has(part.input) && !shows(r.showIf, [])) hide(part.input, []);
+          }
+          (step.blocks ?? []).forEach((b, bi) => {
+            const key = FormWizard.blockKey(si, bi);
+            const off = !!b.showIf && !shows(b.showIf, one ? inputScope(one) : []);
+            if (off) keys.add(key);
+            if (b.kind !== 'section') return;
+            for (const sf of b.fields) {
+              placed.add(`${sf.input}\u0000${sf.segments.join('.')}`);
+              const part = step.parts.find((p) => p.input === sf.input);
+              // a field of a hidden input: its place in the section is hidden too (the input is masked as a whole)
+              if (sf.segments.length && keys.has(sf.input)) keys.add(FormWizard.engineLabel(sf.input, sf.segments));
+              else if (off) hide(sf.input, sf.segments);
+              else if (part) walk(sf.input, sf.field, sf.segments, inputScope(part));
+            }
           });
-        } else if (f.kind === 'group') for (const c of f.children) walk(input, c, [...segments, c.name], scopes);
-      };
-      const inputScope = (part: FormPart): Scope[] => (part.root.kind === 'group' && !part.root.list ? [{ field: part.root, input: part.input, segments: [] }] : []);
-      const pass = () => this.plan.steps.forEach((step, si) => {
-        const placed = new Set<string>();
-        const one = step.parts.length === 1 ? step.parts[0] : null;
-        // the showIf of an input with fields (`value.showIf`) first: it hides the fields in sections too
-        for (const part of step.parts) {
-          const r = part.root;
-          if (r.kind === 'group' && !r.list && r.showIf && !keys.has(part.input) && !shows(r.showIf, [])) hide(part.input, []);
-        }
-        (step.blocks ?? []).forEach((b, bi) => {
-          const key = FormWizard.blockKey(si, bi);
-          const off = keys.has(key) || (!!b.showIf && !shows(b.showIf, one ? inputScope(one) : []));
-          if (off) keys.add(key);
-          if (b.kind !== 'section') return;
-          for (const sf of b.fields) {
-            placed.add(`${sf.input}\u0000${sf.segments.join('.')}`);
-            const part = step.parts.find((p) => p.input === sf.input);
-            // a field of a hidden input: its place in the section is hidden too (the input is masked as a whole)
-            if (sf.segments.length && keys.has(sf.input)) keys.add(FormWizard.engineLabel(sf.input, sf.segments));
-            else if (off) hide(sf.input, sf.segments);
-            else if (part) walk(sf.input, sf.field, sf.segments, inputScope(part));
+          for (const part of step.parts) {
+            if (placed.has(`${part.input}\u0000`)) continue;
+            const r = part.root;
+            if (r.kind === 'group' && !r.list) {
+              if (keys.has(part.input)) continue;
+              for (const c of r.children) if ((!part.only || part.only.includes(c.name)) && !placed.has(`${part.input}\u0000${c.name}`)) walk(part.input, c, [c.name], inputScope(part));
+            } else walk(part.input, r, [], []);
           }
         });
-        for (const part of step.parts) {
-          if (placed.has(`${part.input}\u0000`)) continue;
-          const r = part.root;
-          if (r.kind === 'group' && !r.list) {
-            if (keys.has(part.input)) continue;
-            for (const c of r.children) if ((!part.only || part.only.includes(c.name)) && !placed.has(`${part.input}\u0000${c.name}`)) walk(part.input, c, [c.name], inputScope(part));
-          } else walk(part.input, r, [], []);
-        }
-      });
-      // A field that is hidden reads as null for each condition, also for one before it on the page: the walk goes
-      // on until nothing more is hidden. A place that is hidden stays hidden, so the walk ends.
+        return { fields, keys };
+      };
+      // A hidden field reads as null for each condition, also for one before it on the page. Each pass reads the
+      // places that the pass before hid, until two passes hide the same places. The order of the fields does not
+      // matter. Conditions that read each other in a loop can go on changing: then both sets of places are hidden.
+      let before: Found = found;
       for (let n = 0; n < 20; n++) {
-        const before = keys.size;
-        pass();
-        if (keys.size === before) break;
+        const next = pass(before);
+        if (next.keys.size === before.keys.size && [...next.keys].every((k) => before.keys.has(k))) {
+          found = next;
+          break;
+        }
+        if (n === 19) {
+          const keys = new Set([...before.keys, ...next.keys]);
+          const labels = new Set<string>();
+          const fields = [...before.fields, ...next.fields].filter(({ input, segments }) => {
+            const label = FormWizard.engineLabel(input, segments);
+            return labels.has(label) ? false : (labels.add(label), true);
+          });
+          found = { fields, keys };
+        }
+        before = next;
       }
     }
-    this.hiddenFor = { values: this.values, fields, keys };
+    this.hiddenFor = { values: this.values, ...found };
     return this.hiddenFor;
   }
 
@@ -1388,9 +1405,10 @@ function without(o: Record<string, unknown>, key: string): Record<string, unknow
 }
 
 
-/** Removes empty values, so that the engine sees "not given" as null and not as an empty text. */
 /** The mark of a field that a showIf hides, in a copy of the values. */
 const HIDDEN: Readonly<Record<string, never>> = Object.freeze({});
+/** The mark of a hidden place in the answers that a condition reads: it reads as null. */
+const GONE: Readonly<Record<string, never>> = Object.freeze({});
 
 /** True when a field or a block of the plan has a showIf. */
 function hasConditions(plan: FormPlan): boolean {
@@ -1419,18 +1437,46 @@ function typedValue(f: FormField, v: unknown): unknown {
 }
 
 /**
- * A value with each field of its type: a field with no answer is null, a group is a map and a list is a list, as in
- * the check of a condition. A condition can then name a field that has no answer yet (`monthly income = null`).
+ * A value as a condition reads it: typed, with each field of its type (null where there is no answer; a list with no
+ * answer is an empty list, as in the check). A place that a showIf hides (`GONE`) is null.
  */
-function withAllFields(f: FormField, v: unknown): unknown {
-  if (f.list) return Array.isArray(v) ? v.map((item) => withAllFields({ ...f, list: false }, item)) : v ?? [];
-  if (f.kind !== 'group') return v;
-  if (v !== null && v !== undefined && !isObj(v)) return v;
-  const out: Record<string, unknown> = isObj(v) ? { ...v } : {};
-  for (const c of f.children) Object.defineProperty(out, c.name, { value: withAllFields(c, has(out, c.name) ? out[c.name] : null), enumerable: true, writable: true, configurable: true });
+function conditionValue(f: FormField, v: unknown): unknown {
+  if (v === GONE) return null;
+  if (f.list) return Array.isArray(v) ? v.map((item) => conditionValue({ ...f, list: false }, item)) : v === undefined || v === null ? [] : v;
+  if (f.kind !== 'group') return typedValue(f, v);
+  if (v !== undefined && v !== null && !isObj(v)) return v;
+  const src = isObj(v) ? v : {};
+  const out: Record<string, unknown> = {};
+  const put = (k: string, value: unknown) => Object.defineProperty(out, k, { value, enumerable: true, writable: true, configurable: true });
+  for (const k of Object.keys(src)) {
+    const c = f.children.find((x) => x.name === k);
+    put(k, c ? conditionValue(c, src[k]) : src[k]);
+  }
+  for (const c of f.children) if (!has(out, c.name)) put(c.name, conditionValue(c, null));
   return out;
 }
 
+/** Puts `GONE` at a place of the values: a field that a showIf hides. The groups on the way are made. */
+function markGone(view: Record<string, unknown>, path: Segment[]): void {
+  let node: unknown = view;
+  for (let i = 0; i < path.length - 1; i++) {
+    const k = path[i];
+    let next = Array.isArray(node) && typeof k === 'number' ? node[k] : isObj(node) && typeof k === 'string' && has(node, k) ? node[k] : undefined;
+    // a place inside a hidden place is hidden with it
+    if (next === GONE) return;
+    if ((next === undefined || next === null) && isObj(node) && typeof k === 'string' && typeof path[i + 1] === 'string') {
+      next = {};
+      Object.defineProperty(node, k, { value: next, enumerable: true, writable: true, configurable: true });
+    }
+    if (!isObj(next) && !Array.isArray(next)) return;
+    node = next;
+  }
+  const last = path[path.length - 1];
+  if (Array.isArray(node) && typeof last === 'number') node[last] = GONE;
+  else if (isObj(node) && typeof last === 'string') Object.defineProperty(node, last, { value: GONE, enumerable: true, writable: true, configurable: true });
+}
+
+/** Removes empty values, so that the engine sees "not given" as null and not as an empty text. */
 function prune(v: unknown): unknown {
   if (v === HIDDEN) return HIDDEN;
   if (Array.isArray(v)) return v.map(prune).filter((x) => x !== null);

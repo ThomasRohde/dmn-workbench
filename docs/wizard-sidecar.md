@@ -936,7 +936,8 @@ The rules of a hidden field:
 - A hidden field sends null to the model: it is not given. The record, the Submit message and "Your answers" do not show it. The value that the user typed stays, so the field has it again when it shows again.
 - `required` counts only while the field shows.
 - `value.showIf` on an input with fields hides the whole input, also its fields in sections.
-- A hidden field reads as null for each condition. So a field whose condition names a hidden field is hidden too, when its condition is not true with null.
+- A hidden field (or input) reads as null for each condition. So a field whose condition names a hidden field is hidden too, when its condition is not true with null. The order of the fields on the pages does not matter.
+- Do not let two conditions read each other (`a` shows when `b` is empty, `b` shows when `a` is empty): then both fields are hidden.
 - The model must work when a hidden field is null. Test the model with the field empty.
 
 The check reads each condition with the engine: a text that is not FEEL, a name that is not an answer and a field that the input does not have are errors. A rename in the model changes the names of the inputs in a condition, and the fields of the input that it names alone.
