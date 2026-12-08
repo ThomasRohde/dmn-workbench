@@ -100,6 +100,8 @@ export interface QuestionView {
   /** Evidence advice for the check. Shown in the disclosure. */
   evidence: string | null;
   control: Control;
+  /** Contract `basic`: the reason that the model sent with the question (a code of `results.reasons`), shown above the answers. */
+  reason: { code: string; text: string } | null;
   /** For `control: number`, `date` or `text`: the box where the user writes the answer. `options` are then the other answers. */
   typed: TypedBox | null;
   options: Option[];
@@ -190,6 +192,8 @@ export function questionView(sidecar: GuidedSidecar, step: Step, previousAnswer?
         ? 'list'
         : choiceDisplay(def.display ?? (def.control === 'yesno' ? 'segments' : undefined), { labels: step.options.map((o) => o.label) }),
     blocks: questionBlocks(def.blocks),
+    // contract basic: the model asks again with a reason, for example after a value that does not fit
+    reason: contractOf(sidecar) === 'basic' && step.result.basis ? { code: step.result.basis, text: reasonText(sidecar, step.result.basis) } : null,
     ...(previousAnswer !== undefined ? { previousAnswer } : {}),
   };
 }

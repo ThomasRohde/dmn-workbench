@@ -189,9 +189,21 @@ export function readNumberText(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** A number for a box where a person can change it: no digit groups, the decimal mark of the language in use. */
+/** A number in plain digits, also when JavaScript writes it with an exponent: 1e-11 is 0.00000000001. Nothing is rounded. */
+export function plainDigits(n: number): string {
+  const text = String(n);
+  const m = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/i.exec(text);
+  if (!m) return text;
+  const [, sign, whole, fraction = '', exponent] = m;
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  const body = point <= 0 ? `0.${'0'.repeat(-point)}${digits}` : point >= digits.length ? digits + '0'.repeat(point - digits.length) : `${digits.slice(0, point)}.${digits.slice(point)}`;
+  return sign + body;
+}
+
+/** A number for a box where a person can change it: no digit groups, the decimal mark of the language in use. Read back, it is the same number. */
 export function numberInputText(n: number): string {
-  const text = /e/i.test(String(n)) ? n.toFixed(Math.min(20, decimalsOf(n))) : String(n);
+  const text = plainDigits(n);
   return decimalMark === '.' ? text : text.replace('.', decimalMark);
 }
 

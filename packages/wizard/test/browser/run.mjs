@@ -1015,6 +1015,12 @@ try {
       await total.fill('-20');
       await total.press('Enter');
       assert.equal(await p.locator('.wz-answer-box .wz-field-error').innerText(), 'The answer must be 0 or more.');
+      // 0 fits the page, but the model asks again, with its reason above the box
+      await total.fill('0');
+      await total.press('Enter');
+      assert.equal(await questionOf(p), 'total');
+      assert.equal(await p.locator('[data-reason="TOTAL_ZERO"]').innerText(), 'A claim needs a total of more than 0 EUR. Write the sum of the receipts.');
+      assert.equal(await total.inputValue(), '');
       // a new letter takes the problem away
       await total.fill('2,450.75');
       assert.equal(await p.locator('.wz-answer-box .wz-field-error').isHidden(), true);
@@ -1031,10 +1037,9 @@ try {
       const result = await p.locator('.wz-result').innerText();
       assert.match(result, /Your claim needs the approval of your manager/);
       assert.match(result, /The total is more than 2000 EUR\./);
-      // the outline has the answers as the user reads them
+      // the outline has the answers as the user reads them (a done part shows the first two, and the number of the others)
       const about = await p.locator('.wz-route [data-part="About the claim"]').innerText();
-      assert.match(about, /First day[\s\S]*2 Mar 2026/);
-      assert.match(about, /Total[\s\S]*2450\.75\sEUR/);
+      assert.match(about, /First day: 2 Mar 2026 · Total: 0\sEUR · 2 more/);
       await shot(p, 'travel-claim-typed-result-1280');
     });
     await ctx.close();

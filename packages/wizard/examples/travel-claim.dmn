@@ -4,7 +4,7 @@
              xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
              xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/"
              id="travel_claim" name="Travel claim" namespace="https://example.org/dmn/travel-claim">
-  <description>Fictional example for a guided wizard with the basic contract. The decision "Travel claim guide" reads the answers so far and gives the next question or the result. It asks for a receipt for each cost of the trip, one cost at a time: the cost is the loop item of the question. Then it asks for the first day of the trip (a date), the total (a number) and the purpose (a text). A trip before 2026 uses the old form; a total over 2000 EUR needs the approval of the manager.</description>
+  <description>Fictional example for a guided wizard with the basic contract. The decision "Travel claim guide" reads the answers so far and gives the next question or the result. It asks for a receipt for each cost of the trip, one cost at a time: the cost is the loop item of the question. Then it asks for the first day of the trip (a date), the total (a number) and the purpose (a text). A trip before 2026 uses the old form; a total of 0 is asked again, with the reason; a total over 2000 EUR needs the approval of the manager.</description>
 
   <inputData id="in_intake" name="intake">
     <description>The answers so far: "workTrip" (true or false), "tripType" (Domestic or International), "receipts", a map from a cost (travel, hotel, meals, visa) to true or false, "tripStart" (a date as YYYY-MM-DD), "total" (a number, in EUR) and "purpose" (a text).</description>
@@ -48,6 +48,8 @@
       {action: "OLD_FORM", question: null, modelVersion: "1.1", reason: "TRIP_BEFORE_2026"}
     else if intake.total = null then
       {action: "ASK", question: {key: "total", item: null, optionIds: null}, modelVersion: "1.1", progress: {remaining: left}}
+    else if intake.total &lt;= 0 then
+      {action: "ASK", question: {key: "total", item: null, optionIds: null}, modelVersion: "1.1", progress: {remaining: left + 1}, reason: "TOTAL_ZERO"}
     else if intake.purpose = null then
       {action: "ASK", question: {key: "purpose", item: null, optionIds: null}, modelVersion: "1.1", progress: {remaining: left}}
     else if intake.total &gt; 2000 then

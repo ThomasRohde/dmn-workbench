@@ -131,6 +131,8 @@ results:
     PRIVATE_TRIP: The trip was not for work.
     TRIP_BEFORE_2026: The trip started before 1 January 2026.
     HIGH_TOTAL: The total is more than 2000 EUR.
+    # the model asks for the total again with this reason: the page shows it above the box
+    TOTAL_ZERO: A claim needs a total of more than 0 EUR. Write the sum of the receipts.
 
 export:
   explicitActions: [copy, download-markdown, print]

@@ -169,6 +169,8 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     const answer = [
       // notes, texts and quotes of the sidecar: above the choices, or below them
       v.blocks.above.map((b) => textBlockNode(b, T, options.images)),
+      // the model asks again, with the reason: "A claim needs a total of more than 0 EUR."
+      v.reason && reasonNote(v.reason),
       notice && h('p', { class: 'wz-alert', role: 'alert', tabindex: '-1' }, notice),
       // 3. The choices
       v.typed ? typedChoice(v) : v.control === 'multiple-or-exclusive' ? multipleChoices(v) : singleChoices(v),
@@ -196,6 +198,13 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       ),
     ]);
     return card;
+  };
+
+  /** The reason of the model for a question, as a caution note. */
+  const reasonNote = (reason: { code: string; text: string }) => {
+    const note = textBlockNode({ kind: 'note', text: reason.text, tone: 'caution' }, T);
+    note.setAttribute('data-reason', reason.code);
+    return note;
   };
 
   /** A question where one click on an answer goes on: the page has only the Back button under the answers. */

@@ -52,6 +52,18 @@ describe('a number that a person writes', () => {
     expect(readNumberText('1.5')).toBe(1.5);
     expect(numberInputText(1250.5)).toBe('1250.5');
   });
+
+  it('a number in the box reads back as the same number, also a very small or a very large one', () => {
+    setFormatLocale('neutral');
+    expect(numberInputText(1e-11)).toBe('0.00000000001');
+    expect(numberInputText(1.5e-7)).toBe('0.00000015');
+    expect(numberInputText(-2.5e-8)).toBe('-0.000000025');
+    expect(numberInputText(1e21)).toBe('1000000000000000000000');
+    expect(numberInputText(1.234e25)).toBe('12340000000000000000000000');
+    for (const n of [1e-11, 1.5e-7, 1e21, 1.234e25, 123456.789, -0.5, 0.1 + 0.2]) expect(readNumberText(numberInputText(n)), String(n)).toBe(n);
+    setFormatLocale('da-DK');
+    for (const n of [1e-11, 1e21, 1250.5]) expect(readNumberText(numberInputText(n)), String(n)).toBe(n);
+  });
 });
 
 describe('the value of a typed answer', () => {
@@ -110,6 +122,17 @@ describe('the travel claim example: yes-no, date, number and text', () => {
     answerAll(w, [{ value: 2450.75 }, { value: '  Meeting with a customer  ' }]);
     expect(w.current!.result).toMatchObject({ action: 'MANAGER_APPROVAL', basis: 'HIGH_TOTAL' });
     expect(w.current!.input).toMatchObject({ tripStart: '2026-03-02', total: 2450.75, purpose: 'Meeting with a customer' });
+  });
+
+  it('the model can ask again with a reason: the page shows the text of the reason', () => {
+    const w = wizardOf();
+    answerAll(w, [...TO_DATE, { value: '2026-03-02' }, { value: 0 }]);
+    const v = questionView(w.sidecar, w.current!);
+    expect(v.key).toBe('total');
+    expect(v.reason).toEqual({ code: 'TOTAL_ZERO', text: 'A claim needs a total of more than 0 EUR. Write the sum of the receipts.' });
+    answerAll(w, [{ value: 120 }]);
+    expect(questionView(w.sidecar, w.current!)).toMatchObject({ key: 'purpose', reason: null });
+    expect(answerTrail(w).map((t) => t.answerLabels[0]).slice(-2)).toEqual(['0\u00a0EUR', '120\u00a0EUR']);
   });
 
   it('refuses a value that does not fit, and keeps the page', () => {

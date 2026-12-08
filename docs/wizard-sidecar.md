@@ -586,7 +586,7 @@ With the contract `basic` the result of the intake decision has these fields:
 | `question` | With `ASK` | A context: `key` (a key of `questions`), `item` (optional: the loop item, see below) and `optionIds` (optional: the options of the model). `null` for a terminal action. |
 | `modelVersion` | Yes | Text. It must be equal to `model.version`. |
 | `progress` | No | `{remaining: 3}`: the questions still to ask. See [navigation](#navigation). |
-| `reason` | No | A code of `results.reasons`. The result page and the record show its text as "Why this result". |
+| `reason` | No | A code of `results.reasons`. The result page and the record show its text as "Why this result". With `action: "ASK"` the page shows the text above the answers: so the model can ask a question again and say why, for example after a value that does not fit. |
 
 `question.item` is the loop item: the thing that the question is about, for example one cost of a trip. A question that the model asks for each item writes its answer into a map with the binding `setMapValue`, by item. The title shows the item with `{item}`, and `itemLabels` gives each item a label:
 
@@ -781,6 +781,7 @@ Rules:
 - `number`, `date` and `text` have no `choices`, `choicesFrom` or `display`. The model sends no `optionIds` for them. Other answers, such as "Not sure yet", go in `extraChoices`: they show as buttons under the box.
 - `unit` is only for `number`, `multiline` only for `text`, `min` and `max` only for `number` and `date`. `min` must not be after `max`.
 - The page checks the value before it goes on: an empty box, a number that is not a number, or a value outside `min` and `max` gives a message in the language of the wizard.
+- The model can check more: it asks the same question again with a `reason` (contract `basic`), and the page shows the text of the reason above the box. The travel claim example does this for a total of 0.
 - The bindings `setConstant` and `addCandidate` cannot take a typed value.
 - An answer with a typed value is `{ value: ... }` in the answer log. The record shows the value as the user reads it ("2 Mar 2026", "850.50 EUR"), with the value that went to the model.
 - The check walks the routes with sample values: `min` and `max` when they are there, else 0, a fixed date or a short text. So it does not find every route that a typed answer can take.
