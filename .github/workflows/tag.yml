@@ -22,6 +22,8 @@ on:
 permissions:
   contents: write
   actions: write
+  # to find the merged pull request of a commit (the push way)
+  pull-requests: read
 
 concurrency: tag-a-new-version
 
@@ -62,7 +64,7 @@ jobs:
           # At the push: only when the merged pull request had the same files and its CI passed. Else CI of main decides.
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             wait_for_ci() { echo "new=no" >> "$GITHUB_OUTPUT"; echo "$1 The tag waits for CI of main."; exit 0; }
-            pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0] // empty | "\(.number) \(.head.sha)"' 2>/dev/null || true)
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0] // empty | "\(.number) \(.head.sha)"') || wait_for_ci "The pull requests of this commit cannot be read."
             pr_number=${pr%% *}; pr_head=${pr#* }
             if [ -z "$pr" ] || [ -z "$pr_head" ]; then wait_for_ci "No merged pull request for this commit."; fi
             tree() { gh api "repos/$GITHUB_REPOSITORY/git/commits/$1" --jq .tree.sha; }
