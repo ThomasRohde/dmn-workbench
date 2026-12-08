@@ -38,6 +38,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A form step showed "Fill in this field" at each empty required field as soon as the user came to it with
+  Next. Now a step shows its problems only after Next on that step.
 - **A numbered list keeps its first number**: a text that starts with "2." (for example a quote of
   paragraph 2 of an article) showed "1." in the wizard and in the record. Now it shows "2.".
 - The Wizard view in the ChatGPT and Claude apps shows the logo, the pictures and the picture icons of
