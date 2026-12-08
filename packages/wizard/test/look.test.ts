@@ -63,7 +63,7 @@ describe('the key look.layout', () => {
     }
   });
 
-  it('warns that the document layout has no use for navigation.style', () => {
+  it('warns that the document layout of a guided wizard has no use for navigation.style', () => {
     const data = parse(REPORT_YAML);
     data.look = { layout: 'document' };
     data.navigation = { style: 'outline', progress: 'answers' };
@@ -72,6 +72,19 @@ describe('the key look.layout', () => {
     // progress still counts: it is the line above the title of the question
     data.navigation = { progress: 'answers' };
     expect(issues(validateWizard({ sidecarText: stringify(data), xml: REPORT_DMN, fileName: 'example-report-delivery.dmn' }, api))).toEqual([]);
+  });
+
+  it('in a form with the document layout, accepts navigation.style none and warns about the other styles', () => {
+    const data = parse(LOAN_YAML);
+    data.look = { layout: 'document' };
+    const check = () => issues(validateWizard({ sidecarText: stringify(data), xml: LOAN_DMN, fileName: 'loan-pre-approval.dmn' }, api));
+    // none takes away the lines of the steps to come
+    data.navigation = { style: 'none', progress: 'none' };
+    expect(check()).toEqual([]);
+    for (const style of ['steps', 'outline']) {
+      data.navigation = { style };
+      expect(check()).toEqual([`warning navigation.style: The document layout shows the steps in the page, so "style: ${style}" has no effect. Use "none" to show only the steps that are done and the step on the page. Or use the layout card or focus.`]);
+    }
   });
 
   it('warns that the conversation layout has no use for navigation.style', () => {

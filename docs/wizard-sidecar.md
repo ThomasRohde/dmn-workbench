@@ -190,7 +190,7 @@ labels:
 | `record` | Map | The record that the user can copy, download or print. | See below. |
 | `export` | Map | The export actions. | No Print button. |
 | `labels` | Map of texts | Other words for the built-in texts. | The built-in English words. |
-| `navigation` | Map | `style`: `steps` (the step bar), `outline` (the steps at the left) or `none`. `progress`: `steps` ("Step 2 of 3") or `none`. See [The outline of a long form](#the-outline-of-a-long-form). | `steps` and `steps`. A form with more than 5 steps has `outline`. |
+| `navigation` | Map | `style`: `steps` (the step bar), `outline` (the steps at the left) or `none` (in the document layout: no lines for the steps to come). `progress`: `steps` ("Step 2 of 3") or `none`. See [The outline of a long form](#the-outline-of-a-long-form). | `steps` and `steps`. A form with more than 5 steps has `outline`. |
 | `glossary` | Map | Terms and what they mean. See [Glossary](#glossary). | None. |
 | `look` | Map | `help`: `inline` or `tips`. See [Where the help goes](#where-the-help-goes-lookhelp). | `inline`. |
 
@@ -273,6 +273,7 @@ Set `navigation.style` to choose: `steps` (the bar), `outline`, or `none`.
 - On a screen less than 960 pixels wide, the outline is a closed button above the card.
 - With the outline, the page does not show the list "Your answers so far": the outline shows the same.
 - `navigation.progress: none` removes "Step 2 of 3" from the title of the step and from the outline.
+- In the document layout (`look.layout: document`), the steps are in the page. There, `none` takes away the lines of the steps to come, and `steps` and `outline` have no effect. See [The layout](#the-layout-looklayout).
 
 ```yaml
 navigation:
@@ -1255,13 +1256,13 @@ look:
 |---|---|---|---|
 | `card` (default) | A card, with the route outline at the left on a screen of 960 pixels or more. | A card, with the step bar, or the outline at the left (`navigation.style`), and "Your answers so far" under the card. | Most wizards. |
 | `focus` | One question, large, in the middle. The route is behind a button in the header ("Your route · 3 answers"): the button opens the route in a dialog at the left. "Why we ask", "Before you answer" and the lenses go into the closed section under the choices, with the details. | One step, large, in the middle. No step bar and no "Your answers so far": the button in the header opens the outline of the steps. | Phones, tablets and kiosks. |
-| `document` | All parts of the route, one below the other, on one long page. A part that is done is one line with its answers in short; a click opens it, and an answer in it goes back to its question. The part of the question is open, and the question card is in it. The result comes after the parts. | All steps on one long page. A step that is done is one line with what was entered, and "Change" goes back to it. The step where the user is holds the card. The steps that follow are a line each. | Forms that people print, or read from top to bottom. |
+| `document` | All parts of the route, one below the other, on one long page. A part that is done is one line with its answers in short; a click opens it, and an answer in it goes back to its question. The part of the question is open, and the question card is in it. The result comes after the parts. | All steps on one long page. A step that is done is one line with what was entered, and "Change" goes back to it. The step where the user is holds the card. The steps that follow are a line each; `navigation.style: none` takes these lines away. | Forms that people print, or read from top to bottom. |
 | `conversation` | The questions and the answers so far are a log, as in a chat: each question is a bubble at the left with its part, and each answer is a bubble at the right with "Change". The question card comes after the log. "Change" goes back to that question, as an answer in the outline does. | Not for forms: a form shows as with `card`, and the check gives a warning. | Short guided routes that the user answers in one go, for example in a chat app or on a phone. |
 
 Rules:
 
 - `navigation.style: none` takes the route button away in the focus layout.
-- The document layout shows all parts in the page, so `navigation.style` has no effect there. The check gives a warning when it is set. `navigation.progress` still sets the line above the title.
+- The document layout shows all parts in the page. In a form, `navigation.style: none` takes away the lines of the steps to come: the page shows the steps that are done and the card. The other styles have no effect there, and in a guided wizard `navigation.style` has no effect. The check gives a warning for a style that has no effect. `navigation.progress` still sets the line above the title.
 - The help panel (`look.help: panel`) is only for the card layout. With `focus`, `document` or `conversation`, the check gives a warning, and the help is in the page, as with `inline`.
 - The conversation layout has no outline: the log takes its place. `navigation.style` has no effect there, and the check gives a warning when it is set. `navigation.progress` still sets the line above the title. An answer that the model has not used yet (after Back, until the same answer comes again) is not in the log.
 - The dialog of the route is a `<dialog>` element: Escape closes it, and the focus goes back to the button. A sandboxed frame allows it (it is not one of the dialogs that need `allow-modals`).
@@ -1270,6 +1271,6 @@ Rules:
 ## Sidecars in the workbench
 
 - The Wizard view can make a first sidecar from the model: a form sidecar, or a guided sidecar when the model has an intake decision.
-- Above the sidecar, `Look` shows the keys of `look` as buttons and fields: the layout, the help, the density, the theme and the logo. A change goes into the sidecar text, and the preview shows it. A default value is not written.
+- Above the sidecar, `Look` shows the keys of `look` as buttons and fields: the layout, the help, the density, the theme and the logo. It also shows `language`, `navigation.style` and `navigation.progress` (the group Navigation: the choices fit the mode and the layout), and the Print button (`print` in `export.explicitActions`). A change goes into the sidecar text, and the preview shows it. A default value is not written.
 - When you rename an element in the model, the workbench also changes the name in the sidecar text.
 - Copilot changes the sidecar only through a proposal: the full text in `sidecar`, or the operations `set_sidecar` and `remove_sidecar`. See [copilot-actions.md](copilot-actions.md).

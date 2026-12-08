@@ -530,7 +530,8 @@ export interface FormSidecar {
   labels?: Record<string, string>;
   /**
    * `style`: the step bar above the card (`steps`), the outline at the left (`outline`), or none. Default: `steps`,
-   * and `outline` for a form with more than 5 steps. `progress`: "Step 2 of 3" (`steps`, default) or none.
+   * and `outline` for a form with more than 5 steps. In the document layout, `none` takes away the lines of the
+   * steps to come. `progress`: "Step 2 of 3" (`steps`, default) or none.
    */
   navigation?: { style?: 'steps' | 'outline' | 'none'; progress?: 'steps' | 'none' };
   /** Terms and what they mean. The page marks a term the first time it is on a page. */

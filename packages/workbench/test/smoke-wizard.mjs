@@ -241,6 +241,29 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.click('[data-look="layout"] button[data-value="document"]');
   await frame.locator('.wz.wz-layout-document').waitFor({ timeout: 8000 }).then(() => check('a layout in the Look tab shows in the preview', true), () => check('a layout in the Look tab shows in the preview', false));
   check('the layout is in the sidecar text, and the answers stay', /\nlook:\n  layout: document\n/.test((await st()).sidecar) && (await inFrame('.wz-card input').inputValue()) === '180000', (await st()).sidecar.slice(-80));
+  // the steps in the document layout: "Up to this step" is navigation.style none, and the lines of the steps to come go
+  check('the Look tab offers the steps of the document layout', (await text('[data-look="nav-style"]')).includes('Up to this step') && (await frame.locator('.wz-doc-step.is-later').count()) >= 1);
+  await page.click('[data-look="nav-style"] button[data-value="none"]');
+  await page.waitForFunction(() => /\nnavigation:\n  style: none\n/.test(window.__workbench.getState().sidecar));
+  await frame.locator('.wz-doc-here').waitFor({ timeout: 8000 });
+  await page.waitForTimeout(600);
+  check('navigation.style none takes away the steps to come in the document layout', (await frame.locator('.wz-doc-step.is-later').count()) === 0 && (await inFrame('.wz-card input').inputValue()) === '180000');
+  await page.locator('[data-look="nav-style"]').scrollIntoViewIfNeeded();
+  await shot('21a-wizard-look-steps');
+  await page.click('[data-look="nav-progress"] button[data-value="none"]');
+  await page.waitForFunction(() => /\n  progress: none\n/.test(window.__workbench.getState().sidecar));
+  await page.click('[data-look="nav-style"] button[data-value="page"]');
+  await page.click('[data-look="nav-progress"] button[data-value="steps"]');
+  await page.waitForFunction(() => !/\nnavigation:/.test(window.__workbench.getState().sidecar)).then(() => check('the default steps take navigation out of the sidecar', true), () => check('the default steps take navigation out of the sidecar', false));
+  // the language of the built-in words, and the Print button of the result page
+  await page.click('[data-look="language"] button[data-value="da"]');
+  await page.waitForFunction(() => /\nlanguage: da\n/.test(window.__workbench.getState().sidecar)).then(() => check('the language is in the sidecar text', true), () => check('the language is in the sidecar text', false));
+  await page.click('[data-look="language"] button[data-value="en"]');
+  check('the sample has the Print button', (await page.getAttribute('[data-look="print"] button[data-value="on"]', 'aria-pressed')) === 'true');
+  await page.click('[data-look="print"] button[data-value="off"]');
+  await page.waitForFunction(() => !/\nexport:/.test(window.__workbench.getState().sidecar)).then(() => check('no Print button takes export out of the sidecar', true), () => check('no Print button takes export out of the sidecar', false));
+  await page.click('[data-look="print"] button[data-value="on"]');
+  await page.waitForFunction(() => /\nexport:\n  explicitActions: \[print\]\n/.test(window.__workbench.getState().sidecar)).then(() => check('the Print button is back in the sidecar', true), () => check('the Print button is back in the sidecar', false));
   await page.fill('#wl-accent-text', '#2E7D4F');
   await page.waitForFunction(() => /accent: ["']#2E7D4F["']/.test(window.__workbench.getState().sidecar));
   await page.waitForTimeout(600);

@@ -6,6 +6,23 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **More settings in the Look tab of the Wizard view.** The new group "Navigation" sets where the steps of a
+  form or the route of a guided wizard show (`navigation.style`), and the text above the title
+  (`navigation.progress`). Its choices fit the mode and the layout: for example, in the focus layout the steps
+  are behind a button or not there at all. The group "Page" sets the language of the built-in words
+  (`language`), and the new group "Result page" turns the Print button on or off (`print` in
+  `export.explicitActions`; Submit and its setting stay). A key that the tab adds at the top of the sidecar
+  gets an empty line before it, as the other keys have.
+
+### Changed
+
+- **`navigation.style: none` in the document layout of a form** takes away the lines of the steps to come
+  under the card. The page then shows the steps that are done and the step that is open. Before, a style had
+  no effect in the document layout. The check still warns about `steps` and `outline` there, and about any
+  style in the document layout of a guided wizard.
+
 ## [1.13.1] - 2026-12-08
 
 ### Added

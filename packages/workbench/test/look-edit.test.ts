@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { lookProblem, lookValue, setLook } from '../src/wizard/look-edit';
+import { hasPrint, keyValue, lookProblem, lookValue, setKey, setLook, setPrint } from '../src/wizard/look-edit';
 
 const SIDECAR = `schemaVersion: 1
 # the title is for the team
@@ -58,5 +58,59 @@ describe('the Look tab: the keys of look in the sidecar text', () => {
     expect(lookProblem(SIDECAR + 'look: big\n')).toBe('"look" in the sidecar is not a map. Correct it in the text first.');
     expect(lookProblem(SIDECAR + 'look:\n  theme: dark\n')).toBe('"look.theme" in the sidecar is not a map. Correct it in the text first.');
     expect(lookProblem('- a\n- b\n')).toMatch(/not a map of keys/);
+    expect(lookProblem(SIDECAR + 'navigation: outline\n')).toBe('"navigation" in the sidecar is not a map. Correct it in the text first.');
+    expect(lookProblem(SIDECAR + 'export: print\n')).toBe('"export" in the sidecar is not a map. Correct it in the text first.');
+    expect(lookProblem(SIDECAR + 'export:\n  explicitActions: print\n')).toBe('"export.explicitActions" in the sidecar is not a list. Correct it in the text first.');
+  });
+});
+
+describe('the Look tab: navigation, language and the Print button', () => {
+  it('sets and removes navigation.style, and keeps the other keys of navigation', () => {
+    const guided = SIDECAR + 'navigation:\n  parts:\n    - title: About\n      stages: [Scope]\n';
+    let text = setKey(guided, ['navigation', 'style'], 'none');
+    expect(keyValue(parse(text), ['navigation', 'style'])).toBe('none');
+    text = setKey(text, ['navigation', 'progress'], 'answers');
+    text = setKey(text, ['navigation', 'style'], undefined);
+    text = setKey(text, ['navigation', 'progress'], undefined);
+    expect(parse(text).navigation).toEqual({ parts: [{ title: 'About', stages: ['Scope'] }] });
+    // navigation goes when it is empty
+    text = setKey(SIDECAR, ['navigation', 'style'], 'outline');
+    expect(setKey(text, ['navigation', 'style'], undefined)).toBe(SIDECAR);
+  });
+
+  it('sets and removes the language', () => {
+    const text = setKey(SIDECAR, ['language'], 'da');
+    expect(parse(text).language).toBe('da');
+    expect(setKey(text, ['language'], undefined)).toBe(SIDECAR);
+  });
+
+  it('adds the Print button, and takes it out with export when nothing else is in it', () => {
+    let text = setPrint(SIDECAR, true);
+    expect(text).toContain('explicitActions: [print]');
+    expect(hasPrint(parse(text))).toBe(true);
+    expect(setPrint(text, true)).toBe(text);
+    text = setPrint(text, false);
+    expect(text).toBe(SIDECAR);
+    expect(setPrint(SIDECAR, false)).toBe(SIDECAR);
+  });
+
+  it('gives the same text when a key at the top goes and comes back, with the empty line before it', () => {
+    const spaced = SIDECAR + '\nrecord:\n  title: Record\n\nexport:\n  explicitActions: [print]\n';
+    expect(setPrint(setPrint(spaced, false), true)).toBe(spaced);
+    const withLanguage = setKey(spaced, ['language'], 'de');
+    expect(withLanguage).toContain('\n\nlanguage: de\n');
+    expect(setKey(withLanguage, ['language'], undefined)).toBe(spaced);
+  });
+
+  it('keeps submit and its setting when the Print button goes or comes', () => {
+    const submit = SIDECAR + 'export:\n  explicitActions: [submit]\n  submit:\n    targetOrigin: "*"\n';
+    let text = setPrint(submit, true);
+    expect(text).toContain('explicitActions: [submit, print]');
+    expect(parse(text).export.submit).toEqual({ targetOrigin: '*' });
+    text = setPrint(text, false);
+    expect(parse(text).export).toEqual({ explicitActions: ['submit'], submit: { targetOrigin: '*' } });
+    // an empty list stays when export has more keys: a guided wizard needs explicitActions with export
+    const only = SIDECAR + 'export:\n  explicitActions: [print]\n  submit:\n    targetOrigin: "*"\n';
+    expect(parse(setPrint(only, false)).export).toEqual({ explicitActions: [], submit: { targetOrigin: '*' } });
   });
 });

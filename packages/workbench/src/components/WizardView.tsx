@@ -921,7 +921,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
                 else if (byUser) setFollowAt(was => ({ pos, n: (was?.n ?? 0) + 1 }));
               }}
               onMenu={(pos, at) => menuRef.current(pos, at)} marks={{ ranges: lineMarks, scroll: pickScroll }} hidden={sideTab === 'look'} />
-            {sideTab === 'look' && <div class="wv-look" id="wv-side-look" role="tabpanel" aria-labelledby="wv-side-tab-look"><WizardLook text={s.sidecar} mode={check.mode} readOnly={!!chatHost.readOnlyCompanions} onEdit={(next, label, key) => editSidecar(next, label, key)} /></div>}
+            {sideTab === 'look' && <div class="wv-look" id="wv-side-look" role="tabpanel" aria-labelledby="wv-side-tab-look"><WizardLook text={s.sidecar} mode={check.mode} formSteps={form?.plan.steps.length ?? null} readOnly={!!chatHost.readOnlyCompanions} onEdit={(next, label, key) => editSidecar(next, label, key)} /></div>}
           </>
         )}
         {!wide && (

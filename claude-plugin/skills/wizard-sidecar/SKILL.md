@@ -317,6 +317,7 @@ come after the blocks. A guided question can have `note`, `text` and `quote` blo
 A form with more than 5 steps shows its steps at the left of the card (the outline) and not as a bar.
 The outline lists the sections of the step on the page, so give a long step sections with clear names.
 `navigation.style` can choose `steps` (the bar), `outline` or `none`; leave it out to get the default.
+In the document layout the steps are in the page: there `none` takes away the lines of the steps to come.
 `navigation.progress: none` takes "Step 2 of 3" away.
 
 ```yaml

@@ -65,6 +65,16 @@ host page from a small server of the plugin, and the page follows changes of the
 
 ## Now
 
+**More settings in the Look tab** (8 December 2026): Thomas wanted `navigation.style` in the Look tab (his
+screenshot: the steps to come of the EU bank example, a line each under the card in the document layout), and
+asked which other settings are missing there. Done in this PR: the group Navigation (`navigation.style` and
+`navigation.progress`, with choices that fit the mode and the layout), the language (`language`), the Print
+button (`export.explicitActions`), and `navigation.style: none` in the document layout of a form (no lines
+for the steps to come). Not in the tab, on purpose: the words of `presentation` and `labels` (wording, in the
+Text tab), `record`, Submit (it needs the address of the parent page), and the look of each field or
+question (`display`, `icon`). Open, if Thomas wants it: a default `display` for all choices of a wizard (a
+new key).
+
 **Example EU bank workload placement** (8 December 2026), from a handoff: six models in
 `examples/eu-bank-workload-placement`, 53 test cases, a form wizard, the docs, the clause list, and the tests of
 the imported models (`packages/workbench/test/eu-bank-placement.test.ts`). It is on the web page as the third
