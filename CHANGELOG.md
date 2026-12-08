@@ -40,6 +40,17 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The built HTML file is the same as before: the marks are only in the preview of the workbench.
 
+### Fixed
+
+- **Windows: the workbench keeps the layout when another program reads its file.** The desktop app and the
+  Copilot canvas keep the layout of the tiles in a file of the user. On Windows, a virus scanner can hold that file
+  for a moment after each write, and the next write then failed with an error (status 500 in the page). The write
+  now tries again for a short time. The settings file of the desktop app gets the same fix.
+- **The assistant sees a click of the user at once.** The page sends its state to the host 0.2 seconds after a
+  change. An action of the assistant in that time (for example `create_model` right after a click on Accept)
+  could answer before it, and the next `get_model_summary` then said "no unsaved changes". The page now sends a
+  waiting change before it answers an action.
+
 ## [1.12.2] - 2026-12-08
 
 ### Changed

@@ -402,7 +402,7 @@ export async function init() {
   } catch (e: any) {
     setState({ ready: true, loadError: 'The workbench cannot reach its extension process. ' + e.message });
   }
-  api.connectEvents({ onRequest: handleAgentRequest, onFileChanged, onAskUpdate, onWizardBuilt: result => setState({ wizardBuild: { ...result, at: Date.now() }, building: false }) });
+  api.connectEvents({ onRequest: answerRequest, onFileChanged, onAskUpdate, onWizardBuilt: result => setState({ wizardBuild: { ...result, at: Date.now() }, building: false }) });
 }
 
 export async function refreshFiles() { try { setState({ files: await api.listFiles() }); } catch { /* keep the old list */ } }
@@ -1200,7 +1200,23 @@ export function wizardContextText(snapshot: ReturnType<typeof buildSnapshot>): s
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
 function schedulePush() {
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => { if (state.ready) api.pushState(buildSnapshot()); }, 200);
+  pushTimer = setTimeout(() => { pushTimer = undefined; if (state.ready) api.pushState(buildSnapshot()); }, 200);
+}
+/** Sends the state now when a change waits for the timer of `schedulePush`. */
+async function pushNow() {
+  if (pushTimer === undefined) return;
+  clearTimeout(pushTimer);
+  pushTimer = undefined;
+  if (state.ready) await api.pushState(buildSnapshot());
+}
+
+/**
+ * Answers one action of the assistant. The host answers get_model_summary, get_selection and get_proposal_status
+ * from the state that the page sent. So a change that waits for its timer (a click of the user a moment before,
+ * or a change by this action) goes to the host before the answer: the next action sees it.
+ */
+async function answerRequest(req: api.AgentRequest): Promise<unknown> {
+  try { return await handleAgentRequest(req); } finally { await pushNow(); }
 }
 
 /** Answers one action of the assistant. Exported for the tests. */
@@ -1216,6 +1232,7 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
       // The host answers get_model_summary from the state that the page sent. Send it now, before the answer,
       // so that the next action does not see the model that was open before.
       clearTimeout(pushTimer);
+      pushTimer = undefined;
       const snapshot = buildSnapshot();
       await api.pushState(snapshot);
       return snapshot.summary;
@@ -1281,6 +1298,7 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
       if (state.filePath !== path) return { ...made, opened: false, note: `The file is made, but it is not opened: the open model (${state.filePath}) changed while the new file was loading, and the change is kept. Ask the user to save (Ctrl S), or to accept or reject the proposal. Then call open_file with "${path}".` };
       if (state.loadError) throw new Error(state.loadError);
       clearTimeout(pushTimer);
+      pushTimer = undefined;
       const snapshot = buildSnapshot();
       await api.pushState(snapshot);
       return { ...made, opened: true, ...snapshot.summary };
