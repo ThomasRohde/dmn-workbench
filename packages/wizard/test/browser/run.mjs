@@ -287,6 +287,11 @@ const travelUrl = await build({ sidecarPath: resolve(root, 'examples/travel-clai
 // the travel claim as a chat (the look of the example, with its logo, is replaced)
 writeFileSync(resolve(out, 'nav/travel-claim.dmn'), text('travel-claim.dmn'));
 const conversationUrl = await build({ sidecarPath: themeOf('travel-claim.wizard.yaml', { layout: 'conversation' }) }, 'guided-conversation.html');
+// a check question whose title does not name the check: the turn of the log names it
+const conversationChecksUrl = await build(
+  { sidecarPath: themeOf('example-report-delivery.wizard.yaml', { layout: 'conversation' }, (d) => (d.questions['gate-feasibility'].title = 'Can the {design} meet this check?')) },
+  'guided-conversation-checks.html',
+);
 const focusFormUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'focus' }) }, 'form-focus.html');
 const documentFormUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'document' }) }, 'form-document.html');
 
@@ -1136,6 +1141,16 @@ try {
       await p.locator('[data-option="domestic"]').click();
       assert.equal(await turns.count(), 2);
       assert.equal(await p.locator('.wz-option.is-before').getAttribute('data-option'), 'yes');
+    });
+    await step('layout conversation: a turn names the design and the check when its title does not', async () => {
+      await p.goto(conversationChecksUrl);
+      for (const a of [...SCOPE, 'file', 'none']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await questionOf(p), 'gate-feasibility');
+      await p.locator('[data-option="met"]').click();
+      assert.equal(await turns.last().locator('.wz-convo-question').innerText(), 'Can the File export (c1) meet this check?');
+      assert.equal(await turns.last().locator('.wz-convo-stage').innerText(), 'Designs · Required columns');
+      await p.goto(conversationUrl);
+      for (const a of ['yes', 'domestic']) await p.locator(`[data-option="${a}"]`).click();
     });
     await p.setViewportSize({ width: 360, height: 800 });
     await step('layout conversation at 360px: no sideways scroll', async () => {

@@ -773,7 +773,8 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         h(
           'li',
           { class: 'wz-convo-turn', 'data-line': String(t.index) },
-          h('div', { class: 'wz-convo-ask' }, h('p', { class: 'wz-convo-stage' }, t.designLabel && !t.names.design ? `${t.stage} · ${t.designLabel}` : t.stage), h('p', { class: 'wz-convo-question' }, T.plain(t.title))),
+          // the part, then the design and the check when the title does not name them (as in the outline)
+          h('div', { class: 'wz-convo-ask' }, h('p', { class: 'wz-convo-stage' }, [t.stage, !t.names.design && t.designLabel, !t.names.check && t.gateLabel].filter(Boolean).join(' · ')), h('p', { class: 'wz-convo-question' }, T.plain(t.title))),
           h(
             'div',
             { class: 'wz-convo-answer' },
