@@ -232,6 +232,8 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.waitForFunction(() => /accent: ["']#2E7D4F["']/.test(window.__workbench.getState().sidecar));
   await page.waitForTimeout(600);
   check('an accent colour shows in the preview', (await inFrame('[data-action="next"]').evaluate(el => getComputedStyle(el).backgroundColor)) === 'rgb(46, 125, 79)');
+  const forward = await inFrame('[data-action="next"]').getAttribute('data-src');
+  check('the button that goes forward has the key of its word', /^(labels|presentation)\.(next|showResult)$/.test(forward ?? ''), String(forward));
   await page.fill('#wl-accent-text', '#FFD700');
   check('a colour that is too light is not written, and the note says why', /too light/.test(await text('[data-look="accent"] .wl-note')) && /#2E7D4F/.test((await st()).sidecar), await text('[data-look="accent"] .wl-note'));
   check('the help panel is off in a form', await page.isDisabled('[data-look="help"] button[data-value="panel"]'));
