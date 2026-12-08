@@ -1,0 +1,1141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" xmlns:dmnwb="https://thomasrohde.github.io/dmn-workbench/ns/1" id="definitions_placement_types" name="Placement types" namespace="https://example.org/dmn/eu-bank-placement/types">
+  <description>The data types of the EU bank workload placement example: the five inputs, the results between the steps, and the final recommendation. Other models import this model under the name "types". It has no decisions.
+Example EU Bank and its policy EXAMPLE-EU-BANK-1.0 are fictional.</description>
+  <itemDefinition id="type_tyesnounknown" name="tYesNoUnknown">
+    <description>An approved assessment. UNKNOWN means that the assessment is not complete. The model never reads UNKNOWN as NO.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"YES", "NO", "UNKNOWN"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tchangetype" name="tChangeType">
+    <description>A new workload, or a change to a workload that exists. A change gets no exception from the current policy.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"NEW", "CHANGE"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tplacementmode" name="tPlacementMode">
+    <description>A hard constraint. SINGLE_PLATFORM: all components on one platform. HYBRID_ALLOWED: one or more platforms.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"SINGLE_PLATFORM", "HYBRID_ALLOWED"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tscenario" name="tScenario">
+    <description>A failure scenario. LOCAL_FAILURE: loss of one zone, site or local failure domain. AREA_LOSS: loss of one cloud region or one bank geographic area. PROVIDER_OUTAGE and CYBER_CORRUPTION are not in the automated catalogue.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"LOCAL_FAILURE", "AREA_LOSS", "PROVIDER_OUTAGE", "CYBER_CORRUPTION"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tscenarios" name="tScenarios" isCollection="true">
+    <description>A list of failure scenarios.</description>
+    <typeRef>tScenario</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tconsistencymode" name="tConsistencyMode">
+    <description>How the durable stores of a service must be consistent after recovery.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"SINGLE_DURABLE_STORE", "RECONCILED_STORES", "ATOMIC_MULTI_STORE"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_truntime" name="tRuntime">
+    <description>The technology of a component. It is already chosen: the model does not redesign or rewrite a component.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"PORTABLE_CONTAINER", "WINDOWS_VM", "AWS_SERVERLESS", "AZURE_ANALYTICS", "ZOS_CICS_DB2"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_truntimes" name="tRuntimes" isCollection="true">
+    <description>A list of runtimes.</description>
+    <typeRef>tRuntime</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tstatekind" name="tStateKind">
+    <description>DURABLE: the component keeps persistent business state of its own. STATELESS: it keeps no acknowledged business state.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"STATELESS", "DURABLE"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tstatekinds" name="tStateKinds" isCollection="true">
+    <description>A list of state kinds.</description>
+    <typeRef>tStateKind</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_thostingboundary" name="tHostingBoundary">
+    <description>Where a component may run. BANK_OWNED excludes AWS and Azure, also for recovery copies and backups.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"EU_APPROVED", "BANK_OWNED"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tchangepermission" name="tChangePermission">
+    <description>Which placement changes are permitted. NEW: a new component. MOVABLE: any platform and pattern. PLATFORM_FIXED: the current platform, any pattern there. PATTERN_FIXED: the current platform and pattern.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"NEW", "MOVABLE", "PLATFORM_FIXED", "PATTERN_FIXED"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tplatform" name="tPlatform">
+    <description>A platform of the bank: AWS, Azure, the bank-owned private cloud, or the mainframe.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"AWS", "AZURE", "PRIVATE", "MAINFRAME"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tplatforms" name="tPlatforms" isCollection="true">
+    <description>A list of platforms.</description>
+    <typeRef>tPlatform</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tpatternid" name="tPatternId">
+    <description>The ID of a pattern of the approved catalogue.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"AWS-BR", "AWS-PL", "AWS-WS", "AWS-HS", "AWS-AA", "AWS-ZR", "AZ-BR", "AZ-WS", "AZ-HS", "AZ-AA", "AZ-ZR", "PC-BR", "PC-WS", "PC-SYNC", "MF-BR", "MF-ASYNC", "MF-SYNC"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tinteraction" name="tInteraction">
+    <description>The kind of interface between two components.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"SYNC_API", "ASYNC_EVENT"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tstatus" name="tStatus">
+    <description>The status of the result, from the most severe to the least severe.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"INVALID_INPUT", "INFORMATION_REQUIRED", "UNSUPPORTED_REQUIREMENT", "MODEL_LIMIT_EXCEEDED", "NO_FEASIBLE_PLACEMENT", "REVIEW_REQUIRED", "RECOMMENDED"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_ttopology" name="tTopology">
+    <description>The topology of a plan: one platform, or more than one.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"SINGLE_PLATFORM", "HYBRID"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tseverity" name="tSeverity">
+    <description>ERROR: a finding that stops a recommendation. WARNING: evidence that a reviewer must still approve.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"ERROR", "WARNING"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tids" name="tIds" isCollection="true">
+    <description>A list of IDs or codes.</description>
+    <typeRef>string</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tnumbers" name="tNumbers" isCollection="true">
+    <description>A list of numbers.</description>
+    <typeRef>number</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tworkload" name="tWorkload">
+    <description>The request: one new or changed workload.</description>
+    <itemComponent id="type_tworkload_id" name="id">
+      <description>The ID of the request. A letter first, then letters, digits, hyphens or underscores.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tworkload_name" name="name">
+      <description>The name of the workload.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tworkload_changetype" name="changeType">
+      <description>NEW or CHANGE. It documents the request. It gives no exception.</description>
+      <typeRef>tChangeType</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tworkload_placementmode" name="placementMode">
+      <description>SINGLE_PLATFORM or HYBRID_ALLOWED. A hard constraint, not a preference.</description>
+      <typeRef>tPlacementMode</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tbusinessservice" name="tBusinessService">
+    <description>A business service that the workload supports, with its approved classification and business impact analysis (BIA).</description>
+    <itemComponent id="type_tbusinessservice_id" name="id">
+      <description>The ID of the service.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_name" name="name">
+      <description>The name of the service.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_functionref" name="functionRef">
+      <description>The reference of the function in the approved business-function register.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_classificationevidenceref" name="classificationEvidenceRef">
+      <description>Where the three classifications come from.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_supportsresolutioncriticalfunction" name="supportsResolutionCriticalFunction">
+      <description>Supports a resolution critical function (BRRD).</description>
+      <typeRef>tYesNoUnknown</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_supportsdoracriticalorimportantfunction" name="supportsDoraCriticalOrImportantFunction">
+      <description>Supports a critical or important function (DORA).</description>
+      <typeRef>tYesNoUnknown</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_requiredformvb" name="requiredForMvb">
+      <description>Required for the minimum viable bank: the minimum services of the bank in a severe disruption.</description>
+      <typeRef>tYesNoUnknown</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_biaevidenceref" name="biaEvidenceRef">
+      <description>The reference of the business impact analysis.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_maxtolerabledisruptionminutes" name="maxTolerableDisruptionMinutes">
+      <description>The BIA limit: the longest disruption of the minimum service that the business can accept, in whole minutes.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_safetymarginminutes" name="safetyMarginMinutes">
+      <description>Headroom kept between the recovery objective and the BIA limit, in whole minutes. Above 0 and below the BIA limit.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_maxdatalossminutes" name="maxDataLossMinutes">
+      <description>The loss of durable data that the business can accept, in whole minutes. 0 or more.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_minimumcapacitypercent" name="minimumCapacityPercent">
+      <description>The minimum capacity of the service after recovery, as a percentage of the normal peak load. 1 to 100.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_minimumservicedescription" name="minimumServiceDescription">
+      <description>The service to restore, for example "balance enquiries and domestic payments at 50 % of peak".</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_requiredscenarios" name="requiredScenarios">
+      <description>The scenarios that the business asks for. The policy adds more. No scenario two times.</description>
+      <typeRef>tScenarios</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_requiredcomponentids" name="requiredComponentIds">
+      <description>The components where the minimum service starts. Their hard dependencies are added.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbusinessservice_consistencymode" name="consistencyMode">
+      <description>How the durable stores of the service must be consistent after recovery.</description>
+      <typeRef>tConsistencyMode</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tbusinessservices" name="tBusinessServices" isCollection="true">
+    <description>One to four business services.</description>
+    <typeRef>tBusinessService</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tcomponent" name="tComponent">
+    <description>A component of the workload. It gets one platform and one recovery pattern.</description>
+    <itemComponent id="type_tcomponent_id" name="id">
+      <description>The ID of the component.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponent_name" name="name">
+      <description>The name of the component.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponent_runtime" name="runtime">
+      <description>The technology of the component.</description>
+      <typeRef>tRuntime</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponent_statekind" name="stateKind">
+      <description>STATELESS or DURABLE.</description>
+      <typeRef>tStateKind</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponent_hostingboundary" name="hostingBoundary">
+      <description>EU_APPROVED or BANK_OWNED.</description>
+      <typeRef>tHostingBoundary</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponent_changepermission" name="changePermission">
+      <description>Which placement changes are permitted.</description>
+      <typeRef>tChangePermission</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponent_currentplatform" name="currentPlatform">
+      <description>The platform of a component that exists. No value for a new component.</description>
+      <typeRef>tPlatform</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponent_currentpatternid" name="currentPatternId">
+      <description>The pattern of a component that exists, on its current platform. No value for a new component.</description>
+      <typeRef>tPatternId</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponent_recoverywave" name="recoveryWave">
+      <description>The recovery stage, 1 to 6. A recovery predecessor must be in an earlier wave.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponent_datagib" name="dataGiB">
+      <description>The durable data of the component, in whole GiB. 0 for a stateless component. Above 1000 is outside the catalogue.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponent_peakopspersecond" name="peakOpsPerSecond">
+      <description>The normal peak load, in whole operations a second. Above 0. Above 1000 is outside the catalogue.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tcomponents" name="tComponents" isCollection="true">
+    <description>One to six components.</description>
+    <typeRef>tComponent</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tdependency" name="tDependency">
+    <description>A dependency from a consumer component on a supplier component.</description>
+    <itemComponent id="type_tdependency_id" name="id">
+      <description>The ID of the dependency.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tdependency_consumerid" name="consumerId">
+      <description>The component that needs the other one.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tdependency_supplierid" name="supplierId">
+      <description>The component that is needed.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tdependency_hard" name="hard">
+      <description>True: the minimum service of the consumer cannot work without the supplier. False: a soft dependency.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tdependency_recoverypredecessor" name="recoveryPredecessor">
+      <description>True: the supplier must be recovered in an earlier wave than the consumer. Only for a hard dependency.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tdependency_interaction" name="interaction">
+      <description>SYNC_API or ASYNC_EVENT.</description>
+      <typeRef>tInteraction</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tdependency_maxlatencyms" name="maxLatencyMs">
+      <description>For a synchronous API: the highest network round trip that is permitted, in whole milliseconds. No value for an asynchronous event.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tdependencies" name="tDependencies" isCollection="true">
+    <description>Zero to twelve dependencies.</description>
+    <typeRef>tDependency</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tassurance" name="tAssurance">
+    <description>The approved evidence for this design. True: approved for this design, catalogue envelope and recovery procedure. False or no value: the evidence is pending.</description>
+    <itemComponent id="type_tassurance_biaapproved" name="biaApproved">
+      <description>The business impact analysis is approved.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tassurance_dependencyinventoryverified" name="dependencyInventoryVerified">
+      <description>The dependency inventory is verified.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tassurance_platformbaselineapproved" name="platformBaselineApproved">
+      <description>The platform baseline is approved: identity, DNS, keys, deployment, reserved capacity, routing and failover.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tassurance_recoveryexercisepassed" name="recoveryExercisePassed">
+      <description>A recovery exercise of this design and its minimum service passed.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tassurance_cloudcontrolsapproved" name="cloudControlsApproved">
+      <description>The cloud controls are approved: service and location configuration, third-party assessment, contract and exit. Needed when the plan uses AWS or Azure.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tassurance_mvbindependentrecoveryapproved" name="mvbIndependentRecoveryApproved">
+      <description>The independent clean recovery of the minimum viable bank is approved. Needed when a service is in the minimum viable bank.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tassurance_datareconciliationapproved" name="dataReconciliationApproved">
+      <description>The data reconciliation procedure is approved. Needed when a service has more than one durable component.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tassurance_evidenceref" name="evidenceRef">
+      <description>The reference of the evidence dossier.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tfinding" name="tFinding">
+    <description>A finding of the model: what is wrong or still open, with the clause of the policy.</description>
+    <itemComponent id="type_tfinding_code" name="code">
+      <description>A stable code, for example CLASSIFICATION_CONFLICT.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tfinding_status" name="status">
+      <description>The status that this finding gives to the result.</description>
+      <typeRef>tStatus</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tfinding_severity" name="severity">
+      <description>ERROR or WARNING.</description>
+      <typeRef>tSeverity</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tfinding_entityid" name="entityId">
+      <description>The ID of the service, component, dependency, workload or evidence dossier.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tfinding_message" name="message">
+      <description>The finding in words, with the values.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tfinding_sourceclauses" name="sourceClauses">
+      <description>The clauses of the fictional policy.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tfindings" name="tFindings" isCollection="true">
+    <description>A list of findings.</description>
+    <typeRef>tFinding</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tcap" name="tCap">
+    <description>A cap of the policy for a classification.</description>
+    <itemComponent id="type_tcap_rtocapminutes" name="rtoCapMinutes">
+      <description>The highest recovery time objective.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcap_rpocapminutes" name="rpoCapMinutes">
+      <description>The highest recovery point objective.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcap_addedscenario" name="addedScenario">
+      <description>The scenario that the policy adds.</description>
+      <typeRef>tScenario</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcap_clause" name="clause">
+      <description>The clause of the policy.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tcaps" name="tCaps" isCollection="true">
+    <description>The caps that apply to a service.</description>
+    <typeRef>tCap</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tservicerequirement" name="tServiceRequirement">
+    <description>The effective recovery requirement of one business service.</description>
+    <itemComponent id="type_tservicerequirement_serviceid" name="serviceId">
+      <description>The ID of the service.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerequirement_servicename" name="serviceName">
+      <description>The name of the service.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerequirement_biartominutes" name="biaRtoMinutes">
+      <description>The BIA limit less the safety margin.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerequirement_requiredrtominutes" name="requiredRtoMinutes">
+      <description>The required recovery time objective of the full service, in minutes.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerequirement_requiredrpominutes" name="requiredRpoMinutes">
+      <description>The required recovery point objective, in minutes.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerequirement_requiredcapacitypercent" name="requiredCapacityPercent">
+      <description>The minimum capacity, as a percentage of the normal peak load.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerequirement_requiredscenarios" name="requiredScenarios">
+      <description>The scenarios that the service must survive.</description>
+      <typeRef>tScenarios</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerequirement_mvbscope" name="mvbScope">
+      <description>True when the service is in the minimum viable bank.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerequirement_consistencymode" name="consistencyMode">
+      <description>The consistency mode of the service.</description>
+      <typeRef>tConsistencyMode</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerequirement_sourceclauses" name="sourceClauses">
+      <description>The clauses that give the requirement.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tservicerequirements" name="tServiceRequirements" isCollection="true">
+    <description>The requirements of the services, by service ID.</description>
+    <typeRef>tServiceRequirement</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tservicescope" name="tServiceScope">
+    <description>The components of the minimum service of one business service.</description>
+    <itemComponent id="type_tservicescope_serviceid" name="serviceId">
+      <description>The ID of the service.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicescope_componentids" name="componentIds">
+      <description>The required components and all their hard suppliers, by ID.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tservicescopes" name="tServiceScopes" isCollection="true">
+    <description>The scope of each service, by service ID.</description>
+    <typeRef>tServiceScope</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tcomponentrequirement" name="tComponentRequirement">
+    <description>What one component must give, from the services that need it.</description>
+    <itemComponent id="type_tcomponentrequirement_componentid" name="componentId">
+      <description>The ID of the component.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponentrequirement_supportingserviceids" name="supportingServiceIds">
+      <description>The services whose minimum service needs this component.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponentrequirement_statekind" name="stateKind">
+      <description>STATELESS or DURABLE.</description>
+      <typeRef>tStateKind</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponentrequirement_requiredscenarios" name="requiredScenarios">
+      <description>All the scenarios of those services.</description>
+      <typeRef>tScenarios</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponentrequirement_requiredcapacitypercent" name="requiredCapacityPercent">
+      <description>The highest capacity of those services.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponentrequirement_requiredrpominutes" name="requiredRpoMinutes">
+      <description>For a durable component: the lowest RPO of those services. No value for a stateless component.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponentrequirement_requiredrecoveryceilingminutes" name="requiredRecoveryCeilingMinutes">
+      <description>The lowest RTO of those services less 10 minutes. A necessary limit only.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponentrequirement_sourceclauses" name="sourceClauses">
+      <description>The clauses that give the requirement.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tcomponentrequirements" name="tComponentRequirements" isCollection="true">
+    <description>The requirements of the components, by component ID.</description>
+    <typeRef>tComponentRequirement</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tpattern" name="tPattern">
+    <description>One pattern of the approved catalogue. All values are fictional.</description>
+    <itemComponent id="type_tpattern_id" name="id">
+      <description>The ID of the pattern.</description>
+      <typeRef>tPatternId</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpattern_platform" name="platform">
+      <description>The platform of the pattern.</description>
+      <typeRef>tPlatform</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpattern_name" name="name">
+      <description>The name of the pattern.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpattern_runtimes" name="runtimes">
+      <description>The runtimes that the pattern supports.</description>
+      <typeRef>tRuntimes</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpattern_statekinds" name="stateKinds">
+      <description>The state kinds that the pattern supports.</description>
+      <typeRef>tStateKinds</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpattern_scenarios" name="scenarios">
+      <description>The failure scenarios that the pattern covers.</description>
+      <typeRef>tScenarios</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpattern_recoveryminutes" name="recoveryMinutes">
+      <description>The recovery time of the component after its wave starts.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpattern_durablerpominutes" name="durableRpoMinutes">
+      <description>The data loss of a durable component. No value for a stateless-only pattern.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpattern_capacitypercent" name="capacityPercent">
+      <description>The capacity at the end of the recovery time, as a percentage of normal peak.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpattern_costunits" name="costUnits">
+      <description>Relative cost units. Not money.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpattern_complexityunits" name="complexityUnits">
+      <description>Relative complexity units.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpattern_replication" name="replication">
+      <description>How data is copied: BACKUP, ASYNC, SYNC_WITHIN_AREA, SYNC_ACROSS_AREAS or NO_DURABLE_STATE.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpattern_clause" name="clause">
+      <description>The clause of the catalogue row.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tpatterns" name="tPatterns" isCollection="true">
+    <description>The patterns of the catalogue.</description>
+    <typeRef>tPattern</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tplatformprofile" name="tPlatformProfile">
+    <description>The hosting facts of one platform.</description>
+    <itemComponent id="type_tplatformprofile_id" name="id">
+      <description>The platform.</description>
+      <typeRef>tPlatform</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplatformprofile_hostingboundary" name="hostingBoundary">
+      <description>EU_APPROVED or BANK_OWNED.</description>
+      <typeRef>tHostingBoundary</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplatformprofile_bankowned" name="bankOwned">
+      <description>True when the bank owns the platform.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplatformprofile_areas" name="areas">
+      <description>The two approved failure areas.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplatformprofile_clause" name="clause">
+      <description>The clause of the policy.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tlinkprofile" name="tLinkProfile">
+    <description>The approved link between two platforms. All values are fictional.</description>
+    <itemComponent id="type_tlinkprofile_pair" name="pair">
+      <description>The two platforms, in text order, for example "AWS/PRIVATE".</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkprofile_approved" name="approved">
+      <description>True when the bank approved the link.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkprofile_maxroundtripms" name="maxRoundTripMs">
+      <description>The worst network round trip, in milliseconds.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkprofile_recoveryminutes" name="recoveryMinutes">
+      <description>The time to restore the link before the recovery waves start.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkprofile_costunits" name="costUnits">
+      <description>Relative cost units, charged one time for each pair of platforms.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkprofile_complexityunits" name="complexityUnits">
+      <description>Relative complexity units, charged one time for each pair.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkprofile_scenarios" name="scenarios">
+      <description>The scenarios that the link covers.</description>
+      <typeRef>tScenarios</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkprofile_clause" name="clause">
+      <description>The clause of the policy.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tcandidate" name="tCandidate">
+    <description>A pattern that qualifies for one component.</description>
+    <itemComponent id="type_tcandidate_componentid" name="componentId">
+      <description>The ID of the component.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcandidate_patternid" name="patternId">
+      <description>The ID of the pattern.</description>
+      <typeRef>tPatternId</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcandidate_platform" name="platform">
+      <description>The platform of the pattern.</description>
+      <typeRef>tPlatform</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcandidate_recoverywave" name="recoveryWave">
+      <description>The recovery wave of the component.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcandidate_statekind" name="stateKind">
+      <description>The state kind of the component.</description>
+      <typeRef>tStateKind</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcandidate_currentplatform" name="currentPlatform">
+      <description>The current platform of the component, or no value.</description>
+      <typeRef>tPlatform</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcandidate_recoveryminutes" name="recoveryMinutes">
+      <description>The recovery time of the pattern.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcandidate_durablerpominutes" name="durableRpoMinutes">
+      <description>The data loss of the pattern for a durable component. No value for a stateless component.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcandidate_capacitypercent" name="capacityPercent">
+      <description>The capacity of the pattern at its recovery time.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcandidate_costunits" name="costUnits">
+      <description>The cost units of the pattern.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcandidate_complexityunits" name="complexityUnits">
+      <description>The complexity units of the pattern.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcandidate_scenarios" name="scenarios">
+      <description>The scenarios that the pattern covers.</description>
+      <typeRef>tScenarios</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tcandidates" name="tCandidates" isCollection="true">
+    <description>The candidates of one component, or the assignments of one plan.</description>
+    <typeRef>tCandidate</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tpatternrejection" name="tPatternRejection">
+    <description>A pattern that does not qualify for a component, and why.</description>
+    <itemComponent id="type_tpatternrejection_patternid" name="patternId">
+      <description>The ID of the pattern.</description>
+      <typeRef>tPatternId</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpatternrejection_platform" name="platform">
+      <description>The platform of the pattern.</description>
+      <typeRef>tPlatform</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tpatternrejection_reasons" name="reasons">
+      <description>All the reasons.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tpatternrejections" name="tPatternRejections" isCollection="true">
+    <description>The rejected patterns of a component.</description>
+    <typeRef>tPatternRejection</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tcomponentcandidates" name="tComponentCandidates">
+    <description>The result of the candidate test for one component.</description>
+    <itemComponent id="type_tcomponentcandidates_componentid" name="componentId">
+      <description>The ID of the component.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponentcandidates_candidatecount" name="candidateCount">
+      <description>The number of qualified patterns.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponentcandidates_candidates" name="candidates">
+      <description>The qualified patterns.</description>
+      <typeRef>tCandidates</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcomponentcandidates_rejected" name="rejected">
+      <description>The other patterns, with all their reasons.</description>
+      <typeRef>tPatternRejections</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tcomponentcandidateslist" name="tComponentCandidatesList" isCollection="true">
+    <description>The candidates of each component, by component ID.</description>
+    <typeRef>tComponentCandidates</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tpartialplan" name="tPartialPlan">
+    <description>A plan that is not yet complete: one assignment for each component so far.</description>
+    <itemComponent id="type_tpartialplan_assignments" name="assignments">
+      <description>The assignments, in the order of the component IDs.</description>
+      <typeRef>tCandidates</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tpartialplans" name="tPartialPlans" isCollection="true">
+    <description>A list of partial or complete plans.</description>
+    <typeRef>tPartialPlan</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tlinkcheck" name="tLinkCheck">
+    <description>The check of one declared dependency in a plan.</description>
+    <itemComponent id="type_tlinkcheck_dependencyid" name="dependencyId">
+      <description>The ID of the dependency.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_consumerid" name="consumerId">
+      <description>The consumer component.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_supplierid" name="supplierId">
+      <description>The supplier component.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_hard" name="hard">
+      <description>True for a hard dependency.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_interaction" name="interaction">
+      <description>SYNC_API or ASYNC_EVENT.</description>
+      <typeRef>tInteraction</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_pair" name="pair">
+      <description>The two platforms of the link.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_crossplatform" name="crossPlatform">
+      <description>True when the two platforms are different.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_approved" name="approved">
+      <description>True when the link is approved.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_roundtripms" name="roundTripMs">
+      <description>The worst round trip of the link.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_maxlatencyms" name="maxLatencyMs">
+      <description>The bound of the dependency, for a synchronous API.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_recoveryminutes" name="recoveryMinutes">
+      <description>The recovery time of the link.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_costunits" name="costUnits">
+      <description>The cost units of the link pair.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_complexityunits" name="complexityUnits">
+      <description>The complexity units of the link pair.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_scenarios" name="scenarios">
+      <description>The scenarios that the link covers.</description>
+      <typeRef>tScenarios</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tlinkcheck_reasons" name="reasons">
+      <description>Why the link fails, or an empty list.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tlinkchecks" name="tLinkChecks" isCollection="true">
+    <description>The checks of the dependencies.</description>
+    <typeRef>tLinkCheck</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tplacement" name="tPlacement">
+    <description>Where one component goes in a plan, and what its pattern gives.</description>
+    <itemComponent id="type_tplacement_componentid" name="componentId">
+      <description>The ID of the component.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplacement_platform" name="platform">
+      <description>The platform.</description>
+      <typeRef>tPlatform</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplacement_patternid" name="patternId">
+      <description>The recovery pattern.</description>
+      <typeRef>tPatternId</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplacement_recoverywave" name="recoveryWave">
+      <description>The recovery wave.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplacement_recoveryminutes" name="recoveryMinutes">
+      <description>The recovery time of the component.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplacement_durablerpominutes" name="durableRpoMinutes">
+      <description>The data loss for a durable component. No value for a stateless component.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplacement_capacitypercent" name="capacityPercent">
+      <description>The capacity at the recovery time.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplacement_scenarios" name="scenarios">
+      <description>The scenarios that the pattern covers.</description>
+      <typeRef>tScenarios</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplacement_costunits" name="costUnits">
+      <description>The cost units of the pattern.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplacement_complexityunits" name="complexityUnits">
+      <description>The complexity units of the pattern.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplacement_movedfromplatform" name="movedFromPlatform">
+      <description>The old platform when an existing component moves. No value otherwise.</description>
+      <typeRef>tPlatform</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tplacements" name="tPlacements" isCollection="true">
+    <description>The placements of a plan, by component ID.</description>
+    <typeRef>tPlacement</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tservicerecovery" name="tServiceRecovery">
+    <description>The full recovery of one service in a plan: required and calculated values.</description>
+    <itemComponent id="type_tservicerecovery_serviceid" name="serviceId">
+      <description>The ID of the service.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerecovery_requiredrtominutes" name="requiredRtoMinutes">
+      <description>The required recovery time objective.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerecovery_achievedrtominutes" name="achievedRtoMinutes">
+      <description>5 minutes to declare + link recovery + the sum of the waves + 5 minutes to validate.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerecovery_requiredrpominutes" name="requiredRpoMinutes">
+      <description>The required recovery point objective.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerecovery_achievedrpominutes" name="achievedRpoMinutes">
+      <description>The highest RPO of the durable components in scope. No value when the scope has no durable component.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerecovery_requiredcapacitypercent" name="requiredCapacityPercent">
+      <description>The required capacity.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerecovery_achievedcapacitypercent" name="achievedCapacityPercent">
+      <description>The lowest capacity of the components in scope.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerecovery_requiredscenarios" name="requiredScenarios">
+      <description>The scenarios of the service.</description>
+      <typeRef>tScenarios</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerecovery_waveminutes" name="waveMinutes">
+      <description>The longest component recovery in each wave, 1 to 6.</description>
+      <typeRef>tNumbers</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerecovery_linkminutes" name="linkMinutes">
+      <description>The longest recovery of a required hard link.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tservicerecovery_reasons" name="reasons">
+      <description>Why the service fails, or an empty list.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tservicerecoveries" name="tServiceRecoveries" isCollection="true">
+    <description>The recovery of each service, by service ID.</description>
+    <typeRef>tServiceRecovery</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tplan" name="tPlan">
+    <description>A complete placement: one platform and one pattern for each component.</description>
+    <itemComponent id="type_tplan_plankey" name="planKey">
+      <description>The component IDs in text order, each with its pattern, joined with "|".</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplan_feasible" name="feasible">
+      <description>True when the plan meets every hard check.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplan_reasons" name="reasons">
+      <description>Why the plan fails, or an empty list.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplan_placements" name="placements">
+      <description>One placement for each component.</description>
+      <typeRef>tPlacements</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplan_servicerecovery" name="serviceRecovery">
+      <description>The recovery of each service.</description>
+      <typeRef>tServiceRecoveries</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplan_links" name="links">
+      <description>The check of each dependency.</description>
+      <typeRef>tLinkChecks</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplan_platforms" name="platforms">
+      <description>The platforms that the plan uses.</description>
+      <typeRef>tPlatforms</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplan_topology" name="topology">
+      <description>SINGLE_PLATFORM or HYBRID.</description>
+      <typeRef>tTopology</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplan_platformmovecount" name="platformMoveCount">
+      <description>The number of existing components that move to another platform.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplan_totalcostunits" name="totalCostUnits">
+      <description>Pattern cost units plus one charge for each pair of platforms that a dependency uses.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplan_totalcomplexityunits" name="totalComplexityUnits">
+      <description>Pattern complexity units plus one charge for each pair of platforms.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tplan_assurancefindings" name="assuranceFindings">
+      <description>The evidence that is still needed for this plan.</description>
+      <typeRef>tFindings</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tplans" name="tPlans" isCollection="true">
+    <description>A list of plans, in the order of the ranking.</description>
+    <typeRef>tPlan</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tcandidatecount" name="tCandidateCount">
+    <description>The number of candidates of one component.</description>
+    <itemComponent id="type_tcandidatecount_componentid" name="componentId">
+      <description>The ID of the component.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcandidatecount_candidates" name="candidates">
+      <description>The number of qualified patterns.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tcandidatecounts" name="tCandidateCounts" isCollection="true">
+    <description>The candidate counts, by component ID.</description>
+    <typeRef>tCandidateCount</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tsearchsummary" name="tSearchSummary">
+    <description>The size of the search, before the search starts.</description>
+    <itemComponent id="type_tsearchsummary_componentcount" name="componentCount">
+      <description>The number of components with candidates calculated.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tsearchsummary_candidatecounts" name="candidateCounts">
+      <description>The number of candidates of each component.</description>
+      <typeRef>tCandidateCounts</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tsearchsummary_componentswithoutcandidates" name="componentsWithoutCandidates">
+      <description>The components that no pattern qualifies for.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tsearchsummary_completeassignments" name="completeAssignments">
+      <description>The product of the candidate counts: the number of complete plans.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tsearchsummary_assignmentlimit" name="assignmentLimit">
+      <description>The bound of the model: 20000 complete plans.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tsearchsummary_withinlimit" name="withinLimit">
+      <description>True when the number of complete plans is within the bound.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tsearchsummary_inputblocked" name="inputBlocked">
+      <description>True when an input finding stops the search.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tsearchsummary_searchallowed" name="searchAllowed">
+      <description>True when the model searches all the complete plans.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_trejectioncount" name="tRejectionCount">
+    <description>How many complete plans fail one check.</description>
+    <itemComponent id="type_trejectioncount_code" name="code">
+      <description>The code of the check.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trejectioncount_plancount" name="planCount">
+      <description>The number of plans that fail it.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_trejectioncounts" name="tRejectionCounts" isCollection="true">
+    <description>The failed checks, by code.</description>
+    <typeRef>tRejectionCount</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tsearchresult" name="tSearchResult">
+    <description>The result of the full search.</description>
+    <itemComponent id="type_tsearchresult_evaluatedplancount" name="evaluatedPlanCount">
+      <description>The number of complete plans that were checked.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tsearchresult_feasibleplancount" name="feasiblePlanCount">
+      <description>The number of plans that meet every hard check.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tsearchresult_rankedplans" name="rankedPlans">
+      <description>The preferred plan and up to three alternatives, in the order of the ranking.</description>
+      <typeRef>tPlans</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tsearchresult_rejectionsummary" name="rejectionSummary">
+      <description>How many plans fail each check.</description>
+      <typeRef>tRejectionCounts</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tresultsearchsummary" name="tResultSearchSummary">
+    <description>The summary of the search in the recommendation.</description>
+    <itemComponent id="type_tresultsearchsummary_candidatecounts" name="candidateCounts">
+      <description>The number of candidates of each component.</description>
+      <typeRef>tCandidateCounts</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tresultsearchsummary_completeassignments" name="completeAssignments">
+      <description>The number of complete plans.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tresultsearchsummary_assignmentlimit" name="assignmentLimit">
+      <description>The bound of the model.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tresultsearchsummary_evaluatedplans" name="evaluatedPlans">
+      <description>The number of plans that were checked.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tresultsearchsummary_feasibleplans" name="feasiblePlans">
+      <description>The number of plans that meet every hard check.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tnotassesseditem" name="tNotAssessedItem">
+    <description>A topic that the model does not assess.</description>
+    <itemComponent id="type_tnotassesseditem_topic" name="topic">
+      <description>The topic.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tnotassesseditem_reason" name="reason">
+      <description>Why it is outside the model.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tnotassesseditem_sourceclauses" name="sourceClauses">
+      <description>The clauses of the policy.</description>
+      <typeRef>tIds</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tnotassessed" name="tNotAssessed" isCollection="true">
+    <description>The topics that the model does not assess.</description>
+    <typeRef>tNotAssessedItem</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_trecommendation" name="tRecommendation">
+    <description>The answer of the model.</description>
+    <itemComponent id="type_trecommendation_policyversion" name="policyVersion">
+      <description>The version of the fictional policy.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecommendation_status" name="status">
+      <description>The status of the result.</description>
+      <typeRef>tStatus</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecommendation_topology" name="topology">
+      <description>The topology of the recommended or provisional plan. No value for the other statuses.</description>
+      <typeRef>tTopology</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecommendation_effectiveservicerequirements" name="effectiveServiceRequirements">
+      <description>The requirement of each service.</description>
+      <typeRef>tServiceRequirements</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecommendation_componentrequirements" name="componentRequirements">
+      <description>The requirement of each component.</description>
+      <typeRef>tComponentRequirements</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecommendation_recommendedplan" name="recommendedPlan">
+      <description>The preferred plan when the status is RECOMMENDED. No value otherwise.</description>
+      <typeRef>tPlan</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecommendation_provisionalplan" name="provisionalPlan">
+      <description>The preferred plan when the status is REVIEW_REQUIRED. No value otherwise.</description>
+      <typeRef>tPlan</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecommendation_alternatives" name="alternatives">
+      <description>Up to three other feasible plans, in the order of the ranking.</description>
+      <typeRef>tPlans</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecommendation_searchsummary" name="searchSummary">
+      <description>The size of the search.</description>
+      <typeRef>tResultSearchSummary</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecommendation_findings" name="findings">
+      <description>All findings, by severity, then entity ID, then code.</description>
+      <typeRef>tFindings</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecommendation_notassessed" name="notAssessed">
+      <description>What the model does not assess.</description>
+      <typeRef>tNotAssessed</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <textAnnotation id="note_types" textFormat="text/markdown">
+    <text># Placement types
+
+The data types of the **EU bank workload placement** example.
+
+- Five input types: `tWorkload`, `tBusinessServices`, `tComponents`, `tDependencies`, `tAssurance`.
+- The results of each step, and the answer: `tRecommendation`.
+
+The other five models import this model under the name **types**.
+
+*Example EU Bank and its policy are fictional.*</text>
+  </textAnnotation>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_placement_types" name="DRD">
+      <dmndi:DMNShape id="shape_note_types" dmnElementRef="note_types">
+        <dc:Bounds x="40" y="40" width="420" height="230"/>
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

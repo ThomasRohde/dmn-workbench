@@ -21,6 +21,8 @@ import examplePsd2 from '../assets/shots/example-psd2.png';
 import examplePsd2Wizard from '../assets/shots/example-psd2-wizard.png';
 import exampleDr from '../assets/shots/example-dr.png';
 import exampleDrWizard from '../assets/shots/example-dr-wizard.png';
+import examplePlacement from '../assets/shots/example-placement.png';
+import examplePlacementWizard from '../assets/shots/example-placement-wizard.png';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const download = `${base}download/${release.file}`;
@@ -77,6 +79,23 @@ const examples = [
     shotAlt: 'The disaster recovery example in the workbench, as three tiles. The Map shows the decisions and the notes. Focus shows the note “Disaster recovery and backup plan”. The tile Tests says: 79 passed.',
     wizardShot: exampleDrWizard,
     wizardAlt: 'The wizard of the disaster recovery example. Step 1 of 3, The workload and its objectives, asks for the name, the impact on the business and the two recovery objectives.',
+  },
+  {
+    id: 'eu-bank-workload-placement',
+    data: examplesData.examples['eu-bank-workload-placement'],
+    field: 'Banking IT · from a fictional policy',
+    title: 'Where does each part of a workload run?',
+    text: 'Where must each component of a bank workload run: AWS, Azure, the private cloud of the bank or the mainframe? With which recovery pattern? The model checks each complete plan against the recovery objectives of each business service, and gives the best plan. The policy of the bank is fictional. Real texts (BRRD, DORA and recovery guides of AWS, Azure and IBM) give only the terms.',
+    points: [
+      'One model imports five models of its folder: the types, the recovery policy, the platform catalogue, the eligibility and the planning',
+      'The model searches each complete plan (at most 20 000) and ranks the plans by fixed rules',
+      'The wizard is a form with five steps. It gives the plan, the recovery time of each business service, and a record to copy',
+    ],
+    note: 'The bank and its policy are fictional. The example is not advice, and it is not from AWS, Microsoft or IBM.',
+    shot: examplePlacement,
+    shotAlt: 'The workload placement example in the workbench, as three tiles. The Map shows the decisions of the root model and their sources. Focus shows the note “EU bank workload placement”. The tile Tests says: 53 passed.',
+    wizardShot: examplePlacementWizard,
+    wizardAlt: 'The result of the workload placement wizard. The five steps are done: the workload, the business services, the components, the dependencies and the evidence. The result says: A placement is recommended.',
   },
 ];
 
@@ -423,8 +442,8 @@ const hitPolicies = [
     <section class="examples" id="examples">
       <div class="wrap">
         <p class="kicker">Examples</p>
-        <h2>Two full models, from banking and from IT</h2>
-        <p class="section-lead">Each example is a real question with a public source. It has the model, the test cases, the source of each rule, the assumptions, a wizard and a document. Open the wizard here in your browser, or download the folder and open it in the workbench.</p>
+        <h2>Three full models, from banking and from IT</h2>
+        <p class="section-lead">Each example is a real question. It has the model, the test cases, the source of each rule, the assumptions, a wizard and a document. Open the wizard here in your browser, or download the folder and open it in the workbench.</p>
 
         {examples.map(e => (
           <article class="example">
@@ -464,7 +483,7 @@ const hitPolicies = [
             <li>In the tile Tests, all test cases pass. Select “Coverage” there: each rule has a test case and a source.</li>
             <li>Change a limit in a decision table. The tile Tests shows at once which cases fail.</li>
           </ol>
-          <p class="small">Both examples in one file: <a href={`${base}examples/${examplesData.all.file}`} download>{examplesData.all.file}</a> ({Math.round(examplesData.all.bytes / 1024)} KB). The examples are not advice. Each folder has a README that gives the source and the assumptions.</p>
+          <p class="small">All the examples in one file: <a href={`${base}examples/${examplesData.all.file}`} download>{examplesData.all.file}</a> ({Math.round(examplesData.all.bytes / 1024)} KB). The examples are not advice. Each folder has a README that gives the source and the assumptions.</p>
         </div>
       </div>
     </section>

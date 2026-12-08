@@ -1,0 +1,1515 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" xmlns:dmnwb="https://thomasrohde.github.io/dmn-workbench/ns/1" id="definitions_platform_catalogue" name="Platform catalogue" namespace="https://example.org/dmn/eu-bank-placement/catalogue">
+  <description>The approved catalogue of the fictional Example EU Bank: 17 platform recovery patterns, the four platforms, and the links between them. All values are invented for this example. They are not vendor service levels. The root model imports this model under the name "catalogue".</description>
+  <import id="imp_types" name="types" namespace="https://example.org/dmn/eu-bank-placement/types" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="placement-types.dmn"/>
+  <knowledgeSource id="ks_policy" name="Example EU Bank placement policy (fictional)">
+    <description>Example EU Bank, "Workload placement and recovery policy", version EXAMPLE-EU-BANK-1.0 of 8 December 2026. The bank and the policy are fictional. Every number, placement restriction, platform approval, pattern qualification and cost is invented for this example. See fictional-bank-policy.md and clause-list.md next to the model.</description>
+    <extensionElements>
+      <dmnwb:document version="EXAMPLE-EU-BANK-1.0, 8 December 2026"/>
+    </extensionElements>
+  </knowledgeSource>
+  <businessKnowledgeModel id="bkm_pattern" name="Pattern">
+    <description>Source: FP-CAT-18
+One row of the approved pattern catalogue. Each row is a fully specified template of the bank, not a vendor label.
+- Recovery: minutes after the recovery wave starts. It does not include the time to declare, to restore links or to validate.
+- RPO: for a durable component. No value for a stateless-only pattern.
+- Capacity: the percentage of the normal peak load that works at the recovery time. A later scale-up does not count.
+The values apply only up to 1000 GiB and 1000 operations a second for each component (FP-CAT-18).</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-CAT-18" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_1" clause="FP-CAT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_2" clause="FP-CAT-02" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_3" clause="FP-CAT-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_4" clause="FP-CAT-04" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_5" clause="FP-CAT-05" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_6" clause="FP-CAT-06" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_7" clause="FP-CAT-07" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_8" clause="FP-CAT-08" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_9" clause="FP-CAT-09" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_10" clause="FP-CAT-10" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_11" clause="FP-CAT-11" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_12" clause="FP-CAT-12" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_13" clause="FP-CAT-13" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_14" clause="FP-CAT-14" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_15" clause="FP-CAT-15" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_16" clause="FP-CAT-16" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_pattern_17" clause="FP-CAT-17" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_pattern" name="Pattern" typeRef="types.tPattern"/>
+    <encapsulatedLogic id="fn_bkm_pattern">
+      <formalParameter id="p_bkm_pattern_patternId" name="patternId" typeRef="types.tPatternId"/>
+      <decisionTable id="table_bkm_pattern" hitPolicy="UNIQUE">
+        <input id="in_bkm_pattern_1" label="Pattern">
+          <inputExpression typeRef="types.tPatternId">
+            <text>patternId</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_pattern_1" name="id" typeRef="types.tPatternId"/>
+        <output id="out_bkm_pattern_2" name="platform" typeRef="types.tPlatform"/>
+        <output id="out_bkm_pattern_3" name="name" typeRef="string"/>
+        <output id="out_bkm_pattern_4" name="runtimes" typeRef="types.tRuntimes"/>
+        <output id="out_bkm_pattern_5" name="stateKinds" typeRef="types.tStateKinds"/>
+        <output id="out_bkm_pattern_6" name="scenarios" typeRef="types.tScenarios"/>
+        <output id="out_bkm_pattern_7" name="recoveryMinutes" typeRef="number"/>
+        <output id="out_bkm_pattern_8" name="durableRpoMinutes" typeRef="number"/>
+        <output id="out_bkm_pattern_9" name="capacityPercent" typeRef="number"/>
+        <output id="out_bkm_pattern_10" name="costUnits" typeRef="number"/>
+        <output id="out_bkm_pattern_11" name="complexityUnits" typeRef="number"/>
+        <output id="out_bkm_pattern_12" name="replication" typeRef="string"/>
+        <output id="out_bkm_pattern_13" name="clause" typeRef="string"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_pattern_1">
+          <inputEntry id="c_bkm_pattern_1_i1">
+            <text>"AWS-BR"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_1_o1">
+            <text>"AWS-BR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_1_o2">
+            <text>"AWS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_1_o3">
+            <text>"Cross-region backup and rebuild"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_1_o4">
+            <text>["PORTABLE_CONTAINER"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_1_o5">
+            <text>["STATELESS", "DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_1_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_1_o7">
+            <text>240</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_1_o8">
+            <text>60</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_1_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_1_o10">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_1_o11">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_1_o12">
+            <text>"BACKUP"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_1_o13">
+            <text>"FP-CAT-01"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-01: AWS-BR, cross-region backup and rebuild: portable containers only.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_2">
+          <inputEntry id="c_bkm_pattern_2_i1">
+            <text>"AWS-PL"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_2_o1">
+            <text>"AWS-PL"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_2_o2">
+            <text>"AWS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_2_o3">
+            <text>"Cross-region pilot light"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_2_o4">
+            <text>["PORTABLE_CONTAINER"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_2_o5">
+            <text>["STATELESS", "DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_2_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_2_o7">
+            <text>60</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_2_o8">
+            <text>15</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_2_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_2_o10">
+            <text>2</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_2_o11">
+            <text>2</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_2_o12">
+            <text>"ASYNC"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_2_o13">
+            <text>"FP-CAT-02"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-02: AWS-PL, cross-region pilot light: portable containers only; the qualified scale-up to 100 % is inside the 60 minutes.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_3">
+          <inputEntry id="c_bkm_pattern_3_i1">
+            <text>"AWS-WS"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_3_o1">
+            <text>"AWS-WS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_3_o2">
+            <text>"AWS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_3_o3">
+            <text>"Cross-region warm standby"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_3_o4">
+            <text>["PORTABLE_CONTAINER", "AWS_SERVERLESS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_3_o5">
+            <text>["STATELESS", "DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_3_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_3_o7">
+            <text>20</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_3_o8">
+            <text>5</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_3_o9">
+            <text>50</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_3_o10">
+            <text>4</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_3_o11">
+            <text>3</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_3_o12">
+            <text>"ASYNC"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_3_o13">
+            <text>"FP-CAT-03"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-03: AWS-WS, cross-region warm standby: 50 % of peak by the deadline; a 51 % requirement fails.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_4">
+          <inputEntry id="c_bkm_pattern_4_i1">
+            <text>"AWS-HS"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_4_o1">
+            <text>"AWS-HS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_4_o2">
+            <text>"AWS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_4_o3">
+            <text>"Cross-region hot standby"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_4_o4">
+            <text>["PORTABLE_CONTAINER", "AWS_SERVERLESS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_4_o5">
+            <text>["STATELESS", "DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_4_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_4_o7">
+            <text>5</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_4_o8">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_4_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_4_o10">
+            <text>7</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_4_o11">
+            <text>4</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_4_o12">
+            <text>"ASYNC"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_4_o13">
+            <text>"FP-CAT-04"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-04: AWS-HS, cross-region hot standby: asynchronous, so durable data loss is 1 minute, not zero.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_5">
+          <inputEntry id="c_bkm_pattern_5_i1">
+            <text>"AWS-AA"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_5_o1">
+            <text>"AWS-AA"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_5_o2">
+            <text>"AWS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_5_o3">
+            <text>"Cross-region active-active stateless service"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_5_o4">
+            <text>["PORTABLE_CONTAINER", "AWS_SERVERLESS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_5_o5">
+            <text>["STATELESS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_5_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_5_o7">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_5_o8">
+            <text>null</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_5_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_5_o10">
+            <text>6</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_5_o11">
+            <text>4</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_5_o12">
+            <text>"NO_DURABLE_STATE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_5_o13">
+            <text>"FP-CAT-05"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-05: AWS-AA, cross-region active-active stateless service: stateless only; it gives no claim of zero data loss.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_6">
+          <inputEntry id="c_bkm_pattern_6_i1">
+            <text>"AWS-ZR"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_6_o1">
+            <text>"AWS-ZR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_6_o2">
+            <text>"AWS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_6_o3">
+            <text>"Multi-AZ service with synchronous zonal data protection"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_6_o4">
+            <text>["PORTABLE_CONTAINER", "AWS_SERVERLESS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_6_o5">
+            <text>["STATELESS", "DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_6_o6">
+            <text>["LOCAL_FAILURE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_6_o7">
+            <text>5</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_6_o8">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_6_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_6_o10">
+            <text>3</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_6_o11">
+            <text>2</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_6_o12">
+            <text>"SYNC_WITHIN_AREA"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_6_o13">
+            <text>"FP-CAT-06"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-06: AWS-ZR, multi-az service with synchronous zonal data protection: local failure only: zonal zero loss is not regional recovery.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_7">
+          <inputEntry id="c_bkm_pattern_7_i1">
+            <text>"AZ-BR"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_7_o1">
+            <text>"AZ-BR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_7_o2">
+            <text>"AZURE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_7_o3">
+            <text>"Second-region backup and rebuild"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_7_o4">
+            <text>["PORTABLE_CONTAINER", "WINDOWS_VM", "AZURE_ANALYTICS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_7_o5">
+            <text>["STATELESS", "DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_7_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_7_o7">
+            <text>240</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_7_o8">
+            <text>60</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_7_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_7_o10">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_7_o11">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_7_o12">
+            <text>"BACKUP"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_7_o13">
+            <text>"FP-CAT-07"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-07: AZ-BR, second-region backup and rebuild: containers, Windows VMs and analytics templates.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_8">
+          <inputEntry id="c_bkm_pattern_8_i1">
+            <text>"AZ-WS"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_8_o1">
+            <text>"AZ-WS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_8_o2">
+            <text>"AZURE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_8_o3">
+            <text>"Second-region warm standby"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_8_o4">
+            <text>["PORTABLE_CONTAINER", "WINDOWS_VM", "AZURE_ANALYTICS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_8_o5">
+            <text>["STATELESS", "DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_8_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_8_o7">
+            <text>30</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_8_o8">
+            <text>5</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_8_o9">
+            <text>50</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_8_o10">
+            <text>4</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_8_o11">
+            <text>3</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_8_o12">
+            <text>"ASYNC"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_8_o13">
+            <text>"FP-CAT-08"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-08: AZ-WS, second-region warm standby: 50 % of peak by the deadline.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_9">
+          <inputEntry id="c_bkm_pattern_9_i1">
+            <text>"AZ-HS"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_9_o1">
+            <text>"AZ-HS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_9_o2">
+            <text>"AZURE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_9_o3">
+            <text>"Second-region hot standby"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_9_o4">
+            <text>["PORTABLE_CONTAINER", "WINDOWS_VM", "AZURE_ANALYTICS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_9_o5">
+            <text>["STATELESS", "DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_9_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_9_o7">
+            <text>10</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_9_o8">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_9_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_9_o10">
+            <text>7</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_9_o11">
+            <text>4</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_9_o12">
+            <text>"ASYNC"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_9_o13">
+            <text>"FP-CAT-09"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-09: AZ-HS, second-region hot standby: asynchronous, so durable data loss is 1 minute.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_10">
+          <inputEntry id="c_bkm_pattern_10_i1">
+            <text>"AZ-AA"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_10_o1">
+            <text>"AZ-AA"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_10_o2">
+            <text>"AZURE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_10_o3">
+            <text>"Second-region active-active stateless service"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_10_o4">
+            <text>["PORTABLE_CONTAINER", "WINDOWS_VM"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_10_o5">
+            <text>["STATELESS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_10_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_10_o7">
+            <text>2</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_10_o8">
+            <text>null</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_10_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_10_o10">
+            <text>6</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_10_o11">
+            <text>4</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_10_o12">
+            <text>"NO_DURABLE_STATE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_10_o13">
+            <text>"FP-CAT-10"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-10: AZ-AA, second-region active-active stateless service: stateless only; no analytics template.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_11">
+          <inputEntry id="c_bkm_pattern_11_i1">
+            <text>"AZ-ZR"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_11_o1">
+            <text>"AZ-ZR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_11_o2">
+            <text>"AZURE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_11_o3">
+            <text>"Zone-redundant service with synchronous zonal data protection"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_11_o4">
+            <text>["PORTABLE_CONTAINER", "WINDOWS_VM"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_11_o5">
+            <text>["STATELESS", "DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_11_o6">
+            <text>["LOCAL_FAILURE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_11_o7">
+            <text>5</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_11_o8">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_11_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_11_o10">
+            <text>3</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_11_o11">
+            <text>2</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_11_o12">
+            <text>"SYNC_WITHIN_AREA"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_11_o13">
+            <text>"FP-CAT-11"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-11: AZ-ZR, zone-redundant service with synchronous zonal data protection: local failure only; no analytics template.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_12">
+          <inputEntry id="c_bkm_pattern_12_i1">
+            <text>"PC-BR"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_12_o1">
+            <text>"PC-BR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_12_o2">
+            <text>"PRIVATE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_12_o3">
+            <text>"Other-area backup and rebuild"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_12_o4">
+            <text>["PORTABLE_CONTAINER", "WINDOWS_VM"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_12_o5">
+            <text>["STATELESS", "DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_12_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_12_o7">
+            <text>240</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_12_o8">
+            <text>60</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_12_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_12_o10">
+            <text>2</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_12_o11">
+            <text>2</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_12_o12">
+            <text>"BACKUP"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_12_o13">
+            <text>"FP-CAT-12"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-12: PC-BR, other-area backup and rebuild: bank-owned backup in the other bank area.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_13">
+          <inputEntry id="c_bkm_pattern_13_i1">
+            <text>"PC-WS"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_13_o1">
+            <text>"PC-WS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_13_o2">
+            <text>"PRIVATE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_13_o3">
+            <text>"Other-area asynchronous warm standby"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_13_o4">
+            <text>["PORTABLE_CONTAINER", "WINDOWS_VM"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_13_o5">
+            <text>["STATELESS", "DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_13_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_13_o7">
+            <text>30</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_13_o8">
+            <text>5</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_13_o9">
+            <text>50</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_13_o10">
+            <text>4</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_13_o11">
+            <text>3</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_13_o12">
+            <text>"ASYNC"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_13_o13">
+            <text>"FP-CAT-13"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-13: PC-WS, other-area asynchronous warm standby: 50 % of peak by the deadline.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_14">
+          <inputEntry id="c_bkm_pattern_14_i1">
+            <text>"PC-SYNC"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_14_o1">
+            <text>"PC-SYNC"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_14_o2">
+            <text>"PRIVATE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_14_o3">
+            <text>"Synchronous two-area private-cloud cluster"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_14_o4">
+            <text>["PORTABLE_CONTAINER", "WINDOWS_VM"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_14_o5">
+            <text>["STATELESS", "DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_14_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_14_o7">
+            <text>5</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_14_o8">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_14_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_14_o10">
+            <text>7</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_14_o11">
+            <text>4</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_14_o12">
+            <text>"SYNC_ACROSS_AREAS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_14_o13">
+            <text>"FP-CAT-14"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-14: PC-SYNC, synchronous two-area private-cloud cluster: zero loss across DK-EAST and DK-WEST, with the qualified commit, fencing and witness of FP-CAT-18.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_15">
+          <inputEntry id="c_bkm_pattern_15_i1">
+            <text>"MF-BR"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_15_o1">
+            <text>"MF-BR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_15_o2">
+            <text>"MAINFRAME"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_15_o3">
+            <text>"Other-area immutable backup and batch restart"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_15_o4">
+            <text>["ZOS_CICS_DB2"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_15_o5">
+            <text>["DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_15_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_15_o7">
+            <text>480</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_15_o8">
+            <text>60</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_15_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_15_o10">
+            <text>3</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_15_o11">
+            <text>2</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_15_o12">
+            <text>"BACKUP"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_15_o13">
+            <text>"FP-CAT-15"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-15: MF-BR, other-area immutable backup and batch restart: z/OS CICS/Db2, durable only.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_16">
+          <inputEntry id="c_bkm_pattern_16_i1">
+            <text>"MF-ASYNC"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_16_o1">
+            <text>"MF-ASYNC"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_16_o2">
+            <text>"MAINFRAME"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_16_o3">
+            <text>"GDPS Global-GM style asynchronous recovery"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_16_o4">
+            <text>["ZOS_CICS_DB2"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_16_o5">
+            <text>["DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_16_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_16_o7">
+            <text>30</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_16_o8">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_16_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_16_o10">
+            <text>5</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_16_o11">
+            <text>3</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_16_o12">
+            <text>"ASYNC"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_16_o13">
+            <text>"FP-CAT-16"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-16: MF-ASYNC, gdps global-gm style asynchronous recovery: asynchronous, so durable data loss is 1 minute.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_pattern_17">
+          <inputEntry id="c_bkm_pattern_17_i1">
+            <text>"MF-SYNC"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_pattern_17_o1">
+            <text>"MF-SYNC"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_17_o2">
+            <text>"MAINFRAME"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_17_o3">
+            <text>"Qualified GDPS Metro style synchronous two-area recovery"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_17_o4">
+            <text>["ZOS_CICS_DB2"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_17_o5">
+            <text>["DURABLE"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_17_o6">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_17_o7">
+            <text>5</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_17_o8">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_17_o9">
+            <text>100</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_17_o10">
+            <text>8</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_17_o11">
+            <text>5</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_17_o12">
+            <text>"SYNC_ACROSS_AREAS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_pattern_17_o13">
+            <text>"FP-CAT-17"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-17: MF-SYNC, qualified gdps metro style synchronous two-area recovery: zero loss across the two bank areas, with the qualified synchronous commit of FP-CAT-18.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_pattern_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_pattern_ids" name="Pattern ids">
+    <description>Source: FP-CAT-18
+The IDs of the 17 approved patterns, in the order of the catalogue.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-CAT-18" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_pattern_ids" name="Pattern ids" typeRef="types.tIds"/>
+    <encapsulatedLogic id="fn_bkm_pattern_ids">
+      <literalExpression id="lit_1" typeRef="types.tIds">
+        <text>["AWS-BR", "AWS-PL", "AWS-WS", "AWS-HS", "AWS-AA", "AWS-ZR", "AZ-BR", "AZ-WS", "AZ-HS", "AZ-AA", "AZ-ZR", "PC-BR", "PC-WS", "PC-SYNC", "MF-BR", "MF-ASYNC", "MF-SYNC"]</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_pattern_ids_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <decision id="d_pattern_catalogue" name="Pattern catalogue">
+    <description>Source: FP-CAT-18
+All 17 rows of the approved catalogue, in the order of the catalogue. The decision reads no input.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-CAT-18" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <question>Which recovery patterns has the bank approved?</question>
+    <variable id="var_d_pattern_catalogue" name="Pattern catalogue" typeRef="types.tPatterns"/>
+    <knowledgeRequirement id="req_d_pattern_catalogue_1">
+      <requiredKnowledge href="#bkm_pattern"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_pattern_catalogue_2">
+      <requiredKnowledge href="#bkm_pattern_ids"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_d_pattern_catalogue_3">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <literalExpression id="lit_2" typeRef="types.tPatterns">
+      <text>for id in Pattern ids() return Pattern(id)</text>
+    </literalExpression>
+  </decision>
+  <businessKnowledgeModel id="bkm_platform" name="Platform profile">
+    <description>Source: FP-CAT-19
+The hosting facts of a platform. PRIVATE and MAINFRAME are separate platforms, but they share the two bank areas DK-EAST and DK-WEST, so they are not geographically independent of each other.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-CAT-19" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_platform_1" clause="FP-CAT-19" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_platform_2" clause="FP-CAT-19" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_platform_3" clause="FP-CAT-19" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_platform_4" clause="FP-CAT-19" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_platform" name="Platform profile" typeRef="types.tPlatformProfile"/>
+    <encapsulatedLogic id="fn_bkm_platform">
+      <formalParameter id="p_bkm_platform_platform" name="platform" typeRef="types.tPlatform"/>
+      <decisionTable id="table_bkm_platform" hitPolicy="UNIQUE">
+        <input id="in_bkm_platform_1" label="Platform">
+          <inputExpression typeRef="types.tPlatform">
+            <text>platform</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_platform_1" name="id" typeRef="types.tPlatform"/>
+        <output id="out_bkm_platform_2" name="hostingBoundary" typeRef="types.tHostingBoundary"/>
+        <output id="out_bkm_platform_3" name="bankOwned" typeRef="boolean"/>
+        <output id="out_bkm_platform_4" name="areas" typeRef="types.tIds"/>
+        <output id="out_bkm_platform_5" name="clause" typeRef="string"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_platform_1">
+          <inputEntry id="c_bkm_platform_1_i1">
+            <text>"AWS"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_platform_1_o1">
+            <text>"AWS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_1_o2">
+            <text>"EU_APPROVED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_1_o3">
+            <text>false</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_1_o4">
+            <text>["eu-central-1", "eu-west-1"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_1_o5">
+            <text>"FP-CAT-19"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-19: AWS, in the EU regions eu-central-1 and eu-west-1. Not bank owned.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_platform_2">
+          <inputEntry id="c_bkm_platform_2_i1">
+            <text>"AZURE"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_platform_2_o1">
+            <text>"AZURE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_2_o2">
+            <text>"EU_APPROVED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_2_o3">
+            <text>false</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_2_o4">
+            <text>["West Europe", "North Europe"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_2_o5">
+            <text>"FP-CAT-19"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-19: Azure, in the regions West Europe and North Europe. Not bank owned.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_platform_3">
+          <inputEntry id="c_bkm_platform_3_i1">
+            <text>"PRIVATE"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_platform_3_o1">
+            <text>"PRIVATE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_3_o2">
+            <text>"BANK_OWNED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_3_o3">
+            <text>true</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_3_o4">
+            <text>["DK-EAST", "DK-WEST"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_3_o5">
+            <text>"FP-CAT-19"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-19: The bank-owned private cloud, in the fictional areas DK-EAST and DK-WEST.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_platform_4">
+          <inputEntry id="c_bkm_platform_4_i1">
+            <text>"MAINFRAME"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_platform_4_o1">
+            <text>"MAINFRAME"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_4_o2">
+            <text>"BANK_OWNED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_4_o3">
+            <text>true</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_4_o4">
+            <text>["DK-EAST", "DK-WEST"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_platform_4_o5">
+            <text>"FP-CAT-19"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-19: The bank-owned mainframe, in the same two areas as the private cloud.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_platform_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_envelope" name="Qualification envelope">
+    <description>Source: FP-CAT-18
+The limits of the catalogue for one component. Above a limit, the model does not use the fixed values of the catalogue: the result is UNSUPPORTED_REQUIREMENT. This does not say that a platform cannot do it.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-CAT-18" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_envelope" name="Qualification envelope"/>
+    <encapsulatedLogic id="fn_bkm_envelope">
+      <literalExpression id="lit_3">
+        <text>{maxDataGiB: 1000, maxPeakOpsPerSecond: 1000}</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_envelope_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_link_row" name="Link row">
+    <description>Source: FP-LINK-01
+One row of the approved links. The two platforms come in text order (AWS, AZURE, MAINFRAME, PRIVATE), so each pair has one row. The round trip is the worst case for normal operation and each certified failover. It is a network allowance, not an application response time.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-LINK-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_row_1" clause="FP-LINK-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_row_2" clause="FP-LINK-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_row_3" clause="FP-LINK-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_row_4" clause="FP-LINK-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_row_5" clause="FP-LINK-02" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_row_6" clause="FP-LINK-05" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_row_7" clause="FP-LINK-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_row_8" clause="FP-LINK-06" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_row_9" clause="FP-LINK-04" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_row_10" clause="FP-LINK-07" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_link_row" name="Link row" typeRef="types.tLinkProfile"/>
+    <encapsulatedLogic id="fn_bkm_link_row">
+      <formalParameter id="p_bkm_link_row_low" name="low" typeRef="types.tPlatform"/>
+      <formalParameter id="p_bkm_link_row_high" name="high" typeRef="types.tPlatform"/>
+      <decisionTable id="table_bkm_link_row" hitPolicy="UNIQUE">
+        <input id="in_bkm_link_row_1" label="First platform">
+          <inputExpression typeRef="types.tPlatform">
+            <text>low</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_link_row_2" label="Second platform">
+          <inputExpression typeRef="types.tPlatform">
+            <text>high</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_link_row_1" name="pair" typeRef="string"/>
+        <output id="out_bkm_link_row_2" name="approved" typeRef="boolean"/>
+        <output id="out_bkm_link_row_3" name="maxRoundTripMs" typeRef="number"/>
+        <output id="out_bkm_link_row_4" name="recoveryMinutes" typeRef="number"/>
+        <output id="out_bkm_link_row_5" name="costUnits" typeRef="number"/>
+        <output id="out_bkm_link_row_6" name="complexityUnits" typeRef="number"/>
+        <output id="out_bkm_link_row_7" name="scenarios" typeRef="types.tScenarios"/>
+        <output id="out_bkm_link_row_8" name="clause" typeRef="string"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_link_row_1">
+          <inputEntry id="c_bkm_link_row_1_i1">
+            <text>"AWS"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_row_1_i2">
+            <text>"AWS"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_row_1_o1">
+            <text>"AWS/AWS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_1_o2">
+            <text>true</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_1_o3">
+            <text>40</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_1_o4">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_1_o5">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_1_o6">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_1_o7">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_1_o8">
+            <text>"FP-LINK-01"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-LINK-01: Within AWS: 40 ms worst case, also between the two regions. No recovery time and no charge.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_link_row_2">
+          <inputEntry id="c_bkm_link_row_2_i1">
+            <text>"AZURE"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_row_2_i2">
+            <text>"AZURE"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_row_2_o1">
+            <text>"AZURE/AZURE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_2_o2">
+            <text>true</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_2_o3">
+            <text>35</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_2_o4">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_2_o5">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_2_o6">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_2_o7">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_2_o8">
+            <text>"FP-LINK-01"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-LINK-01: Within Azure: 35 ms worst case, also between the two regions. No charge.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_link_row_3">
+          <inputEntry id="c_bkm_link_row_3_i1">
+            <text>"MAINFRAME"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_row_3_i2">
+            <text>"MAINFRAME"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_row_3_o1">
+            <text>"MAINFRAME/MAINFRAME"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_3_o2">
+            <text>true</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_3_o3">
+            <text>8</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_3_o4">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_3_o5">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_3_o6">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_3_o7">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_3_o8">
+            <text>"FP-LINK-01"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-LINK-01: Within the mainframe: 8 ms worst case. No charge.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_link_row_4">
+          <inputEntry id="c_bkm_link_row_4_i1">
+            <text>"PRIVATE"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_row_4_i2">
+            <text>"PRIVATE"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_row_4_o1">
+            <text>"PRIVATE/PRIVATE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_4_o2">
+            <text>true</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_4_o3">
+            <text>8</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_4_o4">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_4_o5">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_4_o6">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_4_o7">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_4_o8">
+            <text>"FP-LINK-01"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-LINK-01: Within the private cloud: 8 ms worst case. No charge.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_link_row_5">
+          <inputEntry id="c_bkm_link_row_5_i1">
+            <text>"AWS"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_row_5_i2">
+            <text>"AZURE"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_row_5_o1">
+            <text>"AWS/AZURE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_5_o2">
+            <text>false</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_5_o3">
+            <text>null</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_5_o4">
+            <text>null</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_5_o5">
+            <text>null</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_5_o6">
+            <text>null</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_5_o7">
+            <text>[]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_5_o8">
+            <text>"FP-LINK-02"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-LINK-02: AWS to Azure: not approved. The bank has no approved direct interface between the two clouds.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_link_row_6">
+          <inputEntry id="c_bkm_link_row_6_i1">
+            <text>"AWS"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_row_6_i2">
+            <text>"MAINFRAME"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_row_6_o1">
+            <text>"AWS/MAINFRAME"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_6_o2">
+            <text>true</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_6_o3">
+            <text>40</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_6_o4">
+            <text>3</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_6_o5">
+            <text>2</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_6_o6">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_6_o7">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_6_o8">
+            <text>"FP-LINK-05"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-LINK-05: AWS to mainframe: 40 ms, 3 minutes to restore, 2 cost units and 1 complexity unit.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_link_row_7">
+          <inputEntry id="c_bkm_link_row_7_i1">
+            <text>"AWS"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_row_7_i2">
+            <text>"PRIVATE"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_row_7_o1">
+            <text>"AWS/PRIVATE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_7_o2">
+            <text>true</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_7_o3">
+            <text>35</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_7_o4">
+            <text>3</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_7_o5">
+            <text>2</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_7_o6">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_7_o7">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_7_o8">
+            <text>"FP-LINK-03"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-LINK-03: AWS to private cloud: 35 ms, 3 minutes to restore, 2 cost units and 1 complexity unit.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_link_row_8">
+          <inputEntry id="c_bkm_link_row_8_i1">
+            <text>"AZURE"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_row_8_i2">
+            <text>"MAINFRAME"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_row_8_o1">
+            <text>"AZURE/MAINFRAME"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_8_o2">
+            <text>true</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_8_o3">
+            <text>35</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_8_o4">
+            <text>3</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_8_o5">
+            <text>2</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_8_o6">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_8_o7">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_8_o8">
+            <text>"FP-LINK-06"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-LINK-06: Azure to mainframe: 35 ms, 3 minutes to restore, 2 cost units and 1 complexity unit.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_link_row_9">
+          <inputEntry id="c_bkm_link_row_9_i1">
+            <text>"AZURE"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_row_9_i2">
+            <text>"PRIVATE"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_row_9_o1">
+            <text>"AZURE/PRIVATE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_9_o2">
+            <text>true</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_9_o3">
+            <text>30</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_9_o4">
+            <text>3</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_9_o5">
+            <text>2</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_9_o6">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_9_o7">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_9_o8">
+            <text>"FP-LINK-04"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-LINK-04: Azure to private cloud: 30 ms, 3 minutes to restore, 2 cost units and 1 complexity unit.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_link_row_10">
+          <inputEntry id="c_bkm_link_row_10_i1">
+            <text>"MAINFRAME"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_row_10_i2">
+            <text>"PRIVATE"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_row_10_o1">
+            <text>"MAINFRAME/PRIVATE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_10_o2">
+            <text>true</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_10_o3">
+            <text>8</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_10_o4">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_10_o5">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_10_o6">
+            <text>1</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_10_o7">
+            <text>["LOCAL_FAILURE", "AREA_LOSS"]</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_link_row_10_o8">
+            <text>"FP-LINK-07"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-LINK-07: Mainframe to private cloud: 8 ms, 1 minute to restore, 1 cost unit and 1 complexity unit.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_link_row_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_link" name="Link profile">
+    <description>Source: FP-LINK-01
+The approved link between two platforms, in either direction. Links are symmetric.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-LINK-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_link" name="Link profile" typeRef="types.tLinkProfile"/>
+    <encapsulatedLogic id="fn_bkm_link">
+      <formalParameter id="p_bkm_link_platformA" name="platformA" typeRef="types.tPlatform"/>
+      <formalParameter id="p_bkm_link_platformB" name="platformB" typeRef="types.tPlatform"/>
+      <literalExpression id="lit_4" typeRef="types.tLinkProfile">
+        <text>Link row(min([platformA, platformB]), max([platformA, platformB]))</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_link_1">
+      <requiredKnowledge href="#bkm_link_row"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_link_2">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <textAnnotation id="note_catalogue" textFormat="text/markdown">
+    <text># Platform catalogue
+
+The approved offerings of the fictional **Example EU Bank**.
+
+- `Pattern`: 17 recovery patterns on AWS, Azure, the private cloud and the mainframe.
+- `Platform profile`: the hosting boundary and areas of each platform.
+- `Link profile`: the approved links, with round trip, recovery time and charge.
+
+**All values are invented.** They are not vendor service levels. The catalogue has no approved zero-loss public-cloud pattern for area loss: a gap of this sample bank, not a technical or legal rule.</text>
+  </textAnnotation>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_platform_catalogue" name="DRD">
+      <dmndi:DMNShape id="shape_ks_policy" dmnElementRef="ks_policy">
+        <dc:Bounds x="620" y="420" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_pattern" dmnElementRef="bkm_pattern">
+        <dc:Bounds x="40" y="200" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_pattern_ids" dmnElementRef="bkm_pattern_ids">
+        <dc:Bounds x="280" y="200" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_pattern_catalogue" dmnElementRef="d_pattern_catalogue">
+        <dc:Bounds x="150" y="60" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_platform" dmnElementRef="bkm_platform">
+        <dc:Bounds x="40" y="330" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_envelope" dmnElementRef="bkm_envelope">
+        <dc:Bounds x="280" y="330" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_link_row" dmnElementRef="bkm_link_row">
+        <dc:Bounds x="560" y="200" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_link" dmnElementRef="bkm_link">
+        <dc:Bounds x="560" y="60" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_catalogue" dmnElementRef="note_catalogue">
+        <dc:Bounds x="-460" y="40" width="440" height="330"/>
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

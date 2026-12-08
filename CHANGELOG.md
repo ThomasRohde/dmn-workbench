@@ -6,6 +6,24 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A third worked example: EU bank workload placement** (`examples/eu-bank-workload-placement`). Where each
+  component of one workload runs (AWS, Azure, the private cloud of the bank or the mainframe), with which
+  recovery pattern, and the full recovery time and data loss of each business service. The policy of the bank is
+  fictional; real texts (BRRD, DORA, recovery guides of AWS, Azure and IBM) give terminology only. The root model
+  imports five models of its folder (types, recovery policy, catalogue, eligibility, planning). It searches every
+  complete plan, up to 20 000, and ranks the plans by fixed rules. 53 test cases, a form wizard with five steps
+  that works with no network, the documentation export and a clause list.
+- The web page shows the new example in the part "Examples", with its wizard, its document and its download.
+- The test of the worked examples loads the imported models of an example, checks each imported model, and
+  empties the list of imported models after each example. The browser test of the wizard runs the new example.
+
+### Changed
+
+- The link check of the examples (`npm run check:links`) shows an address of a site that first asks for a check
+  for persons (Cloudflare) as "not checked", as it does for EUR-Lex.
+
 ### Fixed
 
 - **"Save as HTML file" works for a model whose sources link to the web.** The Export dialog did not save

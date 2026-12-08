@@ -65,6 +65,13 @@ host page from a small server of the plugin, and the page follows changes of the
 
 ## Now
 
+**Example EU bank workload placement** (8 December 2026), from a handoff: six models in
+`examples/eu-bank-workload-placement`, 53 test cases, a form wizard, the docs, the clause list, and the tests of
+the imported models (`packages/workbench/test/eu-bank-placement.test.ts`). It is on the web page as the third
+example. Open points that it found:
+
+- The search runs in FEEL: about 1 second for each 1 000 complete plans (22 seconds at the bound of 20 000).
+
 **Wizard preview and sidecar text find each other** (8 December 2026): Thomas approved option B of
 https://claude.ai/artifact/67iYcyRswxJ3qwGXWe6hAu with changes (no top bar, no "What Copilot gets" panel;
 a tool bar on the selection; 2 PRs, then version 1.13.0). Thomas: the selection and a test of the wizard

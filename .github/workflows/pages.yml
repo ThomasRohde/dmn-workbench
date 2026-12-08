@@ -72,12 +72,12 @@ jobs:
       - name: The page has the examples
         run: |
           grep -q 'id="examples"' site/dist/index.html
-          for name in psd2-sca-exemptions aws-disaster-recovery; do
+          for name in psd2-sca-exemptions aws-disaster-recovery eu-bank-workload-placement; do
             test -s "site/dist/examples/$name/wizard.html"
             test -s "site/dist/examples/$name/docs.html"
             unzip -l "site/dist/examples/$name.zip" | grep -q "$name/.*\.wizard\.html"
           done
-          unzip -l site/dist/examples/dmn-workbench-examples.zip | grep -c '\.wizard\.html' | grep -qx 2
+          unzip -l site/dist/examples/dmn-workbench-examples.zip | grep -c '\.wizard\.html' | grep -qx 3
       - name: The page has the JSON Schemas of the Submit message
         run: |
           for name in wizard-submit wizard-submitted; do

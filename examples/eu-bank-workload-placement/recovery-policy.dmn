@@ -1,0 +1,407 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" xmlns:dmnwb="https://thomasrohde.github.io/dmn-workbench/ns/1" id="definitions_recovery_policy" name="Recovery policy" namespace="https://example.org/dmn/eu-bank-placement/recovery">
+  <description>The recovery policy of the fictional Example EU Bank: the recovery objectives of each business service, the components of its minimum service, and what each component must give. The root model imports this model under the name "recovery".</description>
+  <import id="imp_types" name="types" namespace="https://example.org/dmn/eu-bank-placement/types" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="placement-types.dmn"/>
+  <knowledgeSource id="ks_policy" name="Example EU Bank placement policy (fictional)">
+    <description>Example EU Bank, "Workload placement and recovery policy", version EXAMPLE-EU-BANK-1.0 of 8 December 2026. The bank and the policy are fictional. Every number, placement restriction, platform approval, pattern qualification and cost is invented for this example. See fictional-bank-policy.md and clause-list.md next to the model.</description>
+    <extensionElements>
+      <dmnwb:document version="EXAMPLE-EU-BANK-1.0, 8 December 2026"/>
+    </extensionElements>
+  </knowledgeSource>
+  <businessKnowledgeModel id="bkm_caps" name="Classification caps">
+    <description>Source: FP-REC-02
+Source: FP-REC-03
+Source: FP-REC-04
+The caps of the policy that apply to one business service. All the rows that apply are collected: the conditions overlap on purpose, and the strictest value is taken later (FP-REC-01). A service with no YES gets no cap.
+The three classifications are approved assessments of the function that the service supports. The model does not classify a function.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-REC-02" document="#ks_policy"/>
+        <dmnwb:source clause="FP-REC-03" document="#ks_policy"/>
+        <dmnwb:source clause="FP-REC-04" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_caps_1" clause="FP-REC-02" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_caps_2" clause="FP-REC-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_caps_3" clause="FP-REC-04" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_caps" name="Classification caps" typeRef="types.tCaps"/>
+    <encapsulatedLogic id="fn_bkm_caps">
+      <formalParameter id="p_bkm_caps_service" name="service" typeRef="types.tBusinessService"/>
+      <decisionTable id="table_bkm_caps" hitPolicy="COLLECT">
+        <input id="in_bkm_caps_1" label="Minimum viable bank">
+          <inputExpression typeRef="types.tYesNoUnknown">
+            <text>service.requiredForMvb</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_caps_2" label="Resolution critical function (BRRD)">
+          <inputExpression typeRef="types.tYesNoUnknown">
+            <text>service.supportsResolutionCriticalFunction</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_caps_3" label="Critical or important function (DORA)">
+          <inputExpression typeRef="types.tYesNoUnknown">
+            <text>service.supportsDoraCriticalOrImportantFunction</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_caps_1" name="rtoCapMinutes" typeRef="number"/>
+        <output id="out_bkm_caps_2" name="rpoCapMinutes" typeRef="number"/>
+        <output id="out_bkm_caps_3" name="addedScenario" typeRef="types.tScenario"/>
+        <output id="out_bkm_caps_4" name="clause" typeRef="string"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_caps_1">
+          <inputEntry id="c_bkm_caps_1_i1">
+            <text>"YES"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_caps_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_caps_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_caps_1_o1">
+            <text>30</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_caps_1_o2">
+            <text>0</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_caps_1_o3">
+            <text>"AREA_LOSS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_caps_1_o4">
+            <text>"FP-REC-02"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-REC-02: A service of the minimum viable bank: recovery in at most 30 minutes, no loss of data, and area loss covered.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_caps_2">
+          <inputEntry id="c_bkm_caps_2_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_caps_2_i2">
+            <text>"YES"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_caps_2_i3">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_caps_2_o1">
+            <text>60</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_caps_2_o2">
+            <text>5</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_caps_2_o3">
+            <text>"AREA_LOSS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_caps_2_o4">
+            <text>"FP-REC-03"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-REC-03: A service that supports a resolution critical function: at most 60 minutes and 5 minutes of data, and area loss covered.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_caps_3">
+          <inputEntry id="c_bkm_caps_3_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_caps_3_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_caps_3_i3">
+            <text>"YES"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_caps_3_o1">
+            <text>120</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_caps_3_o2">
+            <text>15</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_caps_3_o3">
+            <text>"AREA_LOSS"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_caps_3_o4">
+            <text>"FP-REC-04"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-REC-04: A service that supports a critical or important function: at most 120 minutes and 15 minutes of data, and area loss covered.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_caps_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_service_requirements" name="Service requirements">
+    <description>Source: FP-REC-01
+The effective recovery requirement of one business service.
+- RTO: the BIA limit less the safety margin, or a lower cap of the policy. The lowest value wins.
+- RPO: the data loss that the business accepts, or a lower cap. The lowest value wins.
+- Scenarios: LOCAL_FAILURE for each service, the scenarios that the business asks for, and AREA_LOSS when a cap applies.
+An ordinary service can have stricter objectives than a cap. The safety margin is headroom, not time for recovery.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-REC-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_service_requirements" name="Service requirements" typeRef="types.tServiceRequirement"/>
+    <encapsulatedLogic id="fn_bkm_service_requirements">
+      <formalParameter id="p_bkm_service_requirements_service" name="service" typeRef="types.tBusinessService"/>
+      <context id="ctx_bkm_service_requirements">
+        <contextEntry id="ce_bkm_service_requirements_1">
+          <variable id="cv_bkm_service_requirements_1" name="caps" typeRef="types.tCaps"/>
+          <literalExpression id="lit_1">
+            <text>Classification caps(service)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_requirements_2">
+          <variable id="cv_bkm_service_requirements_2" name="biaRtoMinutes" typeRef="number"/>
+          <literalExpression id="lit_2">
+            <text>service.maxTolerableDisruptionMinutes - service.safetyMarginMinutes</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_requirements_3">
+          <variable id="cv_bkm_service_requirements_3" name="requiredRtoMinutes" typeRef="number"/>
+          <literalExpression id="lit_3">
+            <text>min(concatenate([biaRtoMinutes], caps.rtoCapMinutes))</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_requirements_4">
+          <variable id="cv_bkm_service_requirements_4" name="requiredRpoMinutes" typeRef="number"/>
+          <literalExpression id="lit_4">
+            <text>min(concatenate([service.maxDataLossMinutes], caps.rpoCapMinutes))</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_requirements_5">
+          <variable id="cv_bkm_service_requirements_5" name="requiredScenarios" typeRef="types.tScenarios"/>
+          <literalExpression id="lit_5">
+            <text>sort(distinct values(concatenate(["LOCAL_FAILURE"], (if service.requiredScenarios = null then [] else service.requiredScenarios), caps.addedScenario)), function(a, b) a &lt; b)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_requirements_result">
+          <literalExpression id="lit_6">
+            <text>{
+  serviceId: service.id,
+  serviceName: service.name,
+  biaRtoMinutes: biaRtoMinutes,
+  requiredRtoMinutes: requiredRtoMinutes,
+  requiredRpoMinutes: requiredRpoMinutes,
+  requiredCapacityPercent: service.minimumCapacityPercent,
+  requiredScenarios: requiredScenarios,
+  mvbScope: service.requiredForMvb = "YES",
+  consistencyMode: service.consistencyMode,
+  sourceClauses: concatenate(["FP-REC-01"], caps.clause)
+}</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_service_requirements_1">
+      <requiredKnowledge href="#bkm_caps"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_service_requirements_2">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_hard_suppliers" name="Hard suppliers">
+    <description>Source: FP-REC-05
+One step of the scope of a service: the components in the scope, and the supplier of each hard dependency whose consumer is in the scope. A soft dependency adds nothing. The step never goes from a supplier to its consumers.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-REC-05" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_hard_suppliers" name="Hard suppliers" typeRef="types.tIds"/>
+    <encapsulatedLogic id="fn_bkm_hard_suppliers">
+      <formalParameter id="p_bkm_hard_suppliers_scope" name="scope" typeRef="types.tIds"/>
+      <formalParameter id="p_bkm_hard_suppliers_dependencies" name="dependencies" typeRef="types.tDependencies"/>
+      <literalExpression id="lit_7" typeRef="types.tIds">
+        <text>if scope = null or dependencies = null then scope else distinct values(concatenate(scope, dependencies[item.hard = true and item.supplierId != null and list contains(scope, item.consumerId)].supplierId))</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_hard_suppliers_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_scope" name="Service scope">
+    <description>Source: FP-REC-05
+The components of the minimum service: the required components of the service and, again and again, the suppliers of their hard dependencies. A request has at most six components, so six steps are enough. The IDs come in text order.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-REC-05" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_scope" name="Service scope" typeRef="types.tIds"/>
+    <encapsulatedLogic id="fn_bkm_scope">
+      <formalParameter id="p_bkm_scope_roots" name="roots" typeRef="types.tIds"/>
+      <formalParameter id="p_bkm_scope_dependencies" name="dependencies" typeRef="types.tDependencies"/>
+      <context id="ctx_bkm_scope">
+        <contextEntry id="ce_bkm_scope_1">
+          <variable id="cv_bkm_scope_1" name="pass0" typeRef="types.tIds"/>
+          <literalExpression id="lit_8">
+            <text>distinct values(if roots = null then [] else roots[item != null])</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_scope_2">
+          <variable id="cv_bkm_scope_2" name="pass1" typeRef="types.tIds"/>
+          <literalExpression id="lit_9">
+            <text>Hard suppliers(pass0, dependencies)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_scope_3">
+          <variable id="cv_bkm_scope_3" name="pass2" typeRef="types.tIds"/>
+          <literalExpression id="lit_10">
+            <text>Hard suppliers(pass1, dependencies)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_scope_4">
+          <variable id="cv_bkm_scope_4" name="pass3" typeRef="types.tIds"/>
+          <literalExpression id="lit_11">
+            <text>Hard suppliers(pass2, dependencies)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_scope_5">
+          <variable id="cv_bkm_scope_5" name="pass4" typeRef="types.tIds"/>
+          <literalExpression id="lit_12">
+            <text>Hard suppliers(pass3, dependencies)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_scope_6">
+          <variable id="cv_bkm_scope_6" name="pass5" typeRef="types.tIds"/>
+          <literalExpression id="lit_13">
+            <text>Hard suppliers(pass4, dependencies)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_scope_7">
+          <variable id="cv_bkm_scope_7" name="pass6" typeRef="types.tIds"/>
+          <literalExpression id="lit_14">
+            <text>Hard suppliers(pass5, dependencies)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_scope_result">
+          <literalExpression id="lit_15">
+            <text>sort(pass6, function(a, b) a &lt; b)</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_scope_1">
+      <requiredKnowledge href="#bkm_hard_suppliers"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_scope_2">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_component_requirement" name="Component requirement">
+    <description>Source: FP-REC-05
+Source: FP-REC-06
+What one component must give. It takes the requirements of each service whose scope has the component:
+- scenarios: all the scenarios of those services;
+- capacity: the highest capacity;
+- RPO: the lowest RPO, for a durable component only. A stateless component has no RPO;
+- recovery ceiling: the lowest service RTO less 10 minutes (5 to declare the incident, 5 to validate the service).
+The ceiling is a necessary limit only. The full recovery of each service is checked later, with links and waves.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-REC-05" document="#ks_policy"/>
+        <dmnwb:source clause="FP-REC-06" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_component_requirement" name="Component requirement" typeRef="types.tComponentRequirement"/>
+    <encapsulatedLogic id="fn_bkm_component_requirement">
+      <formalParameter id="p_bkm_component_requirement_component" name="component" typeRef="types.tComponent"/>
+      <formalParameter id="p_bkm_component_requirement_serviceRequirements" name="serviceRequirements" typeRef="types.tServiceRequirements"/>
+      <formalParameter id="p_bkm_component_requirement_scopes" name="scopes" typeRef="types.tServiceScopes"/>
+      <context id="ctx_bkm_component_requirement">
+        <contextEntry id="ce_bkm_component_requirement_1">
+          <variable id="cv_bkm_component_requirement_1" name="supportingServiceIds" typeRef="types.tIds"/>
+          <literalExpression id="lit_16">
+            <text>scopes[list contains(item.componentIds, component.id)].serviceId</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_component_requirement_2">
+          <variable id="cv_bkm_component_requirement_2" name="supporting" typeRef="types.tServiceRequirements"/>
+          <literalExpression id="lit_17">
+            <text>serviceRequirements[list contains(supportingServiceIds, item.serviceId)]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_component_requirement_result">
+          <literalExpression id="lit_18">
+            <text>{
+  componentId: component.id,
+  supportingServiceIds: supportingServiceIds,
+  stateKind: component.stateKind,
+  requiredScenarios: sort(distinct values(flatten(supporting.requiredScenarios)), function(a, b) a &lt; b),
+  requiredCapacityPercent: max(supporting.requiredCapacityPercent),
+  requiredRpoMinutes: if component.stateKind = "DURABLE" then min(supporting.requiredRpoMinutes) else null,
+  requiredRecoveryCeilingMinutes: min(supporting.requiredRtoMinutes) - 10,
+  sourceClauses: ["FP-REC-05", "FP-REC-06"]
+}</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_component_requirement_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_id_order" name="Id precedes">
+    <description>Source: FP-OUT-01
+The canonical order of services, components and dependencies: by ID, in text order. A record with no ID comes first. The order of the input lists never changes the result.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-OUT-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_id_order" name="Id precedes" typeRef="boolean"/>
+    <encapsulatedLogic id="fn_bkm_id_order">
+      <formalParameter id="p_bkm_id_order_a" name="a"/>
+      <formalParameter id="p_bkm_id_order_b" name="b"/>
+      <literalExpression id="lit_19" typeRef="boolean">
+        <text>if a.id = null then b.id != null else if b.id = null then false else a.id &lt; b.id</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_id_order_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <textAnnotation id="note_recovery" textFormat="text/markdown">
+    <text># Recovery policy
+
+The recovery rules of the fictional **Example EU Bank**.
+
+1. **Service requirements**: the strictest of the BIA objective and each cap that applies (`Classification caps`).
+2. **Service scope**: the required components and their hard suppliers.
+3. **Component requirement**: what each component must give for the services that need it.
+
+The root model calls these BKMs once for each service and each component.</text>
+  </textAnnotation>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_recovery_policy" name="DRD">
+      <dmndi:DMNShape id="shape_ks_policy" dmnElementRef="ks_policy">
+        <dc:Bounds x="520" y="470" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_caps" dmnElementRef="bkm_caps">
+        <dc:Bounds x="40" y="330" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_service_requirements" dmnElementRef="bkm_service_requirements">
+        <dc:Bounds x="40" y="190" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_hard_suppliers" dmnElementRef="bkm_hard_suppliers">
+        <dc:Bounds x="300" y="330" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_scope" dmnElementRef="bkm_scope">
+        <dc:Bounds x="300" y="190" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_component_requirement" dmnElementRef="bkm_component_requirement">
+        <dc:Bounds x="170" y="40" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_id_order" dmnElementRef="bkm_id_order">
+        <dc:Bounds x="560" y="190" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_recovery" dmnElementRef="note_recovery">
+        <dc:Bounds x="-420" y="40" width="400" height="300"/>
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

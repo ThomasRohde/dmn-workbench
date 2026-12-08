@@ -30,6 +30,10 @@ const fleetUrl = await build({ dmnPath: resolve(root, 'examples/fleet-insurance.
 const fleetSidecarUrl = await build({ sidecarPath: resolve(root, 'examples/fleet-insurance.wizard.yaml') }, 'fleet.html');
 const text = (name) => readFileSync(resolve(root, 'examples', name), 'utf8').replace(/\r\n/g, '\n');
 const fleetCases = createRequire(resolve(root, 'x.js'))('yaml').parse(text('fleet-insurance.tests.yaml')).cases;
+// A worked example of the repository: its model imports five other models of its folder.
+const placementDir = resolve(root, '../../examples/eu-bank-workload-placement');
+const placementUrl = await build({ sidecarPath: resolve(placementDir, 'workload-placement.wizard.yaml') }, 'eu-bank-placement.html');
+const placementCases = createRequire(resolve(root, 'x.js'))('yaml').parse(readFileSync(resolve(placementDir, 'workload-placement.tests.yaml'), 'utf8')).cases;
 writeFileSync(resolve(out, 'host.html'), '<!doctype html><meta charset="utf-8"><title>Host</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style><iframe id="frame" sandbox="allow-scripts" src="guided.html" title="Wizard"></iframe>');
 const hostUrl = pathToFileURL(resolve(out, 'host.html')).href;
 // A form wizard in a frame without "allow-forms", as Microsoft Teams has it.
@@ -2698,6 +2702,47 @@ try {
         await shot(p, 'fleet-sidecar-30-vehicles-360');
       });
     }
+    await ctx.close();
+  }
+
+  // ------------------------------------------------------------------ a model with imports: EU bank workload placement
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'eu-bank-placement');
+    await p.goto(placementUrl);
+    const flagship = placementCases.find((c) => c.name.startsWith('F01'));
+    const expected = flagship.expect['Placement recommendation'];
+    const toResult = async () => {
+      for (let i = 0; i < 8 && !(await p.locator('.wz-result').count()); i++) await p.locator('[data-action="next"]').click();
+      return p.locator('.wz-result').getAttribute('data-result');
+    };
+    const value = () => p.evaluate(() => window.dmnWizard.wizard.result().value);
+    await step('eu bank placement: the model and its five imported models run offline from one file', async () => {
+      await p.evaluate((c) => window.dmnWizard.setExample({ name: c.name, values: c.inputs }), flagship);
+      await p.locator('.wz-start [data-action="example"]').click();
+      assert.equal(await p.locator('.wz-step').getAttribute('data-step'), 'Workload');
+      assert.equal(await toResult(), 'RECOMMENDED');
+      const v = await value();
+      assert.equal(v.topology, 'HYBRID');
+      assert.deepEqual(v.recommendedPlan.placements.map((x) => `${x.componentId}:${x.patternId}`), expected.recommendedPlan.placements.map((x) => `${x.componentId}:${x.patternId}`));
+      assert.deepEqual(v.recommendedPlan.serviceRecovery.map((x) => [x.achievedRtoMinutes, x.achievedRpoMinutes]), [[24, 0], [258, 60]]);
+      assert.equal(v.recommendedPlan.totalCostUnits, 27);
+      assert.match(await p.locator('.wz-result').innerText(), /A placement is recommended/);
+      await shot(p, 'eu-bank-placement-recommended-1280', false);
+    });
+    await step('eu bank placement: one platform only gives no feasible placement, and a finding says why', async () => {
+      await p.evaluate(() => window.dmnWizard.wizard.goTo(0));
+      await p.locator('.wz-radio-label', { hasText: /^One platform$/ }).click();
+      assert.equal(await p.evaluate(() => window.dmnWizard.wizard.getValue('Workload', ['placementMode'])), 'SINGLE_PLATFORM');
+      assert.equal(await toResult(), 'NO_FEASIBLE_PLACEMENT');
+      const v = await value();
+      assert.equal(v.recommendedPlan, null);
+      assert.equal(v.provisionalPlan, null);
+      assert.ok(v.findings.some((f) => f.code === 'SINGLE_PLATFORM_CONSTRAINT'), JSON.stringify(v.findings.map((f) => f.code)));
+      assert.match(await p.locator('.wz-result').innerText(), /No placement meets the policy/);
+      await shot(p, 'eu-bank-placement-one-platform-1280', false);
+    });
     await ctx.close();
   }
 

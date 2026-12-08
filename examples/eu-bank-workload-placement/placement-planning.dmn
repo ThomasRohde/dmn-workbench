@@ -1,0 +1,2016 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" xmlns:dmnwb="https://thomasrohde.github.io/dmn-workbench/ns/1" id="definitions_placement_planning" name="Placement planning" namespace="https://example.org/dmn/eu-bank-placement/planning">
+  <description>The search for the best complete placement, for the fictional Example EU Bank. The model makes each complete plan from the candidates of the components, checks each plan as a whole, ranks the plans that meet every hard check, and checks the evidence for the preferred plan. The root model imports this model under the name "planning".</description>
+  <import id="imp_types" name="types" namespace="https://example.org/dmn/eu-bank-placement/types" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="placement-types.dmn"/>
+  <import id="imp_catalogue" name="catalogue" namespace="https://example.org/dmn/eu-bank-placement/catalogue" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="platform-catalogue.dmn"/>
+  <knowledgeSource id="ks_policy" name="Example EU Bank placement policy (fictional)">
+    <description>Example EU Bank, "Workload placement and recovery policy", version EXAMPLE-EU-BANK-1.0 of 8 December 2026. The bank and the policy are fictional. Every number, placement restriction, platform approval, pattern qualification and cost is invented for this example. See fictional-bank-policy.md and clause-list.md next to the model.</description>
+    <extensionElements>
+      <dmnwb:document version="EXAMPLE-EU-BANK-1.0, 8 December 2026"/>
+    </extensionElements>
+  </knowledgeSource>
+  <businessKnowledgeModel id="bkm_expand" name="Expand partial plans">
+    <description>Source: FP-PLAN-02
+One step of the search: each partial plan gets each candidate of the next component. The result has (partial plans x candidates) plans. No candidate is dropped.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-PLAN-02" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_expand" name="Expand partial plans" typeRef="types.tPartialPlans"/>
+    <encapsulatedLogic id="fn_bkm_expand">
+      <formalParameter id="p_bkm_expand_partials" name="partials" typeRef="types.tPartialPlans"/>
+      <formalParameter id="p_bkm_expand_candidates" name="candidates" typeRef="types.tCandidates"/>
+      <literalExpression id="lit_1" typeRef="types.tPartialPlans">
+        <text>flatten(for p in partials return for c in candidates return {assignments: append(p.assignments, c)})</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_expand_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_complete_assignments" name="Complete assignments">
+    <description>Source: FP-PLAN-02
+All complete plans: every combination of one candidate for each component, with the components in ID order. A request has at most six components, so the search has at most six steps. The root model calls this BKM only when the number of complete plans is within the bound.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-PLAN-02" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_complete_assignments" name="Complete assignments" typeRef="types.tPartialPlans"/>
+    <encapsulatedLogic id="fn_bkm_complete_assignments">
+      <formalParameter id="p_bkm_complete_assignments_candidateLists" name="candidateLists" typeRef="types.tComponentCandidatesList"/>
+      <context id="ctx_bkm_complete_assignments">
+        <contextEntry id="ce_bkm_complete_assignments_1">
+          <variable id="cv_bkm_complete_assignments_1" name="lists"/>
+          <literalExpression id="lit_2">
+            <text>for c in sort(candidateLists, function(a, b) a.componentId &lt; b.componentId) return c.candidates</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_complete_assignments_2">
+          <variable id="cv_bkm_complete_assignments_2" name="stage0" typeRef="types.tPartialPlans"/>
+          <literalExpression id="lit_3">
+            <text>[{assignments: []}]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_complete_assignments_3">
+          <variable id="cv_bkm_complete_assignments_3" name="stage1" typeRef="types.tPartialPlans"/>
+          <literalExpression id="lit_4">
+            <text>if count(lists) &gt;= 1 then Expand partial plans(stage0, lists[1]) else stage0</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_complete_assignments_4">
+          <variable id="cv_bkm_complete_assignments_4" name="stage2" typeRef="types.tPartialPlans"/>
+          <literalExpression id="lit_5">
+            <text>if count(lists) &gt;= 2 then Expand partial plans(stage1, lists[2]) else stage1</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_complete_assignments_5">
+          <variable id="cv_bkm_complete_assignments_5" name="stage3" typeRef="types.tPartialPlans"/>
+          <literalExpression id="lit_6">
+            <text>if count(lists) &gt;= 3 then Expand partial plans(stage2, lists[3]) else stage2</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_complete_assignments_6">
+          <variable id="cv_bkm_complete_assignments_6" name="stage4" typeRef="types.tPartialPlans"/>
+          <literalExpression id="lit_7">
+            <text>if count(lists) &gt;= 4 then Expand partial plans(stage3, lists[4]) else stage3</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_complete_assignments_7">
+          <variable id="cv_bkm_complete_assignments_7" name="stage5" typeRef="types.tPartialPlans"/>
+          <literalExpression id="lit_8">
+            <text>if count(lists) &gt;= 5 then Expand partial plans(stage4, lists[5]) else stage4</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_complete_assignments_8">
+          <variable id="cv_bkm_complete_assignments_8" name="stage6" typeRef="types.tPartialPlans"/>
+          <literalExpression id="lit_9">
+            <text>if count(lists) &gt;= 6 then Expand partial plans(stage5, lists[6]) else stage5</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_complete_assignments_result">
+          <literalExpression id="lit_10">
+            <text>if count(lists) = 0 or count(lists) &gt; 6 then [] else stage6</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_complete_assignments_1">
+      <requiredKnowledge href="#bkm_expand"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_complete_assignments_2">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_link_rejection" name="Link rejection reasons">
+    <description>Source: FP-PLAN-01
+The checks of the link that one declared dependency uses in a plan. Each rule that matches gives one reason. "requiredScenarios" are the scenarios of the services that need the dependency: none for a soft dependency.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-PLAN-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_rejection_1" clause="FP-LINK-02" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_rejection_2" clause="FP-PLAN-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_link_rejection_3" clause="FP-PLAN-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_link_rejection" name="Link rejection reasons" typeRef="types.tIds"/>
+    <encapsulatedLogic id="fn_bkm_link_rejection">
+      <formalParameter id="p_bkm_link_rejection_link" name="link" typeRef="types.tLinkProfile"/>
+      <formalParameter id="p_bkm_link_rejection_dependency" name="dependency" typeRef="types.tDependency"/>
+      <formalParameter id="p_bkm_link_rejection_requiredScenarios" name="requiredScenarios" typeRef="types.tScenarios"/>
+      <decisionTable id="table_bkm_link_rejection" hitPolicy="COLLECT">
+        <input id="in_bkm_link_rejection_1" label="Link approved">
+          <inputExpression typeRef="boolean">
+            <text>link.approved</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_link_rejection_2" label="Interaction">
+          <inputExpression typeRef="types.tInteraction">
+            <text>dependency.interaction</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_link_rejection_3" label="Round trip within the bound">
+          <inputExpression typeRef="boolean">
+            <text>if link.maxRoundTripMs = null or dependency.maxLatencyMs = null then null else link.maxRoundTripMs &lt;= dependency.maxLatencyMs</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_link_rejection_4" label="All scenarios covered">
+          <inputExpression typeRef="boolean">
+            <text>every s in requiredScenarios satisfies list contains(link.scenarios, s)</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_link_rejection_1" name="reason" typeRef="string"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_link_rejection_1">
+          <inputEntry id="c_bkm_link_rejection_1_i1">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_rejection_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_rejection_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_rejection_1_i4">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_rejection_1_o1">
+            <text>"UNAPPROVED_PLATFORM_LINK"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-LINK-02: A dependency must use an approved link. AWS and Azure have no approved link to each other, and the model does not route through a third platform.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_link_rejection_2">
+          <inputEntry id="c_bkm_link_rejection_2_i1">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_rejection_2_i2">
+            <text>"SYNC_API"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_rejection_2_i3">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_rejection_2_i4">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_rejection_2_o1">
+            <text>"DEPENDENCY_LATENCY_EXCEEDED"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-01: The worst round trip of the link must be within the bound of a synchronous dependency. Equality passes.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_link_rejection_3">
+          <inputEntry id="c_bkm_link_rejection_3_i1">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_rejection_3_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_rejection_3_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_link_rejection_3_i4">
+            <text>false</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_link_rejection_3_o1">
+            <text>"LINK_SCENARIO_NOT_COVERED"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-01: A required link must cover each scenario of the services that need it.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_link_rejection_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_link_check" name="Link check">
+    <description>Source: FP-LINK-01
+Source: FP-PLAN-01
+The link that one declared dependency uses in a plan, with its values and its reasons. Two components on the same platform use the link of that platform.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-LINK-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-PLAN-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_link_check" name="Link check" typeRef="types.tLinkCheck"/>
+    <encapsulatedLogic id="fn_bkm_link_check">
+      <formalParameter id="p_bkm_link_check_dependency" name="dependency" typeRef="types.tDependency"/>
+      <formalParameter id="p_bkm_link_check_placements" name="placements" typeRef="types.tPlacements"/>
+      <formalParameter id="p_bkm_link_check_requiredScenarios" name="requiredScenarios" typeRef="types.tScenarios"/>
+      <context id="ctx_bkm_link_check">
+        <contextEntry id="ce_bkm_link_check_1">
+          <variable id="cv_bkm_link_check_1" name="consumer" typeRef="types.tPlacement"/>
+          <literalExpression id="lit_11">
+            <text>placements[item.componentId = dependency.consumerId][1]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_link_check_2">
+          <variable id="cv_bkm_link_check_2" name="supplier" typeRef="types.tPlacement"/>
+          <literalExpression id="lit_12">
+            <text>placements[item.componentId = dependency.supplierId][1]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_link_check_3">
+          <variable id="cv_bkm_link_check_3" name="link" typeRef="types.tLinkProfile"/>
+          <literalExpression id="lit_13">
+            <text>catalogue.Link profile(consumer.platform, supplier.platform)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_link_check_result">
+          <literalExpression id="lit_14">
+            <text>{
+  dependencyId: dependency.id,
+  consumerId: dependency.consumerId,
+  supplierId: dependency.supplierId,
+  hard: dependency.hard,
+  interaction: dependency.interaction,
+  pair: link.pair,
+  crossPlatform: consumer.platform != supplier.platform,
+  approved: link.approved,
+  roundTripMs: link.maxRoundTripMs,
+  maxLatencyMs: dependency.maxLatencyMs,
+  recoveryMinutes: link.recoveryMinutes,
+  costUnits: link.costUnits,
+  complexityUnits: link.complexityUnits,
+  scenarios: link.scenarios,
+  reasons: Link rejection reasons(link, dependency, requiredScenarios)
+}</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_link_check_1">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/catalogue#bkm_link"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_link_check_2">
+      <requiredKnowledge href="#bkm_link_rejection"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_link_check_3">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_service_recovery_reasons" name="Service recovery reasons">
+    <description>Source: FP-REC-06
+Source: FP-REC-07
+The checks of the full recovery of one service in a plan. Each rule that matches gives one reason. Equality passes. A service with no durable component has no RPO, and passes the RPO check.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-REC-06" document="#ks_policy"/>
+        <dmnwb:source clause="FP-REC-07" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_recovery_reasons_1" clause="FP-REC-06" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_recovery_reasons_2" clause="FP-REC-07" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_recovery_reasons_3" clause="FP-CAT-18" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_service_recovery_reasons" name="Service recovery reasons" typeRef="types.tIds"/>
+    <encapsulatedLogic id="fn_bkm_service_recovery_reasons">
+      <formalParameter id="p_bkm_service_recovery_reasons_recovery" name="recovery" typeRef="types.tServiceRecovery"/>
+      <decisionTable id="table_bkm_service_recovery_reasons" hitPolicy="COLLECT">
+        <input id="in_bkm_service_recovery_reasons_1" label="RTO met">
+          <inputExpression typeRef="boolean">
+            <text>recovery.achievedRtoMinutes &lt;= recovery.requiredRtoMinutes</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_service_recovery_reasons_2" label="RPO met">
+          <inputExpression typeRef="boolean">
+            <text>recovery.achievedRpoMinutes = null or recovery.achievedRpoMinutes &lt;= recovery.requiredRpoMinutes</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_service_recovery_reasons_3" label="Capacity met">
+          <inputExpression typeRef="boolean">
+            <text>recovery.achievedCapacityPercent &gt;= recovery.requiredCapacityPercent</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_service_recovery_reasons_1" name="reason" typeRef="string"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_service_recovery_reasons_1">
+          <inputEntry id="c_bkm_service_recovery_reasons_1_i1">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_recovery_reasons_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_recovery_reasons_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_recovery_reasons_1_o1">
+            <text>"SERVICE_RTO_EXCEEDED"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-REC-06: The full recovery of the service (declaration, links, waves and validation) must be within its RTO.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_service_recovery_reasons_2">
+          <inputEntry id="c_bkm_service_recovery_reasons_2_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_recovery_reasons_2_i2">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_recovery_reasons_2_i3">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_recovery_reasons_2_o1">
+            <text>"SERVICE_RPO_EXCEEDED"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-REC-07: The highest RPO of the durable components in scope must be within the RPO of the service.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_service_recovery_reasons_3">
+          <inputEntry id="c_bkm_service_recovery_reasons_3_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_recovery_reasons_3_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_recovery_reasons_3_i3">
+            <text>false</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_recovery_reasons_3_o1">
+            <text>"SERVICE_CAPACITY_INSUFFICIENT"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-18: Each component in scope must give the capacity of the service at its recovery time.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_service_recovery_reasons_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_service_recovery" name="Service recovery">
+    <description>Source: FP-REC-06
+Source: FP-REC-07
+The full recovery of one service in a plan. Only the components in the scope of the service and their hard links count.
+- Links: the required hard links are restored in parallel, before the waves. The longest one counts.
+- Waves: the components of one wave recover in parallel; the waves follow one another. The longest component of each wave counts.
+- RTO: 5 minutes to declare + links + the sum of the waves + 5 minutes to validate.
+- RPO: the highest RPO of the durable components in scope, or no value when there is no durable component.
+A slow component of another service does not hold up this service.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-REC-06" document="#ks_policy"/>
+        <dmnwb:source clause="FP-REC-07" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_service_recovery" name="Service recovery" typeRef="types.tServiceRecovery"/>
+    <encapsulatedLogic id="fn_bkm_service_recovery">
+      <formalParameter id="p_bkm_service_recovery_requirement" name="requirement" typeRef="types.tServiceRequirement"/>
+      <formalParameter id="p_bkm_service_recovery_scope" name="scope" typeRef="types.tIds"/>
+      <formalParameter id="p_bkm_service_recovery_placements" name="placements" typeRef="types.tPlacements"/>
+      <formalParameter id="p_bkm_service_recovery_links" name="links" typeRef="types.tLinkChecks"/>
+      <context id="ctx_bkm_service_recovery">
+        <contextEntry id="ce_bkm_service_recovery_1">
+          <variable id="cv_bkm_service_recovery_1" name="inScope" typeRef="types.tPlacements"/>
+          <literalExpression id="lit_15">
+            <text>placements[list contains(scope, item.componentId)]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_recovery_2">
+          <variable id="cv_bkm_service_recovery_2" name="requiredLinks" typeRef="types.tLinkChecks"/>
+          <literalExpression id="lit_16">
+            <text>links[item.hard = true and list contains(scope, item.consumerId)]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_recovery_3">
+          <variable id="cv_bkm_service_recovery_3" name="linkMinutes" typeRef="number"/>
+          <literalExpression id="lit_17">
+            <text>max(concatenate([0], (for l in requiredLinks return l.recoveryMinutes)[item != null]))</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_recovery_4">
+          <variable id="cv_bkm_service_recovery_4" name="waveMinutes" typeRef="types.tNumbers"/>
+          <literalExpression id="lit_18">
+            <text>for w in 1..6 return max(concatenate([0], (for p in inScope[item.recoveryWave = w] return p.recoveryMinutes)))</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_recovery_5">
+          <variable id="cv_bkm_service_recovery_5" name="durableRpos" typeRef="types.tNumbers"/>
+          <literalExpression id="lit_19">
+            <text>(for p in inScope return p.durableRpoMinutes)[item != null]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_recovery_6">
+          <variable id="cv_bkm_service_recovery_6" name="recovery"/>
+          <literalExpression id="lit_20">
+            <text>{
+  serviceId: requirement.serviceId,
+  requiredRtoMinutes: requirement.requiredRtoMinutes,
+  achievedRtoMinutes: 5 + linkMinutes + sum(waveMinutes) + 5,
+  requiredRpoMinutes: requirement.requiredRpoMinutes,
+  achievedRpoMinutes: if count(durableRpos) = 0 then null else max(durableRpos),
+  requiredCapacityPercent: requirement.requiredCapacityPercent,
+  achievedCapacityPercent: min(for p in inScope return p.capacityPercent),
+  requiredScenarios: requirement.requiredScenarios,
+  waveMinutes: waveMinutes,
+  linkMinutes: linkMinutes
+}</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_recovery_result">
+          <literalExpression id="lit_21">
+            <text>context put(recovery, "reasons", Service recovery reasons(recovery))</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_service_recovery_1">
+      <requiredKnowledge href="#bkm_service_recovery_reasons"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_service_recovery_2">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_placement_mode" name="Placement mode reasons">
+    <description>Source: FP-PLAN-01
+The check of the placement mode of the workload. SINGLE_PLATFORM is a hard constraint, not a preference.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-PLAN-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_placement_mode_1" clause="FP-PLAN-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_placement_mode" name="Placement mode reasons" typeRef="types.tIds"/>
+    <encapsulatedLogic id="fn_bkm_placement_mode">
+      <formalParameter id="p_bkm_placement_mode_placementMode" name="placementMode" typeRef="types.tPlacementMode"/>
+      <formalParameter id="p_bkm_placement_mode_platforms" name="platforms" typeRef="types.tPlatforms"/>
+      <decisionTable id="table_bkm_placement_mode" hitPolicy="COLLECT">
+        <input id="in_bkm_placement_mode_1" label="Placement mode">
+          <inputExpression typeRef="types.tPlacementMode">
+            <text>placementMode</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_placement_mode_2" label="Platforms in the plan">
+          <inputExpression typeRef="number">
+            <text>count(platforms)</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_placement_mode_1" name="reason" typeRef="string"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_placement_mode_1">
+          <inputEntry id="c_bkm_placement_mode_1_i1">
+            <text>"SINGLE_PLATFORM"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_placement_mode_1_i2">
+            <text>&gt; 1</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_placement_mode_1_o1">
+            <text>"SINGLE_PLATFORM_CONSTRAINT"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-01: A workload in SINGLE_PLATFORM mode must have all its components on one platform. Two regions of one provider are one platform.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_placement_mode_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_evaluate_plan" name="Evaluate plan">
+    <description>Source: FP-PLAN-01
+Source: FP-LINK-01
+Source: FP-PLAN-03
+All the checks and values of one complete plan.
+- A plan is feasible when it has no reason: placement mode, links, and the full recovery of each service.
+- Cost: the pattern costs, plus one charge for each pair of platforms that a declared dependency uses. A pair is charged one time only, also when more dependencies use it.
+- A platform move: an existing component on another platform than its current one. A new pattern on the same platform is not a move.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-PLAN-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-LINK-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-PLAN-03" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_evaluate_plan" name="Evaluate plan" typeRef="types.tPlan"/>
+    <encapsulatedLogic id="fn_bkm_evaluate_plan">
+      <formalParameter id="p_bkm_evaluate_plan_assignments" name="assignments" typeRef="types.tCandidates"/>
+      <formalParameter id="p_bkm_evaluate_plan_placementMode" name="placementMode" typeRef="types.tPlacementMode"/>
+      <formalParameter id="p_bkm_evaluate_plan_serviceRequirements" name="serviceRequirements" typeRef="types.tServiceRequirements"/>
+      <formalParameter id="p_bkm_evaluate_plan_scopes" name="scopes" typeRef="types.tServiceScopes"/>
+      <formalParameter id="p_bkm_evaluate_plan_componentRequirements" name="componentRequirements" typeRef="types.tComponentRequirements"/>
+      <formalParameter id="p_bkm_evaluate_plan_dependencies" name="dependencies" typeRef="types.tDependencies"/>
+      <context id="ctx_bkm_evaluate_plan">
+        <contextEntry id="ce_bkm_evaluate_plan_1">
+          <variable id="cv_bkm_evaluate_plan_1" name="placements" typeRef="types.tPlacements"/>
+          <literalExpression id="lit_22">
+            <text>for a in assignments return {
+  componentId: a.componentId,
+  platform: a.platform,
+  patternId: a.patternId,
+  recoveryWave: a.recoveryWave,
+  recoveryMinutes: a.recoveryMinutes,
+  durableRpoMinutes: a.durableRpoMinutes,
+  capacityPercent: a.capacityPercent,
+  scenarios: a.scenarios,
+  costUnits: a.costUnits,
+  complexityUnits: a.complexityUnits,
+  movedFromPlatform: if a.currentPlatform != null and a.currentPlatform != a.platform then a.currentPlatform else null
+}</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_evaluate_plan_2">
+          <variable id="cv_bkm_evaluate_plan_2" name="links" typeRef="types.tLinkChecks"/>
+          <literalExpression id="lit_23">
+            <text>for d in dependencies return Link check(d, placements, if d.hard = true then componentRequirements[item.componentId = d.consumerId][1].requiredScenarios else [])</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_evaluate_plan_3">
+          <variable id="cv_bkm_evaluate_plan_3" name="serviceRecovery" typeRef="types.tServiceRecoveries"/>
+          <literalExpression id="lit_24">
+            <text>for r in serviceRequirements return Service recovery(r, scopes[item.serviceId = r.serviceId][1].componentIds, placements, links)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_evaluate_plan_4">
+          <variable id="cv_bkm_evaluate_plan_4" name="platforms" typeRef="types.tPlatforms"/>
+          <literalExpression id="lit_25">
+            <text>sort(distinct values(for p in placements return p.platform), function(a, b) a &lt; b)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_evaluate_plan_5">
+          <variable id="cv_bkm_evaluate_plan_5" name="pairCharges" typeRef="types.tLinkChecks"/>
+          <literalExpression id="lit_26">
+            <text>for usedPair in distinct values((for l in links[item.crossPlatform = true] return l.pair)) return links[item.pair = usedPair][1]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_evaluate_plan_6">
+          <variable id="cv_bkm_evaluate_plan_6" name="reasons" typeRef="types.tIds"/>
+          <literalExpression id="lit_27">
+            <text>sort(distinct values(concatenate(Placement mode reasons(placementMode, platforms), flatten(for l in links return l.reasons), flatten(for s in serviceRecovery return s.reasons))), function(a, b) a &lt; b)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_evaluate_plan_result">
+          <literalExpression id="lit_28">
+            <text>{
+  planKey: string join((for p in placements return p.componentId + ":" + p.patternId), "|"),
+  feasible: count(reasons) = 0,
+  reasons: reasons,
+  placements: placements,
+  serviceRecovery: serviceRecovery,
+  links: links,
+  platforms: platforms,
+  topology: if count(platforms) &gt; 1 then "HYBRID" else "SINGLE_PLATFORM",
+  platformMoveCount: count(placements[item.movedFromPlatform != null]),
+  totalCostUnits: sum(concatenate([0], (for p in placements return p.costUnits), (for c in pairCharges return c.costUnits)[item != null])),
+  totalComplexityUnits: sum(concatenate([0], (for p in placements return p.complexityUnits), (for c in pairCharges return c.complexityUnits)[item != null])),
+  assuranceFindings: []
+}</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_evaluate_plan_1">
+      <requiredKnowledge href="#bkm_link_check"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_evaluate_plan_2">
+      <requiredKnowledge href="#bkm_service_recovery"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_evaluate_plan_3">
+      <requiredKnowledge href="#bkm_placement_mode"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_evaluate_plan_4">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_text_order" name="Text order">
+    <description>Source: FP-OUT-01
+The order of two texts: -1 when x comes first, 0 when they are equal, 1 when y comes first. No value comes first.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-OUT-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_text_order" name="Text order" typeRef="number"/>
+    <encapsulatedLogic id="fn_bkm_text_order">
+      <formalParameter id="p_bkm_text_order_x" name="x" typeRef="string"/>
+      <formalParameter id="p_bkm_text_order_y" name="y" typeRef="string"/>
+      <literalExpression id="lit_29" typeRef="number">
+        <text>if x = y then 0 else if x = null then -1 else if y = null then 1 else if x &lt; y then -1 else 1</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_text_order_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_plan_precedes" name="Plan precedes">
+    <description>Source: FP-PLAN-03
+The ranking of two feasible plans. Each column decides only when all the columns before it are equal. There is no weighted score. Cost units are relative teaching values, not money.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_precedes_1" clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_precedes_2" clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_precedes_3" clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_precedes_4" clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_precedes_5" clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_precedes_6" clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_precedes_7" clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_precedes_8" clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_precedes_9" clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_precedes_10" clause="FP-PLAN-03" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_plan_precedes" name="Plan precedes" typeRef="boolean"/>
+    <encapsulatedLogic id="fn_bkm_plan_precedes">
+      <formalParameter id="p_bkm_plan_precedes_a" name="a" typeRef="types.tPlan"/>
+      <formalParameter id="p_bkm_plan_precedes_b" name="b" typeRef="types.tPlan"/>
+      <decisionTable id="table_bkm_plan_precedes" hitPolicy="UNIQUE">
+        <input id="in_bkm_plan_precedes_1" label="Platform moves (a less b)">
+          <inputExpression typeRef="number">
+            <text>a.platformMoveCount - b.platformMoveCount</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_plan_precedes_2" label="Cost units (a less b)">
+          <inputExpression typeRef="number">
+            <text>a.totalCostUnits - b.totalCostUnits</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_plan_precedes_3" label="Platforms (a less b)">
+          <inputExpression typeRef="number">
+            <text>count(a.platforms) - count(b.platforms)</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_plan_precedes_4" label="Complexity units (a less b)">
+          <inputExpression typeRef="number">
+            <text>a.totalComplexityUnits - b.totalComplexityUnits</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_plan_precedes_5" label="Plan key order">
+          <inputExpression typeRef="number">
+            <text>Text order(a.planKey, b.planKey)</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_plan_precedes_1" name="precedes" typeRef="boolean"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_plan_precedes_1">
+          <inputEntry id="c_bkm_plan_precedes_1_i1">
+            <text>&lt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_1_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_1_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_precedes_1_o1">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: First: fewer existing components that move to another platform.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_precedes_2">
+          <inputEntry id="c_bkm_plan_precedes_2_i1">
+            <text>&gt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_2_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_2_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_2_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_2_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_precedes_2_o1">
+            <text>false</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: First: fewer existing components that move to another platform.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_precedes_3">
+          <inputEntry id="c_bkm_plan_precedes_3_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_3_i2">
+            <text>&lt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_3_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_3_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_3_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_precedes_3_o1">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: Then: the lower total cost.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_precedes_4">
+          <inputEntry id="c_bkm_plan_precedes_4_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_4_i2">
+            <text>&gt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_4_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_4_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_4_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_precedes_4_o1">
+            <text>false</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: Then: the lower total cost.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_precedes_5">
+          <inputEntry id="c_bkm_plan_precedes_5_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_5_i2">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_5_i3">
+            <text>&lt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_5_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_5_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_precedes_5_o1">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: Then: fewer platforms.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_precedes_6">
+          <inputEntry id="c_bkm_plan_precedes_6_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_6_i2">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_6_i3">
+            <text>&gt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_6_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_6_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_precedes_6_o1">
+            <text>false</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: Then: fewer platforms.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_precedes_7">
+          <inputEntry id="c_bkm_plan_precedes_7_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_7_i2">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_7_i3">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_7_i4">
+            <text>&lt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_7_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_precedes_7_o1">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: Then: the lower total complexity.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_precedes_8">
+          <inputEntry id="c_bkm_plan_precedes_8_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_8_i2">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_8_i3">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_8_i4">
+            <text>&gt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_8_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_precedes_8_o1">
+            <text>false</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: Then: the lower total complexity.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_precedes_9">
+          <inputEntry id="c_bkm_plan_precedes_9_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_9_i2">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_9_i3">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_9_i4">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_9_i5">
+            <text>&lt; 0</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_precedes_9_o1">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: Last: the plan key in text order, so that the result never depends on the order of the input.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_precedes_10">
+          <inputEntry id="c_bkm_plan_precedes_10_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_10_i2">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_10_i3">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_10_i4">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_plan_precedes_10_i5">
+            <text>&gt;= 0</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_precedes_10_o1">
+            <text>false</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: Last: the plan key in text order, so that the result never depends on the order of the input.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_plan_precedes_1">
+      <requiredKnowledge href="#bkm_text_order"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_plan_precedes_2">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_finding_precedes" name="Finding precedes">
+    <description>Source: FP-OUT-01
+The order of the findings in the answer: by severity (ERROR before WARNING), then entity ID, then code, then message.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_finding_precedes_1" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_finding_precedes_2" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_finding_precedes_3" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_finding_precedes_4" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_finding_precedes_5" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_finding_precedes_6" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_finding_precedes_7" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_finding_precedes_8" clause="FP-OUT-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_finding_precedes" name="Finding precedes" typeRef="boolean"/>
+    <encapsulatedLogic id="fn_bkm_finding_precedes">
+      <formalParameter id="p_bkm_finding_precedes_a" name="a" typeRef="types.tFinding"/>
+      <formalParameter id="p_bkm_finding_precedes_b" name="b" typeRef="types.tFinding"/>
+      <decisionTable id="table_bkm_finding_precedes" hitPolicy="UNIQUE">
+        <input id="in_bkm_finding_precedes_1" label="Severity order">
+          <inputExpression typeRef="number">
+            <text>Text order(a.severity, b.severity)</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_finding_precedes_2" label="Entity ID order">
+          <inputExpression typeRef="number">
+            <text>Text order(a.entityId, b.entityId)</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_finding_precedes_3" label="Code order">
+          <inputExpression typeRef="number">
+            <text>Text order(a.code, b.code)</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_finding_precedes_4" label="Message order">
+          <inputExpression typeRef="number">
+            <text>Text order(a.message, b.message)</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_finding_precedes_1" name="precedes" typeRef="boolean"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_finding_precedes_1">
+          <inputEntry id="c_bkm_finding_precedes_1_i1">
+            <text>&lt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_1_i4">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_finding_precedes_1_o1">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-OUT-01: First: ERROR before WARNING.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_finding_precedes_2">
+          <inputEntry id="c_bkm_finding_precedes_2_i1">
+            <text>&gt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_2_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_2_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_2_i4">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_finding_precedes_2_o1">
+            <text>false</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-OUT-01: First: ERROR before WARNING.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_finding_precedes_3">
+          <inputEntry id="c_bkm_finding_precedes_3_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_3_i2">
+            <text>&lt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_3_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_3_i4">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_finding_precedes_3_o1">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-OUT-01: Then: the entity ID in text order.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_finding_precedes_4">
+          <inputEntry id="c_bkm_finding_precedes_4_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_4_i2">
+            <text>&gt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_4_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_4_i4">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_finding_precedes_4_o1">
+            <text>false</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-OUT-01: Then: the entity ID in text order.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_finding_precedes_5">
+          <inputEntry id="c_bkm_finding_precedes_5_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_5_i2">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_5_i3">
+            <text>&lt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_5_i4">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_finding_precedes_5_o1">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-OUT-01: Then: the code in text order.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_finding_precedes_6">
+          <inputEntry id="c_bkm_finding_precedes_6_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_6_i2">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_6_i3">
+            <text>&gt; 0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_6_i4">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_finding_precedes_6_o1">
+            <text>false</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-OUT-01: Then: the code in text order.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_finding_precedes_7">
+          <inputEntry id="c_bkm_finding_precedes_7_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_7_i2">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_7_i3">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_7_i4">
+            <text>&lt; 0</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_finding_precedes_7_o1">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-OUT-01: Last: the message in text order.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_finding_precedes_8">
+          <inputEntry id="c_bkm_finding_precedes_8_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_8_i2">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_8_i3">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_finding_precedes_8_i4">
+            <text>&gt;= 0</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_finding_precedes_8_o1">
+            <text>false</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-OUT-01: Last: the message in text order.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_finding_precedes_1">
+      <requiredKnowledge href="#bkm_text_order"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_finding_precedes_2">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_search" name="Search plans">
+    <description>Source: FP-PLAN-02
+Source: FP-PLAN-03
+The full search: check every complete plan, keep the feasible plans, and rank them. The answer has the preferred plan and up to three alternatives, and the count of plans that fail each check. The model never picks the cheapest pattern of each component on its own: a pattern that costs more can be necessary for latency, topology or the full recovery time.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-PLAN-02" document="#ks_policy"/>
+        <dmnwb:source clause="FP-PLAN-03" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_search" name="Search plans" typeRef="types.tSearchResult"/>
+    <encapsulatedLogic id="fn_bkm_search">
+      <formalParameter id="p_bkm_search_candidateLists" name="candidateLists" typeRef="types.tComponentCandidatesList"/>
+      <formalParameter id="p_bkm_search_placementMode" name="placementMode" typeRef="types.tPlacementMode"/>
+      <formalParameter id="p_bkm_search_serviceRequirements" name="serviceRequirements" typeRef="types.tServiceRequirements"/>
+      <formalParameter id="p_bkm_search_scopes" name="scopes" typeRef="types.tServiceScopes"/>
+      <formalParameter id="p_bkm_search_componentRequirements" name="componentRequirements" typeRef="types.tComponentRequirements"/>
+      <formalParameter id="p_bkm_search_dependencies" name="dependencies" typeRef="types.tDependencies"/>
+      <context id="ctx_bkm_search">
+        <contextEntry id="ce_bkm_search_1">
+          <variable id="cv_bkm_search_1" name="evaluated" typeRef="types.tPlans"/>
+          <literalExpression id="lit_30">
+            <text>for p in Complete assignments(candidateLists) return Evaluate plan(p.assignments, placementMode, serviceRequirements, scopes, componentRequirements, dependencies)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_search_2">
+          <variable id="cv_bkm_search_2" name="feasible" typeRef="types.tPlans"/>
+          <literalExpression id="lit_31">
+            <text>sort(evaluated[item.feasible = true], function(x, y) Plan precedes(x, y))</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_search_3">
+          <variable id="cv_bkm_search_3" name="codes" typeRef="types.tIds"/>
+          <literalExpression id="lit_32">
+            <text>sort(distinct values(flatten(for p in evaluated return p.reasons)), function(a, b) a &lt; b)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_search_result">
+          <literalExpression id="lit_33">
+            <text>{
+  evaluatedPlanCount: count(evaluated),
+  feasiblePlanCount: count(feasible),
+  rankedPlans: if count(feasible) &lt;= 4 then feasible else sublist(feasible, 1, 4),
+  rejectionSummary: for c in codes return {code: c, planCount: count(evaluated[list contains(item.reasons, c)])}
+}</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_search_1">
+      <requiredKnowledge href="#bkm_complete_assignments"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_search_2">
+      <requiredKnowledge href="#bkm_evaluate_plan"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_search_3">
+      <requiredKnowledge href="#bkm_plan_precedes"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_search_4">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_plan_check" name="Plan check">
+    <description>Source: FP-PLAN-01
+The clause and the explanation of each check of a complete plan, for the findings when no plan is feasible.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-PLAN-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_check_1" clause="FP-PLAN-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_check_2" clause="FP-LINK-02" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_check_3" clause="FP-PLAN-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_check_4" clause="FP-PLAN-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_check_5" clause="FP-REC-06" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_check_6" clause="FP-REC-07" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_plan_check_7" clause="FP-CAT-18" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_plan_check" name="Plan check"/>
+    <encapsulatedLogic id="fn_bkm_plan_check">
+      <formalParameter id="p_bkm_plan_check_code" name="code" typeRef="string"/>
+      <decisionTable id="table_bkm_plan_check" hitPolicy="UNIQUE">
+        <input id="in_bkm_plan_check_1" label="Check">
+          <inputExpression typeRef="string">
+            <text>code</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_plan_check_1" name="clause" typeRef="string"/>
+        <output id="out_bkm_plan_check_2" name="explanation" typeRef="string"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_plan_check_1">
+          <inputEntry id="c_bkm_plan_check_1_i1">
+            <text>"SINGLE_PLATFORM_CONSTRAINT"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_check_1_o1">
+            <text>"FP-PLAN-01"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_plan_check_1_o2">
+            <text>"The workload asks for one platform, but the plan uses more than one."</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-01: The placement mode is a hard constraint.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_check_2">
+          <inputEntry id="c_bkm_plan_check_2_i1">
+            <text>"UNAPPROVED_PLATFORM_LINK"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_check_2_o1">
+            <text>"FP-LINK-02"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_plan_check_2_o2">
+            <text>"A declared dependency needs a link between AWS and Azure. The bank has not approved that link."</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-LINK-02: AWS and Azure have no approved link.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_check_3">
+          <inputEntry id="c_bkm_plan_check_3_i1">
+            <text>"DEPENDENCY_LATENCY_EXCEEDED"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_check_3_o1">
+            <text>"FP-PLAN-01"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_plan_check_3_o2">
+            <text>"The worst round trip of a link is above the bound of a synchronous dependency."</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-01: A synchronous dependency has a latency bound.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_check_4">
+          <inputEntry id="c_bkm_plan_check_4_i1">
+            <text>"LINK_SCENARIO_NOT_COVERED"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_check_4_o1">
+            <text>"FP-PLAN-01"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_plan_check_4_o2">
+            <text>"A required link does not cover a scenario of the service."</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-01: A required link covers each scenario of the service.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_check_5">
+          <inputEntry id="c_bkm_plan_check_5_i1">
+            <text>"SERVICE_RTO_EXCEEDED"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_check_5_o1">
+            <text>"FP-REC-06"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_plan_check_5_o2">
+            <text>"The full recovery of a service takes longer than its required RTO."</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-REC-06: The full recovery time of each service.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_check_6">
+          <inputEntry id="c_bkm_plan_check_6_i1">
+            <text>"SERVICE_RPO_EXCEEDED"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_check_6_o1">
+            <text>"FP-REC-07"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_plan_check_6_o2">
+            <text>"The data loss of a service is above its required RPO."</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-REC-07: The data loss of each service.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_plan_check_7">
+          <inputEntry id="c_bkm_plan_check_7_i1">
+            <text>"SERVICE_CAPACITY_INSUFFICIENT"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_plan_check_7_o1">
+            <text>"FP-CAT-18"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_plan_check_7_o2">
+            <text>"A component of a service gives less capacity than the service needs."</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-18: The capacity of each service.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_plan_check_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_search_findings" name="Search findings">
+    <description>Source: FP-ELIG-01
+Source: FP-PLAN-02
+Source: FP-PLAN-01
+The findings of the search, when the request itself has no finding:
+- NO_COMPONENT_CANDIDATE for each component that no pattern qualifies for (NO_FEASIBLE_PLACEMENT);
+- PLAN_SPACE_LIMIT when all components have candidates but the number of complete plans is above the bound (MODEL_LIMIT_EXCEEDED). The model does not search a part of the plans;
+- one finding for each check that complete plans fail, when no plan is feasible (NO_FEASIBLE_PLACEMENT).</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-ELIG-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-PLAN-02" document="#ks_policy"/>
+        <dmnwb:source clause="FP-PLAN-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_search_findings" name="Search findings" typeRef="types.tFindings"/>
+    <encapsulatedLogic id="fn_bkm_search_findings">
+      <formalParameter id="p_bkm_search_findings_summary" name="summary" typeRef="types.tSearchSummary"/>
+      <formalParameter id="p_bkm_search_findings_search" name="search" typeRef="types.tSearchResult"/>
+      <formalParameter id="p_bkm_search_findings_candidates" name="candidates" typeRef="types.tComponentCandidatesList"/>
+      <formalParameter id="p_bkm_search_findings_workload" name="workload" typeRef="types.tWorkload"/>
+      <context id="ctx_bkm_search_findings">
+        <contextEntry id="ce_bkm_search_findings_1">
+          <variable id="cv_bkm_search_findings_1" name="entityId" typeRef="string"/>
+          <literalExpression id="lit_34">
+            <text>if workload = null or workload.id = null then "(request)" else workload.id</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_search_findings_2">
+          <variable id="cv_bkm_search_findings_2" name="noCandidate" typeRef="types.tFindings"/>
+          <literalExpression id="lit_35">
+            <text>for c in candidates[item.candidateCount = 0] return {
+  code: "NO_COMPONENT_CANDIDATE",
+  status: "NO_FEASIBLE_PLACEMENT",
+  severity: "ERROR",
+  entityId: c.componentId,
+  message: "No pattern of the catalogue qualifies for component " + c.componentId + ". The " + string(count(c.rejected)) + " patterns fail on: " + string join(sort(distinct values(flatten(for r in c.rejected return r.reasons)), function(a, b) a &lt; b), ", ") + ".",
+  sourceClauses: ["FP-ELIG-01"]
+}</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_search_findings_3">
+          <variable id="cv_bkm_search_findings_3" name="limit" typeRef="types.tFindings"/>
+          <literalExpression id="lit_36">
+            <text>if count(summary.componentsWithoutCandidates) = 0 and summary.withinLimit = false then [{
+  code: "PLAN_SPACE_LIMIT",
+  status: "MODEL_LIMIT_EXCEEDED",
+  severity: "ERROR",
+  entityId: entityId,
+  message: "The candidates give " + string(summary.completeAssignments) + " complete plans. The model searches at most " + string(summary.assignmentLimit) + " and never a part of them. A larger request is not proven to be infeasible.",
+  sourceClauses: ["FP-PLAN-02"]
+}] else []</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_search_findings_4">
+          <variable id="cv_bkm_search_findings_4" name="noPlan" typeRef="types.tFindings"/>
+          <literalExpression id="lit_37">
+            <text>if summary.searchAllowed = true and search.feasiblePlanCount = 0 then for r in search.rejectionSummary return {
+  code: r.code,
+  status: "NO_FEASIBLE_PLACEMENT",
+  severity: "ERROR",
+  entityId: entityId,
+  message: string(r.planCount) + " of " + string(search.evaluatedPlanCount) + " complete plans fail this check. " + Plan check(r.code).explanation,
+  sourceClauses: [Plan check(r.code).clause]
+} else []</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_search_findings_result">
+          <literalExpression id="lit_38">
+            <text>if summary.inputBlocked = true then [] else concatenate(noCandidate, limit, noPlan)</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_search_findings_1">
+      <requiredKnowledge href="#bkm_plan_check"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_search_findings_2">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_assurance_facts" name="Assurance facts">
+    <description>Source: FP-GOV-01
+The facts that the evidence checks of one plan need: each evidence value, and which controls apply to the plan. Evidence with no value is pending.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-GOV-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_assurance_facts" name="Assurance facts"/>
+    <encapsulatedLogic id="fn_bkm_assurance_facts">
+      <formalParameter id="p_bkm_assurance_facts_assurance" name="assurance" typeRef="types.tAssurance"/>
+      <formalParameter id="p_bkm_assurance_facts_plan" name="plan" typeRef="types.tPlan"/>
+      <formalParameter id="p_bkm_assurance_facts_serviceRequirements" name="serviceRequirements" typeRef="types.tServiceRequirements"/>
+      <formalParameter id="p_bkm_assurance_facts_scopes" name="scopes" typeRef="types.tServiceScopes"/>
+      <literalExpression id="lit_39">
+        <text>{
+  entityId: if assurance = null or assurance.evidenceRef = null or assurance.evidenceRef = "" then "(evidence)" else assurance.evidenceRef,
+  biaApproved: assurance.biaApproved = true,
+  dependencyInventoryVerified: assurance.dependencyInventoryVerified = true,
+  platformBaselineApproved: assurance.platformBaselineApproved = true,
+  recoveryExercisePassed: assurance.recoveryExercisePassed = true,
+  cloudControlsApproved: assurance.cloudControlsApproved = true,
+  mvbIndependentRecoveryApproved: assurance.mvbIndependentRecoveryApproved = true,
+  dataReconciliationApproved: assurance.dataReconciliationApproved = true,
+  usesPublicCloud: list contains(plan.platforms, "AWS") or list contains(plan.platforms, "AZURE"),
+  mvbService: some r in serviceRequirements satisfies r.mvbScope = true,
+  multipleDurableStores: some s in scopes satisfies count(plan.placements[list contains(s.componentIds, item.componentId) and item.durableRpoMinutes != null]) &gt; 1
+}</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_assurance_facts_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_assurance_checks" name="Assurance checks">
+    <description>Source: FP-GOV-01
+The evidence checks of one plan. Each rule that matches gives one finding with the status REVIEW_REQUIRED. Pending evidence makes the plan provisional; it is not a technical failure of the plan.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-GOV-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_assurance_checks_1" clause="FP-GOV-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_assurance_checks_2" clause="FP-GOV-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_assurance_checks_3" clause="FP-GOV-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_assurance_checks_4" clause="FP-GOV-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_assurance_checks_5" clause="FP-GOV-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_assurance_checks_6" clause="FP-GOV-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_assurance_checks_7" clause="FP-GOV-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_assurance_checks" name="Assurance checks" typeRef="types.tFindings"/>
+    <encapsulatedLogic id="fn_bkm_assurance_checks">
+      <formalParameter id="p_bkm_assurance_checks_facts" name="facts"/>
+      <decisionTable id="table_bkm_assurance_checks" hitPolicy="COLLECT">
+        <input id="in_bkm_assurance_checks_1" label="BIA approved">
+          <inputExpression typeRef="boolean">
+            <text>facts.biaApproved</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_assurance_checks_2" label="Dependency inventory verified">
+          <inputExpression typeRef="boolean">
+            <text>facts.dependencyInventoryVerified</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_assurance_checks_3" label="Platform baseline approved">
+          <inputExpression typeRef="boolean">
+            <text>facts.platformBaselineApproved</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_assurance_checks_4" label="Recovery exercise passed">
+          <inputExpression typeRef="boolean">
+            <text>facts.recoveryExercisePassed</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_assurance_checks_5" label="Plan uses AWS or Azure">
+          <inputExpression typeRef="boolean">
+            <text>facts.usesPublicCloud</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_assurance_checks_6" label="Cloud controls approved">
+          <inputExpression typeRef="boolean">
+            <text>facts.cloudControlsApproved</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_assurance_checks_7" label="A service in the minimum viable bank">
+          <inputExpression typeRef="boolean">
+            <text>facts.mvbService</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_assurance_checks_8" label="Independent MVB recovery approved">
+          <inputExpression typeRef="boolean">
+            <text>facts.mvbIndependentRecoveryApproved</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_assurance_checks_9" label="A service with more than one durable store">
+          <inputExpression typeRef="boolean">
+            <text>facts.multipleDurableStores</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_assurance_checks_10" label="Data reconciliation approved">
+          <inputExpression typeRef="boolean">
+            <text>facts.dataReconciliationApproved</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_assurance_checks_1" name="code" typeRef="string"/>
+        <output id="out_bkm_assurance_checks_2" name="status" typeRef="types.tStatus"/>
+        <output id="out_bkm_assurance_checks_3" name="severity" typeRef="types.tSeverity"/>
+        <output id="out_bkm_assurance_checks_4" name="entityId" typeRef="string"/>
+        <output id="out_bkm_assurance_checks_5" name="message" typeRef="string"/>
+        <output id="out_bkm_assurance_checks_6" name="sourceClauses" typeRef="types.tIds"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_assurance_checks_1">
+          <inputEntry id="c_bkm_assurance_checks_1_i1">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_1_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_1_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_1_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_1_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_1_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_1_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_1_i10">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_assurance_checks_1_o1">
+            <text>"BIA_APPROVAL_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_1_o2">
+            <text>"REVIEW_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_1_o3">
+            <text>"WARNING"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_1_o4">
+            <text>facts.entityId</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_1_o5">
+            <text>"The business impact analysis is not approved yet."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_1_o6">
+            <text>["FP-GOV-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-GOV-01: Each plan needs an approved BIA.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_assurance_checks_2">
+          <inputEntry id="c_bkm_assurance_checks_2_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_2_i2">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_2_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_2_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_2_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_2_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_2_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_2_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_2_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_2_i10">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_assurance_checks_2_o1">
+            <text>"DEPENDENCY_INVENTORY_REVIEW_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_2_o2">
+            <text>"REVIEW_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_2_o3">
+            <text>"WARNING"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_2_o4">
+            <text>facts.entityId</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_2_o5">
+            <text>"The dependency inventory is not verified yet."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_2_o6">
+            <text>["FP-GOV-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-GOV-01: Each plan needs a verified dependency inventory.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_assurance_checks_3">
+          <inputEntry id="c_bkm_assurance_checks_3_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_3_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_3_i3">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_3_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_3_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_3_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_3_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_3_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_3_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_3_i10">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_assurance_checks_3_o1">
+            <text>"PLATFORM_BASELINE_REVIEW_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_3_o2">
+            <text>"REVIEW_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_3_o3">
+            <text>"WARNING"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_3_o4">
+            <text>facts.entityId</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_3_o5">
+            <text>"The platform baseline (identity, DNS, keys, deployment, reserved capacity, routing and failover) is not approved yet."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_3_o6">
+            <text>["FP-GOV-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-GOV-01: Each plan needs an approved platform baseline.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_assurance_checks_4">
+          <inputEntry id="c_bkm_assurance_checks_4_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_4_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_4_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_4_i4">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_4_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_4_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_4_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_4_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_4_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_4_i10">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_assurance_checks_4_o1">
+            <text>"RECOVERY_EXERCISE_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_4_o2">
+            <text>"REVIEW_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_4_o3">
+            <text>"WARNING"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_4_o4">
+            <text>facts.entityId</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_4_o5">
+            <text>"No recovery exercise of this design and its minimum service has passed yet."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_4_o6">
+            <text>["FP-GOV-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-GOV-01: Each plan needs a recovery exercise that passed.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_assurance_checks_5">
+          <inputEntry id="c_bkm_assurance_checks_5_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_5_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_5_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_5_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_5_i5">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_5_i6">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_5_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_5_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_5_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_5_i10">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_assurance_checks_5_o1">
+            <text>"CLOUD_CONTROLS_REVIEW_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_5_o2">
+            <text>"REVIEW_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_5_o3">
+            <text>"WARNING"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_5_o4">
+            <text>facts.entityId</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_5_o5">
+            <text>"The plan uses AWS or Azure, and the cloud controls (service and location configuration, third-party assessment, contract and exit) are not approved yet."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_5_o6">
+            <text>["FP-GOV-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-GOV-01: A plan that uses AWS or Azure needs approved cloud controls.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_assurance_checks_6">
+          <inputEntry id="c_bkm_assurance_checks_6_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_6_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_6_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_6_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_6_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_6_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_6_i7">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_6_i8">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_6_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_6_i10">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_assurance_checks_6_o1">
+            <text>"MVB_INDEPENDENT_RECOVERY_REVIEW_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_6_o2">
+            <text>"REVIEW_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_6_o3">
+            <text>"WARNING"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_6_o4">
+            <text>facts.entityId</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_6_o5">
+            <text>"A service is in the minimum viable bank, and its independent clean recovery is not approved yet. Replication does not give a clean recovery after a cyber attack."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_6_o6">
+            <text>["FP-GOV-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-GOV-01: A service of the minimum viable bank needs an approved independent recovery.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_assurance_checks_7">
+          <inputEntry id="c_bkm_assurance_checks_7_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_7_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_7_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_7_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_7_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_7_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_7_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_7_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_7_i9">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_assurance_checks_7_i10">
+            <text>false</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_assurance_checks_7_o1">
+            <text>"DATA_RECONCILIATION_REVIEW_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_7_o2">
+            <text>"REVIEW_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_7_o3">
+            <text>"WARNING"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_7_o4">
+            <text>facts.entityId</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_7_o5">
+            <text>"A service has more than one durable store in its scope, and the data reconciliation procedure is not approved yet."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_assurance_checks_7_o6">
+            <text>["FP-GOV-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-GOV-01: A service with more than one durable store needs an approved reconciliation.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_assurance_checks_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_with_assurance" name="With assurance">
+    <description>Source: FP-GOV-01
+A plan with the evidence that is still needed for it, so that a reviewer sees the conditions of each plan.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-GOV-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_with_assurance" name="With assurance" typeRef="types.tPlan"/>
+    <encapsulatedLogic id="fn_bkm_with_assurance">
+      <formalParameter id="p_bkm_with_assurance_plan" name="plan" typeRef="types.tPlan"/>
+      <formalParameter id="p_bkm_with_assurance_assurance" name="assurance" typeRef="types.tAssurance"/>
+      <formalParameter id="p_bkm_with_assurance_serviceRequirements" name="serviceRequirements" typeRef="types.tServiceRequirements"/>
+      <formalParameter id="p_bkm_with_assurance_scopes" name="scopes" typeRef="types.tServiceScopes"/>
+      <literalExpression id="lit_40" typeRef="types.tPlan">
+        <text>context put(plan, "assuranceFindings", Assurance checks(Assurance facts(assurance, plan, serviceRequirements, scopes)))</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_with_assurance_1">
+      <requiredKnowledge href="#bkm_assurance_facts"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_with_assurance_2">
+      <requiredKnowledge href="#bkm_assurance_checks"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_with_assurance_3">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_not_assessed" name="Topics not assessed">
+    <description>Source: FP-OUT-01
+The topics that this teaching model does not assess. The answer always lists them, so that no reader takes a recommendation for more than it is.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-OUT-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_not_assessed" name="Topics not assessed" typeRef="types.tNotAssessed"/>
+    <encapsulatedLogic id="fn_bkm_not_assessed">
+      <literalExpression id="lit_41" typeRef="types.tNotAssessed">
+        <text>[
+  {topic: "Provider outage", reason: "A failure of both regions of a provider, or of a common platform service, is not in the automated catalogue.", sourceClauses: ["FP-SCN-01"]},
+  {topic: "Clean recovery after cyber corruption", reason: "Replication copies corruption too. Independent clean recovery is separate evidence (mvbIndependentRecoveryApproved), not a result of this model.", sourceClauses: ["FP-SCN-01", "FP-GOV-01"]},
+  {topic: "Application response time", reason: "The link round trip is a network allowance. Processing time and a full transaction budget are outside the model.", sourceClauses: ["FP-PLAN-01"]},
+  {topic: "Classification of functions", reason: "The model uses the approved BRRD, DORA and MVB assessments. It does not classify a function.", sourceClauses: ["FP-VAL-01"]},
+  {topic: "Money, contracts and exit", reason: "Cost units are relative teaching values. Contracts, exit plans and third-party risk are evidence for a reviewer.", sourceClauses: ["FP-PLAN-03", "FP-GOV-01"]},
+  {topic: "Deployment", reason: "A recommendation is decision support under a fictional policy. It is not an instruction to deploy infrastructure.", sourceClauses: ["FP-OUT-01"]}
+]</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_not_assessed_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <textAnnotation id="note_planning" textFormat="text/markdown">
+    <text># Placement planning
+
+How the fictional **Example EU Bank** finds the best complete placement.
+
+1. **Complete assignments**: every combination of one candidate for each component (at most 20 000).
+2. **Evaluate plan**: placement mode, each link, and the full recovery of each service.
+3. **Plan precedes**: the ranking of the feasible plans. Platform moves, then cost, then platforms, then complexity, then the plan key.
+4. **Assurance checks**: the evidence that is still needed for the preferred plan.
+
+Recovery time of a service:
+
+`5 + links + sum of the wave maxima + 5` minutes.</text>
+  </textAnnotation>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_placement_planning" name="DRD">
+      <dmndi:DMNShape id="shape_ks_policy" dmnElementRef="ks_policy">
+        <dc:Bounds x="1420" y="560" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_expand" dmnElementRef="bkm_expand">
+        <dc:Bounds x="40" y="560" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_complete_assignments" dmnElementRef="bkm_complete_assignments">
+        <dc:Bounds x="40" y="420" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_link_rejection" dmnElementRef="bkm_link_rejection">
+        <dc:Bounds x="270" y="560" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_link_check" dmnElementRef="bkm_link_check">
+        <dc:Bounds x="270" y="420" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_service_recovery_reasons" dmnElementRef="bkm_service_recovery_reasons">
+        <dc:Bounds x="500" y="560" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_service_recovery" dmnElementRef="bkm_service_recovery">
+        <dc:Bounds x="500" y="420" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_placement_mode" dmnElementRef="bkm_placement_mode">
+        <dc:Bounds x="730" y="560" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_evaluate_plan" dmnElementRef="bkm_evaluate_plan">
+        <dc:Bounds x="500" y="280" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_text_order" dmnElementRef="bkm_text_order">
+        <dc:Bounds x="960" y="560" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_plan_precedes" dmnElementRef="bkm_plan_precedes">
+        <dc:Bounds x="960" y="420" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_finding_precedes" dmnElementRef="bkm_finding_precedes">
+        <dc:Bounds x="1190" y="420" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_search" dmnElementRef="bkm_search">
+        <dc:Bounds x="500" y="140" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_plan_check" dmnElementRef="bkm_plan_check">
+        <dc:Bounds x="730" y="140" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_search_findings" dmnElementRef="bkm_search_findings">
+        <dc:Bounds x="730" y="20" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_assurance_facts" dmnElementRef="bkm_assurance_facts">
+        <dc:Bounds x="1190" y="280" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_assurance_checks" dmnElementRef="bkm_assurance_checks">
+        <dc:Bounds x="1420" y="280" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_with_assurance" dmnElementRef="bkm_with_assurance">
+        <dc:Bounds x="1190" y="140" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_not_assessed" dmnElementRef="bkm_not_assessed">
+        <dc:Bounds x="1420" y="140" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_planning" dmnElementRef="note_planning">
+        <dc:Bounds x="-480" y="20" width="460" height="470"/>
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>
