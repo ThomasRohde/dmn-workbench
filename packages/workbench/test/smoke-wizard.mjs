@@ -125,6 +125,8 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
     check('"Show it" goes to that question on an example route, and keeps the own answers', (await inFrame('.wz-question').getAttribute('data-question')) === 'gate-feasibility' && /example route/.test(await text('[data-sample-route]')), await text('[data-sample-route]').catch(() => ''));
     gone = await missing();
     check('each marked key of a deep question is in the sidecar', !gone.length, gone.join(', '));
+    const deep = await pathsNow();
+    check('the outline line of a question about a check points to the label of the check', deep.some(p => /^gateLabels\./.test(p)) && !deep.includes('questions.gate-feasibility.mapLabel'), deep.filter(p => /gateLabels|mapLabel/.test(p)).join(', '));
     await page.click('[data-back-to-mine]');
     await page.waitForTimeout(500);
     check('"Back to my answers" brings the own route back', (await inFrame('.wz-question').getAttribute('data-question')) === third && (await count('[data-sample-route]')) === 0);
