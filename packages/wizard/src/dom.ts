@@ -37,9 +37,11 @@ export function icon(name: string, size = 16): SVGSVGElement {
   svg.setAttribute('height', String(size));
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
-  svg.setAttribute('class', `wz-icon wz-icon-${name}`);
+  // a name that is not a built-in icon (a wizard that was not checked) shows the dash, with its class
+  const shown = isIconName(name) ? name : 'dash';
+  svg.setAttribute('class', `wz-icon wz-icon-${shown}`);
   const path = document.createElementNS(SVG, 'path');
-  path.setAttribute('d', isIconName(name) ? ICONS[name]! : ICONS.dash!);
+  path.setAttribute('d', ICONS[shown]!);
   path.setAttribute('fill', 'none');
   path.setAttribute('stroke', 'currentColor');
   if (size > 16) {

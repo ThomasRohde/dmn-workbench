@@ -133,7 +133,7 @@ export type ChoiceDisplay = 'list' | 'cards' | 'tiles' | 'chips' | 'segments' | 
 export interface ChoiceObject {
   label: string;
   description?: string;
-  /** The name of a built-in line icon, for example `globe`. It shows with the displays cards, tiles and chips. */
+  /** The name of a built-in line icon, for example `globe`. It shows with the displays list, cards, tiles and chips (not with segments and dropdown). */
   icon?: string;
   /** A "?" tip next to the choice. The small part of Markdown: bold, italic, lists, line breaks and links. */
   tip?: string;
@@ -371,7 +371,7 @@ export interface FormFieldCopy {
 
 export interface FormChoiceCopy {
   label?: string;
-  /** The name of a built-in line icon. It shows with the displays cards, tiles and chips. */
+  /** The name of a built-in line icon. It shows with the displays list, cards, tiles and chips (not with segments and dropdown). */
   icon?: string;
   /** A "?" tip next to the choice. It shows when the field has radio buttons (widget `radio`). */
   tip?: string;

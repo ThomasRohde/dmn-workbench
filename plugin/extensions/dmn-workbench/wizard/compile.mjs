@@ -17780,7 +17780,7 @@ function formShape(d, c) {
               c.tip(one, cp);
               iconShape(one, cp, c);
               c.unknownKeys(one, ["label", "tip", "icon"], cp);
-            } else c.error(cp, `A choice must be a label (text) or a map with "label", "tip" and "icon", but it is ${describe2(one)}.`);
+            } else c.error(cp, `A choice must be a label (text) or a map with one or more of "label", "tip" and "icon", but it is ${describe2(one)}.`);
           }
           const display = c.text(copy, "display", fp, false);
           if (display && !CHOICE_DISPLAYS.includes(display)) c.error(`${fp}.display`, `"${display}" is not a display. Use one of: ${CHOICE_DISPLAYS.join(", ")}.`);
