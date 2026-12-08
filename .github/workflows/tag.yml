@@ -67,7 +67,8 @@ jobs:
             if [ -z "$pr" ] || [ -z "$pr_head" ]; then wait_for_ci "No merged pull request for this commit."; fi
             tree() { gh api "repos/$GITHUB_REPOSITORY/git/commits/$1" --jq .tree.sha; }
             if [ "$(tree "$HEAD_SHA")" != "$(tree "$pr_head")" ]; then wait_for_ci "Pull request #$pr_number had other files than main has now."; fi
-            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$pr_head&event=pull_request&status=success" --jq .total_count 2>/dev/null || echo 0)
+            # the query narrows the list; the filter makes sure of the commit and the conclusion
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$pr_head&event=pull_request&status=success&per_page=100" --jq "[.workflow_runs[] | select(.head_sha == \"$pr_head\" and .event == \"pull_request\" and .conclusion == \"success\")] | length" 2>/dev/null || echo 0)
             if [ "$passed" = "0" ]; then wait_for_ci "CI of pull request #$pr_number did not pass on its last commit."; fi
             echo "Pull request #$pr_number had the same files, and its CI passed."
           fi
