@@ -534,13 +534,17 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   const previewRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const ui = useUi();
-  useEffect(() => { setPicks([]); setSample(null); setAway(null); }, [filePath]);
+  // another model: no picks, and no cursor of the old sidecar (the assistant must not get a key of the old text)
+  useEffect(() => { setPicks([]); setSample(null); setAway(null); setFollowAt(null); }, [filePath]);
 
   /** Where the tool bar goes: above the last picked part that the page shows, or below it when there is no room above. None when the parts are out of view. */
   const placeBar = () => {
     const frame = preview.frame, el = preview.frameEl, sec = previewRef.current, list = picksRef.current;
     if (!frame || !el || !sec || !list.length) { setBarAt(null); return; }
     const f = el.getBoundingClientRect(), r = sec.getBoundingClientRect();
+    // a new draw can change the words of a picked part (an edit of the sidecar): keep the text that the page shows now
+    const fresh = list.map(p => { const now = p.path ? frame.textAt(p.path) : null; return now !== null && now !== p.text ? { ...p, text: now } : p; });
+    if (fresh.some((p, i) => p !== list[i])) setPicks(fresh);
     const boxes = list.map(p => (p.path ? frame.boxOf(p.path) : p.box)).filter((b): b is Box => !!b);
     if (!boxes.length) {
       // the page changed and does not show the parts any more

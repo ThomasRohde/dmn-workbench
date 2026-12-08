@@ -154,6 +154,8 @@ const api = {
     if (fits) reveal(el!, true);
     return fits;
   },
+  /** The text of a part on the page now (a new draw can change it), or null when the page does not show it. */
+  textAt(path: string): string | null { const el = find(path); return el ? textOf(el) : null; },
   /** The place of a picked part on the page now (it moves with a scroll), or null. */
   boxOf(path: string): Box | null { const el = find(path); return el && visible(el) ? boxOf(el) : null; },
   /** The paths that the page shows now (for the tests). */
