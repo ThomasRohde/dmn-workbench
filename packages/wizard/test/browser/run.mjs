@@ -1441,6 +1441,15 @@ try {
       await p.keyboard.press('ArrowRight');
       assert.equal(await group.locator('.wz-radio-row', { hasText: 'Retired' }).locator('input').isChecked(), true, 'the arrow key chooses the next tile');
       await shot(p, 'display-tiles-form-1280', false);
+      // a tile with a tip: the "?" is at the bottom corner, so it does not cover the check mark at the top
+      const self = group.locator('.wz-choice-row', { hasText: 'Self-employed' });
+      await self.locator('.wz-radio-row').click({ position: { x: 20, y: 20 } });
+      assert.equal(await self.locator('input').isChecked(), true);
+      const mark = await self.locator('.wz-choice-mark').boundingBox();
+      const tip = await self.locator('.wz-tip-btn').boundingBox();
+      assert.ok(mark && tip, 'the mark and the tip show');
+      const apart = mark.x + mark.width <= tip.x || tip.x + tip.width <= mark.x || mark.y + mark.height <= tip.y || tip.y + tip.height <= mark.y;
+      assert.ok(apart, `the tip does not cover the check mark (${JSON.stringify(mark)} ${JSON.stringify(tip)})`);
     });
     await ctx.close();
   }
