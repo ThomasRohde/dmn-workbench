@@ -8,6 +8,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A form step showed "Fill in this field" at each empty required field as soon as the user came to it with
+  Next. Now a step shows its problems only after Next on that step.
+
+### Fixed
+
 - The Wizard view in the ChatGPT and Claude apps shows the logo, the pictures and the picture icons of
   the sidecar. Before, it showed only their file names (the built file had the pictures).
 
