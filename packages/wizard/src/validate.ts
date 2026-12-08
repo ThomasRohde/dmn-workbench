@@ -704,7 +704,7 @@ function formShape(d: Obj, c: Check) {
   if (nav) {
     c.unknownKeys(nav, ['style', 'progress'], 'navigation');
     const style = c.text(nav, 'style', 'navigation', false);
-    if (style && !['steps', 'none'].includes(style)) c.error('navigation.style', `"${style}" is not a style of a form. Use steps or none.`);
+    if (style && !['steps', 'outline', 'none'].includes(style)) c.error('navigation.style', `"${style}" is not a style of a form. Use steps, outline or none.`);
     const progress = c.text(nav, 'progress', 'navigation', false);
     if (progress && !['steps', 'none'].includes(progress)) c.error('navigation.progress', `"${progress}" is not a progress of a form. Use steps or none.`);
   }

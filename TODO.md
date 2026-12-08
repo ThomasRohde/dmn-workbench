@@ -102,7 +102,9 @@ Phase 3, pages for forms (in progress, for version 1.9.0):
 3. Done: `showIf` on a field or a block of a form step (FEEL on the answers; a hidden field sends null,
    is not required and is not in the record). Not done: a rename of a field in a path such as
    `Applicant.income` inside a condition (the check reports it); `showIf` on a whole step.
-4. Next: the outline for long forms (moved from phase 1).
+4. Done: the outline for long forms (moved from phase 1): `navigation.style: outline`, the default for a
+   form with more than 5 steps; done steps show what was entered, the step on the page lists its sections.
+   Not done: a jump forward to a step that was visited before (the outline goes back only, as the bar does).
 
 Later phases: 4 look and choices (theme tokens, layouts, `display`, icons, logo, the `picture` block); 5 the basic contract,
 typed answers in guided mode, hub, conversation.

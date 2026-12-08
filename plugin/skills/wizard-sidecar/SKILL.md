@@ -184,6 +184,10 @@ starts with the name of the input. A field is in one section only. The fields th
 come after the blocks. A guided question can have `note`, `text` and `quote` blocks too, with
 `place: above` (default) or `below` the options.
 
+A form with more than 5 steps shows its steps at the left of the card (the outline) and not as a bar.
+The outline lists the sections of the step on the page, so give a long step sections with clear names.
+`navigation.style` can choose `steps` (the bar), `outline` or `none`; leave it out to get the default.
+
 ```yaml
 steps:
   - input: Applicant

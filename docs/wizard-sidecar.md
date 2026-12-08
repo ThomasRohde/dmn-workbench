@@ -148,7 +148,7 @@ labels:
 | `record` | Map | The record that the user can copy, download or print. | See below. |
 | `export` | Map | The export actions. | No Print button. |
 | `labels` | Map of texts | Other words for the built-in texts. | The built-in English words. |
-| `navigation` | Map | `style`: `steps` (the step bar) or `none`. `progress`: `steps` ("Step 2 of 3") or `none`. | `steps` and `steps`. |
+| `navigation` | Map | `style`: `steps` (the step bar), `outline` (the steps at the left) or `none`. `progress`: `steps` ("Step 2 of 3") or `none`. See [The outline of a long form](#the-outline-of-a-long-form). | `steps` and `steps`. A form with more than 5 steps has `outline`. |
 | `glossary` | Map | Terms and what they mean. See [Glossary](#glossary). | None. |
 | `look` | Map | `help`: `inline` or `tips`. See [Where the help goes](#where-the-help-goes-lookhelp). | `inline`. |
 
@@ -217,6 +217,24 @@ steps:
   - input: Fleet
     title: Drivers
     only: [drivers]
+```
+
+#### The outline of a long form
+
+A form with more than 5 steps shows its steps at the left of the card (the outline), and not as a bar above it.
+Set `navigation.style` to choose: `steps` (the bar), `outline`, or `none`.
+
+- Each step that is done shows what was entered. A click goes back to that step.
+- The step on the page lists its sections (see [Blocks on a page](#blocks-on-a-page)). A click goes to the section.
+  A section with `showIf` is in the list only while it shows.
+- The last line is the result.
+- On a screen less than 960 pixels wide, the outline is a closed button above the card.
+- With the outline, the page does not show the list "Your answers so far": the outline shows the same.
+- `navigation.progress: none` removes "Step 2 of 3" from the title of the step and from the outline.
+
+```yaml
+navigation:
+  style: outline
 ```
 
 Each field can have these keys:

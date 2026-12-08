@@ -29,6 +29,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   use. A name with spaces of a value that is null now (`Applicant.credit score`) is then one name. The new
   function `unknownNamesInFeel` finds the names that are not known without a run, also in a branch that a
   run skips; the check of a `showIf` uses it.
+- **The outline of a long form**: a form with more than 5 steps shows its steps at the left of the card,
+  as a guided wizard does (`navigation.style: outline`; `steps` keeps the bar). A step that is done shows
+  what was entered and goes back to it; the step on the page lists its sections, and a click goes to the
+  section. On a narrow screen the outline is a closed button above the card.
+
+### Fixed
+
+- The rows of the route outline in a guided wizard had the spacing of the rows of a table in a form.
 
 ## [1.8.0] - 2026-12-07
 
