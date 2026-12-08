@@ -162,7 +162,7 @@ export function modelLinks(sidecar: Sidecar | null | undefined, data: unknown, m
       // on a step with "inputs", a field key starts with the name of the input
       s.inputs.forEach((n: unknown, k: number) => value(`steps[${i}].inputs[${k}]`, n, facts.inputs));
       const names = s.inputs.filter((n: unknown): n is string => typeof n === 'string');
-      const paths = names.flatMap((n: string) => fieldsOfInput(model, n).map(f => (f.path === 'value' ? n : `${n}.${f.path}`)));
+      const paths = names.flatMap((n: string) => fieldsOfInput(model, n).map(f => (f.whole ? n : `${n}.${f.path}`)));
       keys(`steps[${i}].fields`, s.fields, paths);
       sections(i, s, paths);
     } else if (typeof s?.input === 'string') {

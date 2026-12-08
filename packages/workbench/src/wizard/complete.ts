@@ -49,7 +49,7 @@ export function namesFor(ref: Ref, path: SidecarPath, data: unknown, model: DmnM
     const several = stepInputs();
     if (!several) return fieldsOfInput(model, stepInput());
     // an input without fields has the one field "value": its key is the name of the input
-    return several.flatMap(name => fieldsOfInput(model, name).map(f => ({ ...f, path: f.path === 'value' ? name : `${name}.${f.path}` })));
+    return several.flatMap(name => fieldsOfInput(model, name).map(f => ({ ...f, path: f.whole ? name : `${name}.${f.path}` })));
   };
   switch (ref) {
     case 'decision': return facts.decisions;
@@ -80,7 +80,7 @@ export function namesFor(ref: Ref, path: SidecarPath, data: unknown, model: DmnM
         const several = stepInputs();
         const only = getIn(data, ['steps', path[1], 'only']);
         const names = several
-          ? several.flatMap(name => firstLevel(fieldsOfInput(model, name)).map(f => (f.path === 'value' ? name : `${name}.${f.path}`)))
+          ? several.flatMap(name => firstLevel(fieldsOfInput(model, name)).map(f => (f.whole ? name : `${name}.${f.path}`)))
           : firstLevel(fieldsOfInput(model, stepInput())).map(f => f.path).filter(n => !Array.isArray(only) || only.includes(n));
         const taken = new Set<unknown>();
         const blocks = getIn(data, ['steps', path[1], 'blocks']);

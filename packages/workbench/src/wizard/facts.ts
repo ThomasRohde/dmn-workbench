@@ -11,7 +11,8 @@ import { importsVersion } from '../imports/registry';
 /** The inputs of the model and the inputs of imported models that its decisions need (`rates.Customer`). */
 const inputsOf = (model: DmnModel) => engine.inputsFor(model);
 
-export interface FieldFact { path: string; typeRef?: string; group: boolean; allowed: string[] }
+/** A field of a type. `whole`: the type has no fields, and this is the one value (path `value`), not a field named "value". */
+export interface FieldFact { path: string; typeRef?: string; group: boolean; allowed: string[]; whole?: true }
 export interface IntakeFact { decision: string; input: string; version?: string }
 export interface ModelFacts {
   decisions: string[];
@@ -62,7 +63,7 @@ export function fieldsOfType(model: DmnModel, typeRef: string | undefined): Fiel
   const walk = (def: TypeLike, path: string, depth: number) => {
     const r = resolve(def);
     const group = r.components.length > 0;
-    if (!group || path !== 'value') out.push({ path, typeRef: def.typeRef, group, allowed: group ? [] : plainValues(r.allowed) });
+    if (!group || path !== 'value') out.push({ path, typeRef: def.typeRef, group, allowed: group ? [] : plainValues(r.allowed), ...(depth === 0 ? { whole: true as const } : {}) });
     if (group && depth < 12) for (const c of r.components) walk(c, path === 'value' ? c.name : `${path}.${c.name}`, depth + 1);
   };
   walk({ typeRef }, 'value', 0);

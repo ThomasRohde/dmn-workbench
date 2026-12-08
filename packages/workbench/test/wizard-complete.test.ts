@@ -57,6 +57,15 @@ describe('completion and help in the sidecar editor', () => {
     expect(offer(step + '      - section: Money\n        fields: [monthly income]\n      - section: You\n        fields: [|')).toEqual(['age', 'credit score', 'employment']);
     expect(offer('steps:\n  - inputs: [Loan request, Applicant]\n    blocks:\n      - section: Loan\n        fields: [Loan request.amount, |')).toEqual(['Loan request.rate', 'Loan request.months', 'Applicant.age', 'Applicant.monthly income', 'Applicant.credit score', 'Applicant.employment']);
     expect(offer('steps:\n  - input: Applicant\n    only: [age, employment]\n    blocks:\n      - section: You\n        fields: [|')).toEqual(['age', 'employment']);
+    // a field named "value" of an input with fields keeps its name; an input without fields is its name alone
+    const data = engine.parseDmn(`<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="m" namespace="n">
+      <itemDefinition name="tData"><itemComponent name="value"><typeRef>number</typeRef></itemComponent><itemComponent name="unit"><typeRef>string</typeRef></itemComponent></itemDefinition>
+      <inputData id="i" name="Data"><variable name="Data" typeRef="tData"/></inputData>
+      <inputData id="a" name="Amount"><variable name="Amount" typeRef="number"/></inputData>
+      <decision id="d" name="Big"><variable name="Big"/><informationRequirement><requiredInput href="#i"/></informationRequirement><informationRequirement><requiredInput href="#a"/></informationRequirement>
+        <literalExpression><text>Data.value > Amount</text></literalExpression></decision></definitions>`).model as unknown as DmnModel;
+    expect(offer('steps:\n  - inputs: [Data, Amount]\n    blocks:\n      - section: All\n        fields: [|', data)).toEqual(['Data.value', 'Data.unit', 'Amount']);
+    expect(offer('steps:\n  - inputs: [Data, Amount]\n    fields:\n      |', data)).toEqual(['Data.value', 'Data.unit', 'Amount']);
     // a question has no sections, and can place its blocks
     const report = modelOf('example-report-delivery.dmn');
     expect(offer('model:\n  intakeDecision: reportIntake\nquestions:\n  q1:\n    blocks:\n      - |', report)).toEqual(['note', 'tone', 'text', 'quote', 'source', 'place']);
