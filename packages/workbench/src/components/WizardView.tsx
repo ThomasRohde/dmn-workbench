@@ -128,8 +128,11 @@ function Preview({ check, meta, images, onChange }: { check: WizardCheck; meta: 
 
 function Editor({ text, problems, links, positions, onCursor, onMenu, marks, hidden }: {
   text: string; problems: Problem[] | null; links: { path: string; value?: boolean }[]; positions: WizardCheck['positions'];
-  /** The cursor moved. `byUser`: the editor has the focus, so the user moved it. */
-  onCursor: (pos: number, byUser: boolean) => void;
+  /**
+   * The cursor moved. `byUser`: the editor has the focus, so the user moved it. `replaced`: a change from outside
+   * (a proposal, the Look tab) set the text, so the cursor is no longer at the place that the user chose.
+   */
+  onCursor: (pos: number, byUser: boolean, replaced: boolean) => void;
   /** A right click in the text: true when the view opened its menu. */
   onMenu: (pos: number, at: { x: number; y: number }) => boolean;
   /** The lines of the parts picked in the preview. `scroll` changes when the editor must show the first one. */
@@ -144,7 +147,7 @@ function Editor({ text, problems, links, positions, onCursor, onMenu, marks, hid
     const e = createSidecarEditor({
       parent: host.current!, doc: text, readOnly: chatHost.readOnlyCompanions,
       onChange: value => editSidecar(value),
-      onCursor: pos => onCursor(pos, !!editor.current?.view.hasFocus),
+      onCursor: (pos, replaced) => onCursor(pos, !!editor.current?.view.hasFocus, replaced),
       onContextMenu: (pos, ev) => onMenu(pos, { x: ev.clientX, y: ev.clientY }),
       suggest: (doc, pos) => suggestionsAt(doc, pos, model()),
       help: (doc, pos) => helpAt(doc, pos),
@@ -883,7 +886,12 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
         ) : (
           <>
             <Editor key={filePath} text={s.sidecar} problems={current && settled.sidecar === s.sidecar ? check.problems : null} links={links} positions={check.positions}
-              onCursor={(pos, byUser) => { setCursor(pos); if (byUser) setFollowAt(was => ({ pos, n: (was?.n ?? 0) + 1 })); }}
+              onCursor={(pos, byUser, replaced) => {
+                setCursor(pos);
+                // a change from outside moves the text under the cursor: the assistant gets no cursor until the user puts it again
+                if (replaced) setFollowAt(null);
+                else if (byUser) setFollowAt(was => ({ pos, n: (was?.n ?? 0) + 1 }));
+              }}
               onMenu={(pos, at) => menuRef.current(pos, at)} marks={{ ranges: lineMarks, scroll: pickScroll }} hidden={sideTab === 'look'} />
             {sideTab === 'look' && <div class="wv-look" id="wv-side-look" role="tabpanel" aria-labelledby="wv-side-tab-look"><WizardLook text={s.sidecar} mode={check.mode} readOnly={!!chatHost.readOnlyCompanions} onEdit={(next, label, key) => editSidecar(next, label, key)} /></div>}
           </>
