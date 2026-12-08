@@ -36,8 +36,10 @@ const exited = new Promise(done => server.on('exit', done));
 const waiting = new Map();
 let next = 0;
 createInterface({ input: server.stdout }).on('line', line => {
-  const message = JSON.parse(line);
-  if (waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id); }
+  // Only answers to the requests of this test count. A line that is not JSON is not an answer.
+  let message;
+  try { message = JSON.parse(line); } catch { return; }
+  if (waiting.has(message?.id)) { waiting.get(message.id)(message); waiting.delete(message.id); }
 });
 const send = message => server.stdin.write(JSON.stringify(message) + '\n');
 function request(method, params) {
