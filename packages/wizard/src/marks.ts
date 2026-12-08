@@ -168,7 +168,10 @@ function markOptions(card: Element, v: QuestionView, def: QuestionDef, base: str
     if (!o) continue;
     let path: string;
     let object = false;
-    if (o.source === 'choices' || o.source === 'extraChoices') {
+    if (def.control === 'yesno' && o.source === 'choices' && (id === 'yes' || id === 'no')) {
+      // the built-in answers of a yes-no question: their words are in `labels`, not in `choices`
+      path = pathJoin('labels', id);
+    } else if (o.source === 'choices' || o.source === 'extraChoices') {
       const map = (o.source === 'choices' ? def.choices : def.extraChoices) as Record<string, unknown> | undefined;
       path = pathJoin(base, o.source, id);
       object = has(map, id) && typeof map![id] === 'object' && map![id] !== null;
