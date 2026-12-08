@@ -95,8 +95,15 @@ function markGuided(root: HTMLElement, wizard: GuidedWizard) {
   // the help panel of the layout "card" with `look.help: panel` is next to the card, not in it
   const scope = card.closest('.wz-with-panel') ?? card;
   mark(root.querySelector('.wz-intro'), 'presentation.intro');
+  // the line above the title: the part of the route (or the stage), or a count from `labels` (navigation.progress)
   const kicker = root.querySelector('.wz-kicker[data-progress]');
-  if (kicker) mark(kicker, partPath(s, kicker.textContent?.split(' · ')[0]) ?? pathJoin(base, 'stage'));
+  if (kicker) {
+    const mode = kicker.getAttribute('data-progress');
+    const left = mode === 'model' ? step.result.progress?.remaining ?? null : null;
+    const label = mode === 'answers' ? (wizard.cursor === 0 ? 'firstQuestion' : wizard.cursor === 1 ? 'oneAnswerSoFar' : 'answersSoFar')
+      : left !== null ? (left <= 1 ? 'lastQuestion' : 'questionsLeft') : null;
+    mark(kicker, label ? pathJoin('labels', label) : partPath(s, kicker.textContent?.split(' · ')[0]) ?? pathJoin(base, 'stage'));
+  }
   mark(card.querySelector('.wz-title'), pathJoin(base, 'title'));
   markGuidedHelp(scope, s, v, def, base, gate, q.gateId);
   markBlocks(card, def.blocks, base);
@@ -131,7 +138,7 @@ function markGuidedHelp(scope: Element, s: GuidedSidecar, v: QuestionView, def: 
   }
   const details = scope.querySelector('.wz-details, .wz-panel-more');
   if (details) {
-    mark(details.querySelector(':scope > summary'), wordPath(s, 'helpDisclosure', true));
+    mark(details.querySelector(':scope > summary, :scope > .wz-disclosure-button > span'), wordPath(s, 'helpDisclosure', true));
     mark(details.querySelector(':scope > h3'), wordPath(s, 'helpDisclosure', true));
     // the headings come in this order, each one only when it has a text
     const kinds = [v.consider.length && 'consider', v.example && 'example', v.evidence && 'evidence'].filter(Boolean) as ('consider' | 'example' | 'evidence')[];
