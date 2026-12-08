@@ -50,4 +50,11 @@ describe('sidecarPathArg', () => {
     expect(sidecarPathArg('steps[0].fields.age.label')).toBe('steps[0].fields.age.label');
     expect(sidecarPathArg('labels.back')).toBe('labels.back');
   });
+  it('keeps the field, choices and the key of an answer apart', () => {
+    expect(sidecarPathArg('steps[0].fields.business impact.choices.Critical.label')).toEqual(['steps', 0, 'fields', 'business impact', 'choices', 'Critical', 'label']);
+    expect(sidecarPathArg('steps[1].fields.employment.choices.Self-employed.tip')).toEqual(['steps', 1, 'fields', 'employment', 'choices', 'Self-employed', 'tip']);
+    expect(sidecarPathArg('steps[0].fields.cover.choices.third party')).toEqual(['steps', 0, 'fields', 'cover', 'choices', 'third party']);
+    expect(sidecarPathArg('steps[2].fields.Fleet.vehicles.kind.choices.van.description')).toEqual(['steps', 2, 'fields', 'Fleet.vehicles.kind', 'choices', 'van', 'description']);
+    expect(sidecarPathArg('steps[0].fields.rate.choices.0.5.label')).toEqual(['steps', 0, 'fields', 'rate', 'choices', '0.5', 'label']);
+  });
 });

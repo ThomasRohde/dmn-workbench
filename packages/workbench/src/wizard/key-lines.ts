@@ -86,9 +86,12 @@ export function keyLines(text: string, path: string): KeyLines | null {
 /**
  * The path of a key as a list, for set_sidecar. A key of `fields` can have dots in it (`address.city`, the field
  * `city` of the group `address`): as a text, a new key such as `steps[0].fields.address.city.label` would become maps
- * in maps. Other paths stay as they are.
+ * in maps. The answers of a choice keep `choices` and the key of the answer apart. Other paths stay as they are.
  */
 export function sidecarPathArg(path: string): string | (string | number)[] {
+  // an answer of a choice: `<field>.choices.<key>`, then perhaps its label, description or tip (the key can have dots too)
+  const c = /^steps\[(\d+)\]\.fields\.(.+?)\.choices\.(.+?)(?:\.(label|description|tip|icon))?$/.exec(path);
+  if (c) return ['steps', Number(c[1]), 'fields', c[2], 'choices', c[3], ...(c[4] ? [c[4]] : [])];
   const m = /^steps\[(\d+)\]\.fields\.(.+\..+)\.([A-Za-z]+)$/.exec(path);
   return m ? ['steps', Number(m[1]), 'fields', m[2], m[3]] : path;
 }
