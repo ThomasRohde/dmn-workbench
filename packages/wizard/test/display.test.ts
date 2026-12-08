@@ -19,8 +19,14 @@ const guided = (change: (data: Record<string, any>) => void) => {
   change(data);
   return validateWizard({ sidecarText: stringify(data), xml: REPORT_DMN, fileName: 'example-report-delivery.dmn' }, api);
 };
-const form = (change: (data: Record<string, any>) => void) => {
+/** The loan sample without the descriptions of its choices: the tests below give their own. */
+const loanData = () => {
   const data = parse(LOAN_YAML);
+  for (const choice of Object.values(data.steps[1].fields.employment.choices)) if (choice && typeof choice === 'object') delete (choice as { description?: string }).description;
+  return data;
+};
+const form = (change: (data: Record<string, any>) => void) => {
+  const data = loanData();
   change(data);
   return validateWizard({ sidecarText: stringify(data), xml: LOAN_DMN, fileName: 'loan-pre-approval.dmn' }, api);
 };
@@ -87,7 +93,8 @@ describe('display in guided mode', () => {
     answerAll(wizard, ['yes']);
     const v = questionView(sidecar, wizard.current!);
     expect(v.display).toBe('tiles');
-    expect(v.options.map((o) => o.icon)).toEqual([undefined, 'globe', undefined]);
+    // "internal" has its icon in the example; "unknown" has none
+    expect(v.options.map((o) => o.icon)).toEqual(['team', 'globe', undefined]);
   });
 
   it('with more answers, the display is for the options of the model', () => {
@@ -139,7 +146,7 @@ describe('display in guided mode', () => {
 
 describe('display in form mode', () => {
   const plan = (change: (data: Record<string, any>) => void) => {
-    const data = parse(LOAN_YAML);
+    const data = loanData();
     change(data);
     const p = buildFormPlan(api, api.parseDmn(LOAN_DMN).model!, data as FormSidecar);
     return p.inputs.flatMap((part) => part.root.children).find((f) => f.name === 'employment')!;

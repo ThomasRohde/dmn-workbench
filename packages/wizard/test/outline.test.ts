@@ -101,17 +101,29 @@ describe('the route outline of a guided wizard', () => {
 
   it('marks the parts that the route did not need as skipped', () => {
     const file = (name: string) => readFileSync(fileURLToPath(new URL(`../../../examples/psd2-sca-exemptions/${name}`, import.meta.url)), 'utf8');
-    const s = loadSidecar(file('psd2-sca-exemptions.wizard.yaml')).sidecar as GuidedSidecar;
-    const w = createGuidedWizard(s, createGuidedEvaluator(api, file('psd2-sca-exemptions.dmn'), s));
-    // The first option of each question: a contactless card payment to a trusted beneficiary.
-    for (let i = 0; i < 30 && !w.atResult; i++) {
-      const q = w.current!.result.question!;
-      const first = w.current!.options[0].id;
-      answerAll(w, [s.questions[q.key].control === 'single' ? first : [first]]);
-    }
-    expect(w.events).toHaveLength(7);
-    const o = routeOutline(w);
-    expect(o.parts.map((p) => [p.title, p.state])).toEqual([
+    const example = loadSidecar(file('psd2-sca-exemptions.wizard.yaml')).sidecar as GuidedSidecar;
+    const partsOf = (s: GuidedSidecar) => {
+      const w = createGuidedWizard(s, createGuidedEvaluator(api, file('psd2-sca-exemptions.dmn'), s));
+      // The first option of each question: a contactless card payment to a trusted beneficiary.
+      for (let i = 0; i < 30 && !w.atResult; i++) {
+        const q = w.current!.result.question!;
+        const first = w.current!.options[0].id;
+        answerAll(w, [s.questions[q.key].control === 'single' ? first : [first]]);
+      }
+      expect(w.events).toHaveLength(7);
+      return routeOutline(w).parts.map((p) => [p.title, p.state]);
+    };
+    // the parts of the example (navigation.parts join some stages)
+    expect(partsOf(example)).toEqual([
+      ['The action', 'done'],
+      ['Access to account information', 'skipped'],
+      ['The provider', 'done'],
+      ['The payment', 'done'],
+      ['Transaction risk analysis', 'skipped'],
+    ]);
+    // without navigation: one part for each stage
+    const { navigation: _, ...plain } = example;
+    expect(partsOf(plain)).toEqual([
       ['Action', 'done'],
       ['Account information', 'skipped'],
       ['Provider', 'done'],
