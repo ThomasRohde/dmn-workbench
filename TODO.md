@@ -124,7 +124,9 @@ Phase 4, look and choices (all in version 1.10.0):
 4. Done: `look.layout: card | focus | document`. Focus: one question or step, large, with the route in a
    dialog behind a button in the header (guided: the help goes into the closed section under the choices).
    Document: all parts on one page, done parts are one line, the card is in its part. `conversation` is phase 5.
-5. Next: a Look tab in the Wizard view with a live preview.
+5. Done: a Look tab in the Wizard view (`Text` | `Look` above the sidecar). Each control writes its key of
+   `look` into the sidecar text (a default value takes the key out); the preview shows it with the answers.
+   An accent that fails the contrast check stays in the field with the reason and is not written.
 
 Later phase: 5 the basic contract, typed answers in guided mode, hub, conversation.
 

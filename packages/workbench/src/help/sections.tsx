@@ -500,7 +500,7 @@ cases:
   // ------------------------------------------------------------------ 7
   {
     id: 'wizards', title: 'Wizards', about: 'Form mode, guided mode, the sidecar, the preview and the HTML file.',
-    subs: [{ id: 'wizards-what', title: 'What a wizard is' }, { id: 'wizards-form', title: 'Form mode' }, { id: 'wizards-guided', title: 'Guided mode' }, { id: 'wizards-sidecar', title: 'The sidecar' }, { id: 'wizards-preview', title: 'The preview' }, { id: 'wizards-build', title: 'Build HTML file' }, { id: 'wizards-record', title: 'The decision record' }],
+    subs: [{ id: 'wizards-what', title: 'What a wizard is' }, { id: 'wizards-form', title: 'Form mode' }, { id: 'wizards-guided', title: 'Guided mode' }, { id: 'wizards-sidecar', title: 'The sidecar' }, { id: 'wizards-preview', title: 'The preview' }, { id: 'wizards-look', title: 'The look' }, { id: 'wizards-build', title: 'Build HTML file' }, { id: 'wizards-record', title: 'The decision record' }],
     body: () => (
       <>
         <Sub id="wizards-what">What a wizard is</Sub>
@@ -561,6 +561,7 @@ results:
           <div><dt><Code>export</Code></dt><dd><Code>explicitActions</Code>: the extra buttons of the result page, such as print. With <Code>submit</Code> and the key <Code>submit</Code>, a wizard inside another page sends its result to that page.</dd></div>
           <div><dt><Code>language</Code></dt><dd>The language of the built-in words: <Code>en</Code> (the default), <Code>da</Code>, <Code>sv</Code>, <Code>nb</Code> or <Code>de</Code>. Dates and numbers follow the system of the user.</dd></div>
           <div><dt><Code>labels</Code></dt><dd>Other words for the built-in texts of the wizard, such as Confirm and Copy record. They win over the words of the language. In a guided wizard a heading or a note can be an empty text: then the page leaves it out.</dd></div>
+          <div><dt><Code>look</Code></dt><dd>How the page looks: the <Code>layout</Code> (card, focus or document), where the <Code>help</Code> goes, the <Code>density</Code>, the <Code>theme</Code> (mode, accent colour, surface, corners, font names) and a <Code>logo</Code>. The <Ui>Look</Ui> tab sets them with buttons.</dd></div>
         </dl>
         <p>The editor helps you write the file.</p>
         <KeyList titles={['Wizard sidecar']} />
@@ -578,6 +579,15 @@ results:
           <li>With an error in the sidecar, the preview shows the last version that worked, and says so.</li>
           <li><Ui>Where each part comes from</Ui> lists the parts of the page in the preview. For each part it says if the words come from the model or from the sidecar. Click a source to go there.</li>
           <li>On a narrow panel, a switch shows the preview or the sidecar.</li>
+        </ul>
+
+        <Sub id="wizards-look">The look</Sub>
+        <p>Above the sidecar, <Ui>Text</Ui> shows the sidecar as text, and <Ui>Look</Ui> shows the keys of <Code>look</Code> as buttons and fields. A change goes into the sidecar text at once, and the preview shows it with your answers.</p>
+        <ul>
+          <li><Ui>Layout</Ui>: <Ui>Card</Ui> (the default), <Ui>Focus</Ui> (one question, large, with the route behind a button; for phones and kiosks) or <Ui>Document</Ui> (all parts on one page; a part that is done is one line; for forms that people print).</li>
+          <li><Ui>Help texts</Ui>, <Ui>Density</Ui>, <Ui>Mode</Ui>, <Ui>Page behind the card</Ui>, <Ui>Corners</Ui> and <Ui>Font names</Ui> set the rest of the look. <Ui>Logo</Ui> names a picture file next to the model.</li>
+          <li><Ui>Accent colour</Ui> must have white text that is easy to read on it (4.5 to 1). A lighter colour stays in the field with the reason, and the sidecar keeps the last good colour.</li>
+          <li>A value that is the default is not written: the sidecar stays short. Undo works as for a typed change.</li>
         </ul>
 
         <Sub id="wizards-build">Build HTML file</Sub>

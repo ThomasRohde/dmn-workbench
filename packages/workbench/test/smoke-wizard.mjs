@@ -93,6 +93,29 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await waitStatus('ok');
   check('Ctrl Z in the editor is the undo of the workbench', /input: Loan request$/m.test((await st()).sidecar) && /title: Loan pre-approval check/.test((await st()).sidecar));
 
+  // the Look tab: the keys of look as controls; the preview shows a change at once, and the answers stay
+  await page.waitForTimeout(1700); // a new undo step
+  const beforeLook = (await st()).sidecar;
+  await page.click('[data-side-tab="look"]');
+  await page.waitForSelector('[data-look-panel]');
+  check('the Look tab shows the controls in place of the text', !(await page.isVisible('.sc-editor')) && (await count('[data-look-panel] [data-look]')) >= 8);
+  await page.click('[data-look="layout"] button[data-value="document"]');
+  await frame.locator('.wz.wz-layout-document').waitFor({ timeout: 8000 }).then(() => check('a layout in the Look tab shows in the preview', true), () => check('a layout in the Look tab shows in the preview', false));
+  check('the layout is in the sidecar text, and the answers stay', /\nlook:\n  layout: document\n/.test((await st()).sidecar) && (await inFrame('.wz-card input').inputValue()) === '180000', (await st()).sidecar.slice(-80));
+  await page.fill('#wl-accent-text', '#2E7D4F');
+  await page.waitForFunction(() => /accent: ["']#2E7D4F["']/.test(window.__workbench.getState().sidecar));
+  await page.waitForTimeout(600);
+  check('an accent colour shows in the preview', (await inFrame('[data-action="next"]').evaluate(el => getComputedStyle(el).backgroundColor)) === 'rgb(46, 125, 79)');
+  await page.fill('#wl-accent-text', '#FFD700');
+  check('a colour that is too light is not written, and the note says why', /too light/.test(await text('[data-look="accent"] .wl-note')) && /#2E7D4F/.test((await st()).sidecar), await text('[data-look="accent"] .wl-note'));
+  check('the help panel is off in a form', await page.isDisabled('[data-look="help"] button[data-value="panel"]'));
+  await shot('21b-wizard-look');
+  await page.click('[data-look="accent"] [data-action="accent-default"]');
+  await page.click('[data-look="layout"] button[data-value="card"]');
+  await page.waitForFunction(text => window.__workbench.getState().sidecar === text, beforeLook, { timeout: 4000 }).then(() => check('the defaults take look out of the sidecar again', true), () => check('the defaults take look out of the sidecar again', false));
+  await page.click('[data-side-tab="text"]');
+  check('the Text tab shows the editor again', await page.isVisible('.sc-editor'));
+
   // completion: a field name from the model, then a key and a built-in word
   await tab('sources');
   await showSource('steps[0].fields.months');

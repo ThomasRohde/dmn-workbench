@@ -1101,5 +1101,6 @@ Rules:
 ## Sidecars in the workbench
 
 - The Wizard view can make a first sidecar from the model: a form sidecar, or a guided sidecar when the model has an intake decision.
+- Above the sidecar, `Look` shows the keys of `look` as buttons and fields: the layout, the help, the density, the theme and the logo. A change goes into the sidecar text, and the preview shows it. A default value is not written.
 - When you rename an element in the model, the workbench also changes the name in the sidecar text.
 - Copilot changes the sidecar only through a proposal: the full text in `sidecar`, or the operations `set_sidecar` and `remove_sidecar`. See [copilot-actions.md](copilot-actions.md).

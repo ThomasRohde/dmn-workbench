@@ -29,6 +29,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   question or step, large, in the middle, with the route behind a button in the header (a dialog; Escape
   closes it): for phones and kiosks. `document` shows all parts on one long page: a part that is done is
   one line, and a click goes back to it; the question card is in its part: for forms that people print.
+- **Look tab** in the Wizard view: above the sidecar, `Text` or `Look`. Look sets the layout, the place of
+  the help, the density, the mode, the accent colour (with the contrast of white text on it), the surface,
+  the corners, the font names and the logo with buttons and fields. Each change goes into the sidecar
+  text, and the preview shows it with the answers it had. A default value is not written.
 
 ### Fixed
 
