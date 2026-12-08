@@ -21,7 +21,8 @@ export interface RecordOptions {
 const day = (d: Date) => d.toISOString().slice(0, 10);
 /** Keeps user-facing text on one line and stops it from starting Markdown structure. */
 const md = (text: string) => String(text).replace(/\s*\n\s*/g, ' ').replace(/([\\`*_|<>])/g, '\\$1');
-const code = (text: string) => `\`${String(text).replace(/`/g, "'")}\``;
+/** A raw value as inline code. A line break shows as the two signs \\n, so that a text answer with lines cannot add Markdown structure. */
+const code = (text: string) => `\`${String(text).replace(/`/g, "'").replace(/\r?\n/g, '\\n')}\``;
 /**
  * A help text with the small part of Markdown (a result message, the next step, evidence): bold, italic,
  * links, lists and paragraphs stay Markdown, and all other signs are escaped as with `md`. `oneLine` is for

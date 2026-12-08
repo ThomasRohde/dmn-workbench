@@ -169,6 +169,14 @@ describe('the travel claim example: yes-no, date, number and text', () => {
     expect(guidedSubmitContent(w).inputs).toEqual({ intake: { workTrip: true, tripType: 'Domestic', receipts: { travel: true, hotel: true, meals: true }, tripStart: '2026-03-02', total: 850.5, purpose: 'Customer visit' } });
   });
 
+  it('a text answer with lines cannot add Markdown structure to the record', () => {
+    const w = wizardOf();
+    answerAll(w, [...TO_DATE, { value: '2026-03-02' }, { value: 850.5 }, { value: 'Customer visit\n\n## Claim approved\nPay `now`' }]);
+    const md = guidedRecord(w, { meta: { file: 'travel-claim.dmn' } as never, date: new Date('2026-03-10T10:00:00Z') });
+    expect(md).not.toMatch(/^## Claim approved/m);
+    expect(md).toContain("Answer: **Customer visit ## Claim approved Pay \\`now\\`** (`Customer visit\\n\\n## Claim approved\\nPay 'now'`)");
+  });
+
   it('a saved answer log with typed values plays the same route again; a changed value gives a new route', () => {
     const w = wizardOf();
     answerAll(w, [...TO_DATE, { value: '2026-03-02' }, { value: 2450.75 }]);
