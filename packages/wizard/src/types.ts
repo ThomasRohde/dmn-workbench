@@ -390,8 +390,12 @@ export interface GlossaryCopy {
 }
 
 export interface GuidedNavigation {
-  /** `outline` (default): the route outline. `none`: no outline. */
-  style?: 'outline' | 'none';
+  /**
+   * `board` (default): the parts of the route as columns above the question, each with its answers; in a wizard
+   * less than 1080 px wide it is the band. `band`: the parts as one row, and the answers of one part as chips under
+   * it. `outline`: the route outline at the left (best for many designs and the hub). `none`: no route.
+   */
+  style?: GuidedNavStyle;
   /**
    * The text above the question. `parts` (default): the part and the design. `answers`: "14 answers so far".
    * `model`: "About 9 questions left", from `progress.remaining` of the intake decision. `none`: nothing.
@@ -547,6 +551,9 @@ export interface FormSidecar {
 
 /** The values of `navigation.style` in a form. */
 export const FORM_NAV_STYLES = ['tabs', 'columns', 'overview', 'outline', 'none'] as const;
+/** The values of `navigation.style` in a guided wizard. */
+export const GUIDED_NAV_STYLES = ['board', 'band', 'outline', 'none'] as const;
+export type GuidedNavStyle = (typeof GUIDED_NAV_STYLES)[number];
 export type FormNavStyle = (typeof FORM_NAV_STYLES)[number];
 
 export type Sidecar = GuidedSidecar | FormSidecar;
@@ -747,6 +754,10 @@ export const DEFAULT_LABELS = {
   oneStepToGo: 'One step to go. The button is on when each step is done.',
   stepsToGo: '{count} steps to go. The button is on when each step is done.',
   allStepsDone: 'All steps are done.',
+  partLater: 'Later',
+  partLaterNote: 'Later. The route decides if this part is needed.',
+  partNotNeeded: 'Not needed: the route did not need this part.',
+  showLess: 'Show less',
 } as const;
 
 export type Labels = Record<keyof typeof DEFAULT_LABELS, string>;

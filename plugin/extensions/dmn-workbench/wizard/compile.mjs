@@ -15825,7 +15825,11 @@ var da = {
   overviewLead: "Udfyld trinene i vilk\xE5rlig r\xE6kkef\xF8lge. {done} af {count} f\xE6rdige.",
   oneStepToGo: "\xC9t trin tilbage. Knappen virker, n\xE5r hvert trin er f\xE6rdigt.",
   stepsToGo: "{count} trin tilbage. Knappen virker, n\xE5r hvert trin er f\xE6rdigt.",
-  allStepsDone: "Alle trin er f\xE6rdige."
+  allStepsDone: "Alle trin er f\xE6rdige.",
+  partLater: "Senere",
+  partLaterNote: "Senere. Ruten afg\xF8r, om denne del er n\xF8dvendig.",
+  partNotNeeded: "Ikke n\xF8dvendig: ruten havde ikke brug for denne del.",
+  showLess: "Vis f\xE6rre"
 };
 
 // ../wizard/src/words/de.ts
@@ -15992,7 +15996,11 @@ var de = {
   overviewLead: "F\xFCllen Sie die Schritte in beliebiger Reihenfolge aus. {done} von {count} fertig.",
   oneStepToGo: "Noch ein Schritt. Die Schaltfl\xE4che ist aktiv, wenn jeder Schritt fertig ist.",
   stepsToGo: "Noch {count} Schritte. Die Schaltfl\xE4che ist aktiv, wenn jeder Schritt fertig ist.",
-  allStepsDone: "Alle Schritte sind fertig."
+  allStepsDone: "Alle Schritte sind fertig.",
+  partLater: "Sp\xE4ter",
+  partLaterNote: "Sp\xE4ter. Der Weg entscheidet, ob dieser Teil n\xF6tig ist.",
+  partNotNeeded: "Nicht n\xF6tig: Der Weg brauchte diesen Teil nicht.",
+  showLess: "Weniger zeigen"
 };
 
 // ../wizard/src/words/nb.ts
@@ -16159,7 +16167,11 @@ var nb = {
   overviewLead: "Fyll ut trinnene i hvilken som helst rekkef\xF8lge. {done} av {count} ferdige.",
   oneStepToGo: "Ett trinn igjen. Knappen virker n\xE5r hvert trinn er ferdig.",
   stepsToGo: "{count} trinn igjen. Knappen virker n\xE5r hvert trinn er ferdig.",
-  allStepsDone: "Alle trinn er ferdige."
+  allStepsDone: "Alle trinn er ferdige.",
+  partLater: "Senere",
+  partLaterNote: "Senere. Ruten avgj\xF8r om denne delen er n\xF8dvendig.",
+  partNotNeeded: "Ikke n\xF8dvendig: ruten trengte ikke denne delen.",
+  showLess: "Vis f\xE6rre"
 };
 
 // ../wizard/src/words/sv.ts
@@ -16326,7 +16338,11 @@ var sv = {
   overviewLead: "Fyll i stegen i valfri ordning. {done} av {count} klara.",
   oneStepToGo: "Ett steg kvar. Knappen fungerar n\xE4r varje steg \xE4r klart.",
   stepsToGo: "{count} steg kvar. Knappen fungerar n\xE4r varje steg \xE4r klart.",
-  allStepsDone: "Alla steg \xE4r klara."
+  allStepsDone: "Alla steg \xE4r klara.",
+  partLater: "Senare",
+  partLaterNote: "Senare. V\xE4gen avg\xF6r om den h\xE4r delen beh\xF6vs.",
+  partNotNeeded: "Beh\xF6vs inte: v\xE4gen beh\xF6vde inte den h\xE4r delen.",
+  showLess: "Visa f\xE4rre"
 };
 
 // ../wizard/src/words/index.ts
@@ -16338,6 +16354,7 @@ var isTypedControl = (control) => TYPED_CONTROLS.includes(control);
 var REPEAT_DISPLAYS = ["outline", "hub"];
 var RESULT_RESERVED_KEYS = ["reasons", "openItems", "designConditionsFrom", "gapsFrom", "whyFrom", "note"];
 var FORM_NAV_STYLES = ["tabs", "columns", "overview", "outline", "none"];
+var GUIDED_NAV_STYLES = ["board", "band", "outline", "none"];
 function modeOf(sidecar) {
   if (!sidecar) return "form";
   if (sidecar.mode === "guided" || sidecar.mode === "form") return sidecar.mode;
@@ -16507,7 +16524,11 @@ var DEFAULT_LABELS = {
   overviewLead: "Fill in the steps in any order. {done} of {count} done.",
   oneStepToGo: "One step to go. The button is on when each step is done.",
   stepsToGo: "{count} steps to go. The button is on when each step is done.",
-  allStepsDone: "All steps are done."
+  allStepsDone: "All steps are done.",
+  partLater: "Later",
+  partLaterNote: "Later. The route decides if this part is needed.",
+  partNotNeeded: "Not needed: the route did not need this part.",
+  showLess: "Show less"
 };
 var LABELS_THAT_CAN_BE_EMPTY = [
   "noChecks",
@@ -17485,7 +17506,6 @@ var GUIDED_KEYS = [
   "look",
   "itemLabels"
 ];
-var GUIDED_NAV_STYLES = ["outline", "none"];
 var GUIDED_PROGRESS = ["parts", "answers", "model", "none"];
 var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels", "language", "navigation", "glossary", "look"];
 var TONES = ["positive", "caution", "negative", "neutral"];
@@ -18102,7 +18122,7 @@ function guidedNavigation(d, questions, c) {
   if (!nav) return;
   c.unknownKeys(nav, ["style", "progress", "parts"], "navigation");
   const style = c.text(nav, "style", "navigation", false);
-  if (style && !GUIDED_NAV_STYLES.includes(style)) c.error("navigation.style", `"${style}" is not a style of a guided wizard. Use ${GUIDED_NAV_STYLES.join(" or ")}.`);
+  if (style && !GUIDED_NAV_STYLES.includes(style)) c.error("navigation.style", `"${style}" is not a style of a guided wizard. Use ${GUIDED_NAV_STYLES.join(", ")}.`);
   const progress = c.text(nav, "progress", "navigation", false);
   if (progress && !GUIDED_PROGRESS.includes(progress)) c.error("navigation.progress", `"${progress}" is not a progress of a guided wizard. Use ${GUIDED_PROGRESS.join(", ")}.`);
   if (!has5(nav, "parts")) return;
@@ -19298,6 +19318,68 @@ button.wz-col:hover { border-color: var(--wz-sky-500); background: var(--wz-sky-
 .wz-overview-dots > i { width: 8px; height: 8px; border-radius: 50%; background: var(--wz-n-300); }
 .wz-overview-dots > i.is-done { background: var(--wz-sky-700); }
 .wz-overview-dots > i.is-now { width: 16px; border-radius: 4px; background: var(--wz-sky-500); }
+/* guided: the route board and the parts band above the question (navigation.style board and band) */
+.wz-body-single.wz-body-board, .wz:has(.wz-body-board) .wz-top { max-width: 1120px; }
+.wz-body-single.wz-body-board.wz-wide, .wz:has(.wz-body-board.wz-wide) .wz-top { max-width: 1440px; }
+.wz-body-board .wz-card-body > :is(p, .wz-why, .wz-before) { max-width: 75ch; }
+.wz-board, .wz-band { margin: 0 0 16px; background: var(--wz-paper); border-radius: var(--wz-r-card); box-shadow: var(--wz-shadow); display: flex; flex-direction: column; }
+.wz-board { padding: 12px 6px 10px; gap: 8px; }
+.wz-board-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 0 10px; }
+.wz-board-boundary { margin-left: auto; font-size: 12.5px; line-height: 16px; color: var(--wz-n-600); }
+.wz-board-cols, .wz-band-parts { list-style: none; margin: 0; padding: 0; display: flex; }
+.wz-board-col { flex: 1 1 0; min-width: 0; padding: 0 10px; border-left: 1px solid var(--wz-n-200); display: flex; flex-direction: column; gap: 2px; }
+.wz-board-col:first-child { border-left: 0; }
+.wz-board-col.is-skipped { flex: 0 0 150px; }
+.wz-board-col.is-now { background: linear-gradient(var(--wz-sky-50), transparent 60%); border-radius: 6px; }
+.wz-board-head, .wz-band-button { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 8px; align-items: start; }
+.wz-board-head { padding: 2px 4px 6px; }
+:is(.wz-board-head, .wz-band-button) > .wz-mk { margin-top: 1px; }
+.wz-nav-title { font-size: 13.5px; line-height: 18px; font-weight: 700; color: var(--wz-navy-500); overflow-wrap: anywhere; }
+.wz-nav-count { grid-column: 2; font-size: 12px; line-height: 16px; color: var(--wz-n-600); }
+:is(.wz-board-col, .wz-band-part):is(.is-later, .is-skipped) .wz-nav-title { color: var(--wz-n-600); font-weight: 500; }
+:is(.wz-board-col, .wz-band-part).is-done .wz-mk { background: var(--wz-sky-700); border-color: var(--wz-sky-700); }
+:is(.wz-board-col, .wz-band-part).is-now .wz-mk { border-color: var(--wz-sky-500); box-shadow: 0 0 0 3px var(--wz-sky-100); }
+:is(.wz-board-col, .wz-band-part).is-skipped .wz-mk { border-style: dashed; color: var(--wz-n-500); }
+.wz-board-line { border: 0; background: none; font: inherit; color: inherit; text-align: left; padding: 4px 6px; border-radius: 4px; display: flex; flex-direction: column; align-items: flex-start; }
+button.wz-board-line { cursor: pointer; }
+button.wz-board-line:hover { background: var(--wz-n-100); }
+.wz-board-line .wz-nav-label { font-size: 11.5px; line-height: 15px; color: var(--wz-n-600); overflow-wrap: anywhere; }
+.wz-board-line .wz-nav-value { font-size: 13px; line-height: 18px; color: var(--wz-ink); font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.wz-board-line.is-now { background: var(--wz-sky-50); box-shadow: inset 2px 0 0 var(--wz-sky-700); }
+.wz-board-line.is-now .wz-nav-value { color: var(--wz-sky-800); font-weight: 700; }
+.wz-board-line.is-kept .wz-nav-value { color: var(--wz-n-600); font-weight: 400; }
+.wz-board-line .wz-tag { margin-top: 2px; }
+.wz-board-group { margin: 6px 6px 0; font-size: 12px; line-height: 16px; font-weight: 700; color: var(--wz-navy-500); }
+.wz-board-status { font-weight: 400; color: var(--wz-n-600); }
+.wz-board-more { align-self: flex-start; border: 0; background: none; font: inherit; font-size: 12.5px; line-height: 18px; font-weight: 600; color: var(--wz-accent-text); padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+.wz-board-more:hover { background: var(--wz-n-100); }
+.wz-board > .wz-board-more { margin-left: 10px; }
+.wz-board-maybe { margin: 2px 6px; font-size: 12px; line-height: 16px; color: var(--wz-n-600); }
+.wz-band { padding: 8px 10px 10px; gap: 8px; }
+.wz-band-parts { gap: 6px; position: relative; }
+.wz-band-part { flex: 1 1 0; min-width: 0; display: flex; }
+.wz-band-part.is-skipped { flex-grow: 0.7; }
+.wz-band-part.is-focus { flex-grow: 1.5; }
+.wz-band.is-strip .wz-band-parts { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; padding-bottom: 2px; }
+.wz-band.is-strip .wz-band-part { flex: 0 0 168px; scroll-snap-align: start; }
+.wz-band-button { flex: 1; min-width: 0; align-content: start; border: 0; background: none; font: inherit; color: inherit; text-align: left; padding: 8px 10px 9px; border-radius: 6px 6px 2px 2px; box-shadow: inset 0 -3px 0 var(--wz-n-200); cursor: pointer; }
+.wz-band-button .wz-nav-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wz-band-part.is-done .wz-band-button { box-shadow: inset 0 -3px 0 var(--wz-sky-700); }
+.wz-band-part.is-now .wz-band-button { box-shadow: inset 0 -3px 0 var(--wz-navy-500); }
+.wz-band-part.is-skipped .wz-band-button { box-shadow: none; background-image: linear-gradient(90deg, var(--wz-n-300) 50%, transparent 50%); background-size: 8px 3px; background-repeat: repeat-x; background-position: bottom; }
+.wz-band-part.is-focus .wz-band-button { background-color: var(--wz-sky-50); }
+.wz-band-button:hover { background-color: var(--wz-n-100); }
+.wz-band-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 4px 0; }
+.wz-band-chip { max-width: 100%; display: inline-flex; align-items: baseline; gap: 6px; border: 1px solid var(--wz-n-300); background: var(--wz-paper); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; line-height: 18px; color: inherit; text-align: left; }
+button.wz-band-chip { cursor: pointer; }
+button.wz-band-chip:hover { border-color: var(--wz-sky-500); }
+.wz-band-chip .wz-nav-label { flex: 0 1 auto; min-width: 3em; color: var(--wz-n-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wz-band-chip .wz-nav-value { flex: 0 1 auto; min-width: 0; color: var(--wz-navy-500); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wz-band-chip.is-now { background: var(--wz-sky-50); border-color: var(--wz-sky-700); }
+.wz-band-chip.is-now .wz-nav-value { color: var(--wz-sky-800); font-weight: 700; }
+.wz-band-chip.is-kept { border-style: dashed; }
+.wz-band-chip .wz-tag { padding: 0 6px; }
+.wz-band-none { font-size: 13px; line-height: 18px; color: var(--wz-n-600); padding: 2px 6px; }
 
 /* first screen */
 .wz-start .wz-card-body { gap: 28px; }
@@ -19727,7 +19809,7 @@ button.wz-col:hover { border-color: var(--wz-sky-500); background: var(--wz-sky-
   .wz-term { text-decoration: none; }
   .wz-route-btn, .wz-doc-change, .wz-drawer { display: none !important; }
   .wz-doc-step.is-done > .wz-doc-row, .wz-doc-tree > .wz-route-part { box-shadow: none; border: 1px solid var(--wz-n-300); }
-  .wz-actions, .wz-restart, .wz-export, .wz-link, .wz-export + .wz-actions, .wz-icon-chevron, .wz-tabs, .wz-overview-bar, .wz-narrow-nav, .wz-col, .wz-result-bar, .wz-sofar { display: none !important; }
+  .wz-actions, .wz-restart, .wz-export, .wz-link, .wz-export + .wz-actions, .wz-icon-chevron, .wz-tabs, .wz-overview-bar, .wz-narrow-nav, .wz-col, .wz-board, .wz-band, .wz-result-bar, .wz-sofar { display: none !important; }
   .wz-cols-row { display: block; }
   .wz-result .wz-card-body > .wz-h3:last-of-type { display: none; }
   .wz .wz-disclosure-body[hidden] { display: flex !important; }

@@ -29,7 +29,7 @@ import { DENSITIES, LAYOUTS, MAX_CORNERS, SURFACES, THEME_MODES, accentProblem, 
 import { CHOICE_DISPLAYS, displayMisfit } from './choices';
 import { ICON_NAMES, isIconName } from './icons';
 import { imageNameProblem, isImageFile } from './images';
-import { FORM_NAV_STYLES, LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, REPEAT_DISPLAYS, labelsOf, languageOf } from './types';
+import { FORM_NAV_STYLES, GUIDED_NAV_STYLES, LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, REPEAT_DISPLAYS, labelsOf, languageOf } from './types';
 import { SUBMIT_TIMEOUT_MAX_MS, SUBMIT_TIMEOUT_MIN_MS, isTargetOrigin, isTimeout } from './submit';
 
 /** Place of a path in the YAML text. */
@@ -59,7 +59,6 @@ const GUIDED_KEYS = [
   'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels', 'language', 'navigation', 'glossary', 'look',
   'itemLabels',
 ];
-const GUIDED_NAV_STYLES = ['outline', 'none'];
 const GUIDED_PROGRESS = ['parts', 'answers', 'model', 'none'];
 const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels', 'language', 'navigation', 'glossary', 'look'];
 const TONES = ['positive', 'caution', 'negative', 'neutral'];
@@ -781,7 +780,7 @@ function guidedNavigation(d: Obj, questions: Obj | undefined, c: Check) {
   if (!nav) return;
   c.unknownKeys(nav, ['style', 'progress', 'parts'], 'navigation');
   const style = c.text(nav, 'style', 'navigation', false);
-  if (style && !GUIDED_NAV_STYLES.includes(style)) c.error('navigation.style', `"${style}" is not a style of a guided wizard. Use ${GUIDED_NAV_STYLES.join(' or ')}.`);
+  if (style && !(GUIDED_NAV_STYLES as readonly string[]).includes(style)) c.error('navigation.style', `"${style}" is not a style of a guided wizard. Use ${GUIDED_NAV_STYLES.join(', ')}.`);
   const progress = c.text(nav, 'progress', 'navigation', false);
   if (progress && !GUIDED_PROGRESS.includes(progress)) c.error('navigation.progress', `"${progress}" is not a progress of a guided wizard. Use ${GUIDED_PROGRESS.join(', ')}.`);
   if (!has(nav, 'parts')) return;

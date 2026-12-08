@@ -165,4 +165,8 @@ export const da: Labels = {
   oneStepToGo: 'Ét trin tilbage. Knappen virker, når hvert trin er færdigt.',
   stepsToGo: '{count} trin tilbage. Knappen virker, når hvert trin er færdigt.',
   allStepsDone: 'Alle trin er færdige.',
+  partLater: 'Senere',
+  partLaterNote: 'Senere. Ruten afgør, om denne del er nødvendig.',
+  partNotNeeded: 'Ikke nødvendig: ruten havde ikke brug for denne del.',
+  showLess: 'Vis færre',
 };

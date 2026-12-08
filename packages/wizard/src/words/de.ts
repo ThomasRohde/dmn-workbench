@@ -165,4 +165,8 @@ export const de: Labels = {
   oneStepToGo: 'Noch ein Schritt. Die Schaltfläche ist aktiv, wenn jeder Schritt fertig ist.',
   stepsToGo: 'Noch {count} Schritte. Die Schaltfläche ist aktiv, wenn jeder Schritt fertig ist.',
   allStepsDone: 'Alle Schritte sind fertig.',
+  partLater: 'Später',
+  partLaterNote: 'Später. Der Weg entscheidet, ob dieser Teil nötig ist.',
+  partNotNeeded: 'Nicht nötig: Der Weg brauchte diesen Teil nicht.',
+  showLess: 'Weniger zeigen',
 };

@@ -41,7 +41,13 @@ const FORM_STYLE_NOTE: Record<string, string> = {
 };
 const FOCUS_FORM_STYLES: Option[] = [['button', 'Behind a button'], ['overview', 'Overview'], ['none', 'None']];
 const DOCUMENT_STYLES: Option[] = [['page', 'All steps'], ['none', 'Up to this step']];
-const GUIDED_STYLES: Option[] = [['outline', 'At the left'], ['none', 'None']];
+const GUIDED_STYLES: Option[] = [['board', 'Board'], ['band', 'Band'], ['outline', 'At the left'], ['none', 'None']];
+const GUIDED_STYLE_NOTE: Record<string, string> = {
+  board: 'The parts of the route as columns above the question, each with its answers. Less than 1080 pixels wide, it is the band. For most guided wizards.',
+  band: 'The parts as one row above the question, and the answers of one part as chips. For short routes, and when the question must be high on the page.',
+  outline: 'The route at the left, with the answers so far and the designs. For routes with many designs or the hub.',
+  none: 'No route. The question is in one column.',
+};
 const FOCUS_GUIDED_STYLES: Option[] = [['outline', 'Behind a button'], ['none', 'None']];
 // navigation.progress: the text above the title
 const FORM_PROGRESS: Option[] = [['steps', 'Step 2 of 5'], ['none', 'None']];
@@ -122,12 +128,12 @@ export function WizardLook({ text, mode, formSteps, readOnly, onEdit }: { text: 
       return { label, options: DOCUMENT_STYLES, value: current, onPick: (v: string) => setStyle(v === 'none' ? 'none' : undefined), note: current === 'none' ? 'The page shows the steps that are done and the step that is open. The steps to come are not shown.' : 'The steps to come are a line each, under the card.' };
     }
     if (mode === 'guided' && shownLayout === 'card') {
-      const current = style ?? 'outline';
-      return { label, options: GUIDED_STYLES, value: current, onPick: (v: string) => setStyle(v === 'outline' ? undefined : v), note: current === 'none' ? 'No route outline. The question is in one column.' : 'The route at the left, with the answers so far.' };
+      const current = style ?? 'board';
+      return { label, options: GUIDED_STYLES, value: current, onPick: (v: string) => setStyle(v === 'board' ? undefined : v), note: GUIDED_STYLE_NOTE[current] ?? `"${current}" is not a style.` };
     }
-    // guided: the document layout and the conversation layout have no outline to show or hide
+    // guided: the document layout and the conversation layout have no route to show or hide
     const why = shownLayout === 'document' ? 'The document layout shows the route in the page.' : 'The chat layout shows the answers as a log.';
-    return { label, options: GUIDED_STYLES, value: style ?? 'outline', onPick: (v: string) => setStyle(v === 'outline' ? undefined : v), disabled: (v: string) => (v === 'none' ? why : null), note: style === 'none' ? `${why} "None" has no effect here.` : why };
+    return { label, options: GUIDED_STYLES, value: style ?? 'board', onPick: (v: string) => setStyle(v === 'board' ? undefined : v), disabled: (v: string) => (v === 'board' ? null : why), note: style ? `${why} "style" has no effect here.` : why };
   })();
   const progressOptions = mode === 'form' ? FORM_PROGRESS : GUIDED_PROGRESS;
   const progressNote = mode === 'form' ? (progress === 'none' ? 'The title of the step has no "Step 2 of 5".' : null) : GUIDED_PROGRESS_NOTE[progress ?? 'parts'] ?? `"${progress}" is not a progress text.`;

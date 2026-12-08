@@ -526,7 +526,7 @@ cases:
         <ul>
           <li>The sidecar is needed. It has the wording of each question, the controls, where each answer is stored, and the texts for the result.</li>
           <li><Ui>Back</Ui> keeps the later answers. The same answer again keeps them too. A changed answer removes them.</li>
-          <li>Beside the question, the wizard shows the answers so far and the route.</li>
+          <li>Above the question (or beside it), the wizard shows the route: the parts, with the answers so far. A click on an answer goes back to it.</li>
           <li><Ui>Copy answer log</Ui> copies the answers of one route as JSON. <Ui>Load answer log</Ui> plays a route again.</li>
         </ul>
         <p>When a model has a decision that looks like an intake decision and no sidecar yet, the Wizard view offers <Ui>Create guided sidecar</Ui>.</p>

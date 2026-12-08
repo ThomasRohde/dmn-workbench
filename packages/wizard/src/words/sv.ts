@@ -165,4 +165,8 @@ export const sv: Labels = {
   oneStepToGo: 'Ett steg kvar. Knappen fungerar när varje steg är klart.',
   stepsToGo: '{count} steg kvar. Knappen fungerar när varje steg är klart.',
   allStepsDone: 'Alla steg är klara.',
+  partLater: 'Senare',
+  partLaterNote: 'Senare. Vägen avgör om den här delen behövs.',
+  partNotNeeded: 'Behövs inte: vägen behövde inte den här delen.',
+  showLess: 'Visa färre',
 };

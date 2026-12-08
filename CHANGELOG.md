@@ -24,13 +24,24 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the oldest columns become thin bars. Below 720 pixels, columns show as the rows of the document layout.
   `overview` starts with a page of tiles: the user fills in the steps in any order, and the result opens when all
   steps are done. The Look tab has the new styles. The check warns about `columns` in a form with 8 steps or more.
+- **Two new styles for the route of a guided wizard** (`navigation.style`). `board` (the new default) shows the
+  parts of the route as columns above the question, each with its state and its answers (4, then "2 more"); a
+  design is a group in its column, and a click on an answer goes back to it. The question gets the full width,
+  and with `look.help: panel` the help is at its right from 1080 pixels. Below 1080 pixels the board is the band.
+  `band` shows the parts as one row above the question, and the answers of one part as chips under it; a click on
+  a part shows its answers. Below 720 pixels the parts scroll sideways. The board and the band show the answer
+  that the model uses when it asked the same question again. The Look tab has the new styles.
 
 ### Changed
 
 - **`navigation.style: steps` of a form is now `tabs`**, and a long form no longer gets the outline by itself.
   The check says to use `tabs` in place of `steps`. Use `outline` to keep the outline.
 - **The worked examples use the new styles:** the EU bank workload placement uses `columns`, and the AWS
-  disaster recovery plan uses `overview`. Both use the card layout now.
+  disaster recovery plan uses `overview`. Both use the card layout now. PSD2 and the travel claim use the route
+  board (the default). The report delivery example keeps the outline (`style: outline`): it suits many designs
+  and the hub.
+- **A guided wizard shows the route board by default**, not the outline at the left. Use `style: outline` to
+  keep the outline.
 - **The document layout of a form uses the width.** The card and the rows are up to 1120 pixels wide (before:
   800). A step that is done is a row with its title, what was entered and "Change" in one line; in a narrow
   wizard what was entered is under the title. A step to come shows what it needs, in two lines at most.

@@ -165,4 +165,8 @@ export const nb: Labels = {
   oneStepToGo: 'Ett trinn igjen. Knappen virker når hvert trinn er ferdig.',
   stepsToGo: '{count} trinn igjen. Knappen virker når hvert trinn er ferdig.',
   allStepsDone: 'Alle trinn er ferdige.',
+  partLater: 'Senere',
+  partLaterNote: 'Senere. Ruten avgjør om denne delen er nødvendig.',
+  partNotNeeded: 'Ikke nødvendig: ruten trengte ikke denne delen.',
+  showLess: 'Vis færre',
 };
