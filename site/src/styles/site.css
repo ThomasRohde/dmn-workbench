@@ -161,7 +161,8 @@ h3 { color: var(--navy-500); font-size: 21px; line-height: 1.3; font-weight: 650
 .tour { padding: 112px 0 40px; }
 .feature { display: grid; gap: 40px; padding: 72px 0; border-top: 1px solid var(--line); }
 .tour .section-lead + .feature { margin-top: 56px; }
-.feature-text { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 72px; align-items: start; }
+/* the second row takes the height of a long list at the right, so that the title keeps the text under it */
+.feature-text { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 72px; align-items: start; }
 .feature-text h3 { grid-column: 1; font-size: clamp(24px, 2.8vw, 32px); line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; }
 .feature-text p { grid-column: 1; margin-top: 16px; color: var(--ink-2); max-width: 60ch; }
 .feature-text .ticks { grid-column: 2; grid-row: 1 / span 2; margin-top: 6px; }
@@ -237,7 +238,7 @@ li pre code { background: none; border: 0; padding: 0; color: inherit; white-spa
 @media (max-width: 1000px) {
   .span-5, .span-6, .span-7 { grid-column: span 12; }
   .feature { gap: 28px; padding: 56px 0; }
-  .feature-text { grid-template-columns: 1fr; }
+  .feature-text { grid-template-columns: 1fr; grid-template-rows: none; }
   .feature-text .ticks { grid-column: 1; grid-row: auto; margin-top: 22px; }
   .steps, .way, .desk { grid-template-columns: 1fr; }
   .notes { grid-template-columns: repeat(2, 1fr); }
@@ -280,6 +281,9 @@ li pre code { background: none; border: 0; padding: 0; color: inherit; white-spa
 .steps-head { margin: 22px 0 8px; font-size: 15px; font-weight: 650; color: var(--navy-500); }
 .mini-steps { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
 .mini-steps code, .ticks code { font-size: 0.9em; }
+/* the steps in a feature of the tour stay under its text, at the left */
+.feature-text .steps-head, .feature-text .mini-steps { grid-column: 1; }
+.feature-text .mini-steps { list-style: decimal; }
 
 /* ---------------------------------------------------------------- examples */
 .examples { padding: 72px 0 40px; }

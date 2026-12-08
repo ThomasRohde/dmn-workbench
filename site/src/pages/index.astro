@@ -54,14 +54,14 @@ const examples = [
     text: 'Must a payment service provider apply strong customer authentication for an action of a user, or does an exemption apply? The model follows Articles 10 to 18 of Commission Delegated Regulation (EU) 2018/389, as amended in 2022.',
     points: [
       'Each exemption is one decision table. The result gives the reason and the article',
-      'The wizard is a guide. It asks only the questions that can still change the result',
+      'The wizard is a guide. It asks only the questions that can still change the result. A board above the question shows each part of the route and its answers',
       'Notes on the Map say what the model decides, what it leaves out and which assumptions it makes',
     ],
     note: 'The example is not legal advice.',
     shot: examplePsd2,
     shotAlt: 'The PSD2 example in the workbench, as three tiles. The Map shows the decisions and the notes. Focus shows the note “What this model decides”. The tile Tests says: 139 passed.',
     wizardShot: examplePsd2Wizard,
-    wizardAlt: 'The wizard of the PSD2 example. Step 1 of 7 asks: What does the user do? Under the question are the reason for the question and its source in the regulation.',
+    wizardAlt: 'The wizard of the PSD2 example in the middle of a check. The board above the question shows the parts of the route and their answers: the action, the provider and the payment. The question asks: Is the payee on a list of trusted beneficiaries of the payer? Under it is the text of Article 13(2). The panel at the right says why the wizard asks.',
   },
   {
     id: 'aws-disaster-recovery',
@@ -71,14 +71,14 @@ const examples = [
     text: 'Which recovery strategy, which locations and which backups does one workload in the cloud need, and where is the plan of today below the practices? The model follows the Reliability pillar of the AWS Well-Architected Framework.',
     points: [
       'The inputs are structures and a list: the workload, its data stores and the plan of today',
-      'The wizard is a form with three steps. It gives a plan with findings, and a record to copy',
+      'The wizard is a form with six steps on a page of tiles. You can do the steps in any order. It gives a plan with findings, and a record to copy',
       'Each limit that the framework does not give is marked as an assumption that you can change',
     ],
     note: 'The example is not from AWS and is not approved by AWS.',
     shot: exampleDr,
     shotAlt: 'The disaster recovery example in the workbench, as three tiles. The Map shows the decisions and the notes. Focus shows the note “Disaster recovery and backup plan”. The tile Tests says: 79 passed.',
     wizardShot: exampleDrWizard,
-    wizardAlt: 'The wizard of the disaster recovery example. Step 1 of 3, The workload and its objectives, asks for the name, the impact on the business and the two recovery objectives.',
+    wizardAlt: 'The wizard of the disaster recovery example starts with a page of tiles: the six steps, from The workload to Recovery tests and automation, and the result. Each tile shows its state and has the link Fill in.',
   },
   {
     id: 'eu-bank-workload-placement',
@@ -89,13 +89,13 @@ const examples = [
     points: [
       'One model imports five models of its folder: the types, the recovery policy, the platform catalogue, the eligibility and the planning',
       'The model searches each complete plan (at most 20 000) and ranks the plans by fixed rules',
-      'The wizard is a form with five steps. It gives the plan, the recovery time of each business service, and a record to copy',
+      'The wizard is a form with five steps. The steps that are done stay at the left as columns. It gives the plan, the recovery time of each business service, and a record to copy',
     ],
     note: 'The bank and its policy are fictional. The example is not advice, and it is not from AWS, Microsoft or IBM.',
     shot: examplePlacement,
     shotAlt: 'The workload placement example in the workbench, as three tiles. The Map shows the decisions of the root model and their sources. Focus shows the note “EU bank workload placement”. The tile Tests says: 53 passed.',
     wizardShot: examplePlacementWizard,
-    wizardAlt: 'The result of the workload placement wizard. The five steps are done: the workload, the business services, the components, the dependencies and the evidence. The result says: A placement is recommended.',
+    wizardAlt: 'The result of the workload placement wizard. The five steps are done. The first three are narrow columns at the left, and the columns of the dependencies and the evidence show their answers. The result at the right says: A placement is recommended.',
   },
 ];
 
@@ -415,17 +415,20 @@ const hitPolicies = [
         <div class="feature">
           <div class="feature-text">
             <h3>Make a wizard from the model</h3>
-            <p>A wizard is a questionnaire that asks for the inputs and gives the result with the reasons. The model gives the steps and the fields. A small YAML file adds the wording. “Build HTML file” makes one HTML file that runs alone, with the engine inside.</p>
+            <p>A wizard is a questionnaire that asks for the inputs and gives the result with the reasons. The model gives the steps and the fields. A small YAML file, the sidecar, adds the wording and the look. “Build HTML file” makes one HTML file that runs alone, with the engine inside.</p>
             <ul class="ticks">
+              <li>The preview is the real wizard. It runs on the model and the wording as they are now</li>
+              <li>Click a text in the preview, and the sidecar shows its line. The tool bar above the text sends “Improve”, “Shorter” or your own question about it to the assistant</li>
+              <li>The tab Look sets the layout, the navigation and the language without YAML. A form can show its steps as tabs, as columns or as a page of tiles. A guided wizard can show its route as a board or a band above the question</li>
               <li>Open the HTML file in a browser. It needs no server, so you can send it by e-mail</li>
               <li>A host page can also embed the wizard and get the answers. To save the answers is the work of that host page. <a href={`${repo}/blob/main/docs/wizard-embedding.md`}>What the host page must allow</a></li>
               <li>For a host that forbids inline scripts, such as SharePoint, a build puts the scripts in two files of their own. The command <code>dmn-wizard</code> builds a wizard without the workbench</li>
+              <li>A build for Confluence Cloud runs in the HTML macro of Just Add+. “Copy for Confluence” copies the record as a table for the page properties. <a href={`${repo}/blob/main/docs/wizard-confluence.md`}>Put a wizard in a Confluence page</a></li>
               <li>The built-in words are in English, Danish, Swedish, Norwegian or German</li>
-              <li>The user copies a decision record at the end</li>
-              <li>The preview is the real wizard. It runs on the model and the wording as they are now</li>
+              <li>The user copies a decision record at the end. The sidecar can add the buttons Download and Print</li>
             </ul>
           </div>
-          <Shot src={wizard} alt="The Wizard view. The preview of the wizard Loan pre-approval is at the left. The YAML file with the wording is at the right, and under it a list that says where each part of the page comes from." />
+          <Shot src={wizard} alt="The Wizard view. The preview of the wizard Loan pre-approval is at the left. Its title is picked, and a small tool bar above it shows Line 14 · title, Improve, Shorter and Ask. The sidecar at the right marks line 14, and has the tabs Text and Look." />
         </div>
 
         <div class="feature">
