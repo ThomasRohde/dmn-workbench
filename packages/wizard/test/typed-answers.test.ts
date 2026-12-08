@@ -70,6 +70,10 @@ describe('a number that a person writes', () => {
     expect(numberInputText(12.5)).toBe('12.5');
     expect(readNumberText(numberInputText(12.5))).toBe(12.5);
     expect(readNumberText('12\u066b5')).toBe(12.5);
+    // a point before three digits is still the decimal mark there
+    expect(readNumberText(numberInputText(0.125))).toBe(0.125);
+    expect(readNumberText('0\u066b125')).toBe(0.125);
+    expect(readNumberText('1\u066c234\u066b5')).toBe(1234.5);
   });
 });
 
