@@ -97,6 +97,8 @@ export function contextAt(text: string, pos: number): YamlContext | null {
   const m = KEY.exec(rest);
   const base = parentsOf(lines, lineIndex, col, dashes);
   if (!m) {
+    // a list entry that is a one-line flow map or list: `- {title: Scope, stages: [Scope]}`
+    if (dashes.length && /^[{[]/.test(rest)) return walkFlow(rest, col, base, lineStart, pos, col);
     // no "key:" before the cursor: a key is typed, or a plain list entry
     return { kind: 'key', path: base, prefix: rest, from: lineStart + col, flow: false, column: col };
   }
@@ -106,8 +108,11 @@ export function contextAt(text: string, pos: number): YamlContext | null {
   const value = head.slice(valueStart);
   const path: SidecarPath = [...base, key];
   if (!/^[{[]/.test(value)) return { kind: 'value', path, prefix: value, from: lineStart + valueStart, flow: false, column: col };
+  return walkFlow(value, valueStart, path, lineStart, pos, col);
+}
 
-  // a one-line flow map or list: walk it with a stack
+/** A one-line flow map or list, from `valueStart` of the line to the cursor at its end: walked with a stack. `path` is the path of the flow node. */
+function walkFlow(value: string, valueStart: number, path: SidecarPath, lineStart: number, pos: number, col: number): YamlContext {
   interface Frame { map: boolean; key?: string; index: number; inValue: boolean; tokenStart: number }
   const stack: Frame[] = [];
   let quote = '';

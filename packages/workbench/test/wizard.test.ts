@@ -41,6 +41,9 @@ describe('where the cursor is in the YAML', () => {
     expect(at(base + '{label: Income, widget: ra|').ctx).toMatchObject({ kind: 'value', path: ['steps', 0, 'fields', 'monthly income', 'widget'], prefix: 'ra' });
     expect(at('record:\n  sections: [result, re|').ctx).toMatchObject({ kind: 'value', path: ['record', 'sections', 1], prefix: 're' });
     expect(at('results:\n  values:\n    Approved: {tone: |').ctx).toMatchObject({ kind: 'value', path: ['results', 'values', 'Approved', 'tone'] });
+    // a list entry that is a flow map
+    expect(at('navigation:\n  parts:\n    - {title: Scope, sta|').ctx).toMatchObject({ kind: 'key', path: ['navigation', 'parts', 0], prefix: 'sta', flow: true });
+    expect(at('navigation:\n  parts:\n    - {title: A}\n    - {title: B, stages: [Sc|').ctx).toMatchObject({ kind: 'value', path: ['navigation', 'parts', 1, 'stages', 0], prefix: 'Sc' });
   });
   it('gives nothing inside a comment, and reads the whole key for help', () => {
     expect(at('model:   # the mo|').ctx).toBeNull();

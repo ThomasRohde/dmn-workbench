@@ -100,6 +100,18 @@ gateGuidance:
     check: Check that the design stores a copy of each delivered file.
     evidence: Bring the place of the archive and one stored sample.
 
+# The parts of the route outline. The designs are a loop: with "display: hub" the question that adds a
+# design shows the designs so far as cards, and asks before a changed answer removes later answers.
+navigation:
+  parts:
+    - {title: Scope, stages: [Scope]}
+    - {title: Handover, stages: [Handover]}
+    - {title: Requirements, stages: [Requirements]}
+    - title: Designs
+      stages: [Designs]
+      repeat: {display: hub}
+    - {title: Comparison, stages: [Comparison]}
+
 recoveryGuidance:
   check: Say what happens when a delivery fails, and who starts the report again.
   evidence: Bring the steps for a failed delivery and the name of the team that follows them.

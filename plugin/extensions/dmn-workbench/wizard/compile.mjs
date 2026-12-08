@@ -15805,7 +15805,18 @@ var da = {
   dateAtMost: "Datoen skal v\xE6re {value} eller tidligere.",
   answerTooLong: "Svaret er for langt. Brug h\xF8jst {count} tegn.",
   hintOrLater: "{value} eller senere",
-  hintOrEarlier: "{value} eller tidligere"
+  hintOrEarlier: "{value} eller tidligere",
+  hubAdded: "Tilf\xF8jet indtil nu",
+  hubAdd: "Tilf\xF8j en mere",
+  hubAddFirst: "Tilf\xF8j den f\xF8rste",
+  hubOneAnswer: "1 svar",
+  hubAnswers: "{count} svar",
+  hubChecks: "{met} af {total} kontroller opfyldt",
+  removesOne: "Denne \xE6ndring fjerner det senere svar.",
+  removesMany: "Denne \xE6ndring fjerner de {count} senere svar.",
+  removesItems: "Den fjerner ogs\xE5 {items}.",
+  removeGoOn: "\xC6ndr og fjern",
+  removeKeep: "Behold mine svar"
 };
 
 // ../wizard/src/words/de.ts
@@ -15952,7 +15963,18 @@ var de = {
   dateAtMost: "Das Datum muss {value} oder fr\xFCher sein.",
   answerTooLong: "Die Antwort ist zu lang. Verwenden Sie h\xF6chstens {count} Zeichen.",
   hintOrLater: "{value} oder sp\xE4ter",
-  hintOrEarlier: "{value} oder fr\xFCher"
+  hintOrEarlier: "{value} oder fr\xFCher",
+  hubAdded: "Bisher hinzugef\xFCgt",
+  hubAdd: "Noch eins hinzuf\xFCgen",
+  hubAddFirst: "Das erste hinzuf\xFCgen",
+  hubOneAnswer: "1 Antwort",
+  hubAnswers: "{count} Antworten",
+  hubChecks: "{met} von {total} Pr\xFCfungen erf\xFCllt",
+  removesOne: "Diese \xC4nderung entfernt die sp\xE4tere Antwort.",
+  removesMany: "Diese \xC4nderung entfernt die {count} sp\xE4teren Antworten.",
+  removesItems: "Sie entfernt auch {items}.",
+  removeGoOn: "\xC4ndern und entfernen",
+  removeKeep: "Meine Antworten behalten"
 };
 
 // ../wizard/src/words/nb.ts
@@ -16099,7 +16121,18 @@ var nb = {
   dateAtMost: "Datoen m\xE5 v\xE6re {value} eller tidligere.",
   answerTooLong: "Svaret er for langt. Bruk h\xF8yst {count} tegn.",
   hintOrLater: "{value} eller senere",
-  hintOrEarlier: "{value} eller tidligere"
+  hintOrEarlier: "{value} eller tidligere",
+  hubAdded: "Lagt til s\xE5 langt",
+  hubAdd: "Legg til en til",
+  hubAddFirst: "Legg til den f\xF8rste",
+  hubOneAnswer: "1 svar",
+  hubAnswers: "{count} svar",
+  hubChecks: "{met} av {total} kontroller oppfylt",
+  removesOne: "Denne endringen fjerner det senere svaret.",
+  removesMany: "Denne endringen fjerner de {count} senere svarene.",
+  removesItems: "Den fjerner ogs\xE5 {items}.",
+  removeGoOn: "Endre og fjern",
+  removeKeep: "Behold svarene mine"
 };
 
 // ../wizard/src/words/sv.ts
@@ -16246,7 +16279,18 @@ var sv = {
   dateAtMost: "Datumet m\xE5ste vara {value} eller tidigare.",
   answerTooLong: "Svaret \xE4r f\xF6r l\xE5ngt. Anv\xE4nd h\xF6gst {count} tecken.",
   hintOrLater: "{value} eller senare",
-  hintOrEarlier: "{value} eller tidigare"
+  hintOrEarlier: "{value} eller tidigare",
+  hubAdded: "Tillagt hittills",
+  hubAdd: "L\xE4gg till en till",
+  hubAddFirst: "L\xE4gg till den f\xF6rsta",
+  hubOneAnswer: "1 svar",
+  hubAnswers: "{count} svar",
+  hubChecks: "{met} av {total} kontroller uppfyllda",
+  removesOne: "Den h\xE4r \xE4ndringen tar bort det senare svaret.",
+  removesMany: "Den h\xE4r \xE4ndringen tar bort de {count} senare svaren.",
+  removesItems: "Den tar ocks\xE5 bort {items}.",
+  removeGoOn: "\xC4ndra och ta bort",
+  removeKeep: "Beh\xE5ll mina svar"
 };
 
 // ../wizard/src/words/index.ts
@@ -16255,6 +16299,7 @@ var WORD_LISTS = { da, sv, nb, de };
 // ../wizard/src/types.ts
 var TYPED_CONTROLS = ["number", "date", "text"];
 var isTypedControl = (control) => TYPED_CONTROLS.includes(control);
+var REPEAT_DISPLAYS = ["outline", "hub"];
 var RESULT_RESERVED_KEYS = ["reasons", "openItems", "designConditionsFrom", "gapsFrom", "whyFrom", "note"];
 function modeOf(sidecar) {
   if (!sidecar) return "form";
@@ -16405,7 +16450,18 @@ var DEFAULT_LABELS = {
   dateAtMost: "The date must be {value} or earlier.",
   answerTooLong: "The answer is too long. Use at most {count} characters.",
   hintOrLater: "{value} or later",
-  hintOrEarlier: "{value} or earlier"
+  hintOrEarlier: "{value} or earlier",
+  hubAdded: "Added so far",
+  hubAdd: "Add one more",
+  hubAddFirst: "Add the first one",
+  hubOneAnswer: "1 answer",
+  hubAnswers: "{count} answers",
+  hubChecks: "{met} of {total} checks met",
+  removesOne: "This change removes the later answer.",
+  removesMany: "This change removes the {count} later answers.",
+  removesItems: "It also removes {items}.",
+  removeGoOn: "Change and remove",
+  removeKeep: "Keep my answers"
 };
 var LABELS_THAT_CAN_BE_EMPTY = [
   "noChecks",
@@ -18020,7 +18076,9 @@ function guidedNavigation(d, questions, c) {
     repeats++;
     const repeat = c.map(part, "repeat", p);
     if (!repeat) return;
-    c.unknownKeys(repeat, ["title"], `${p}.repeat`);
+    c.unknownKeys(repeat, ["title", "display"], `${p}.repeat`);
+    const display = c.text(repeat, "display", `${p}.repeat`, false);
+    if (display !== void 0 && !REPEAT_DISPLAYS.includes(display)) c.error(`${p}.repeat.display`, `"${display}" is not a display of the designs. Use outline or hub.`);
     const itemTitle = c.text(repeat, "title", `${p}.repeat`, false);
     for (const [, name] of (itemTitle ?? "").matchAll(/\{([^{}\s]*)\}/g)) {
       if (name !== "kind" && name !== "id") c.warn(`${p}.repeat.title`, `"{${name}}" is not filled in: the title of a design can use only {kind} and {id}.`);
@@ -19029,6 +19087,17 @@ var BASE_CSS = (
 .wz-design-title { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--wz-navy-500); margin: 0; }
 .wz-blocked { font-size: 14px; line-height: 20px; color: var(--wz-danger); }
 .wz-design .wz-details { margin-top: auto; }
+.wz-hub { display: flex; flex-direction: column; gap: 12px; }
+.wz-hub .wz-h3 { margin-bottom: 0; }
+.wz-hub-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+.wz-hub-item { border: 1px solid var(--wz-n-200); border-radius: var(--wz-r-box); background: var(--wz-paper); padding: 12px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.wz-hub-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; width: 100%; }
+.wz-hub-title { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--wz-navy-500); margin: 0; }
+.wz-hub-facts { font-size: 13px; line-height: 18px; color: var(--wz-n-600); margin: 0; }
+.wz-hub .wz-actions { margin-top: 8px; }
+.wz-removal { background: var(--wz-warning-bg); color: var(--wz-warning-ink); border-left: 4px solid var(--wz-warning); font-weight: 400; display: flex; flex-direction: column; gap: 10px; }
+.wz-removal p { margin: 0; }
+.wz-removal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .wz-export { display: flex; flex-direction: column; gap: 10px; margin-top: -18px; }
 .wz-export-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .wz-export-status { font-size: 14px; line-height: 20px; color: var(--wz-success); font-weight: 500; min-height: 0; }

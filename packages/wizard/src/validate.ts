@@ -29,7 +29,7 @@ import { DENSITIES, LAYOUTS, MAX_CORNERS, SURFACES, THEME_MODES, accentProblem, 
 import { CHOICE_DISPLAYS, displayMisfit } from './choices';
 import { ICON_NAMES, isIconName } from './icons';
 import { imageNameProblem, isImageFile } from './images';
-import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, labelsOf, languageOf } from './types';
+import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, REPEAT_DISPLAYS, labelsOf, languageOf } from './types';
 import { SUBMIT_TIMEOUT_MAX_MS, SUBMIT_TIMEOUT_MIN_MS, isTargetOrigin, isTimeout } from './submit';
 
 /** Place of a path in the YAML text. */
@@ -798,7 +798,9 @@ function guidedNavigation(d: Obj, questions: Obj | undefined, c: Check) {
     repeats++;
     const repeat = c.map(part, 'repeat', p);
     if (!repeat) return;
-    c.unknownKeys(repeat, ['title'], `${p}.repeat`);
+    c.unknownKeys(repeat, ['title', 'display'], `${p}.repeat`);
+    const display = c.text(repeat, 'display', `${p}.repeat`, false);
+    if (display !== undefined && !(REPEAT_DISPLAYS as readonly string[]).includes(display)) c.error(`${p}.repeat.display`, `"${display}" is not a display of the designs. Use outline or hub.`);
     const itemTitle = c.text(repeat, 'title', `${p}.repeat`, false);
     for (const [, name] of (itemTitle ?? '').matchAll(/\{([^{}\s]*)\}/g)) {
       if (name !== 'kind' && name !== 'id') c.warn(`${p}.repeat.title`, `"{${name}}" is not filled in: the title of a design can use only {kind} and {id}.`);

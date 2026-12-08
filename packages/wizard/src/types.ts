@@ -123,6 +123,9 @@ export type TypedControl = (typeof TYPED_CONTROLS)[number];
 export const isTypedControl = (control: unknown): control is TypedControl => (TYPED_CONTROLS as readonly unknown[]).includes(control);
 /** The longest text answer, in characters. */
 export const MAX_TEXT_ANSWER = 2000;
+/** How the loop of the designs shows: `outline` (default: a group for each design in the outline) or `hub`. */
+export type RepeatDisplay = 'outline' | 'hub';
+export const REPEAT_DISPLAYS: readonly RepeatDisplay[] = ['outline', 'hub'];
 export type LabelsFrom = 'candidateKinds' | 'gateLabels' | 'candidates' | 'itemLabels';
 
 /**
@@ -389,8 +392,12 @@ export interface GuidedNavigation {
    * `model`: "About 9 questions left", from `progress.remaining` of the intake decision. `none`: nothing.
    */
   progress?: 'parts' | 'answers' | 'model' | 'none';
-  /** The parts of the outline, in order. Each stage of the questions is in exactly one part. */
-  parts?: { title: string; stages: string[]; repeat?: { title?: string } }[];
+  /**
+   * The parts of the outline, in order. Each stage of the questions is in exactly one part. `repeat` is for the part that adds the designs: `title` names each design,
+   * `display: hub` shows the question that adds a design as a hub: the designs so far as cards, the kinds as
+   * tiles to add one more, and a warning before a changed answer removes later answers.
+   */
+  parts?: { title: string; stages: string[]; repeat?: { title?: string; display?: RepeatDisplay } }[];
 }
 
 /** Keys of `results` that are not terminal actions. */
@@ -710,6 +717,17 @@ export const DEFAULT_LABELS = {
   answerTooLong: 'The answer is too long. Use at most {count} characters.',
   hintOrLater: '{value} or later',
   hintOrEarlier: '{value} or earlier',
+  hubAdded: 'Added so far',
+  hubAdd: 'Add one more',
+  hubAddFirst: 'Add the first one',
+  hubOneAnswer: '1 answer',
+  hubAnswers: '{count} answers',
+  hubChecks: '{met} of {total} checks met',
+  removesOne: 'This change removes the later answer.',
+  removesMany: 'This change removes the {count} later answers.',
+  removesItems: 'It also removes {items}.',
+  removeGoOn: 'Change and remove',
+  removeKeep: 'Keep my answers',
 } as const;
 
 export type Labels = Record<keyof typeof DEFAULT_LABELS, string>;

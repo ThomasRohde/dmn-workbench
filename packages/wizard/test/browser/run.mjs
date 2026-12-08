@@ -332,12 +332,16 @@ const noOverflow = async (page, width) => {
   assert.ok(w <= width, `the page is ${w}px wide at a ${width}px screen`);
 };
 
-/** Answers the current question with the keyboard only: Tab to the options, arrows to the option, Enter. */
+/** Answers the current question with the keyboard only: Tab to the options, arrows to the option, Enter. A button outside the list of options (the main button of a hub) is reached with Tab. */
 async function keyAnswer(page, optionId) {
   for (let i = 0; i < 40; i++) {
-    const at = await page.evaluate(() => document.activeElement?.closest('[data-option]')?.getAttribute('data-option') ?? null);
+    const { at, sameList } = await page.evaluate((id) => {
+      const option = document.activeElement?.closest('[data-option]');
+      const list = option?.closest('.wz-options');
+      return { at: option?.getAttribute('data-option') ?? null, sameList: !!list?.querySelector(`[data-option="${id}"]`) };
+    }, optionId);
     if (at === optionId) return page.keyboard.press('Enter');
-    await page.keyboard.press(at === null ? 'Tab' : 'ArrowDown');
+    await page.keyboard.press(at === null || !sameList ? 'Tab' : 'ArrowDown');
   }
   throw new Error(`The keyboard did not reach the option "${optionId}".`);
 }
@@ -422,6 +426,40 @@ try {
     assert.equal(await questionOf(page), 'delivery-design');
   });
 
+  await step('guided hub: the designs so far as cards, the kinds to add one more, and a warning before a change removes answers', async () => {
+    const hub = page.locator('.wz-hub');
+    assert.equal(await hub.getAttribute('data-hub'), 'Designs');
+    assert.deepEqual(await hub.locator('.wz-h3').allInnerTexts(), ['Added so far', 'Add one more']);
+    const card = hub.locator('[data-hub-item="c1"]');
+    assert.equal(await card.locator('.wz-hub-title').innerText(), 'File export (c1)');
+    assert.match(await card.locator('.wz-hub-facts').innerText(), /^6 answers · \d of \d checks met$/);
+    // the kinds of the model are cards to add one more; "No further designs" is the main button
+    assert.ok((await hub.locator('.wz-display-cards [data-option]').count()) >= 2);
+    assert.equal(await hub.locator('.wz-actions [data-option="done"]').getAttribute('class'), 'wz-btn wz-btn-primary');
+    await shot(page, 'guided-hub-1280');
+    // Change goes to the answer that added the design
+    await card.locator('[data-hub-change="c1"]').click();
+    assert.equal(await questionOf(page), 'delivery-design');
+    assert.deepEqual(await page.locator('.wz-hub .wz-h3').allInnerTexts(), ['Add the first one']);
+    assert.equal(await page.locator('.wz-hub .wz-option.is-before').getAttribute('data-option'), 'file');
+    // another kind would remove the later answers: the page asks first
+    await page.locator('.wz-hub [data-option="dashboard"]').click();
+    const warning = page.locator('.wz-removal');
+    assert.equal(await warning.innerText().then((t) => t.split('\n')[0]), 'This change removes the 5 later answers. It also removes File export (c1).');
+    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('wz-removal')), true);
+    await shot(page, 'guided-hub-warning-1280');
+    await warning.locator('[data-action="keep-later"]').click();
+    assert.equal(await page.locator('.wz-removal').count(), 0);
+    assert.equal(await questionOf(page), 'delivery-design');
+    // the same answer keeps the later answers: no question
+    await page.locator('.wz-hub [data-option="file"]').click();
+    assert.equal(await questionOf(page), 'report-checks');
+    await page.locator('[data-action="confirm"]').click();
+    for (let i = 0; i < 4; i++) await page.locator('[data-option="met"]').click();
+    assert.equal(await questionOf(page), 'delivery-design');
+    assert.equal(await page.locator('.wz-hub [data-hub-item]').count(), 1);
+  });
+
   await step('guided: second design, comparison lenses, and the result', async () => {
     for (const a of ['email', 'none', 'met', 'mitigated', 'met', 'done']) await keyAnswer(page, a);
     assert.equal(await questionOf(page), 'compare-designs');
@@ -495,6 +533,9 @@ try {
     await page.locator('.wz-route [data-line="0"] > button').click();
     assert.equal(await questionOf(page), 'schedule-needed');
     await page.locator('[data-option="no"]').click();
+    // with the hub, the page asks before a changed answer removes the later answers
+    assert.match(await page.locator('.wz-removal').innerText(), /^This change removes the 17 later answers\. It also removes File export \(c1\) and Email with the report attached \(c2\)\./);
+    await page.locator('[data-action="remove-later"]').click();
     assert.equal(await questionOf(page), 'report-audience');
     assert.equal(await page.locator('.wz-route [data-line]').count(), 1);
     assert.equal(await page.locator('.wz-option.is-before').count(), 0);
@@ -1770,6 +1811,15 @@ try {
     });
     await step('layout document: the result comes after the parts, and all parts are one line', async () => {
       for (let i = 0; i < 60 && !(await p.locator('.wz-result').count()); i++) {
+        // a changed answer asks first; the hub with a design goes on with its main button
+        if (await p.locator('.wz-removal').count()) {
+          await p.locator('[data-action="remove-later"]').click();
+          continue;
+        }
+        if (await p.locator('.wz-hub [data-hub-item]').count()) {
+          await p.locator('.wz-hub .wz-actions [data-option]').first().click();
+          continue;
+        }
         const option = p.locator('.wz-question button.wz-option').first();
         if (await option.count()) await option.click();
         else {

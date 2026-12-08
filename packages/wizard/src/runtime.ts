@@ -642,6 +642,20 @@ export class GuidedWizard {
     return { ok: true };
   }
 
+  /**
+   * The number of later answers that this answer would remove (rule 4): 0 when the answer is the same as
+   * before, when there are no later answers, or when the answer is not valid. Changes nothing.
+   */
+  removes(answer: unknown): number {
+    const step = this.current;
+    const q = step?.result.question;
+    const before = this.events[this.cursor];
+    if (!step || !q || !before) return 0;
+    const valid = validateAnswer(this.sidecar.questions[q.key], step.options, answer);
+    if (valid.answer === undefined || sameAnswer(before.answer, valid.answer)) return 0;
+    return this.events.length - this.cursor - 1;
+  }
+
   get canGoBack(): boolean {
     return this.cursor > 0;
   }

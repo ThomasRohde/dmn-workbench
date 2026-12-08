@@ -5,17 +5,17 @@
 import { append, disclosure, h, icon, uid } from './dom';
 import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blocks';
 import { exportActions } from './export-ui';
-import { fillWords, formatDate, formatNumber, numberInputText, readNumberText } from './format';
+import { fillWords, formatDate, formatNumber, numberInputText, readNumberText, sentenceList } from './format';
 import { pageTexts } from './glossary';
 import { routeButton } from './layout';
-import { routeOutline, type OutlineGroup, type OutlineLine, type OutlinePart, type OutlineState, type RouteOutline } from './outline';
+import { addsItem, routeOutline, type OutlineGroup, type OutlineLine, type OutlinePart, type OutlineState, type RouteOutline } from './outline';
 import { guidedRecord, recordFileName } from './record';
 import { checkTypedValue, isTypedAnswer, type GuidedWizard, type Option, type TypedProblem } from './runtime';
 import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
 import { layoutOf } from './theme';
 import { tip, tipWords } from './tip';
 import { MAX_TEXT_ANSWER, contractOf, labelsOf, presentationOf, type ChoiceDisplay, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
-import { gateStateLabel, questionView, resultView, type DesignView, type QuestionView, type TypedBox } from './view';
+import { answerTrail, designViews, gateStateLabel, questionView, resultView, type DesignView, type QuestionView, type TypedBox } from './view';
 
 const STATE_ICON: Record<GateState, string> = { met: 'check', mitigated: 'wrench', failed: 'cross', unknown: 'question', waiting: 'clock', skipped: 'dash' };
 const MARK_ICON: Partial<Record<OutlineState, string>> = { done: 'check', skipped: 'dash' };
@@ -57,6 +57,10 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const openParts = new Map<string, boolean>();
   const openGroups = new Map<string, boolean>();
   let notice: string | null = null;
+  /** A changed answer that would remove later answers: it waits for the user to say yes (only with a hub). */
+  let removal: { answer: unknown; count: number; items: string[] } | null = null;
+  /** The hub: a part of the outline with `repeat.display: hub`. With it, the page warns before a changed answer removes later answers. */
+  const hubPartDef = s.navigation?.parts?.find((p) => p.repeat?.display === 'hub') ?? null;
   let first = true;
   /** Boxes that the user ticked, or a list box choice, not confirmed yet: they stay when the page is drawn again for a new width. */
   let pending: { key: string; ids: string[] } | null = null;
@@ -64,6 +68,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const act = (fn: () => { ok: boolean; problem?: string } | boolean | void) => {
     notice = null;
     pending = null;
+    removal = null;
     const out = fn();
     if (out && typeof out === 'object' && !out.ok) {
       notice = out.problem ?? L.rejected;
@@ -80,9 +85,40 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     const rail = outline && style === 'outline' && layout === 'card' ? routeRail(outline) : null;
     const panel = page.classList.contains('wz-with-panel');
     root.replaceChildren(header(outline), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}${panel ? ' wz-wide' : ''}` }, rail, h('main', { class: 'wz-main' }, page)));
-    if (!first) root.querySelector<HTMLElement>(notice ? '.wz-alert' : '.wz-title')?.focus({ preventScroll: false });
+    if (!first) root.querySelector<HTMLElement>(notice || removal ? '.wz-alert' : '.wz-title')?.focus({ preventScroll: false });
     first = false;
   };
+
+  /**
+   * Gives an answer. With a hub, a changed answer that removes later answers first asks the user (rule 4 of the
+   * replay: a changed answer discards the later answers). The warning names the designs that go too.
+   */
+  const answerWith = (answer: unknown) => {
+    const count = hubPartDef ? wizard.removes(answer) : 0;
+    if (!count) return act(() => wizard.answer(answer));
+    const trail = answerTrail(wizard);
+    const at = wizard.cursor;
+    // the designs that the later answers added: they go with them
+    const added = new Map<string, string>();
+    for (const t of trail) if (t.index > at && t.candidateId && !trail.some((x) => x.index <= at && x.candidateId === t.candidateId)) added.set(t.candidateId, t.designLabel ?? t.candidateId);
+    notice = null;
+    removal = { answer, count, items: [...added.values()] };
+    draw();
+  };
+
+  /** The warning before a changed answer removes later answers, with its two buttons. */
+  const removalWarning = (r: { answer: unknown; count: number; items: string[] }) =>
+    h(
+      'div',
+      { class: 'wz-alert wz-removal', role: 'alert', tabindex: '-1', 'data-removes': String(r.count) },
+      h('p', null, r.count === 1 ? L.removesOne : fillWords(L.removesMany, { count: r.count }), r.items.length ? ` ${fillWords(L.removesItems, { items: sentenceList(r.items, L.and) })}` : ''),
+      h(
+        'div',
+        { class: 'wz-removal-actions' },
+        h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'remove-later', onClick: () => act(() => wizard.answer(r.answer)) }, L.removeGoOn),
+        h('button', { type: 'button', class: 'wz-btn', 'data-action': 'keep-later', onClick: () => { removal = null; draw(); } }, L.removeKeep),
+      ),
+    );
 
   // ---------------------------------------------------------------- header
 
@@ -118,6 +154,8 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     // The part of the route, and the design when the question is about one: "Designs · File export (c1)".
     // Or the number of answers so far, or what the model expects, or nothing (navigation.progress).
     const n = wizard.cursor;
+    // a question that adds a design, in the part with `repeat.display: hub`: the hub
+    const hub = hubOf(v, outline);
     const left = progress === 'model' ? step.result.progress?.remaining ?? null : null;
     const kicker =
       progress === 'none' ? ''
@@ -172,15 +210,16 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       // the model asks again, with the reason: "A claim needs a total of more than 0 EUR."
       v.reason && reasonNote(v.reason),
       notice && h('p', { class: 'wz-alert', role: 'alert', tabindex: '-1' }, notice),
+      removal && removalWarning(removal),
       // 3. The choices
-      v.typed ? typedChoice(v) : v.control === 'multiple-or-exclusive' ? multipleChoices(v) : singleChoices(v),
+      hub ? hubChoices(v, hub) : v.typed ? typedChoice(v) : v.control === 'multiple-or-exclusive' ? multipleChoices(v) : singleChoices(v),
       v.blocks.below.map((b) => textBlockNode(b, T, options.images)),
     ];
     const card = h('article', { class: 'wz-card wz-question', 'data-question': v.key, 'data-candidate': step.result.question!.candidateId, 'data-gate': step.result.question!.gateId });
     if (where === 'panel') {
       // The card keeps the question and the answers. The help is in a panel at the side.
       const more = detailsBody(v);
-      append(card, [h('div', { class: 'wz-card-body' }, head, answer, oneClick(v) ? footer() : null)]);
+      append(card, [h('div', { class: 'wz-card-body' }, head, answer, !hub && oneClick(v) ? footer() : null)]);
       const panel = h('aside', { class: 'wz-help-panel', 'aria-label': L.help }, help, more && h('section', { class: 'wz-panel-more' }, h('h3', { class: 'wz-h3' }, P.helpDisclosure), more));
       return h('div', { class: 'wz-with-panel' }, card, panel);
     }
@@ -194,7 +233,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         answer,
         // 4. Details and evidence
         layout === 'focus' ? details(v, help) : details(v),
-        oneClick(v) ? footer() : null,
+        !hub && oneClick(v) ? footer() : null,
       ),
     ]);
     return card;
@@ -250,7 +289,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const optionButton = (o: Option, before: boolean, display: ChoiceDisplay = 'list') => {
     const button = h(
       'button',
-      { type: 'button', class: `wz-option ${before ? 'is-before' : ''}`, 'data-option': o.id, 'aria-current': before ? 'true' : null, onClick: () => act(() => wizard.answer(o.id)) },
+      { type: 'button', class: `wz-option ${before ? 'is-before' : ''}`, 'data-option': o.id, 'aria-current': before ? 'true' : null, onClick: () => answerWith(o.id) },
       choiceIcon(o, display),
       choiceText(o, display),
       before && L.kept && (display === 'list' || display === 'cards') ? h('span', { class: 'wz-tag' }, L.kept) : null,
@@ -284,7 +323,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       pending = { key, ids: select.value ? [select.value] : [] };
       next.disabled = !select.value;
     });
-    next.addEventListener('click', () => select.value && act(() => wizard.answer(select.value)));
+    next.addEventListener('click', () => select.value && answerWith(select.value));
     return h('div', null, h('div', { class: 'wz-options wz-display-dropdown' }, select), footer(next));
   };
 
@@ -365,7 +404,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         input.focus();
         return;
       }
-      act(() => wizard.answer({ value: checked.value! }));
+      answerWith({ value: checked.value! });
     };
     input.addEventListener('input', () => {
       pending = { key, ids: [input.value] };
@@ -392,6 +431,51 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     );
   };
 
+  /** The part of the outline for the hub, when the question on the page adds a design and its part has `repeat.display: hub`. */
+  const hubOf = (v: QuestionView, outline: RouteOutline): OutlinePart | null => {
+    const def = s.questions[v.key];
+    if (!hubPartDef || v.control !== 'single' || !addsItem(def) || !hubPartDef.stages.includes(def.stage)) return null;
+    return outline.parts.find((p) => p.title === hubPartDef.title) ?? null;
+  };
+
+  /**
+   * The hub: the designs so far as cards (with their status, answers and checks, and Change), the options of the
+   * model as cards to add one more, and the other answers (for example "No further designs") as the main buttons.
+   */
+  const hubChoices = (v: QuestionView, part: OutlinePart) => {
+    const designs = designViews(wizard);
+    const groups = part.items.flatMap((i) => (i.kind === 'group' && i.group.state === 'done' ? [i.group] : []));
+    const answersText = (n: number) => (n === 1 ? L.hubOneAnswer : fillWords(L.hubAnswers, { count: n }));
+    const cards = groups.map((g) => {
+      const d = designs.find((x) => x.candidateId === g.id);
+      const first = g.lines.find((l) => l.index !== null)?.index ?? null;
+      const met = d ? d.gates.filter((x) => x.state === 'met').length : 0;
+      const facts = [answersText(g.answers), d?.gates.length ? fillWords(L.hubChecks, { met, total: d.gates.length }) : null].filter(Boolean).join(' · ');
+      return h(
+        'li',
+        { class: 'wz-hub-item', 'data-hub-item': g.id },
+        h('div', { class: 'wz-hub-head' }, h('h4', { class: 'wz-hub-title' }, g.label), d ? statusPill(d) : null),
+        h('p', { class: 'wz-hub-facts' }, facts),
+        first !== null ? h('button', { type: 'button', class: 'wz-link', 'data-hub-change': g.id, 'aria-label': `${L.change}: ${g.label}`, onClick: () => act(() => wizard.goTo(first)) }, L.change) : null,
+      );
+    });
+    const dynamic = v.options.filter((o) => o.source === 'dynamic');
+    const fixed = v.options.filter((o) => o.source !== 'dynamic');
+    const display: ChoiceDisplay = v.display === 'tiles' ? 'tiles' : 'cards';
+    const add = h('div', { class: `wz-options wz-display-${display}`, role: 'group', 'aria-label': groups.length ? L.hubAdd : L.hubAddFirst }, dynamic.map((o) => optionButton(o, v.previousAnswer === o.id, display)));
+    arrowKeys(add);
+    const buttons = fixed.map((o, i) =>
+      h('button', { type: 'button', class: `wz-btn${i === 0 ? ' wz-btn-primary' : ''}`, 'data-option': o.id, 'aria-current': v.previousAnswer === o.id ? 'true' : null, onClick: () => answerWith(o.id) }, o.label, i === 0 ? icon('chevron') : null),
+    );
+    return h(
+      'div',
+      { class: 'wz-hub', 'data-hub': part.title },
+      groups.length ? [h('h3', { class: 'wz-h3' }, L.hubAdded), h('ul', { class: 'wz-hub-items' }, cards)] : null,
+      dynamic.length ? [h('h3', { class: 'wz-h3' }, groups.length ? L.hubAdd : L.hubAddFirst), add] : null,
+      footer(...buttons),
+    );
+  };
+
   const multipleChoices = (v: QuestionView) => {
     const dynamic = v.options.filter((o) => o.source === 'dynamic');
     const fixed = v.options.filter((o) => o.source !== 'dynamic');
@@ -408,7 +492,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       const mark = v.display === 'chips' || v.display === 'tiles' ? h('span', { class: 'wz-choice-mark' }, icon('check', 14)) : null;
       return { input, row: withTip(h('label', { class: 'wz-option wz-option-check', 'data-option': o.id }, input, mark, choiceIcon(o, v.display), choiceText(o, v.display)), o) };
     });
-    confirm.addEventListener('click', () => act(() => wizard.answer(boxes.filter((b) => b.input.checked).map((b) => b.input.value))));
+    confirm.addEventListener('click', () => answerWith(boxes.filter((b) => b.input.checked).map((b) => b.input.value)));
     const list = h(
       'div',
       { class: 'wz-options' },
