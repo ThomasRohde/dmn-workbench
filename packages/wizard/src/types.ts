@@ -112,7 +112,15 @@ export interface EngineApi {
 // ------------------------------------------------------------------ guided sidecar
 
 export type Control = 'single' | 'multiple-or-exclusive';
-export type LabelsFrom = 'candidateKinds' | 'gateLabels' | 'candidates';
+export type LabelsFrom = 'candidateKinds' | 'gateLabels' | 'candidates' | 'itemLabels';
+
+/**
+ * What the intake decision returns. `review` (default): the contract of a design review, with
+ * `validation`, `placementApproval`, `candidateFindings` and the other review fields. `basic`: only
+ * `action`, `question` (with `key`, an optional loop `item` and `optionIds`) and `modelVersion`, and
+ * optional `progress` and `reason`. Any model can drive a guided wizard with `basic`.
+ */
+export type GuidedContract = 'review' | 'basic';
 export type GateState = 'met' | 'mitigated' | 'failed' | 'unknown' | 'waiting' | 'skipped';
 
 export type Bind =
@@ -120,7 +128,9 @@ export type Bind =
   | { op: 'setConstant'; field: string; value: unknown }
   | { op: 'addCandidate'; list: 'candidates'; fields: ['candidateId', 'kind'] }
   | { op: 'setCandidate'; field: string }
-  | { op: 'setCandidateMapValue'; field: string; keyFrom: 'question.gateId' };
+  | { op: 'setCandidateMapValue'; field: string; keyFrom: 'question.gateId' }
+  /** Contract `basic`: writes the answer into the map `field`, under the loop item of the question. */
+  | { op: 'setMapValue'; field: string; keyFrom: 'question.item' };
 
 /**
  * How the choices of a question or a field show. `list` (rows) is the default. `cards`: a grid of cards.
@@ -153,9 +163,12 @@ export interface QuestionDef {
   title: string;
   control: Control;
   bind: Bind;
-  why: Why;
-  source: string;
-  help: string;
+  /** Why the question matters. Optional: without it the page has no "why" section. */
+  why?: Why;
+  /** The reference for the question. Optional. */
+  source?: string;
+  /** The help text. Optional. */
+  help?: string;
   /** A "?" tip next to the title of the question. The small part of Markdown: bold, italic, lists, line breaks and links. */
   tip?: string;
   guidance?: { consider?: string[]; example?: string };
@@ -231,23 +244,29 @@ export interface GuidedSidecar {
     version: string;
     intakeDecision: string;
     intakeInput: string;
-    formalDecision: string;
+    /** What the intake decision returns: `review` (default) or `basic`. */
+    contract?: GuidedContract;
+    /** The decision that the wizard does not evaluate (the formal decision). Necessary with the contract `review`. */
+    formalDecision?: string;
     formalInputs?: string[];
   };
+  /** Only `title` is necessary. A text that is not there comes from the built-in words (see `presentationOf`). */
   presentation: {
     title: string;
-    intro: string;
-    disclaimer: string;
-    helpDisclosure: string;
-    whyTitle: string;
-    sourceLabel: string;
-    conditionsTitle: string;
-    back: string;
-    restart: string;
+    intro?: string;
+    disclaimer?: string;
+    helpDisclosure?: string;
+    whyTitle?: string;
+    sourceLabel?: string;
+    conditionsTitle?: string;
+    back?: string;
+    restart?: string;
     [descriptive: string]: unknown;
   };
   replay: { initial: Record<string, unknown>; [descriptive: string]: unknown };
   questions: Record<string, QuestionDef>;
+  /** Contract `basic`: the labels of the loop items (`question.item`) and of the options of the model (`labelsFrom: itemLabels`). */
+  itemLabels?: Record<string, string>;
   candidateKinds?: Record<string, string>;
   gateLabels?: Record<string, string>;
   gateGuidance?: Record<string, GateGuidance>;
@@ -654,6 +673,10 @@ export const DEFAULT_LABELS = {
   hintMoreThan: 'More than {value}',
   hintOrLess: '{value} or less',
   hintLessThan: 'Less than {value}',
+  whyTitle: 'Why we ask',
+  sourceLabel: 'Source',
+  helpDisclosure: 'More help',
+  conditionsTitle: 'Before you answer',
 } as const;
 
 export type Labels = Record<keyof typeof DEFAULT_LABELS, string>;
@@ -665,6 +688,44 @@ export type Labels = Record<keyof typeof DEFAULT_LABELS, string>;
 export const LABELS_THAT_CAN_BE_EMPTY: readonly (keyof typeof DEFAULT_LABELS)[] = [
   'noChecks', 'noAnswers', 'noPreferred', 'kept', 'selectHint', 'proposedNote', 'nextStep', 'reasons', 'openItems', 'designs', 'answers', 'moreCanFollow',
 ];
+
+/** The texts of `presentation` of a guided wizard, complete: a text that the sidecar does not give comes from the built-in words. */
+export interface GuidedPresentation {
+  title: string;
+  intro: string;
+  disclaimer: string;
+  helpDisclosure: string;
+  whyTitle: string;
+  sourceLabel: string;
+  conditionsTitle: string;
+  back: string;
+  restart: string;
+}
+
+/** The contract of the intake decision of a guided sidecar: `basic` or `review` (the default). */
+export const contractOf = (sidecar: GuidedSidecar): GuidedContract => (sidecar.model?.contract === 'basic' ? 'basic' : 'review');
+
+/**
+ * The texts of `presentation`, with the built-in words for the texts that the sidecar does not give.
+ * `intro` and `disclaimer` are empty then: the page leaves them out. For the words (whyTitle, back, ...) the
+ * order is the same as for every built-in word: the word list of the language, then `presentation`, then `labels`.
+ */
+export function presentationOf(sidecar: GuidedSidecar): GuidedPresentation {
+  const L = labelsOf(sidecar);
+  const p = (sidecar.presentation ?? {}) as Record<string, unknown>;
+  const text = (k: string) => (typeof p[k] === 'string' ? (p[k] as string) : '');
+  return {
+    title: text('title'),
+    intro: text('intro'),
+    disclaimer: text('disclaimer'),
+    helpDisclosure: L.helpDisclosure,
+    whyTitle: L.whyTitle,
+    sourceLabel: L.sourceLabel,
+    conditionsTitle: L.conditionsTitle,
+    back: L.back,
+    restart: L.restart,
+  };
+}
 
 /** The languages that have a word list, with their names. English is the default. */
 export const LANGUAGES: Record<string, string> = { en: 'English', da: 'Danish', sv: 'Swedish', nb: 'Norwegian', de: 'German' };
@@ -685,10 +746,13 @@ export function languageOf(sidecar: Sidecar | null | undefined): string {
  * The built-in words for a wizard. First the word list of the language, then the texts of `presentation`
  * for the main buttons, then `labels`: a label of the sidecar always wins.
  */
+/** Built-in words that `presentation` can give too. A word in `labels` wins over the text in `presentation`. */
+const PRESENTATION_WORDS = ['back', 'restart', 'next', 'showResult', 'start', 'helpDisclosure', 'whyTitle', 'sourceLabel', 'conditionsTitle'];
+
 export function labelsOf(sidecar: Sidecar | null | undefined): Labels {
   const out: Record<string, string> = { ...DEFAULT_LABELS, ...(WORD_LISTS[languageOf(sidecar)] ?? {}) };
   const p = (sidecar?.presentation ?? {}) as Record<string, unknown>;
-  for (const k of ['back', 'restart', 'next', 'showResult', 'start']) if (typeof p[k] === 'string' && p[k]) out[k] = p[k] as string;
+  for (const k of PRESENTATION_WORDS) if (typeof p[k] === 'string' && p[k]) out[k] = p[k] as string;
   const own = sidecar?.labels;
   const guided = modeOf(sidecar) === 'guided';
   if (own && typeof own === 'object') {

@@ -16,7 +16,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "examples": "node bin/build-wizard.mjs examples/example-report-delivery.wizard.yaml -o examples/out/example-report-delivery.html && node bin/build-wizard.mjs examples/loan-pre-approval.wizard.yaml -o examples/out/loan-pre-approval.html && node bin/build-wizard.mjs examples/fleet-insurance.wizard.yaml -o examples/out/fleet-insurance.html && node bin/build-wizard.mjs examples/fleet-insurance.dmn -o examples/out/fleet-insurance-no-sidecar.html",
+    "examples": "node bin/build-wizard.mjs examples/example-report-delivery.wizard.yaml -o examples/out/example-report-delivery.html && node bin/build-wizard.mjs examples/loan-pre-approval.wizard.yaml -o examples/out/loan-pre-approval.html && node bin/build-wizard.mjs examples/fleet-insurance.wizard.yaml -o examples/out/fleet-insurance.html && node bin/build-wizard.mjs examples/fleet-insurance.dmn -o examples/out/fleet-insurance-no-sidecar.html && node bin/build-wizard.mjs examples/travel-claim.wizard.yaml -o examples/out/travel-claim.html",
     "test": "vitest run",
     "test:browser": "node test/browser/run.mjs",
     "typecheck": "tsc --noEmit"

@@ -12,7 +12,7 @@
  */
 import { resolveBinding, type GuidedWizard } from './runtime';
 import { candidateLabel } from './runtime';
-import type { GateState, GuidedSidecar, QuestionDef } from './types';
+import { contractOf, type GateState, type GuidedSidecar, type QuestionDef } from './types';
 import { answerTrail, designViews, fillQuestionText, gateLabel, stagesOf, type TrailEntry } from './view';
 
 /**
@@ -71,7 +71,7 @@ export interface RouteOutline {
   here: { part: string; group: string | null } | null;
 }
 
-const ITEM_OPS = ['setCandidate', 'setCandidateMapValue'];
+const ITEM_OPS = ['setCandidate', 'setCandidateMapValue', 'setMapValue'];
 
 /** The operations a question can write with: its own binding and the bindings of its choices. */
 function opsOf(def: QuestionDef): string[] {
@@ -116,8 +116,19 @@ function addedItem(wizard: GuidedWizard, index: number): string | null {
   return after.find((c) => !known.has(c.candidateId))?.candidateId ?? null;
 }
 
+/**
+ * True when the loop items of the contract `basic` are groups in the outline: when more than one question
+ * writes an answer for an item. With one question for each item, each answer is a line of its own,
+ * with the label of the item and the answer.
+ */
+function itemGroups(sidecar: GuidedSidecar): boolean {
+  if (contractOf(sidecar) !== 'basic') return true;
+  return Object.values(sidecar.questions).filter((q) => opsOf(q).includes('setMapValue')).length > 1;
+}
+
 export function routeOutline(wizard: GuidedWizard): RouteOutline {
   const s = wizard.sidecar;
+  const groupsOn = itemGroups(s);
   const parts: OutlinePart[] = outlineParts(s).map((p) => ({ ...p, state: 'later', items: [], answers: 0, moreCanFollow: false }));
   const partOf = (stage: string) => parts.find((p) => p.stages.includes(stage)) ?? parts[0];
   const groups = new Map<string, OutlineGroup>();
@@ -153,7 +164,7 @@ export function routeOutline(wizard: GuidedWizard): RouteOutline {
     const line = lineOf(t);
     const added = resolveBinding(def, t.answer).bind.op === 'addCandidate' ? addedItem(wizard, t.index) : null;
     // A line about a design goes to the group of the design, in the part where the design was added.
-    const id = added ?? t.candidateId;
+    const id = groupsOn ? added ?? t.candidateId : null;
     if (id) {
       const known = groups.get(id);
       (known ?? group(part, id, wizard.steps[t.index + 1]?.input ?? {})).lines.push(line);
@@ -164,7 +175,7 @@ export function routeOutline(wizard: GuidedWizard): RouteOutline {
   let here: RouteOutline['here'] = null;
   if (question && step) {
     const def = s.questions[question.key];
-    const target = question.candidateId ? group(partOf(def.stage), question.candidateId, step.input) : null;
+    const target = question.candidateId && groupsOn ? group(partOf(def.stage), question.candidateId, step.input) : null;
     // A question about a design belongs to the part where the design is.
     const part = (target && parts.find((p) => p.items.some((it) => it.kind === 'group' && it.group === target))) || partOf(def.stage);
     if (!wizard.events[wizard.cursor]) {

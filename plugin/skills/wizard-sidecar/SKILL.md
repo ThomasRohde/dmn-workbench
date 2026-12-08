@@ -49,13 +49,27 @@ Do not edit the sidecar on disk while the workbench has the model open, and neve
 | Mode | For | Sidecar |
 |---|---|---|
 | `form` | Any model. One step for each input data element that the decision needs. The fields come from the data types. | Optional. Each key is optional. |
-| `guided` | A model with an intake decision that says which question comes next. | Necessary, with many necessary keys. |
+| `guided` | A model with an intake decision that says which question comes next. | Necessary. |
 
 Use **form** mode unless the model was made for guided mode (it has an intake decision, and the
 existing sidecar has `model.intakeDecision`). For guided mode, start from the existing sidecar and
-from the reference that `get_wizard_sidecar` returns: do not write one from memory. In a guided
-question, let `title` name the design and the check with `{design}` and `{check}`, for example
-`Can the {design} meet the check “{check}”?`: a loop then does not show the same title many times.
+from the reference that `get_wizard_sidecar` returns: do not write one from memory.
+
+A guided sidecar has a contract (`model.contract`): what the intake decision returns.
+
+- `basic`: for any model. The intake decision returns `action`, `question` (`key`, and the loop
+  `item` when the question is asked for each item of a list), `modelVersion`, and optional `progress`
+  (`{remaining: 3}`) and `reason` (a code of `results.reasons`). Only `presentation.title` is
+  necessary; `why`, `source` and `help` of a question are optional. A question for each item uses
+  `title: Do you have a receipt for {item}?`, `mapLabel: '{item}'` and
+  `bind: {op: setMapValue, field: receipts, keyFrom: question.item}`; `itemLabels` gives each item
+  its label. Example: `packages/wizard/examples/travel-claim.wizard.yaml`.
+- `review` (the default): a review of designs against checks, with `candidateKinds`, `gateLabels`,
+  `gateGuidance` and the design bindings. In a question, let `title` name the design and the check
+  with `{design}` and `{check}`, for example `Can the {design} meet the check “{check}”?`: a loop then
+  does not show the same title many times.
+
+For a new guided model, use `basic` unless the model reviews designs against checks.
 Use `navigation.parts` to give the parts of the route outline clear names (each stage in one part, each part its own title),
 and `repeat.title: '{kind}'` on the part that adds the designs when the IDs mean nothing to a user.
 

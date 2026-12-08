@@ -131,4 +131,8 @@ export const nb: Labels = {
   hintMoreThan: 'Mer enn {value}',
   hintOrLess: '{value} eller mindre',
   hintLessThan: 'Mindre enn {value}',
+  whyTitle: 'Hvorfor vi spør',
+  sourceLabel: 'Kilde',
+  helpDisclosure: 'Mer hjelp',
+  conditionsTitle: 'Før du svarer',
 };
