@@ -27,6 +27,56 @@ beforeAll(async () => {
 }, 60_000);
 
 /** Runs the decision script of a package folder with Node. */
+const fleetPath = here('../examples/fleet-insurance.dmn');
+const SERVICE_DMN = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="ds" name="Service pricing" namespace="https://example.org/dmn/ds">
+  <itemDefinition name="tCustomer">
+    <itemComponent name="name"><typeRef>string</typeRef></itemComponent>
+    <itemComponent name="years"><typeRef>number</typeRef></itemComponent>
+    <itemComponent name="tier"><typeRef>string</typeRef><allowedValues><text>"Gold","Silver"</text></allowedValues></itemComponent>
+  </itemDefinition>
+  <inputData id="in_amount" name="Amount"><variable name="Amount" typeRef="number"/></inputData>
+  <inputData id="in_rate" name="Rate"><variable name="Rate" typeRef="number"/></inputData>
+  <inputData id="in_customer" name="Customer"><variable name="Customer" typeRef="tCustomer"/></inputData>
+  <decision id="d_base" name="Base">
+    <question>What is the base amount?</question>
+    <variable name="Base" typeRef="number"/>
+    <informationRequirement id="ir1"><requiredInput href="#in_amount"/></informationRequirement>
+    <literalExpression><text>Amount * 2</text></literalExpression>
+  </decision>
+  <decision id="d_total" name="Total">
+    <variable name="Total" typeRef="number"/>
+    <informationRequirement id="ir2"><requiredDecision href="#d_base"/></informationRequirement>
+    <informationRequirement id="ir3"><requiredInput href="#in_rate"/></informationRequirement>
+    <literalExpression><text>Base * Rate</text></literalExpression>
+  </decision>
+  <decision id="d_discount" name="Discount">
+    <variable name="Discount" typeRef="number"/>
+    <informationRequirement id="ir4"><requiredInput href="#in_customer"/></informationRequirement>
+    <decisionTable id="dt1" hitPolicy="FIRST">
+      <input id="i1" label="Customer years"><inputExpression typeRef="number"><text>Customer.years</text></inputExpression></input>
+      <input id="i2" label="Tier"><inputExpression typeRef="string"><text>Customer.tier</text></inputExpression></input>
+      <output id="o1" name="Discount" typeRef="number"/>
+      <rule id="r1"><inputEntry><text>&gt; 5</text></inputEntry><inputEntry><text>"Gold"</text></inputEntry><outputEntry><text>0.2</text></outputEntry></rule>
+      <rule id="r2"><inputEntry><text>&gt; 5</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>0.1</text></outputEntry></rule>
+      <rule id="r3"><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>0</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_price" name="Price">
+    <question>What price does the customer pay?</question>
+    <variable name="Price" typeRef="number"/>
+    <informationRequirement id="ir5"><requiredDecision href="#d_total"/></informationRequirement>
+    <informationRequirement id="ir6"><requiredDecision href="#d_discount"/></informationRequirement>
+    <literalExpression><text>Total * (1 - Discount)</text></literalExpression>
+  </decision>
+  <decisionService id="ds_price" name="Price service">
+    <variable name="Price service"/>
+    <outputDecision href="#d_price"/>
+    <inputDecision href="#d_total"/>
+    <inputData href="#in_customer"/>
+  </decisionService>
+</definitions>
+`;
+
 function script(dir: string, skill: string, args: string[], input?: string) {
   const out = spawnSync(process.execPath, [join(dir, '.apm', 'skills', skill, 'scripts', 'decide.mjs'), ...args], { encoding: 'utf8', input });
   return { code: out.status, out: out.stdout, err: out.stderr, json: () => JSON.parse(out.stdout) };
@@ -278,7 +328,7 @@ describe('the decider', () => {
     expect(service.decisions.map((d) => d.name)).toEqual(['Next', 'Ask']);
     expect(service.decisions[0].inputs).toEqual([
       { name: 'other.Day', type: 'date', schema: expect.objectContaining({ type: 'string' }) },
-      { name: 'other.Base', type: 'other.tAmount', schema: { type: 'number', minimum: 0 } },
+      { name: 'other.Base', type: 'other.tAmount', schema: { type: 'number', minimum: 0 }, fromDecision: { name: 'other.Base', inputs: [] } },
     ]);
     const out = service.decide({ 'other.Day': '2026-12-09', 'other.Base': 1 }, { decision: 'Next' });
     expect(out).toMatchObject({ status: 'decided', result: { Out: 2027, 'other.Answer': 42 } });
@@ -370,6 +420,14 @@ describe('the APM package', () => {
     expect(script(dir, skill, ['decide', '{}']).code).toBe(4);
     expect(script(dir, skill, ['decide', '{"Request": ']).code).toBe(2);
     expect(script(dir, skill, ['decide', inputs, '--explain', 'some']).code).toBe(2);
+    // a wrong command line: exit code 2 and a message on standard error, never a stack trace
+    const none = script(dir, skill, []);
+    expect([none.code, none.out, none.err]).toEqual([2, '', expect.stringMatching(/^Give a command\.\n\nUsage:/)]);
+    expect(script(dir, skill, ['decide', inputs, '--explain', 'none', '--explain', 'full']).err).toMatch(/^Give --explain one time\./);
+    expect(script(dir, skill, ['decide', dir])).toMatchObject({ code: 2, err: expect.stringMatching(/are a folder/) });
+    expect(script(dir, skill, ['decide', '5']).err).toMatch(/^The inputs "5" are not a file, and not JSON text that starts with \{/);
+    writeFileSync(join(dir, 'five.json'), '5');
+    expect(script(dir, skill, ['decide', join(dir, 'five.json')])).toMatchObject({ code: 2, err: expect.stringMatching(/^The inputs must be a JSON object \(one case\) or a list of cases, not 5\./) });
     // the record: one line, with the hash of the model
     const manifest = JSON.parse(readFileSync(join(dir, '.apm/skills', skill, 'assets/manifest.json'), 'utf8'));
     const records = readFileSync(join(dir, 'records.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -561,6 +619,62 @@ describe('the command', () => {
     expect(script(out, 'loan', ['describe', 'Credit risk category']).json().example.name).toBe('The risk');
     expect(script(out, 'loan', ['describe', 'Pre-approval']).json().example.name).toBe('Only the pre-approval');
     expect(readFileSync(join(out, '.apm/skills/loan/SKILL.md'), 'utf8')).toMatch(/One file can have the inputs of all the decisions: a decision does not use an input that it does not need, and `problems` says so\./);
+  });
+
+  it('says how to get the value of an input decision of a service, and makes an example for it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apm-service-'));
+    writeFileSync(join(dir, 'pricing.dmn'), SERVICE_DMN);
+    writeFileSync(join(dir, 'pricing.tests.yaml'), ['cases:', '  - name: Gold customer', '    inputs:', '      Amount: 100', '      Rate: 1.5', '      Customer: { name: Ann, years: 7, tier: Gold }', '    expect: { Price: 240 }', ''].join('\n'));
+    const out = join(dir, 'pkg');
+    expect(await buildDecisionPackage({ dmnPath: join(dir, 'pricing.dmn'), outDir: out, decideJs })).toMatchObject({ ok: true, decisions: ['Price service'], tests: { failed: 0 } });
+    const info = script(out, 'pricing', ['describe', 'Price service']).json();
+    expect(info.inputs.find((i: { name: string }) => i.name === 'Total').fromDecision).toEqual({ name: 'Total', inputs: ['Amount', 'Rate'] });
+    // the test case gives Amount and Rate: the script makes Total from them
+    expect(info.example).toMatchObject({ name: 'Gold customer', inputs: { Customer: { name: 'Ann', years: 7, tier: 'Gold' }, Total: 300 }, note: expect.stringMatching(/"Total"/) });
+    expect(script(out, 'pricing', ['decide', JSON.stringify(info.example.inputs), '--explain', 'none']).json().result).toEqual({ Price: 240 });
+    // the inputs of the input decision, given to the service: the script says to make the decision first
+    const wrong = script(out, 'pricing', ['decide', JSON.stringify({ Customer: info.example.inputs.Customer, Amount: 100, Rate: 1.5 })]);
+    expect(wrong.code).toBe(4);
+    expect(wrong.json().needs).toMatchObject([{ name: 'Total', fromDecision: { name: 'Total' } }]);
+    expect(wrong.json().problems[0]).toMatch(/"Amount" is not a parameter of "Price service": it is not used\. It is an input of "Total": make that decision first with decide --decision "Total"/);
+    const skillMd = readFileSync(join(out, '.apm/skills/pricing/SKILL.md'), 'utf8');
+    expect(skillMd).toMatch(/"Total" is the value of the decision "Total": make it first with `--decision "Total"` \(inputs "Amount" and "Rate"\), or give the value that the user gives\./);
+    expect(skillMd).toMatch(/This model does not read the clock\./);
+  });
+
+  it('writes a SKILL.md and a README that fit the package: no tests, no inputs, the clock, the command that builds it again', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apm-texts-'));
+    const fleet = join(dir, 'fleet');
+    expect(await buildDecisionPackage({ dmnPath: fleetPath, outDir: fleet, tests: false, decideJs })).toMatchObject({ ok: true });
+    const skillMd = readFileSync(join(fleet, '.apm/skills/fleet-insurance/SKILL.md'), 'utf8');
+    expect(skillMd).not.toMatch(/`example\.inputs`/);
+    expect(skillMd).toMatch(/\*\*Excess options\*\* \(decision\)[^\n]*Inputs: none\./);
+    // a model that reads the clock
+    const clock = join(dir, 'clock.dmn');
+    writeFileSync(clock, readFileSync(loanPath, 'utf8').replace(/(<decision [^>]*name="Affordability"[\s\S]*?<text>)/, '$1today() >= date("2000-01-01") and '));
+    const clocked = await buildDecisionPackage({ dmnPath: clock, outDir: join(dir, 'clocked'), tests: false, decideJs });
+    expect(clocked.ok).toBe(true);
+    expect(readFileSync(join(dir, 'clocked/.apm/skills/clock/SKILL.md'), 'utf8')).toMatch(/This model reads the clock: without `--now` it uses the time of the call/);
+    const readme = readFileSync(join(fleet, 'README.md'), 'utf8');
+    expect(readme).toMatch(/in this folder, run `npx dmn-wizard build [^`]*fleet-insurance\.dmn --target apm --out \. --no-tests`/);
+    expect(readme).toMatch(/decide\.mjs decide inputs\.json --decision "Quote summary"/);
+    // a package with one decision: "the decision"
+    const loan = join(dir, 'loan');
+    await buildDecisionPackage({ dmnPath: loanPath, outDir: loan, tests: false, name: 'loan-check', decisions: ['Pre-approval'], decideJs });
+    const loanReadme = readFileSync(join(loan, 'README.md'), 'utf8');
+    expect(loanReadme).toMatch(/the decision "Pre-approval" of the DMN model/);
+    expect(loanReadme).toMatch(/--target apm --out \. --name loan-check --decision "Pre-approval" --no-tests`/);
+  });
+
+  it('removes the skill of the same model when the package gets another name, and keeps a skill of another model', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'apm-rename-')), 'pkg');
+    await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, decideJs });
+    await buildDecisionPackage({ dmnPath: fleetPath, outDir: dir, tests: false, name: 'fleet', decideJs });
+    const renamed = await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, name: 'loan-check', decideJs });
+    expect(renamed.problems).toEqual([expect.objectContaining({ severity: 'warning', path: 'name', message: expect.stringMatching(/The skill "loan-pre-approval" of the same model was removed/) })]);
+    expect(readdirSync(join(dir, '.apm/skills')).sort()).toEqual(['fleet', 'loan-check']);
+    expect(readdirSync(join(dir, '.apm/instructions')).sort()).toEqual(['fleet.instructions.md', 'loan-check.instructions.md']);
+    expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toMatch(/^name: loan-check$/m);
   });
 
   it('builds an APM package, and refuses options of the wizard', async () => {

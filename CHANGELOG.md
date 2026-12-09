@@ -6,6 +6,36 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.17.5] - 2026-12-09
+
+### Fixed
+
+These came from a last round of black box tests of the APM package: 17 models (the three examples, seven policy
+trials, the sample models and a new model with a decision service) built from the npm package, 1,255 expected
+values compared, 5,900 cases with a field left out, null, of a wrong type or unknown (no fault), the same output
+on each run, records, Node.js 18, 20 and 22, paths with spaces, APM CLI 0.40.0 install, update and audit of all 17
+packages, and two agents (Sonnet and Haiku) with `SKILL.md` alone.
+
+- **An input decision of a decision service.** For "Price service" (inputs "Customer" and "Total", where "Total"
+  is a decision), an agent with the amount and the rate gave the amount as "Total" and got a wrong price. Now the
+  input has `fromDecision` (the decision and its inputs) in `describe` and in `needs`, `SKILL.md` says to make
+  that decision first with `--decision "Total"`, `problems` says the same when a case gives "Amount" and "Rate"
+  to the service, and `describe` makes an example from a test case.
+- **A new `--name` left the old skill.** A build into an existing package with another `--name` kept the skill of
+  the old name, so the package had two skills for the same decisions. Now the build removes the skill of the same
+  model (with a warning) and writes the new name into `apm.yml`.
+- **The `README.md` of the package gives the right command.** The command to build again wrote the package next
+  to the model, not into the folder, and left out the options of the build (for example `--no-tests`, so the
+  build failed). It now has `--out .` and those options, `--decision` in the example for a skill with more than one
+  decision, and "the decision" for one.
+- **`SKILL.md`:** no `example.inputs` when the package has no test cases; "Inputs: none." for a decision with no
+  inputs (was "Inputs: ."); `problems` of a decided case are warnings to tell the user; it says if the model reads
+  the clock (`now()`, `today()`), so the agent knows when `--now` matters.
+- **The command line of `decide.mjs`.** An option given two times (`--decision a --decision b`) is refused (it
+  used the last one); a folder in place of the inputs file gave a stack trace; `5` or `null` as inputs said "not
+  JSON text"; no command printed the help on standard output. All are now exit code 2 with a clear message on
+  standard error.
+
 ## [1.17.4] - 2026-12-09
 
 ### Added

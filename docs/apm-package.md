@@ -59,8 +59,11 @@ README.md                                      for people
 ```
 
 The build owns the skill folder and the instructions file: it removes them and writes them again. It keeps
-`apm.yml` (it changes only the version or the description, when you give them) and a `README.md` that it did not
-write. The same model and the same options give the same bytes, so the hashes in `apm.lock.yaml` change only when
+`apm.yml` (it changes only the name, the version or the description, when you give them) and a `README.md` that it
+did not write. Since 1.17.5 a build with another `--name` removes the skill of the same model under its old name
+(with a warning), so that the package does not have two skills for the same decisions; a skill of another model
+in the same package stays. The `README.md` that the build writes has the command that builds the folder again,
+with `--out .` and the options that made it (`--name`, `--decision`, `--tests`, `--no-tests`, `--now`). The same model and the same options give the same bytes, so the hashes in `apm.lock.yaml` change only when
 the model changes.
 
 Put the folder in a Git repository (one package for each repository, or one folder for each package). Give a new
@@ -108,7 +111,13 @@ Before, the engine read such a field as null and could give another result with 
 `describe "<decision>"` gives `inputs` (each input with its JSON Schema), `inputSchema` (all inputs as one JSON
 Schema), `results`, and `example`: a test case that has a value for each input, as `name` and `inputs`. Since
 1.17.4 it is the first such case that expects a result of this decision, and else the first such case of the
-file. Give `example.inputs` to `decide`, not `example` itself.
+file. Give `example.inputs` to `decide`, not `example` itself. A package with no test cases has no example.
+
+A decision service with input decisions takes the value of each input decision as an input. Since 1.17.5 such an
+input has `fromDecision` (`name`, and the `inputs` of that decision): make that decision first with
+`decide --decision "<name>"`, or give the value that the user gives. Its `example` takes the inputs of a test
+case and makes the values of the input decisions from them (`note` says so). When a case gives the inputs of an
+input decision to the service, `problems` says to make that decision first.
 
 One file of inputs can serve all the decisions of a skill: a decision does not use an input that it does not need,
 and `problems` says so ("… is an input of the model, but … does not use it").
@@ -164,7 +173,7 @@ The exit code:
 |---|---|
 | `0` | Decided (all cases). For `check`: all test cases pass. |
 | `1` | An error in a case or in the model, or a test case fails. |
-| `2` | The command line or the input text is wrong. |
+| `2` | The command line or the input text is wrong: also an option given two times, a folder in place of a file, and JSON that is not an object or a list (since 1.17.5). |
 | `3` | A file of the package was changed after the build. The script decides nothing. |
 | `4` | Inputs are missing (and no case has an error). |
 

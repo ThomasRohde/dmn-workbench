@@ -33,6 +33,11 @@ export interface DecisionInputInfo {
   type?: string;
   description?: string;
   schema: JsonSchema;
+  /**
+   * A parameter of a decision service that is an input decision (since 1.17.5): the caller gives the value of
+   * that decision. `decide --decision "<name>"` makes it from `inputs`.
+   */
+  fromDecision?: { name: string; inputs: string[] };
 }
 
 export interface DecisionResultInfo {
@@ -270,14 +275,17 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
   /** The parameters of a decision service: its input data, then its input decisions (the order of the standard). */
   const parametersOf = (ds: DecisionService): DecisionInputInfo[] =>
     [...ds.inputData, ...ds.inputDecisions]
-      .map(elementOf)
-      .filter((found): found is NonNullable<typeof found> => !!found)
-      .map(({ el, name, importName }) => {
+      .map((ref) => ({ ref, found: elementOf(ref) }))
+      .filter((x): x is { ref: string; found: NonNullable<ReturnType<typeof elementOf>> } => !!x.found)
+      .map(({ ref, found: { el, name, importName } }) => {
         // a type of an imported model, as the main model names it: `other.tAmount`
         const typeRef = qualifiedType(el.variable.typeRef, importName);
         const type = typeName(engine, typeRef);
         const description = el.description?.trim() || (el.kind === 'decision' ? el.question?.trim() : undefined) || el.label?.trim() || undefined;
-        return { name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, typeRef) };
+        // an input decision: the value of a decision, that the caller gives or makes with that decision first
+        const node = el.kind === 'decision' ? resolveRef(ref, '') : undefined;
+        const fromDecision = node ? { name, inputs: inputsOf([node]).map((i) => i.name) } : undefined;
+        return { name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, typeRef), ...(fromDecision ? { fromDecision } : {}) };
       });
   const infoOf = (e: Decision | DecisionService): DecisionInfo => {
     const targets = targetsOf(e);
@@ -391,7 +399,13 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     const params = parametersOf(ds);
     const problems: string[] = [];
     const names = new Set(params.map((p) => p.name));
-    for (const key of Object.keys(inputs)) if (!names.has(key)) problems.push(`"${key}" is not a parameter of "${ds.name}": it is not used.${wrapHint(key, inputs)}`);
+    for (const key of Object.keys(inputs)) {
+      if (names.has(key)) continue;
+      // an input of an input decision: the caller makes that decision first
+      const via = params.filter((p) => p.fromDecision?.inputs.includes(key)).map((p) => p.fromDecision!.name);
+      const hint = via.length ? ` It is an input of ${via.map((v) => `"${v}"`).join(' and ')}: make ${via.length > 1 ? 'these decisions' : 'that decision'} first with decide --decision "${via[0]}", and give the result as the value of "${via[0]}".` : wrapHint(key, inputs);
+      problems.push(`"${key}" is not a parameter of "${ds.name}": it is not used.${hint}`);
+    }
     const missing = params.filter((p) => inputs[p.name] === undefined);
     for (const p of params) absentFields(p.schema, inputs[p.name], p.name, missing);
     if (missing.length && !options.allowMissing) return { decision: ds.name, status: 'needs-input', needs: missing, ...(problems.length ? { problems } : {}) };

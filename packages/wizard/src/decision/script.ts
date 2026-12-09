@@ -12,7 +12,7 @@
  * text, 3 a changed package file, 4 inputs are missing (see `needs`).
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENGINE_VERSION } from '@dmn-workbench/engine';
@@ -84,9 +84,10 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
     io.err(`${message}\n\n${SCRIPT_USAGE}`);
     return 2;
   };
-  if (argv.includes('-h') || argv.includes('--help') || argv[0] === 'help' || argv.length === 0) {
+  if (argv.length === 0) return usage('Give a command.');
+  if (argv.includes('-h') || argv.includes('--help') || argv[0] === 'help') {
     io.out(SCRIPT_USAGE);
-    return argv.length ? 0 : 2;
+    return 0;
   }
   const manifestPath = resolve(assets, 'manifest.json');
   if (!existsSync(manifestPath)) {
@@ -166,12 +167,30 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
     const names = info.inputs.map((i) => i.name);
     const results = info.results.map((r) => r.name);
     const full = (c: TestCaseLike) => names.every((n) => c.inputs && n in c.inputs);
-    const sample = all.find((c) => full(c) && results.some((r) => c.expect && r in c.expect)) ?? all.find(full);
-    io.out(json({
-      ...info,
-      inputSchema: decider.inputSchema(info.name),
-      ...(sample ? { example: { name: sample.name, inputs: Object.fromEntries(names.map((n) => [n, sample.inputs[n]])) } } : {}),
-    }));
+    const expects = (c: TestCaseLike) => results.some((r) => c.expect && r in c.expect);
+    const sample = all.find((c) => full(c) && expects(c)) ?? all.find(full);
+    let example: { name: string; inputs: Record<string, unknown>; note?: string } | undefined = sample
+      ? { name: sample.name, inputs: Object.fromEntries(names.map((n) => [n, sample.inputs[n]])) }
+      : undefined;
+    // A decision service with input decisions: a test case gives the inputs of those decisions, not their values.
+    // The script makes the values from the first test case that it can, as a caller would.
+    const made = info.inputs.filter((i) => i.fromDecision);
+    if (!example && made.length) {
+      const gives = (c: TestCaseLike) => info.inputs.every((i) => (i.fromDecision ? i.fromDecision.inputs : [i.name]).every((n) => c.inputs && n in c.inputs));
+      for (const c of [...all.filter(expects), ...all.filter((c) => !expects(c))].filter(gives)) {
+        const values: Record<string, unknown> = {};
+        for (const i of info.inputs) {
+          if (!i.fromDecision) { values[i.name] = c.inputs[i.name]; continue; }
+          const out = decider.decide(c.inputs, { decision: i.fromDecision.name, explain: 'none', ...(manifest.tests?.now ? { now: manifest.tests.now } : {}) });
+          if (out.status !== 'decided' || !out.result) break;
+          values[i.name] = out.result[i.fromDecision.name] ?? null;
+        }
+        if (Object.keys(values).length < info.inputs.length) continue;
+        example = { name: c.name, inputs: values, note: `The values of ${made.map((i) => `"${i.name}"`).join(', ')} come from decide --decision "<that decision>" with the inputs of this test case.` };
+        break;
+      }
+    }
+    io.out(json({ ...info, inputSchema: decider.inputSchema(info.name), ...(example ? { example } : {}) }));
     return 0;
   }
 
@@ -198,8 +217,14 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
   const options: DecideOptions = {};
   let source: string | undefined;
   let record: string | undefined;
+  const given = new Set<string>();
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
+    // an option given two times: the agent meant one of them, and the script does not guess which
+    if (a.startsWith('--')) {
+      if (given.has(a)) return usage(`Give ${a} one time.`);
+      given.add(a);
+    }
     const value = () => {
       const v = rest[++i];
       return v === undefined || /^--[a-z]/i.test(v) ? undefined : v;
@@ -225,11 +250,14 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
   let text: string;
   if (source === '-') text = io.stdin();
   else if (/^\s*[[{]/.test(source)) text = source;
-  else if (existsSync(source)) text = inputText(readFileSync(source));
-  else return usage(`The inputs "${source}" are not JSON text and not a file.`);
+  else if (existsSync(source)) {
+    if (statSync(source).isDirectory()) return usage(`The inputs "${source}" are a folder. Give a .json file, JSON text, or - for standard input.`);
+    text = inputText(readFileSync(source));
+  } else return usage(`The inputs "${source}" are not a file, and not JSON text that starts with { (one case) or [ (a list of cases).`);
   let parsed: unknown;
   try { parsed = JSON.parse(text.replace(/^\uFEFF/, '')); } catch (e) { return usage(`The inputs are not valid JSON: ${(e as Error).message}`); }
 
+  if (parsed === null || typeof parsed !== 'object') return usage(`The inputs must be a JSON object (one case) or a list of cases, not ${JSON.stringify(parsed)}.`);
   const many = Array.isArray(parsed);
   const list = many ? (parsed as unknown[]) : [parsed];
   // the record keeps the reason, also when the output has none

@@ -17,7 +17,7 @@
  * model and the same options give the same bytes, so the hashes in apm.lock.yaml change only when the model does.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
@@ -188,7 +188,16 @@ function skillDescription(decider: Decider): string {
   return cut(text.replace(/\s+/g, ' '), 1024);
 }
 
-function skillText(decider: Decider, skill: string, description: string, manifest: SkillManifest): string {
+/** The inputs of a decision in the list of SKILL.md, with the way to get the value of an input decision. */
+function inputsText(d: DecisionInfo): string {
+  if (!d.inputs.length) return 'Inputs: none.';
+  const made = d.inputs.filter((i) => i.fromDecision);
+  return `Inputs: ${quoted(d.inputs.map((i) => i.name))}.${made
+    .map((i) => ` "${i.name}" is the value of the decision "${i.fromDecision!.name}": make it first with \`--decision "${i.fromDecision!.name}"\`${i.fromDecision!.inputs.length ? ` (inputs ${quoted(i.fromDecision!.inputs)})` : ''}, or give the value that the user gives.`)
+    .join('')}`;
+}
+
+function skillText(decider: Decider, skill: string, description: string, manifest: SkillManifest, usesClock = false): string {
   const first = decider.decisions[0];
   const call = (d: DecisionInfo) => (decider.decisions.length > 1 ? ` --decision "${d.name}"` : '');
   const testsLine = manifest.tests ? `\`node scripts/decide.mjs check\` runs the ${manifest.tests.count} test cases that came with the model. All must pass.` : 'The package has no test cases.';
@@ -205,15 +214,15 @@ function skillText(decider: Decider, skill: string, description: string, manifes
     '',
     '## The decisions',
     '',
-    ...decider.decisions.map((d) => `- **${d.name}** (${d.kind})${d.question ? `: ${sentence(d.question)}` : d.description ? `: ${sentence(firstSentence(d.description))}` : '.'} Result: ${quoted(d.results.map((r) => r.name))}. Inputs: ${quoted(d.inputs.map((i) => i.name))}.`),
+    ...decider.decisions.map((d) => `- **${d.name}** (${d.kind})${d.question ? `: ${sentence(d.question)}` : d.description ? `: ${sentence(firstSentence(d.description))}` : '.'} Result: ${quoted(d.results.map((r) => r.name))}. ${inputsText(d)}`),
     '',
     '## How to make a decision',
     '',
-    `1. Get the form of the inputs: \`node scripts/decide.mjs describe "${first.name}"\`. It gives each input as JSON Schema, and an example: \`example.inputs\` is a full set of inputs from a test case. The output can be long: write it to a file and read the part that you need, or read [references/decisions.md](references/decisions.md).`,
+    `1. Get the form of the inputs: \`node scripts/decide.mjs describe "${first.name}"\`. It gives each input as JSON Schema${manifest.tests ? ', and an example when a test case fits: `example.inputs` is a full set of inputs from a test case' : ''}. The output can be long: write it to a file and read the part that you need, or read [references/decisions.md](references/decisions.md).`,
     `2. Write the inputs as JSON in a file, for example \`inputs.json\`: one object with a value for each input, by input name, at the top level (not inside \`"inputs"\`). Give each field of a structure too. Use the values of the schema exactly (for example the texts in \`enum\`). When an input or a field does not apply to the case, give \`null\`. Do not leave it out: a value that is not there is a missing value.${decider.decisions.length > 1 ? ' One file can have the inputs of all the decisions: a decision does not use an input that it does not need, and `problems` says so.' : ''}`,
     `3. Run \`node scripts/decide.mjs decide inputs.json${call(first)}\`. JSON text in place of the file name also works, and \`-\` reads standard input.`,
     '4. Read the JSON output:',
-    '   - `"status": "decided"`: `result` has the value of each result decision, and `why` has the rule that gave it and the notes of that rule. Give the result as the script gives it. Do not change it.',
+    '   - `"status": "decided"`: `result` has the value of each result decision, and `why` has the rule that gave it and the notes of that rule. Give the result as the script gives it. Do not change it. `problems` can have warnings, for example a table with no rule for a value that is null: tell the user about a warning that is about the case.',
     '   - `"status": "needs-input"`: `needs` lists the inputs and the fields that have no value, with their form (a field by its path, for example `Request.amount`). Ask the user for them or find them, then run again. Do not guess a value. `problems` can name a value that is wrong, or that the script did not use, for example a misspelled name: correct it too.',
     '   - `"status": "error"`: `problems` says what is wrong. Correct the inputs and run again. Do not give the `result` of an error to the user: the script read the wrong value as null, so the result can be wrong.',
     '',
@@ -225,7 +234,7 @@ function skillText(decider: Decider, skill: string, description: string, manifes
     '- `--explain full`: every step of the decision and every function call. `--explain none`: only the result.',
     '- A JSON list of cases (`[{...}, {...}]`) gives a list of results, one for each case.',
     '- `--record decisions.jsonl`: adds one line for each case to that file, with the inputs, the result, the reason, the package version and the SHA-256 of the model. Use it when the decision must be kept as a record.',
-    '- `--now 2026-12-09T10:00:00Z`: the time for `now()` and `today()` in the model, when a decision must be made again later with the same result.',
+    `- \`--now 2026-12-09T10:00:00Z\`: the time for \`now()\` and \`today()\` in the model, when a decision must be made again later with the same result.${usesClock ? ' This model reads the clock: without `--now` it uses the time of the call. Give `--now` when the user names the day of the decision.' : ' This model does not read the clock.'}`,
     '- `--allow-missing`: decide also when inputs are missing (they are read as null). Use it only when the user says so.',
     '',
     '## Rules',
@@ -258,12 +267,14 @@ function instructionsText(decider: Decider, skill: string): string {
   ].join('\n');
 }
 
-function readmeText(decider: Decider, name: string, version: string, skill: string, dmnFile: string): string {
+function readmeText(decider: Decider, name: string, version: string, skill: string, dmnFile: string, rebuild: string): string {
+  const names = decider.decisions.map((d) => d.name);
+  const call = names.length > 1 ? ` --decision "${names[0]}"` : '';
   return [
     MARK,
     `# ${name}`,
     '',
-    `An APM package with the skill "${skill}": the decisions ${quoted(decider.decisions.map((d) => d.name))} of the DMN model "${decider.model.name}", as a script that an agent runs. Version ${version}.`,
+    `An APM package with the skill "${skill}": the ${names.length === 1 ? 'decision' : 'decisions'} ${quoted(names)} of the DMN model "${decider.model.name}", as a script that an agent runs. Version ${version}.`,
     '',
     '## Install',
     '',
@@ -280,13 +291,13 @@ function readmeText(decider: Decider, name: string, version: string, skill: stri
     '',
     '```',
     `node .apm/skills/${skill}/scripts/decide.mjs describe`,
-    `node .apm/skills/${skill}/scripts/decide.mjs decide inputs.json`,
+    `node .apm/skills/${skill}/scripts/decide.mjs decide inputs.json${call}`,
     `node .apm/skills/${skill}/scripts/decide.mjs check`,
     '```',
     '',
     '## Change the decision',
     '',
-    `Change the model (${dmnFile}) in DMN Workbench, then build this folder again with \`npx dmn-wizard build ${dmnFile} --target apm\`. Do not change the files in \`.apm/\` by hand: the script refuses a model file whose SHA-256 is not the one in \`assets/manifest.json\`. Give a new version in \`apm.yml\` (or with \`--package-version\`) for each change.`,
+    `Change the model (${dmnFile}) in DMN Workbench, then build this folder again: in this folder, run \`${rebuild}\`. Do not change the files in \`.apm/\` by hand: the script refuses a model file whose SHA-256 is not the one in \`assets/manifest.json\`. Give a new version in \`apm.yml\` (or with \`--package-version\`) for each change.`,
     '',
   ].join('\n');
 }
@@ -346,6 +357,9 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
   const decider = made.decider;
   const problems: Problem[] = [];
 
+  // a model that reads the clock gives other results on another day
+  const usesClock = [dmnXml, ...imports.map((i) => i.text)].some((t) => /\b(now|today)\s*\(/.test(t));
+
   // the test cases: all must pass, or there is no package
   let cases: TestCaseLike[] = [];
   let tests: DecisionPackageResult['tests'];
@@ -360,8 +374,7 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
     cases = read.cases;
     now ??= read.now;
     // a model that reads the clock gives other results later: with no test time, `check` can fail one day
-    const texts = [dmnXml, ...imports.map((i) => i.text)];
-    if (!now && cases.length && texts.some((t) => /\b(now|today)\s*\(/.test(t)))
+    if (!now && cases.length && usesClock)
       problems.push({ severity: 'warning', path: 'now', message: 'The model uses now() or today(), and the test file has no "now". The tests ran with the time of the build, and the package does not keep that time, so "decide.mjs check" can give another result later. Put "now: <time>" at the top of the test file, or build with --now.' });
     const outcome = decider.check(cases, now);
     tests = { total: outcome.total, passed: outcome.passed, failed: outcome.failed };
@@ -425,11 +438,23 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
   const header = `#!/usr/bin/env node\n// The decision script of the skill "${skill}" (package ${name} ${version}), written by dmn-wizard ${WIZARD_VERSION}.\n// It holds the DMN engine of DMN Workbench (MIT licence, https://github.com/ThomasRohde/dmn-workbench). Do not change it: build the package again.\n`;
   put('scripts/decide.mjs', header + visibleScript(decideJs.replace(/^#!.*\n/, '')));
   const description = skillDescription(decider);
-  put('SKILL.md', skillText(decider, skill, description, manifest));
+  put('SKILL.md', skillText(decider, skill, description, manifest, usesClock));
   put('references/decisions.md', referenceText(decider, skill));
 
   // write: the skill folder and the instructions file are of the build; apm.yml and README.md are kept
   rmSync(skillDir, { recursive: true, force: true });
+  // A skill of the same model under another name: the package was built before with another --name. It would
+  // stay as a second skill that makes the same decisions. A skill of another model stays.
+  const skillsDir = resolve(outDir, '.apm', 'skills');
+  for (const other of existsSync(skillsDir) ? readdirSync(skillsDir) : []) {
+    if (other === skill) continue;
+    let old: Partial<SkillManifest> | undefined;
+    try { old = JSON.parse(readFileSync(resolve(skillsDir, other, 'assets', 'manifest.json'), 'utf8')) as Partial<SkillManifest>; } catch { continue; }
+    if (old?.format !== 'dmn-decision-skill' || old.model?.namespace !== decider.model.namespace) continue;
+    rmSync(resolve(skillsDir, other), { recursive: true, force: true });
+    rmSync(resolve(outDir, '.apm', 'instructions', `${other}.instructions.md`), { force: true });
+    problems.push({ severity: 'warning', path: 'name', message: `The skill "${other}" of the same model was removed: the skill of this model is now "${skill}".` });
+  }
   const files: DecisionPackageFile[] = [];
   const write = (path: string, text: string) => {
     mkdirSync(dirname(path), { recursive: true });
@@ -440,14 +465,27 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
   write(resolve(outDir, '.apm', 'instructions', `${skill}.instructions.md`), instructionsText(decider, skill));
   const summary = cut(input.description ?? (decider.model.description?.trim() ? firstSentence(decider.model.description) : `The decisions of the DMN model "${decider.model.name}" as a skill with a script.`), 300);
   if (keptYml === undefined) write(apmYml, `name: ${name}\nversion: ${version}\ndescription: ${yamlText(summary)}\n`);
-  else if (input.version !== undefined || input.description !== undefined) {
+  else if (input.name !== undefined || input.version !== undefined || input.description !== undefined) {
     const doc = YAML.parseDocument(keptYml);
+    if (input.name !== undefined) doc.set('name', name);
     if (input.version !== undefined) doc.set('version', version);
     if (input.description !== undefined) doc.set('description', summary);
     write(apmYml, doc.toString());
   }
   const readme = resolve(outDir, 'README.md');
-  if (!existsSync(readme) || readFileSync(readme, 'utf8').startsWith(MARK)) write(readme, readmeText(decider, name, version, skill, relative(outDir, dmnPath).split('\\').join('/') || basename(dmnPath)));
+  // the command that builds this folder again, from this folder, with the options that made it
+  const rel = (path: string) => relative(outDir, path).split('\\').join('/') || basename(path);
+  const arg = (text: string) => (/^[\w./@:-]+$/.test(text) ? text : `"${text}"`);
+  const rebuild = [
+    'npx dmn-wizard build',
+    arg(rel(dmnPath)),
+    '--target apm --out .',
+    ...(input.name !== undefined && input.name !== packageNameFor(dmnPath) ? [`--name ${name}`] : []),
+    ...(input.decisions ?? []).map((d) => `--decision "${d}"`),
+    ...(input.tests === false ? ['--no-tests'] : input.tests !== undefined ? [`--tests ${arg(rel(resolve(input.tests)))}`] : []),
+    ...(input.now ? [`--now ${input.now}`] : []),
+  ].join(' ');
+  if (!existsSync(readme) || readFileSync(readme, 'utf8').startsWith(MARK)) write(readme, readmeText(decider, name, version, skill, rel(dmnPath), rebuild));
   else problems.push({ severity: 'warning', path: 'README.md', message: 'README.md was kept: it was not written by dmn-wizard.' });
 
   return { ok: true, problems, outDir, name, version, files, decisions: manifest.decisions, ...(tests ? { tests } : {}) };
