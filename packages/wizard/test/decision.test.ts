@@ -167,6 +167,37 @@ describe('the decider', () => {
     expect(service.decide({ A: 1, Base: 4, C: 2 }, { explain: 'none' }).problems).toEqual(['"C" is not a parameter of "Add": it is not used.']);
   });
 
+  it('reads typed values for a decision service, such as a date, from JSON', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Dates" namespace="urn:dates">
+      <inputData id="in_day" name="Day"><variable name="Day" typeRef="date"/></inputData>
+      <decision id="d_base" name="Base"><variable name="Base" typeRef="number"/></decision>
+      <decision id="d_year" name="Year"><variable name="Year" typeRef="number"/>
+        <informationRequirement><requiredInput href="#in_day"/></informationRequirement>
+        <informationRequirement><requiredDecision href="#d_base"/></informationRequirement>
+        <literalExpression><text>Day.year + Base</text></literalExpression></decision>
+      <decisionService id="ds" name="Next year"><variable name="Next year"/>
+        <outputDecision href="#d_year"/><inputDecision href="#d_base"/><inputData href="#in_day"/></decisionService>
+    </definitions>`;
+    const service = createDecider({ dmnXml: xml }).decider!;
+    const out = service.decide({ Day: '2026-12-09', Base: 1 });
+    expect(out).toMatchObject({ status: 'decided', result: { Year: 2027 } });
+    expect(out.problems).toBeUndefined();
+    expect(service.decide({ Day: 'soon', Base: 1 }).status).not.toBe('decided');
+  });
+
+  it('gives the decisions of an imported model in the reasons', () => {
+    const quote = createDecider({ dmnXml: example('quote-with-rates.dmn'), imports: [example('rates.dmn')] }).decider!;
+    const inputs = { Order: { amount: 100, express: false }, 'rates.Customer': { name: 'Bo', region: 'North', 'loyalty years': 1 } };
+    const brief = quote.decide(inputs, { decision: 'Price' });
+    expect(brief.why?.join(' ')).toMatch(/rates\.Base rate is 0\.05/);
+    const full = quote.decide(inputs, { decision: 'Price', explain: 'full' });
+    const rate = full.trace?.decisions.find((t) => t.decision === 'rates.Base rate');
+    expect(rate).toBeDefined();
+    expect(rate).toMatchObject({ value: 0.05, rules: [1] });
+    expect(rate?.notes?.join(' ')).toMatch(/Short routes/);
+    expect(full.trace?.decisions.map((t) => t.decision)).toEqual(expect.arrayContaining(['Price', 'Discount', 'rates.Base rate']));
+  });
+
   it('runs test cases with the rule of the workbench', () => {
     const out = loan.check(loanCases());
     expect(out).toMatchObject({ total: 8, passed: 7, failed: 1 });

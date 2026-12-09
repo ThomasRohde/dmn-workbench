@@ -245,27 +245,47 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     return engineModule.createEngine(model, { imports, now: time });
   };
 
-  /** The decisions under the targets, from the targets down, each one time. */
-  const closure = (targets: Decision[]): Decision[] => {
-    const out: Decision[] = [];
+  /**
+   * A decision in the graph: one of the model, or one of an imported model. `key` is the key of its result in
+   * an evaluation: its id, or `namespace#id` for a decision of an imported model.
+   */
+  interface Node { d: Decision; key: string; ns: string }
+  const modelOf = (ns: string): DmnModel | undefined => (ns === '' ? model : imports[ns]);
+  const nodeOf = (d: Decision): Node => ({ d, key: d.id, ns: '' });
+  /** The decision that a requirement in the model `fromNs` points to: an id of that model, or `namespace#id`. */
+  const resolveRef = (ref: string, fromNs: string): Node | undefined => {
+    const local = modelOf(fromNs)?.drgElements.find((e) => e.id === ref);
+    if (local) return local.kind === 'decision' ? { d: local, ns: fromNs, key: fromNs ? `${fromNs}#${ref}` : ref } : undefined;
+    const at = ref.lastIndexOf('#');
+    if (at < 0) return undefined;
+    const ns = ref.slice(0, at) === model.namespace ? '' : ref.slice(0, at);
+    const id = ref.slice(at + 1);
+    const e = modelOf(ns)?.drgElements.find((x) => x.id === id);
+    return e?.kind === 'decision' ? { d: e, ns, key: ns ? `${ns}#${id}` : id } : undefined;
+  };
+  /** The decisions under the targets, from the targets down, each one time, also those of imported models. */
+  const closure = (targets: Decision[]): Node[] => {
+    const out: Node[] = [];
     const seen = new Set<string>();
-    const queue = [...targets];
-    for (let d = queue.shift(); d; d = queue.shift()) {
-      if (seen.has(d.id)) continue;
-      seen.add(d.id);
-      out.push(d);
-      for (const r of d.informationRequirements) {
-        const next = r.requiredDecision ? byId.get(r.requiredDecision) : undefined;
-        if (next?.kind === 'decision') queue.push(next);
+    const queue = targets.map(nodeOf);
+    for (let n = queue.shift(); n; n = queue.shift()) {
+      if (seen.has(n.key)) continue;
+      seen.add(n.key);
+      out.push(n);
+      for (const r of n.d.informationRequirements) {
+        const next = r.requiredDecision ? resolveRef(r.requiredDecision, n.ns) : undefined;
+        if (next) queue.push(next);
       }
     }
     return out;
   };
-  const stepOf = (d: Decision, evaluation: EvaluationResult): TraceStep | undefined => {
-    const r = evaluation.decisions[d.id];
+  /** The name of a decision in a reason: `rates.Base rate` for a decision of an imported model. */
+  const labelOf = (n: Node, evaluation: EvaluationResult) => evaluation.decisions[n.key]?.qualifiedName ?? n.d.name;
+  const stepOf = (n: Node, evaluation: EvaluationResult): TraceStep | undefined => {
+    const r = evaluation.decisions[n.key];
     if (!r) return undefined;
-    const expr = d.expression;
-    const step: TraceStep = { decision: d.name, value: r.json ?? null, logic: expr?.kind === 'decisionTable' ? 'decision table' : expr?.kind === 'literal' ? 'FEEL' : expr?.kind ?? 'none' };
+    const expr = n.d.expression;
+    const step: TraceStep = { decision: labelOf(n, evaluation), value: r.json ?? null, logic: expr?.kind === 'decisionTable' ? 'decision table' : expr?.kind === 'literal' ? 'FEEL' : expr?.kind ?? 'none' };
     if (expr?.kind === 'decisionTable' && r.table) {
       step.why = whyText(expr, r.table, r.value, show);
       const rules = r.table.selectedRules.length ? r.table.selectedRules : r.table.matchedRules;
@@ -277,12 +297,12 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     return step;
   };
   /** One reason line: the value, the rule that gave it and the notes of that rule (or the FEEL text). */
-  const reasonLine = (d: Decision, evaluation: EvaluationResult, withFeel: boolean): string | undefined => {
-    const step = stepOf(d, evaluation);
+  const reasonLine = (n: Node, evaluation: EvaluationResult): string | undefined => {
+    const step = stepOf(n, evaluation);
     if (!step) return undefined;
     const notes = step.notes?.length ? ` Notes: ${step.notes.join(' | ')}` : '';
-    const logic = step.logic === 'decision table' ? step.why ?? '' : withFeel && step.why ? (step.why.length > 200 ? step.why.slice(0, 199) + '…' : step.why) : '';
-    return `${d.name} is ${show(evaluation.decisions[d.id].value, 200)}. ${logic}${notes}`.trim();
+    const logic = step.logic === 'decision table' ? step.why ?? '' : step.why ? (step.why.length > 200 ? step.why.slice(0, 199) + '…' : step.why) : '';
+    return `${step.decision} is ${show(evaluation.decisions[n.key].value, 200)}. ${logic}${notes}`.trim();
   };
   /**
    * The short reason: for each result decision, its value, the rule that gave it and the notes of that rule. A
@@ -291,14 +311,14 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
   const briefWhy = (targets: Decision[], evaluation: EvaluationResult): string[] => {
     const lines: string[] = [];
     const seen = new Set<string>();
-    const add = (line: string | undefined, id: string) => { if (line && !seen.has(id)) { seen.add(id); lines.push(line); } };
-    for (const d of targets) add(reasonLine(d, evaluation, true), d.id);
+    const add = (n: Node | undefined) => {
+      const line = n && !seen.has(n.key) ? reasonLine(n, evaluation) : undefined;
+      if (n && line) { seen.add(n.key); lines.push(line); }
+    };
+    for (const d of targets) add(nodeOf(d));
     for (const d of targets) {
       if (d.expression?.kind === 'decisionTable') continue;
-      for (const r of d.informationRequirements) {
-        const next = r.requiredDecision ? byId.get(r.requiredDecision) : undefined;
-        if (next?.kind === 'decision') add(reasonLine(next, evaluation, true), next.id);
-      }
+      for (const r of d.informationRequirements) if (r.requiredDecision) add(resolveRef(r.requiredDecision, ''));
     }
     return lines;
   };
