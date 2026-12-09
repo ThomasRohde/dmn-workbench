@@ -47,7 +47,8 @@ export interface DecisionPackageInput {
   tests?: string | false;
   /**
    * The time for `now()` and `today()` in the test cases, as ISO text. Default: `now` of the test file, else the
-   * time of the build. The package keeps it, so that `decide.mjs check` runs the cases with the same time.
+   * time of the build. The package keeps a time that is given, so that `decide.mjs check` runs the cases with the
+   * same time. It does not keep the time of the build: then each build would give other bytes.
    */
   now?: string;
   /** The decisions that the skill offers, by name. Default: the decision services, else the top decisions. */
@@ -355,6 +356,10 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
     if (read.error) return fail(read.error, 'tests');
     cases = read.cases;
     now ??= read.now;
+    // a model that reads the clock gives other results later: with no test time, `check` can fail one day
+    const texts = [dmnXml, ...imports.map((i) => i.text)];
+    if (!now && cases.length && texts.some((t) => /\b(now|today)\s*\(/.test(t)))
+      problems.push({ severity: 'warning', path: 'now', message: 'The model uses now() or today(), and the test file has no "now". The tests ran with the time of the build, and the package does not keep that time, so "decide.mjs check" can give another result later. Put "now: <time>" at the top of the test file, or build with --now.' });
     const outcome = decider.check(cases, now);
     tests = { total: outcome.total, passed: outcome.passed, failed: outcome.failed };
     if (outcome.failed) {

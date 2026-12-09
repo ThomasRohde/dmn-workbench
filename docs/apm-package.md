@@ -34,7 +34,7 @@ decisions that its tests say are wrong.
 | `--decision <name>` | A decision or a decision service that the skill offers. Give it again for more. | The decision services of the model; a model without one offers its top decisions (the decisions that no other decision needs) |
 | `--tests <file>` | The test cases. All must pass. | `<name>.tests.yaml` next to the model, when it exists |
 | `--no-tests` | No test cases in the package. | |
-| `--now <time>` | Since 1.17.1. The time for `now()` and `today()` in the test cases, as ISO text. The package keeps it, so `decide.mjs check` runs the cases with the same time. Decisions do not use it. | `now` of the test file ([tests-file.md](tests-file.md)), else the time of the build |
+| `--now <time>` | Since 1.17.1. The time for `now()` and `today()` in the test cases, as ISO text. The package keeps it, so `decide.mjs check` runs the cases with the same time. Decisions do not use it. | `now` of the test file ([tests-file.md](tests-file.md)), else the time of the build (not kept: see below) |
 | `--json` | Print the result as JSON: `ok`, `target`, `problems`, `outDir`, `name`, `packageVersion`, `decisions`, `files`, `tests`. | |
 
 The input can also be a sidecar (`<name>.wizard.yaml`): the package then uses the model that the sidecar names.
@@ -109,6 +109,9 @@ input). A case is an object with a value for each input, by the name of the inpu
 
 `check` runs the test cases with the time that the build used for them (the `now` of the test file or of
 `--now`), so it gives the result of the build gate again. `check --now <time>` runs them with another time.
+Without such a time, the build and `check` use the time of the run. The package does not keep the time of the
+build: then the same model would give other bytes (and other hashes in `apm.lock.yaml`) at each build. When the
+model uses `now()` or `today()` and the test file has no `now`, the build gives a warning.
 
 ### The output of `decide`
 

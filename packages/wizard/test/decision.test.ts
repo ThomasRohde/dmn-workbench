@@ -398,6 +398,15 @@ describe('the APM package', () => {
     const wrong = await buildDecisionPackage({ dmnPath: join(dir, 'clock.dmn'), outDir: join(dir, 'pkg2'), now: '2031-01-01T00:00:00Z', decideJs });
     expect(wrong.ok).toBe(false);
     expect((await buildDecisionPackage({ dmnPath: join(dir, 'clock.dmn'), outDir: join(dir, 'pkg3'), now: 'soon', decideJs })).problems[0].path).toBe('now');
+    // with no test time, the build does not keep its own time (the same model gives the same bytes), and warns
+    const year = new Date().getUTCFullYear();
+    writeFileSync(join(dir, 'clock.tests.yaml'), `cases:\n  - name: This year\n    inputs: {}\n    expect: { Year: ${year} }\n`);
+    const plain = await buildDecisionPackage({ dmnPath: join(dir, 'clock.dmn'), outDir: join(dir, 'pkg4'), decideJs });
+    expect(plain.ok).toBe(true);
+    expect(plain.problems).toContainEqual(expect.objectContaining({ severity: 'warning', path: 'now', message: expect.stringMatching(/uses now\(\) or today\(\), and the test file has no "now"/) }));
+    expect(JSON.parse(readFileSync(join(dir, 'pkg4/.apm/skills/clock/assets/manifest.json'), 'utf8')).tests.now).toBeUndefined();
+    // a model that does not read the clock gets no warning
+    expect((await buildDecisionPackage({ dmnPath: loanPath, outDir: join(dir, 'loan'), tests: false, decideJs })).problems.filter((p) => p.path === 'now')).toEqual([]);
   }, 60_000);
 
   it('refuses a test file with a case that is not a case', () => {

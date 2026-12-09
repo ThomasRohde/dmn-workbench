@@ -132,7 +132,7 @@ export interface DecisionPackageInput {
   description?: string;
   /** The test file. Default: `<name>.tests.yaml` next to the model, when it exists. All cases must pass. `false`: no test cases. */
   tests?: string | false;
-  /** The time for `now()` and `today()` in the test cases, as ISO text. Default: `now` of the test file, else the time of the build. The package keeps it for `decide.mjs check` (since 1.17.1). */
+  /** The time for `now()` and `today()` in the test cases, as ISO text. Default: `now` of the test file, else the time of the build. The package keeps a given time (not the time of the build) for `decide.mjs check` (since 1.17.1). */
   now?: string;
   /** The decisions or decision services that the skill offers, by name. Default: the decision services of the model, else its top decisions. */
   decisions?: string[];

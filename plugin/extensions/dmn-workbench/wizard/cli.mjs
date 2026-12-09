@@ -54,7 +54,7 @@ Options of --target apm:
   --tests <file>         The test cases. Default: <name>.tests.yaml next to the model. All must pass.
   --no-tests             No test cases in the package.
   --now <time>           The time for now() and today() in the test cases, as ISO text. Default: "now" in the test
-                         file, else the time of the build. The package keeps it for "decide.mjs check".
+                         file, else the time of the build. The package keeps a given time for "decide.mjs check".
 
 Options of test:
   --tests <file>         The test cases. Default: <name>.tests.yaml next to the model.
