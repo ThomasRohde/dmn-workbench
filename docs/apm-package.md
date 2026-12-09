@@ -106,8 +106,12 @@ field: a case with `"Request": {"action": "Payment"}` and no `amount` gets `need
 Before, the engine read such a field as null and could give another result with no word.
 
 `describe "<decision>"` gives `inputs` (each input with its JSON Schema), `inputSchema` (all inputs as one JSON
-Schema), `results`, and `example`: the first test case that has a value for each input, as `name` and `inputs`.
-Give `example.inputs` to `decide`, not `example` itself.
+Schema), `results`, and `example`: a test case that has a value for each input, as `name` and `inputs`. Since
+1.17.4 it is the first such case that expects a result of this decision, and else the first such case of the
+file. Give `example.inputs` to `decide`, not `example` itself.
+
+One file of inputs can serve all the decisions of a skill: a decision does not use an input that it does not need,
+and `problems` says so ("… is an input of the model, but … does not use it").
 
 | Option of `decide` | What it does |
 |---|---|
@@ -145,12 +149,12 @@ model uses `now()` or `today()` and the test file has no `now`, the build gives 
 | Field | What it is |
 |---|---|
 | `decision` | The name of the decision or decision service. |
-| `status` | `decided`; `needs-input` (some inputs have no value: see `needs`); or `error` (see `problems`). |
+| `status` | `decided`; `needs-input` (some inputs have no value: see `needs`); or `error` (see `problems`). With `error`, do not use `result`: the script read the wrong value as null, so the result can be wrong (for example "None from Article 19" for an amount given as `"EUR 10 000"`). |
 | `result` | The value of each result decision, by name. A decision service has one result for each output decision. |
 | `why` | The reason in short lines: the rule of each result and the notes (annotations) of that rule. A result that is not a decision table gets its FEEL text and the reasons of the decisions that it reads, and so on down to the decision tables (since 1.17.3), at most 16 lines. |
 | `trace` | With `--explain full`: `decisions` (each one with `value`, `logic`, `why`, `rules`, `notes`) and `calls` (each call of a business knowledge model or decision service). |
 | `needs` | With `needs-input`: the inputs with no value, each with `name`, `type`, `description` and `schema`. Since 1.17.3 also the fields of a structure that the case leaves out, by their path (`Request.amount`, a list item as `Data stores[2].name`), with `name`, `description` and `schema`. |
-| `problems` | Errors, and warnings such as an input value that the decision does not use. |
+| `problems` | Errors, and warnings such as an input value that the decision does not use. Since 1.17.4 `needs-input` also names the given values that are wrong (a wrong type, a value that is not allowed, a field that the type does not have), so that one answer of the user can correct all. |
 
 A list of cases gives a list of outputs, in the same order.
 

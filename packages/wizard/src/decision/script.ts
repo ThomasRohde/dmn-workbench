@@ -161,9 +161,12 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
     if (!info) return usage(`"${rest[0]}" is not a decision of this model. The decisions: ${decider.decisions.map((d) => `"${d.name}"`).join(', ')}.`);
     const all = cases();
     if (all === undefined) return 3;
-    // an example: the inputs of the first test case that gives a value for every input of this decision
+    // an example: the inputs of the first test case of this decision (it expects one of its results) that gives a
+    // value for every input of the decision; else of the first test case that gives a value for every input
     const names = info.inputs.map((i) => i.name);
-    const sample = all.find((c) => names.every((n) => c.inputs && n in c.inputs));
+    const results = info.results.map((r) => r.name);
+    const full = (c: TestCaseLike) => names.every((n) => c.inputs && n in c.inputs);
+    const sample = all.find((c) => full(c) && results.some((r) => c.expect && r in c.expect)) ?? all.find(full);
     io.out(json({
       ...info,
       inputSchema: decider.inputSchema(info.name),

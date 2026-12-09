@@ -103,9 +103,12 @@ export interface Engine {
    * The values that `inputs` gives, as the engine reads them (since 1.17.3). `values`: the value of each input
    * data element that has one, by its name in `inputsOf` (an input of an imported model by its qualified name),
    * also when it came by id, by namespace or nested under an import name. The values are as given, not converted
-   * to their type. `unknown`: the keys of `inputs` that no input reads.
+   * to their type. `unknown`: the keys of `inputs` that no input reads. `issues` (since 1.17.4): the problems of
+   * the values, as `evaluate` reports them (a value that does not fit its type, a field that the type does not
+   * have), each with the `elementId` of its input as `inputsOf` gives it. A host can report them also when it
+   * does not evaluate, for example because an input is missing.
    */
-  readInputs(inputs: InputValues): { values: Record<string, unknown>; unknown: string[] };
+  readInputs(inputs: InputValues): { values: Record<string, unknown>; unknown: string[]; issues: Issue[] };
   /**
    * Finds a type by the name that a `typeRef` has, also a type of an imported model (`rates.tCustomer`).
    * `importName` says in which model the `typeRef` is written ('' or nothing: the main model).
@@ -554,10 +557,11 @@ export class EngineImpl implements Engine {
     return { value, json: toJson(value), issues, invocations: run.invocations };
   }
 
-  readInputs(inputs: InputValues): { values: Record<string, unknown>; unknown: string[] } {
+  readInputs(inputs: InputValues): { values: Record<string, unknown>; unknown: string[]; issues: Issue[] } {
     const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined));
-    run.loadInputs(inputs ?? {}, []);
-    return { values: Object.fromEntries(run.given), unknown: run.unknownKeys };
+    const issues: Issue[] = [];
+    run.loadInputs(inputs ?? {}, issues);
+    return { values: Object.fromEntries(run.given), unknown: run.unknownKeys, issues: issues.filter((i) => i.elementId !== undefined) };
   }
 
   missingInputs(inputs: InputValues, decisions?: string | string[]): string[] {

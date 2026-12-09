@@ -215,7 +215,7 @@ The engine has these members:
 | `validate()` | The same check as `validateModel`. |
 | `inputsOf(decision?)` | The input data elements that a decision needs, directly or through other decisions. |
 | `missingInputs(inputs, decisions?)` | The names of the inputs that a decision needs and that `inputs` gives no value. |
-| `readInputs(inputs)` | Since 1.17.3. The values that `inputs` gives, as the engine reads them, by the name of `inputsOf`, and the keys that no input reads. See below. |
+| `readInputs(inputs)` | Since 1.17.3. The values that `inputs` gives, as the engine reads them, by the name of `inputsOf`, the keys that no input reads, and (since 1.17.4) the problems of the values. See below. |
 | `findType(typeRef, importName?)` | Finds a type by the name in a `typeRef`, also a type of an imported model. |
 | `importIssues` | The problems with the imports. |
 | `invoke(name, args, inputs?)` | Calls a BKM or a decision service. |
@@ -345,18 +345,21 @@ engine.inputsOf('Price').map(i => [i.name, i.variable.typeRef]);
 ### readInputs
 
 ```ts
-engine.readInputs(inputs: InputValues): { values: Record<string, unknown>; unknown: string[] }
+engine.readInputs(inputs: InputValues): { values: Record<string, unknown>; unknown: string[]; issues: Issue[] }
 ```
 
 An input can get its value by name, by id, by `namespace#id`, by its qualified name (`rates.Customer`) or nested
 under the import name (`{ rates: { Customer: {...} } }`). `values` has the value of each input that got one, by
 its name in `inputsOf`, as it was given (not converted to its type). `unknown` has the keys that no input reads:
-`evaluate` gives a warning for each of them. The decision script of an APM package uses it to find the fields that
-a structure leaves out.
+`evaluate` gives a warning for each of them. `issues` (since 1.17.4) has the problems of the given values, as
+`evaluate` reports them: a value that does not fit its type or its allowed values (an error), and a field that the
+type does not have (a warning). Each one has the `elementId` of its input as `inputsOf` gives it, and `path`. The
+decision script of an APM package uses it to find the fields that a structure leaves out, and to name the wrong
+values also when it does not decide because a value is missing.
 
 ```ts
 engine.readInputs({ Amount: 1000, rates: { Customer: { region: 'North' } }, Extra: 1 });
-// { values: { Amount: 1000, 'rates.Customer': { region: 'North' } }, unknown: ['Extra'] }
+// { values: { Amount: 1000, 'rates.Customer': { region: 'North' } }, unknown: ['Extra'], issues: [] }
 ```
 
 ### invoke

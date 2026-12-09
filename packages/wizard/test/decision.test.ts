@@ -155,6 +155,17 @@ describe('the decider', () => {
     expect(wrapped.problems?.join(' ')).toMatch(/"inputs" is not used[\s\S]*Give the input values at the top level of the case/);
   });
 
+  it('names a wrong value and a misspelled field also when inputs are missing, so that one answer corrects all', () => {
+    const out = loan.decide({ 'Loan request': { amount: 'much', rate: 0.041, mnths: 240 }, Applicant: LOAN_INPUTS.Applicant });
+    expect(out).toMatchObject({ status: 'needs-input', needs: [{ name: 'Loan request.months' }] });
+    expect(out.problems?.join(' ')).toMatch(/"Loan request\.amount" must be of type number, but the value is "much"/);
+    expect(out.problems?.join(' ')).toMatch(/has the field "mnths", but its type has no field with this name/);
+    // a value of an input that this decision does not read is not its problem
+    const risk = loan.decide({ 'Loan request': { amount: 'much' }, Applicant: { ...LOAN_INPUTS.Applicant, age: undefined } }, { decision: 'Credit risk category' });
+    expect(risk.status).toBe('needs-input');
+    expect(risk.problems?.join(' ') ?? '').not.toMatch(/much/);
+  });
+
   it('follows the reason down to the tables when a result is not a table', () => {
     const awsPath = here('../../../examples/aws-disaster-recovery/disaster-recovery-plan.dmn');
     const aws = createDecider({ dmnXml: readFileSync(awsPath, 'utf8') }).decider!;
@@ -334,6 +345,9 @@ describe('the APM package', () => {
     expect(readFileSync(join(dir, '.apm/instructions', `${skill}.instructions.md`), 'utf8')).toMatch(/applyTo: "\*\*"[\s\S]*use the skill "psd2-sca-exemptions"\. It answers "Must the payment service provider apply strong customer authentication\?/);
     expect(skillMd).not.toMatch(/\?\./);
     expect(skillMd).toMatch(/`example\.inputs` is a full set of inputs/);
+    expect(skillMd).toMatch(/Do not give the `result` of an error to the user/);
+    // one decision: no word about one file for all the decisions
+    expect(skillMd).not.toMatch(/One file can have the inputs of all the decisions/);
     expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toBe('name: psd2-sca-exemptions\nversion: 1.0.0\ndescription: A worked example for DMN Workbench.\n');
     // no character that a reader cannot see: apm warns about them
     expect(readFileSync(join(dir, '.apm/skills', skill, 'scripts/decide.mjs'), 'utf8')).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFEFF\u200B-\u200F]/);
@@ -522,6 +536,32 @@ describe('the command', () => {
     const code = await runCli(argv, { out: (t) => out.push(t), err: (t) => err.push(t) });
     return { code, out: out.join('\n'), err: err.join('\n') };
   };
+
+  it('gives as the example of a decision a test case of that decision', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apm-example-'));
+    copyFileSync(loanPath, join(dir, 'loan.dmn'));
+    const tests = join(dir, 'loan.tests.yaml');
+    writeFileSync(tests, [
+      'model: loan.dmn',
+      'cases:',
+      '  - name: Only the pre-approval',
+      '    inputs:',
+      `      Loan request: ${JSON.stringify(LOAN_INPUTS['Loan request'])}`,
+      `      Applicant: ${JSON.stringify(LOAN_INPUTS.Applicant)}`,
+      '    expect: { Pre-approval: Approved }',
+      '  - name: The risk',
+      '    inputs:',
+      `      Loan request: ${JSON.stringify(LOAN_INPUTS['Loan request'])}`,
+      `      Applicant: ${JSON.stringify({ ...LOAN_INPUTS.Applicant, 'credit score': 760 })}`,
+      '    expect: { Credit risk category: Low }',
+      '',
+    ].join('\n'));
+    const out = join(dir, 'pkg');
+    expect(await buildDecisionPackage({ dmnPath: join(dir, 'loan.dmn'), outDir: out, tests, decisions: ['Pre-approval', 'Credit risk category'], decideJs })).toMatchObject({ ok: true, tests: { failed: 0 } });
+    expect(script(out, 'loan', ['describe', 'Credit risk category']).json().example.name).toBe('The risk');
+    expect(script(out, 'loan', ['describe', 'Pre-approval']).json().example.name).toBe('Only the pre-approval');
+    expect(readFileSync(join(out, '.apm/skills/loan/SKILL.md'), 'utf8')).toMatch(/One file can have the inputs of all the decisions: a decision does not use an input that it does not need, and `problems` says so\./);
+  });
 
   it('builds an APM package, and refuses options of the wizard', async () => {
     const dir = join(mkdtempSync(join(tmpdir(), 'apm-cli-')), 'pkg');
