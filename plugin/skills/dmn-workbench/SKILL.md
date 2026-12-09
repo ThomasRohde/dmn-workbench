@@ -58,7 +58,7 @@ start at 1.
 | `get_model_xml` | Read the DMN XML, the tests YAML and the sidecar text as they are now. |
 | `list_imports` | Read the imports, and the other models that can be imported. |
 | `list_models` | List the `.dmn` files of the workspace. |
-| `get_wizard_sidecar` | Read the sidecar, its problems, and the names that a sidecar can refer to. With `path` or `lines`, it gives only one key or some lines, with their numbers. |
+| `get_wizard_sidecar` | Read the sidecar, its problems, and the names that a sidecar can refer to. With `path` or `lines`, it gives only one key or some lines, with their numbers. A sidecar of more than 25,000 characters comes as a map of its keys with their lines. |
 
 ### Check and test
 
@@ -66,7 +66,7 @@ start at 1.
 |---|---|
 | `validate_model` | Check the whole model: problems, gaps and overlaps, unused inputs. |
 | `analyze_table` | Check one decision table for gaps and overlaps, with example values. |
-| `validate_wizard` | Check the sidecar. With `sidecar`, it checks a text that you give, before you propose it. |
+| `validate_wizard` | Check the sidecar. With `sidecar`, it checks a text that you give, before you propose it. A long text goes in parts with `sidecarPart`. |
 | `get_test_cases` | Read the test cases with their results. |
 | `get_coverage` | Read the coverage in one answer: the test cases that reach each rule, the source of each rule and element, and the lists of what has no test, no source or is an assumption. |
 | `run_tests` | Run all test cases. |

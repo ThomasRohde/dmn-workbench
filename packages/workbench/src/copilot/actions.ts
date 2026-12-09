@@ -333,7 +333,7 @@ export const ACTIONS: CopilotAction[] = [
   {
     id: 'first-sidecar', label: c => (c.s.sidecar === null ? 'Write a first sidecar' : 'Write the sidecar again'), hint: 'Titles, labels, help texts and result texts from the model and a policy text.', places: ['wizard'], expects: 'proposal',
     input: { label: 'Policy text (optional)', placeholder: 'Paste the policy text here, so that the wording of the wizard follows it.', optional: true, long: true },
-    request: c => `Write ${c.s.sidecar === null ? 'a first sidecar' : 'a new, full sidecar'} for the wizard of this model. Use the names and types of the model and the policy text that I give you for the wording: a title and an intro, a title for each step, a label and a help text for each field (with units where the text gives them), and a title and a message for each result. Keep every rule in the model. Propose it with propose_change {sidecar}.`,
+    request: c => `Write ${c.s.sidecar === null ? 'a first sidecar' : 'a new, full sidecar'} for the wizard of this model. Use the names and types of the model and the policy text that I give you for the wording: a title and an intro, a title for each step, a label and a help text for each field (with units where the text gives them), and a title and a message for each result. Keep every rule in the model. Propose it with propose_change {sidecar}. A text of more than 25,000 characters goes in parts, one call each, with "sidecarPart".`,
   },
 ];
 

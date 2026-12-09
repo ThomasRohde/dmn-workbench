@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
-import { buildSnapshot, evaluateAll, getState, setState, handleAgentRequest, propose, pickProposal, acceptProposal, rejectProposal, wizardContextText, wizardShown, type State } from '../src/store';
+import { buildSnapshot, editSidecar, evaluateAll, getState, openFile, setState, handleAgentRequest, LONG_SIDECAR, propose, pickProposal, acceptProposal, rejectProposal, wizardContextText, wizardShown, type State } from '../src/store';
 import { contextText } from '../src/ask';
 import { onTileAsk, setActiveTile, setTiles, viewInUse } from '../src/tiles';
 import { saveWizardRun } from '../src/store';
@@ -469,7 +469,7 @@ describe('the selection of the Wizard view for the assistant', () => {
   });
   it('get_wizard_sidecar gives one key or some lines with their numbers', async () => {
     loadPsd2();
-    const whole = await ask('get_wizard_sidecar');
+    const whole = await ask('get_wizard_sidecar', { whole: true });
     expect(whole.lineCount).toBeGreaterThan(700);
     expect(whole.sidecar.length).toBeGreaterThan(12000);
     const one = await ask('get_wizard_sidecar', { path: 'questions.amount-contactless.help' });
@@ -485,6 +485,157 @@ describe('the selection of the Wizard view for the assistant', () => {
     await expect(ask('get_wizard_sidecar', { path: 'nothing.here' })).rejects.toThrow(/no key on the path "nothing\.here"/);
     await expect(ask('get_wizard_sidecar', { lines: 'abc' })).rejects.toThrow(/"lines" must be a line or a range/);
     await expect(ask('get_wizard_sidecar', { lines: '9999' })).rejects.toThrow(/The sidecar has \d+ lines/);
+  });
+  it('get_wizard_sidecar gives a map of the keys of a long sidecar, not the whole text', async () => {
+    const s = loadPsd2();
+    expect(s.sidecar!.length).toBeGreaterThan(LONG_SIDECAR);
+    const map = await ask('get_wizard_sidecar');
+    expect(map.sidecar).toBeUndefined();
+    expect(map).toMatchObject({ mode: 'guided', sidecarLength: s.sidecar!.length, lineCount: expect.any(Number) });
+    expect(map.keys).toContainEqual({ path: 'questions.amount-contactless', lines: expect.stringMatching(/^371-\d+$/) });
+    expect(map.note).toMatch(/The sidecar is long \(41,\d{3} characters, \d+ lines\), so this answer has a map of its keys/);
+    expect(map.note).toMatch(/sidecarPart: \{part: 1, parts: n\}/);
+    expect(map.namesInTheModel.intakeDecision).toBeTruthy();
+    expect(map.format).toMatch(/guided mode/);
+    // the answer without the format reference (the same for every sidecar) is small
+    expect(JSON.stringify({ ...map, format: undefined }).length).toBeLessThan(12_000);
+    // a short sidecar still comes whole
+    load('loan-pre-approval', true);
+    const short = await ask('get_wizard_sidecar');
+    expect(short.sidecar).toContain('Loan pre-approval record');
+    expect(short.keys).toBeUndefined();
+    // a long text that is not YAML has no map: the note says to read it by lines
+    setState({ sidecar: 'presentation:\n  title: "open\n' + 'x'.repeat(LONG_SIDECAR) + '\n' });
+    const broken = await ask('get_wizard_sidecar');
+    expect(broken.keys).toBeNull();
+    expect(broken.note).toMatch(/no map: the text is not valid YAML/);
+    expect(broken.sidecar).toBeUndefined();
+  });
+  it('propose_change takes a long sidecar in parts and shows one proposal', async () => {
+    const s = loadPsd2();
+    const text = s.sidecar!.replace('Use the amount', 'Give the amount');
+    const lines = text.replace(/\n$/, '').split('\n');
+    const cut = (n: number) => Array.from({ length: n }, (_v, i) => lines.slice(Math.floor((i * lines.length) / n), Math.floor(((i + 1) * lines.length) / n)).join('\n'));
+    const parts = cut(4);
+    expect(parts.every(p => p.length < LONG_SIDECAR)).toBe(true);
+    const first = await ask('propose_change', { sidecar: parts[0], sidecarPart: { part: 1, parts: 4 }, title: 'A clearer help text' });
+    expect(first).toMatchObject({ status: 'part received', part: 1, parts: 4 });
+    expect(first.next).toMatch(/Send part 2 of 4/);
+    expect(getState().proposal).toBeNull();
+    // a part out of order is refused, and the parts that came stay
+    await expect(ask('propose_change', { sidecar: parts[2], sidecarPart: { part: 3, parts: 4 } })).rejects.toThrow(/Part 3 of 4 came, but the next part is 2/);
+    // a part that ends with a line end, and a part that does not, join the same way
+    expect((await ask('propose_change', { sidecar: parts[1] + '\n', sidecarPart: { part: 2, parts: 4 } })).next).toMatch(/Send part 3 of 4/);
+    // a part can come again: it replaces the part that came
+    await ask('propose_change', { sidecar: 'nonsense: [', sidecarPart: { part: 3, parts: 4 } });
+    await ask('propose_change', { sidecar: parts[2], sidecarPart: { part: 3, parts: 4 }, description: 'Says what to give.' });
+    const last = await ask('propose_change', { sidecar: parts[3], sidecarPart: { part: 4, parts: 4 } });
+    expect(last.proposalId).toBeTruthy();
+    expect(last.changes).toEqual(['The wizard sidecar changes: 1 line added, 1 removed']);
+    expect(last.wizardWithThisChange).toMatchObject({ mode: 'guided' });
+    const p = getState().proposal!;
+    expect(p.title).toBe('A clearer help text');
+    expect(p.description).toBe('Says what to give.');
+    expect(p.sidecar).toBe(text);
+    rejectProposal();
+  });
+  it('a sidecar in parts: wrong forms are refused with a plain reason', async () => {
+    loadPsd2();
+    await expect(ask('propose_change', { sidecar: 'a: 1', sidecarPart: { part: 2, parts: 2 } })).rejects.toThrow(/no part 1 of 2 for propose_change came before it/);
+    await expect(ask('propose_change', { sidecar: 'a: 1', sidecarPart: { part: 3, parts: 2 } })).rejects.toThrow(/"sidecarPart" must be \{"part": n, "parts": m\}, with m from 1 to 50/);
+    await expect(ask('propose_change', { sidecar: 'a: 1', sidecarPart: { part: 1, parts: 51 } })).rejects.toThrow(/m from 1 to 50/);
+    await expect(ask('propose_change', { sidecarPart: { part: 1, parts: 2 } })).rejects.toThrow(/Give the text of part 1 of the sidecar in "sidecar"/);
+    await expect(ask('propose_change', { sidecar: 'a: 1', sidecarPart: { part: 1, parts: 2 }, alternatives: [{ title: 'a' }, { title: 'b' }] })).rejects.toThrow(/not for "alternatives"/);
+    // the parts of one action are not the parts of another
+    await ask('validate_wizard', { sidecar: 'mode: guided\n', sidecarPart: { part: 1, parts: 2 } });
+    await expect(ask('propose_change', { sidecar: 'a: 1', sidecarPart: { part: 2, parts: 2 } })).rejects.toThrow(/no part 1 of 2 for propose_change/);
+  });
+  it('a sidecar in parts: each action keeps its own parts, and a part sent again takes the fields of later parts away', async () => {
+    const s = loadPsd2();
+    const lines = s.sidecar!.replace(/\n$/, '').split('\n');
+    const third = Math.floor(lines.length / 3);
+    const parts = [lines.slice(0, third), lines.slice(third, 2 * third), lines.slice(2 * third)].map(l => l.join('\n'));
+    const changed = parts[0].replace('schemaVersion: 1', 'schemaVersion: 1\n# in parts');
+    // a check in parts between the parts of a proposal does not stop the proposal
+    await ask('propose_change', { sidecar: changed, sidecarPart: { part: 1, parts: 3 }, title: 'In parts' });
+    await ask('validate_wizard', { sidecar: parts[0], sidecarPart: { part: 1, parts: 2 } });
+    await ask('propose_change', { sidecar: parts[1], sidecarPart: { part: 2, parts: 3 }, operations: [{ op: 'set_sidecar', path: 'presentation.title', value: 'NOT WANTED' }] });
+    expect((await ask('validate_wizard', { sidecar: [parts[1], parts[2]].join('\n'), sidecarPart: { part: 2, parts: 2 } })).ok).toBe(true);
+    // part 2 again, without the operation: the operation goes with the old part 2
+    await ask('propose_change', { sidecar: parts[1], sidecarPart: { part: 2, parts: 3 } });
+    const last = await ask('propose_change', { sidecar: parts[2], sidecarPart: { part: 3, parts: 3 } });
+    expect(last.changes).toEqual(['The wizard sidecar changes: 1 line added, 0 removed']);
+    const p = getState().proposal!;
+    expect(p.title).toBe('In parts');
+    expect(p.sidecar).toContain('# in parts');
+    expect(p.sidecar).not.toContain('NOT WANTED');
+    rejectProposal();
+  });
+  it('a proposal in parts is refused when the workbench changed after part 1, and nothing shows', async () => {
+    const s = loadPsd2();
+    const lines = s.sidecar!.replace(/\n$/, '').split('\n');
+    const half = Math.floor(lines.length / 2);
+    const parts = [lines.slice(0, half).join('\n'), lines.slice(half).join('\n')].map(t => t.replace('Use the amount', 'Give the amount'));
+    // the user edits the sidecar between the parts: the proposal would take the edit back
+    await ask('propose_change', { sidecar: parts[0], sidecarPart: { part: 1, parts: 2 }, title: 'Help text' });
+    editSidecar(s.sidecar!.replace(/^schemaVersion: 1$/m, 'schemaVersion: 1\n# my own edit'));
+    const edited = getState().sidecar;
+    await expect(ask('propose_change', { sidecar: parts[1], sidecarPart: { part: 2, parts: 2 } })).rejects.toThrow(/changed in the workbench after part 1 came .* send the text again from part 1/);
+    expect(getState().proposal).toBeNull();
+    expect(getState().sidecar).toBe(edited);
+    // the parts are gone: a part 2 alone is refused, a new part 1 starts again
+    await expect(ask('propose_change', { sidecar: parts[1], sidecarPart: { part: 2, parts: 2 } })).rejects.toThrow(/no part 1 of 2/);
+    // a resend while nothing changed still works
+    await ask('propose_change', { sidecar: parts[0], sidecarPart: { part: 1, parts: 2 }, title: 'Help text' });
+    await ask('propose_change', { sidecar: parts[1], sidecarPart: { part: 2, parts: 2 } });
+    const again = await ask('propose_change', { sidecar: parts[1], sidecarPart: { part: 2, parts: 2 } });
+    expect(again.proposalId).toBeTruthy();
+    rejectProposal();
+    // a check in parts does not care: it changes nothing
+    await ask('validate_wizard', { sidecar: parts[0], sidecarPart: { part: 1, parts: 2 } });
+    editSidecar(edited + '# one more\n');
+    expect((await ask('validate_wizard', { sidecar: parts[1] + '\n', sidecarPart: { part: 2, parts: 2 } })).checkedText).toBe('the text you sent');
+  });
+  it('a proposal in parts is refused when the same file was opened again between the parts', async () => {
+    const file = (ext: string) => readFileSync(resolve(here, '../../../examples/psd2-sca-exemptions/psd2-sca-exemptions' + ext), 'utf8').replace(/\r\n/g, '\n');
+    const PATH = 'models/psd2-sca-exemptions.dmn';
+    const files: Record<string, string> = { [PATH]: file('.dmn'), 'models/psd2-sca-exemptions.tests.yaml': file('.tests.yaml'), 'models/psd2-sca-exemptions.wizard.yaml': file('.wizard.yaml') };
+    const json = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
+    const before = (globalThis as { fetch?: unknown }).fetch;
+    (globalThis as { fetch?: unknown }).fetch = async (url: string) => {
+      const u = String(url);
+      if (u === 'api/files') return json(200, { files: [{ path: PATH, hasTests: true, hasSidecar: true }] });
+      const m = /^api\/file\?path=(.*)$/.exec(u);
+      const path = m ? decodeURIComponent(m[1]) : '';
+      return path in files ? json(200, { path, content: files[path], mtime: 1 }) : json(404, { error: 'not found' });
+    };
+    try {
+      await openFile(PATH);
+      expect(getState().filePath).toBe(PATH);
+      const s = getState();
+      const lines = s.sidecar!.replace(/\n$/, '').split('\n');
+      const half = Math.floor(lines.length / 2);
+      await ask('propose_change', { sidecar: lines.slice(0, half).join('\n'), sidecarPart: { part: 1, parts: 2 }, title: 'Again' });
+      await openFile(PATH);
+      expect(getState().rev).toBe(s.rev);
+      await expect(ask('propose_change', { sidecar: lines.slice(half).join('\n').replace('Use the amount', 'Give the amount'), sidecarPart: { part: 2, parts: 2 } })).rejects.toThrow(/changed in the workbench after part 1 came/);
+      expect(getState().proposal).toBeNull();
+    } finally {
+      (globalThis as { fetch?: unknown }).fetch = before;
+    }
+  });
+  it('validate_wizard checks a long draft that comes in parts', async () => {
+    const s = loadPsd2();
+    const lines = s.sidecar!.replace(/\n$/, '').split('\n');
+    const half = Math.floor(lines.length / 2);
+    const one = await ask('validate_wizard', { sidecar: lines.slice(0, half).join('\n'), sidecarPart: { part: 1, parts: 2 } });
+    expect(one).toMatchObject({ status: 'part received', part: 1, parts: 2 });
+    expect(one.note).toMatch(/The check runs when the last part comes/);
+    const two = await ask('validate_wizard', { sidecar: lines.slice(half).join('\n') + '\n', sidecarPart: { part: 2, parts: 2 } });
+    expect(two).toMatchObject({ checkedText: 'the text you sent', mode: 'guided', ok: true });
+    // one part only is the same as no parts
+    const single = await ask('validate_wizard', { sidecar: 'mode: form\nsteps:\n  - input: Nobody\n', sidecarPart: { part: 1, parts: 1 } });
+    expect(single.ok).toBe(false);
   });
   it('select {sidecarPath} opens the Wizard view and asks it to show the key, and a wrong path changes nothing', async () => {
     loadPsd2();

@@ -43,6 +43,24 @@ the logic. `build_wizard` makes `name.wizard.html`, one HTML file that runs alon
 
 Do not edit the sidecar on disk while the workbench has the model open, and never edit the HTML file.
 
+### A long sidecar (more than about 25,000 characters)
+
+A host can refuse a large input or answer of one action call ("upload failed", "too large"). So:
+
+- `get_wizard_sidecar` gives a map of the keys with their lines (`keys`), not the whole text. Read
+  the keys that you need with `{path}` or `{lines}` (at most 400 lines in one answer).
+- Change a long sidecar with `set_sidecar` and `remove_sidecar` operations, not with a full text.
+  Put all the operations of one change in one `propose_change` call.
+- When you must send a new full text, send it in parts of at most 25,000 characters, one call
+  each: `propose_change {sidecar: "<lines of part 1>", sidecarPart: {part: 1, parts: 4}, title: "…"}`,
+  then part 2, 3 and 4. Each part has whole lines, in order. The answer to each part says which part
+  to send next. The user sees the proposal when the last part came. When an answer says that the
+  workbench changed after part 1, read the sidecar again and send all the parts again.
+- You need not check a long text with `validate_wizard` first: the answer of `propose_change` has
+  `wizardWithThisChange` with the problems. When it has problems, tell the user. When the user
+  accepts, propose the fixes with `set_sidecar`. `validate_wizard` also takes `sidecarPart`.
+- Do not stop when a call fails because of the size: send the text in more, smaller parts.
+
 ## Which key for which need
 
 Use only the keys that the user needs. Each key is optional, unless the mode says otherwise. Check each
