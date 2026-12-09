@@ -4,24 +4,11 @@
  */
 import * as engine from './engine';
 import type { DecisionTable, DmnModel, Expression, TableTrace } from './engine';
-import { exprOf, neighbours, HIT_POLICIES, KIND_LABEL, type AnyNode } from './model-ops';
+import { exprOf, neighbours, KIND_LABEL, type AnyNode } from './model-ops';
 import { boxesOf, isLoop, itemName } from './boxed';
 
-/** Round the text of a decimal number to `places` decimals (half up). Works on the text, so long numbers stay exact. */
-export function shortNumber(text: string, places = 4): string {
-  const m = /^(-?)(\d+)\.(\d+)$/.exec(text);
-  if (!m || m[3].length <= places) return text;
-  const digits = (m[2] + m[3].slice(0, places)).split('').map(Number);
-  if (m[3].charCodeAt(places) >= 53) { // the next digit is 5 or more: round up
-    let i = digits.length - 1;
-    for (; i >= 0 && digits[i] === 9; i--) digits[i] = 0;
-    if (i >= 0) digits[i]++; else digits.unshift(1);
-  }
-  const whole = digits.slice(0, digits.length - places).join('') || '0';
-  const frac = digits.slice(digits.length - places).join('').replace(/0+$/, '');
-  const out = frac ? `${whole}.${frac}` : whole;
-  return (m[1] && /[1-9]/.test(out) ? '-' : '') + out;
-}
+export { shortNumber, phrase, policyLabel } from '@dmn-workbench/wizard/decision/why';
+import { shortNumber, whyText as sharedWhyText } from '@dmn-workbench/wizard/decision/why';
 
 /** Show a value as FEEL text. The engine formats it; long decimals are cut for display only, unless `exact`. */
 export function show(value: unknown, max = 0, exact = false): string {
@@ -45,38 +32,9 @@ export function toFeel(json: unknown): string {
 
 // ------------------------------------------------------------------ why a table gave its result
 
-export function phrase(entry: string): string {
-  const e = entry.trim();
-  let m;
-  if ((m = /^>=\s*(.+)$/.exec(e))) return `is ${m[1]} or more`;
-  if ((m = /^<=\s*(.+)$/.exec(e))) return `is ${m[1]} or less`;
-  if ((m = /^>\s*(.+)$/.exec(e))) return `is more than ${m[1]}`;
-  if ((m = /^<\s*(.+)$/.exec(e))) return `is below ${m[1]}`;
-  if (/^[\[\(\]].*\.\..*[\]\)\[]$/.test(e)) return `is in ${e}`;
-  if ((m = /^not\s*\((.+)\)$/.exec(e))) return `is not ${m[1]}`;
-  if (/^"(?:[^"\\]|\\.)*"(\s*,\s*"(?:[^"\\]|\\.)*")+$/.test(e) || /^-?[\d.]+(\s*,\s*-?[\d.]+)+$/.test(e)) return `is one of ${e}`;
-  if (/^(true|false|null|-?[\d.]+|"(?:[^"\\]|\\.)*")$/.test(e)) return `is ${e}`;
-  return `matches ${e}`;
-}
-const shortName = (text: string, label?: string) => label || text.trim().split('.').pop() || text;
-export const policyLabel = (hitPolicy: string) => HIT_POLICIES.find(h => h.value === hitPolicy)?.label ?? hitPolicy;
-
-/** "Rule 2 matched. Credit score 668 is in [620..720) and age 34 is 25 or more." */
+/** "Rule 2 matched. Credit score 668 is in [620..720) and age 34 is 25 or more." The text is shared with the decision script of an APM package. */
 export function whyText(table: DecisionTable, trace: TableTrace, value: unknown): string {
-  const rules = trace.selectedRules.length ? trace.selectedRules : trace.matchedRules;
-  const inputs = () => table.inputs.map((inp, i) => `${shortName(inp.expression.text, inp.label)} ${show(trace.inputValues[i], 30)}`).join(', ');
-  if (!rules.length) return 'No rule matched.' + (trace.usedDefault && value !== null ? ' The default output was used.' : '') + (table.inputs.length ? ` Inputs: ${inputs()}.` : '');
-  const reasons = (r: number) => table.inputs
-    .map((inp, i) => ({ entry: table.rules[r]?.inputEntries[i]?.text ?? '-', inp, i }))
-    .filter(x => x.entry.trim() && x.entry.trim() !== '-')
-    .map(x => `${shortName(x.inp.expression.text, x.inp.label)} ${show(trace.inputValues[x.i], 30)} ${phrase(x.entry)}`);
-  if (rules.length === 1) {
-    const rs = reasons(rules[0]);
-    const sentence = rs.length ? rs.join(' and ') + '.' : 'It accepts every input.';
-    const others = trace.matchedRules.filter(r => r !== rules[0]);
-    return `Rule ${rules[0] + 1} matched. ${sentence[0].toUpperCase()}${sentence.slice(1)}` + (others.length ? ` ${others.length === 1 ? `Rule ${others[0] + 1} matched too` : `Rules ${others.map(r => r + 1).join(', ')} matched too`}; hit policy ${policyLabel(table.hitPolicy)} chose rule ${rules[0] + 1}.` : '');
-  }
-  return `Rules ${rules.slice(0, -1).map(r => r + 1).join(', ')} and ${rules[rules.length - 1] + 1} matched (hit policy ${policyLabel(table.hitPolicy)}).`;
+  return sharedWhyText(table, trace, value, show);
 }
 
 // ------------------------------------------------------------------ logic as text

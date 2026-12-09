@@ -1,0 +1,198 @@
+# A DMN model as an APM package
+
+`dmn-wizard build <model.dmn> --target apm` makes an [APM](https://github.com/microsoft/apm) package (Agent
+Package Manager) from a DMN model. The package has one skill. The skill has a script that makes the decisions of
+the model with the engine of DMN Workbench. An agent (GitHub Copilot, Claude Code, Codex, Cursor and others) that
+uses the skill does not decide by its own reading of the rules: it runs the script, and the script gives the
+result, the rule that gave it and the inputs that are still missing.
+
+- **The same inputs give the same result.** The engine has no randomness. A model that reads the time gets the
+  time that the caller gives (`--now`).
+- **Easy to install.** One `apm install` puts the skill where each agent looks for it. The script needs Node.js
+  18 or newer, and nothing more: no npm packages, no network, no server.
+- **The model is what was built.** The script refuses a model file that was changed after the build. `apm audit
+  --ci` finds a changed file too.
+
+Since DMN Workbench 1.17. This document is the reference. [stability.md](stability.md) says what is promised.
+
+## Build the package
+
+```
+npx dmn-wizard build psd2-sca-exemptions.dmn --target apm
+```
+
+The command checks the model, runs its test cases (`<name>.tests.yaml` next to the model) and writes the folder
+`psd2-sca-exemptions-apm` next to the model. When a test case fails, it writes nothing: a package must not make
+decisions that its tests say are wrong.
+
+| Option | What it does | Default |
+|---|---|---|
+| `-o`, `--out <folder>` | The package folder. It can be the folder of the model. | `<name>-apm` next to the model |
+| `--name <name>` | The name of the package and of the skill: small letters, digits and hyphens, at most 64. | From the file name |
+| `--package-version <version>` | The version in `apm.yml`, for example `1.2.0`. | The version in the `apm.yml` that is there, else `1.0.0` |
+| `--description <text>` | The description in `apm.yml`. | The first sentence of the description of the model |
+| `--decision <name>` | A decision or a decision service that the skill offers. Give it again for more. | The decision services of the model; a model without one offers its top decisions (the decisions that no other decision needs) |
+| `--tests <file>` | The test cases. All must pass. | `<name>.tests.yaml` next to the model, when it exists |
+| `--no-tests` | No test cases in the package. | |
+| `--json` | Print the result as JSON: `ok`, `target`, `problems`, `outDir`, `name`, `packageVersion`, `decisions`, `files`, `tests`. | |
+
+The input can also be a sidecar (`<name>.wizard.yaml`): the package then uses the model that the sidecar names.
+The package has no wizard. The models that the model imports go into the package too.
+
+The function is `buildDecisionPackage` of the npm package `dmn-wizard`, with the same choices
+([wizard-compiler.md](wizard-compiler.md)).
+
+## What is in the package
+
+```
+apm.yml                                        name, version, description
+README.md                                      for people
+.apm/instructions/<skill>.instructions.md      "for these decisions, use the skill <skill>"
+.apm/skills/<skill>/SKILL.md                   how the agent uses the script
+.apm/skills/<skill>/scripts/decide.mjs         the script: the engine and the command line, one file
+.apm/skills/<skill>/assets/manifest.json       the names, the versions and the SHA-256 of each model file
+.apm/skills/<skill>/assets/<model>.dmn         the model
+.apm/skills/<skill>/assets/imports/*.dmn       the models that it imports
+.apm/skills/<skill>/assets/tests.json          the test cases, for `decide.mjs check`
+.apm/skills/<skill>/references/decisions.md    the inputs and the results of each decision, in words
+```
+
+The build owns the skill folder and the instructions file: it removes them and writes them again. It keeps
+`apm.yml` (it changes only the version or the description, when you give them) and a `README.md` that it did not
+write. The same model and the same options give the same bytes, so the hashes in `apm.lock.yaml` change only when
+the model changes.
+
+Put the folder in a Git repository (one package for each repository, or one folder for each package). Give a new
+version for each change of the model, and make a Git tag: APM installs a version by its tag.
+
+## Install the package
+
+In the project of the agent:
+
+```
+apm install <owner>/<repository>[/<path to the package folder>]
+apm compile
+```
+
+`apm install` copies the skill to `.agents/skills/<skill>/` (GitHub Copilot, Codex, Cursor) and to
+`.claude/skills/<skill>/` (Claude Code), as the `targets` of the project say. `apm compile` puts the instruction
+into `AGENTS.md` and `CLAUDE.md`, so that the agent knows that these decisions belong to the skill. The lock file
+`apm.lock.yaml` has the SHA-256 of each installed file. `apm audit --ci` ends with code 1 when an installed file
+was changed.
+
+The CI of DMN Workbench installs the packages of the examples with APM CLI 0.40.0 for the targets copilot,
+claude and codex, and runs the installed scripts (`npm run test:apm -w @dmn-workbench/wizard`).
+
+## The script
+
+The agent runs the script from the skill folder. The output is JSON on standard output.
+
+```
+node scripts/decide.mjs describe                    the decisions of the skill and their inputs
+node scripts/decide.mjs describe "<decision>"       the inputs as JSON Schema, the results, an example
+node scripts/decide.mjs decide <inputs> [options]   make the decision
+node scripts/decide.mjs check                       run the test cases of the package
+node scripts/decide.mjs --version
+```
+
+`<inputs>` is a `.json` file, JSON text that starts with `{` (one case) or `[` (a list of cases), or `-` (standard
+input). A case is an object with a value for each input, by the name of the input.
+
+| Option of `decide` | What it does |
+|---|---|
+| `--decision "<name>"` | The decision to make. Necessary when the skill offers more than one. Another decision of the model can be made by its name too. |
+| `--explain <level>` | `brief` (default): for each result, the rule that gave it and the notes of that rule. `full`: also every decision that was evaluated and every function call. `none`: only the result. |
+| `--allow-missing` | Decide also when inputs are missing. They are read as null. |
+| `--now <time>` | The time for `now()` and `today()` in the model, as ISO text, for example `2026-12-09T10:00:00Z`. |
+| `--record <file>` | Add one line for each case to this JSON Lines file. |
+
+### The output of `decide`
+
+```json
+{
+  "decision": "SCA check",
+  "status": "decided",
+  "result": {
+    "Strong customer authentication": "Not required",
+    "Exemptions that apply": ["Art. 10"],
+    "Access through an account information service provider": "Does not apply"
+  },
+  "why": [
+    "Strong customer authentication is \"Not required\". Rule 5 matched. … Notes: Chapter III: one exemption or more applies, so the provider is allowed not to apply SCA",
+    "Exemptions that apply is [\"Art. 10\"]. Rule 1 matched. Direct account access exemption true is true. Notes: Art. 10(1), (2): direct access to payment account information",
+    "…"
+  ]
+}
+```
+
+| Field | What it is |
+|---|---|
+| `decision` | The name of the decision or decision service. |
+| `status` | `decided`; `needs-input` (some inputs have no value: see `needs`); or `error` (see `problems`). |
+| `result` | The value of each result decision, by name. A decision service has one result for each output decision. |
+| `why` | The reason in short lines: the rule of each result and the notes (annotations) of that rule. A result that is not a decision table gets its FEEL text and the reasons of the decisions that it reads. |
+| `trace` | With `--explain full`: `decisions` (each one with `value`, `logic`, `why`, `rules`, `notes`) and `calls` (each call of a business knowledge model or decision service). |
+| `needs` | With `needs-input`: the inputs with no value, each with `name`, `type`, `description` and `schema`. |
+| `problems` | Errors, and warnings such as an input value that the decision does not use. |
+
+A list of cases gives a list of outputs, in the same order.
+
+The exit code:
+
+| Code | Meaning |
+|---|---|
+| `0` | Decided (all cases). For `check`: all test cases pass. |
+| `1` | An error in a case or in the model, or a test case fails. |
+| `2` | The command line or the input text is wrong. |
+| `3` | A file of the package was changed after the build. The script decides nothing. |
+| `4` | Inputs are missing (and no case has an error). |
+
+### The record
+
+With `--record decisions.jsonl`, the script adds one JSON line for each case:
+
+```json
+{"type":"dmn-decision-record","recordVersion":1,"id":"<UUID>","time":"2026-12-09T10:00:00.000Z",
+ "package":{"name":"psd2-sca-exemptions","version":"1.0.0"},
+ "model":{"name":"PSD2: exemptions from strong customer authentication","namespace":"https://example.org/dmn/psd2-sca-exemptions","sha256":"e0b40e10…"},
+ "engine":"1.17.0","builtWith":"1.17.0","decision":"SCA check","status":"decided",
+ "inputs":{…},"result":{…},"why":[…]}
+```
+
+`model.sha256` is the SHA-256 of the model file, with LF line ends. For a file that Git did not change, it is
+the hash that `apm.lock.yaml` has for the installed model file. So a record says which model made the decision.
+`now` is in the record when it was given. `needs` and `problems` are there when the case has them.
+
+### The check of the files
+
+`assets/manifest.json` has the SHA-256 of the model, of each imported model and of `tests.json`. Before each
+command, the script reads each file and compares. Line ends do not count: Git can change LF to CRLF on Windows,
+and the model stays the same. Any other change stops the script with exit code 3. To change the decision, change
+the model and build the package again.
+
+## Test cases in a pipeline
+
+`dmn-wizard test <model.dmn>` runs the test cases of a model with the same rule as the workbench, without a
+package:
+
+```
+npx dmn-wizard test psd2-sca-exemptions.dmn --reporter junit --out test-results/psd2.xml
+```
+
+| Option | What it does | Default |
+|---|---|---|
+| `--tests <file>` | The test cases. | `<name>.tests.yaml` next to the model |
+| `--reporter <form>` | `text`: one line for each case; `json`; `junit`: JUnit XML, which most CI systems show. | `text` |
+| `-o`, `--out <file>` | Write the report to this file. | The screen |
+| `--now <time>` | The time for `now()` and `today()`. | The time of the run |
+
+The exit code is 0 when all cases pass, 1 when a case fails or the model has an error, and 2 for a wrong command
+line.
+
+## Limits
+
+- The script needs Node.js 18 or newer on the computer of the agent.
+- The agent must still find the input values. The script tells which inputs are missing and gives their JSON
+  Schema, but it does not ask the user itself.
+- APM installs files. It does not reach Microsoft 365 Copilot Chat or Copilot Studio.
+- The text of the `why` lines and of `SKILL.md` can change in a later version.

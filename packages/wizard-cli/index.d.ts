@@ -51,6 +51,7 @@ export interface CompileInput {
    * HTML macro "HTML Just Add+" in a Confluence Cloud page, with the whole file in the macro body. The file then has
    * no Content-Security-Policy tag, no Submit, no Print and no minimum height, and it has the button
    * "Copy for Confluence". Its scripts are inline. Since version 1.16.
+   * An APM package (no wizard) is not a target of `compileWizard`: see `buildDecisionPackage`.
    */
   target?: 'standard' | 'confluence';
   /**
@@ -111,3 +112,72 @@ export declare function compileWizard(input: CompileInput): Promise<CompileResul
 
 /** One line for each problem, for a terminal or a log: `file:line:column  error  path: message`. */
 export declare function formatProblems(problems: Problem[], fileName?: string): string;
+
+// ------------------------------------------------------------------ an APM package with a decision skill (since 1.17)
+
+export interface DecisionPackageInput {
+  /** The DMN file. */
+  dmnPath: string;
+  /** The DMN XML text, when it must not be read from `dmnPath`. */
+  dmnText?: string;
+  /** The imported models: the text of each one, and its file for the name in the package. Default: the files next to the model. */
+  imports?: { path?: string; text: string }[];
+  /** The folder of the package. Default: `<name of the model file>-apm` next to the model. */
+  outDir?: string;
+  /** The name of the package and of the skill: small letters, digits and hyphens, at most 64. Default: from the file name. */
+  name?: string;
+  /** The version in apm.yml. Default: the version in the apm.yml that is there, else 1.0.0. */
+  version?: string;
+  /** The description in apm.yml. Default: the first sentence of the description of the model. */
+  description?: string;
+  /** The test file. Default: `<name>.tests.yaml` next to the model, when it exists. All cases must pass. `false`: no test cases. */
+  tests?: string | false;
+  /** The decisions or decision services that the skill offers, by name. Default: the decision services of the model, else its top decisions. */
+  decisions?: string[];
+}
+
+export interface DecisionPackageResult {
+  /** False when the model has an error or a test case fails. Then nothing is written. */
+  ok: boolean;
+  problems: Problem[];
+  /** The full path of the package folder. */
+  outDir?: string;
+  name?: string;
+  version?: string;
+  /** The files that the build wrote, with paths from the package folder. */
+  files?: { path: string; bytes: number }[];
+  tests?: { total: number; passed: number; failed: number };
+  /** The decisions that the skill offers. */
+  decisions?: string[];
+}
+
+/**
+ * Writes an APM package (Agent Package Manager) with one skill. The script of the skill makes the decisions of the
+ * model with the engine of DMN Workbench, with no npm packages and no network. See docs/apm-package.md.
+ * It does not throw for a problem in the model or the test cases: read `ok` and `problems`.
+ */
+export declare function buildDecisionPackage(input: DecisionPackageInput): Promise<DecisionPackageResult>;
+
+export interface ModelTestResult {
+  /** True when every test case passes. */
+  ok: boolean;
+  /** Problems that stopped the run: no test file, an error in the model. */
+  problems: Problem[];
+  /** The name of the model. */
+  model?: string;
+  testsPath?: string;
+  outcome?: {
+    total: number;
+    passed: number;
+    failed: number;
+    cases: { name: string; pass: boolean; mismatches?: { decision: string; expected: unknown; actual: unknown }[]; problems?: string[] }[];
+  };
+  ms?: number;
+}
+
+/** Runs the test cases of a model (`<name>.tests.yaml` next to it, or `testsPath`): the same rule as the workbench. */
+export declare function testModel(input: { dmnPath: string; testsPath?: string; now?: string }): ModelTestResult;
+/** The result of `testModel` as JUnit XML, for a CI system. */
+export declare function junitReport(result: ModelTestResult, fileName: string): string;
+/** The result of `testModel` as text: one line for each case, then the count. */
+export declare function textReport(result: ModelTestResult): string;

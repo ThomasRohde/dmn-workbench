@@ -65,6 +65,17 @@ host page from a small server of the plugin, and the page follows changes of the
 
 ## Now
 
+**A DMN model as an APM package** (9 December 2026): Thomas asked for other targets of the compiler, for agents
+that use the models, and later chose an APM package (his company has standardized on APM): "No mcp. Skills can
+contain scripts!" Study page: https://claude.ai/artifact/CiJ4K4MWij5xiWztTRSBfi. Done in one PR (1.17.0):
+`dmn-wizard build --target apm` (`buildDecisionPackage`): one skill whose script `decide.mjs` holds the engine
+and makes the decisions (describe, decide with brief or full reason and missing inputs, check, `--record`), the
+SHA-256 check of the model files, the instruction for AGENTS.md, the test cases must pass; `dmn-wizard test` with
+a JUnit report; the "why" text and the test compare rule are shared with the workbench; a CI step installs the
+example packages with the real APM CLI (0.40.0). Guide `docs/apm-package.md`. Open (later): a button in the
+Wizard view or an assistant action for the APM build (now only the command line and the function); the phases 2
+and 3 of the study (an HTTP API, a service sidecar); a test in the APM setup of the company by Thomas.
+
 **Wizards in Confluence Cloud** (8 December 2026): Thomas asked how a wizard can run in Confluence Cloud and keep
 its result. Forge is out (the admins of the bank do not install apps); the bank has the Marketplace macro HTML
 Just Add+. A test on his own site showed that Just Add+ runs the whole wizard from the macro body ("Type your

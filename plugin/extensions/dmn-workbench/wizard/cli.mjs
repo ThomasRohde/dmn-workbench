@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 // ../wizard/src/cli.ts
-import { existsSync } from "node:fs";
-import { basename } from "node:path";
-import { COMPILER_API_VERSION, compileWizard, formatProblems, readOverrides } from "./compile.mjs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
+import { COMPILER_API_VERSION, buildDecisionPackage, compileWizard, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport } from "./compile.mjs";
 
 // ../wizard/src/version.ts
 var WIZARD_VERSION = "1.16.1";
@@ -12,6 +12,8 @@ var WIZARD_VERSION = "1.16.1";
 var USAGE = `Usage:
   dmn-wizard build <model.dmn | sidecar.yaml> [options]   build the wizard: one HTML file
   dmn-wizard check <model.dmn | sidecar.yaml> [options]   only check the model and the sidecar; write nothing
+  dmn-wizard build <model.dmn> --target apm [options]     build an APM package: a skill whose script makes the decisions
+  dmn-wizard test <model.dmn> [options]                   run the test cases of the model (<name>.tests.yaml)
   dmn-wizard --version
   dmn-wizard --help
 
@@ -33,14 +35,37 @@ Options:
   --target <where>       "standard" (default): a browser, a file, Teams, a SharePoint page. "confluence": the HTML
                          macro "HTML Just Add+" in a Confluence Cloud page (paste the whole file into the macro body).
                          No Submit, no Print, but the button "Copy for Confluence".
+                         "apm": not a wizard but an APM package (a folder) with one skill. The skill has a script
+                         that makes the decisions of the model with the engine: the same inputs give the same result.
   --built-at <value>     The build time in the file. "inputs" (default): the newest change time of the model and
                          the sidecar, so the same files give the same bytes. "now", "none", or a text of your own.
   --overrides <value>    Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts
                          with "{". A map is merged key by key, null removes a key, every other value replaces.
   --json                 Print the result as JSON (for a script): ok, mode, problems, outPath, bytes, scripts.
 
-Exit code: 0 when it worked, 1 when the model or the sidecar has an error, 2 for a wrong command line.`;
-var VALUE_OPTIONS = ["--sidecar", "--dmn", "-o", "--out", "--scripts", "--script-base", "--target", "--built-at", "--overrides"];
+Options of --target apm:
+  -o, --out <folder>     The package folder. Default: <name>-apm next to the model.
+  --name <name>          The name of the package and of the skill (small letters, digits, hyphens). Default: from the
+                         file name.
+  --package-version <v>  The version in apm.yml. Default: the version in the apm.yml that is there, else 1.0.0.
+  --description <text>   The description in apm.yml. Default: from the model.
+  --decision <name>      A decision or decision service that the skill offers. Give it again for more. Default: the
+                         decision services of the model, else its top decisions.
+  --tests <file>         The test cases. Default: <name>.tests.yaml next to the model. All must pass.
+  --no-tests             No test cases in the package.
+
+Options of test:
+  --tests <file>         The test cases. Default: <name>.tests.yaml next to the model.
+  --reporter <form>      "text" (default), "json", or "junit" (JUnit XML, for a CI system).
+  -o, --out <file>       Write the report to this file, not to the screen.
+  --now <time>           The time for now() and today() in the model, as ISO text.
+
+Exit code: 0 when it worked, 1 when the model or the sidecar has an error (or a test case fails), 2 for a wrong
+command line.`;
+var VALUE_OPTIONS = ["--sidecar", "--dmn", "-o", "--out", "--scripts", "--script-base", "--target", "--built-at", "--overrides", "--name", "--package-version", "--description", "--tests", "--reporter", "--now"];
+var APM_ONLY = ["--name", "--package-version", "--description", "--no-tests", "--decision"];
+var WIZARD_ONLY = ["--sidecar", "--no-sidecar", "--scripts", "--script-base", "--built-at", "--overrides"];
+var TEST_OPTIONS = ["--tests", "--reporter", "--out", "--now", "--json"];
 async function runCli(argv, io = { out: (t) => console.log(t), err: (t) => console.error(t) }) {
   const usage = (message) => {
     io.err(`${message}
@@ -57,32 +82,59 @@ ${USAGE}`);
     return 0;
   }
   const command = argv[0];
-  if (command !== "build" && command !== "check") return usage(command ? `Unknown command "${command}".` : "Give a command: build or check.");
+  if (command !== "build" && command !== "check" && command !== "test") return usage(command ? `Unknown command "${command}".` : "Give a command: build, check or test.");
   let input;
   const options = {};
+  const given = [];
+  const decisions = [];
   let noSidecar = false;
+  let noTests = false;
   let json = false;
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
-    if (VALUE_OPTIONS.includes(a)) {
+    if (VALUE_OPTIONS.includes(a) || a === "--decision") {
       const value = argv[++i];
       if (value === void 0 || /^--?[a-z]/i.test(value)) return usage(`The option ${a} needs a value.`);
-      options[a === "-o" ? "--out" : a] = value;
-    } else if (a === "--no-sidecar") noSidecar = true;
-    else if (a === "--json") json = true;
-    else if (a.startsWith("-")) return usage(`Unknown option "${a}".`);
+      if (a === "--decision") decisions.push(value);
+      else options[a === "-o" ? "--out" : a] = value;
+      given.push(a === "-o" ? "--out" : a);
+    } else if (a === "--no-sidecar") {
+      noSidecar = true;
+      given.push(a);
+    } else if (a === "--no-tests") {
+      noTests = true;
+      given.push(a);
+    } else if (a === "--json") {
+      json = true;
+      given.push(a);
+    } else if (a.startsWith("-")) return usage(`Unknown option "${a}".`);
     else if (input === void 0) input = a;
     else return usage(`Give one input file. "${a}" is one too many.`);
   }
-  if (!input) return usage("Give the DMN file or the sidecar file.");
+  if (!input) return usage(command === "test" ? "Give the DMN file." : "Give the DMN file or the sidecar file.");
   if (!existsSync(input)) return usage(`The file "${input}" does not exist.`);
+  if (command === "test") {
+    const wrong = given.find((o) => !TEST_OPTIONS.includes(o));
+    if (wrong) return usage(`${wrong} is not an option of "test".`);
+    return runTests(input, options, json, io, usage);
+  }
+  const apm = options["--target"] === "apm";
+  if (apm) {
+    const wrong = given.find((o) => WIZARD_ONLY.includes(o) || o === "--reporter" || o === "--now");
+    if (wrong) return usage(`${wrong} is not for --target apm: the package has no wizard.`);
+    if (command === "check") return usage('"check" is for a wizard. For --target apm, use "build" (it checks the model and runs the tests) or "test".');
+    if (noTests && options["--tests"] !== void 0) return usage("Give --tests or --no-tests, not both.");
+    return runApm(input, options, decisions, noTests, json, io, usage);
+  }
+  const notHere = given.find((o) => APM_ONLY.includes(o) || o === "--tests" || o === "--reporter" || o === "--now");
+  if (notHere) return usage(`${notHere} is only for ${notHere === "--reporter" || notHere === "--now" ? '"test"' : "--target apm"}.`);
   const isModel = /\.(dmn|xml)$/i.test(input);
   if (!isModel && !/\.ya?ml$/i.test(input)) return usage(`"${input}" must be a DMN file (.dmn) or a sidecar (.yaml).`);
   if (!isModel && (options["--sidecar"] || noSidecar)) return usage("The input is a sidecar already: --sidecar and --no-sidecar are for a DMN file.");
   if (isModel && options["--dmn"]) return usage("The input is a DMN file already: --dmn is for a sidecar.");
   if (noSidecar && options["--sidecar"]) return usage("Give --sidecar or --no-sidecar, not both.");
   if (options["--script-base"] !== void 0 && options["--scripts"] !== "external") return usage("--script-base is only for --scripts external.");
-  if (options["--target"] !== void 0 && options["--target"] !== "standard" && options["--target"] !== "confluence") return usage(`--target must be "standard" or "confluence", not "${options["--target"]}".`);
+  if (options["--target"] !== void 0 && options["--target"] !== "standard" && options["--target"] !== "confluence") return usage(`--target must be "standard", "confluence" or "apm", not "${options["--target"]}".`);
   if (options["--target"] === "confluence" && options["--scripts"] === "external") return usage("--target confluence has its scripts inline: leave out --scripts external.");
   const base = input.replace(/(\.wizard)?\.(ya?ml|dmn|xml)$/i, "");
   const files = {};
@@ -136,6 +188,65 @@ Not built: ${n} error${n === 1 ? "" : "s"}.`);
     for (const file of result.scripts ?? []) io.out(`Wrote ${file.path} (${Math.round(file.bytes / 1024)} KB, the ${file.role} script). The HTML file loads it from ${file.url}`);
   }
   return 0;
+}
+function modelOfSidecar(sidecar, dmn) {
+  if (dmn !== void 0) return dmn;
+  const data = parseSidecarYaml(readFileSync(sidecar, "utf8")).data;
+  const named = typeof data?.model?.file === "string" ? data.model.file : void 0;
+  if (!named) return { error: `The sidecar "${sidecar}" does not name its DMN file ("model.file"). Give the DMN file.` };
+  return resolve(dirname(sidecar), basename(named.trim()));
+}
+async function runApm(input, options, decisions, noTests, json, io, usage) {
+  const isModel = /\.(dmn|xml)$/i.test(input);
+  if (!isModel && !/\.ya?ml$/i.test(input)) return usage(`"${input}" must be a DMN file (.dmn) or a sidecar (.yaml).`);
+  if (isModel && options["--dmn"]) return usage("The input is a DMN file already: --dmn is for a sidecar.");
+  const dmnPath = isModel ? input : modelOfSidecar(input, options["--dmn"]);
+  if (typeof dmnPath !== "string") return usage(dmnPath.error);
+  if (!existsSync(dmnPath)) return usage(`The DMN file "${dmnPath}" does not exist.`);
+  if (options["--tests"] !== void 0 && !existsSync(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
+  const result = await buildDecisionPackage({
+    dmnPath,
+    ...options["--out"] !== void 0 ? { outDir: options["--out"] } : {},
+    ...options["--name"] !== void 0 ? { name: options["--name"] } : {},
+    ...options["--package-version"] !== void 0 ? { version: options["--package-version"] } : {},
+    ...options["--description"] !== void 0 ? { description: options["--description"] } : {},
+    ...noTests ? { tests: false } : options["--tests"] !== void 0 ? { tests: options["--tests"] } : {},
+    ...decisions.length ? { decisions } : {}
+  });
+  if (json) {
+    io.out(JSON.stringify({ ok: result.ok, apiVersion: COMPILER_API_VERSION, version: WIZARD_VERSION, target: "apm", problems: result.problems, ...result.ok ? { outDir: result.outDir, name: result.name, packageVersion: result.version, decisions: result.decisions, files: result.files } : {}, ...result.tests ? { tests: result.tests } : {} }, null, 2));
+    return result.ok ? 0 : 1;
+  }
+  if (result.problems.length) io.err(formatProblems(result.problems, basename(dmnPath)));
+  if (!result.ok) {
+    io.err("\nNot built.");
+    return 1;
+  }
+  const tests = result.tests ? `, ${result.tests.passed} of ${result.tests.total} test cases pass` : ", no test cases";
+  io.out(`Wrote the APM package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
+  io.out(`The skill makes: ${(result.decisions ?? []).map((d) => `"${d}"`).join(", ")}. Try it: node "${resolve(result.outDir ?? "", ".apm", "skills", result.name ?? "", "scripts", "decide.mjs")}" describe`);
+  return 0;
+}
+function runTests(input, options, json, io, usage) {
+  if (!/\.(dmn|xml)$/i.test(input)) return usage(`"${input}" must be a DMN file (.dmn).`);
+  const reporter = json ? "json" : options["--reporter"] ?? "text";
+  if (reporter !== "text" && reporter !== "json" && reporter !== "junit") return usage(`--reporter must be "text", "json" or "junit", not "${reporter}".`);
+  if (options["--tests"] !== void 0 && !existsSync(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
+  const result = testModel({ dmnPath: input, ...options["--tests"] !== void 0 ? { testsPath: options["--tests"] } : {}, ...options["--now"] !== void 0 ? { now: options["--now"] } : {} });
+  if (!result.outcome) {
+    if (reporter === "json") io.out(JSON.stringify({ ok: false, problems: result.problems }, null, 2));
+    else io.err(`${formatProblems(result.problems, basename(input))}
+
+The tests did not run.`);
+    return 1;
+  }
+  const report = reporter === "junit" ? junitReport(result, basename(input)) : reporter === "json" ? JSON.stringify({ ok: result.ok, model: result.model, tests: result.testsPath, ...result.outcome }, null, 2) : textReport(result);
+  if (options["--out"] !== void 0) {
+    mkdirSync(dirname(resolve(options["--out"])), { recursive: true });
+    writeFileSync(options["--out"], report.endsWith("\n") ? report : report + "\n", "utf8");
+    io.out(`${result.outcome.passed} of ${result.outcome.total} test cases pass. Wrote ${resolve(options["--out"])}.`);
+  } else io.out(report.replace(/\n$/, ""));
+  return result.ok ? 0 : 1;
 }
 
 // ../wizard/src/cli-main.ts

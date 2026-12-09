@@ -9,11 +9,12 @@
  * With `target: 'confluence'` the file is for the HTML macro "HTML Just Add+" of Confluence Cloud: see `CompileInput.target`.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as engineModule from '@dmn-workbench/engine';
 import { readWizardImages } from './image-files';
+import { findImportedModels } from './model-files';
 import { hasErrors, overridesProblem, parseSidecarYaml, validateWizard } from './sidecar';
 import { WIZARD_CSS } from './styles';
 import { pageCss } from './theme';
@@ -109,6 +110,8 @@ export interface WizardAssets {
   engineIife: string;
   /** The wizard runtime and renderer as one script (built from `src/standalone.ts`). */
   runtimeJs: string;
+  /** The decision script of an APM package (built from `src/decision/script-main.ts`). Only in dist/assets.json. */
+  decideJs?: string;
 }
 
 export interface CompileResult {
@@ -161,54 +164,6 @@ export async function loadWizardAssets(): Promise<WizardAssets> {
   };
   cachedAssets = { engineIife: await bundle(engineEntry, 'DmnEngine'), runtimeJs: await bundle(standalone) };
   return cachedAssets;
-}
-
-interface ImportLike { namespace?: string; locationURI?: string; importType?: string }
-interface ModelLike { namespace?: string; imports?: ImportLike[] }
-
-/**
- * Reads the models that a DMN file imports, and the models that those import, from the files next to it.
- * An import that is not found is left out: the check of the model then reports it. Never throws.
- * `otherFiles`: more .dmn files (full paths) to look in for a namespace, for example all models of a workspace.
- * `allow`: asked for every file before it is read. A host with a workspace gives it, so that a `locationURI`
- * cannot bring a file from outside the workspace into the HTML file. A file that is not allowed is left out.
- */
-export function findImportedModels(dmnText: string, dmnPath: string, otherFiles: string[] = [], allow: (path: string) => boolean = () => true): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  const parse = (text: string): ModelLike | undefined => { try { return engine.parseDmn(text).model as ModelLike | undefined; } catch { return undefined; } };
-  const main = parse(dmnText);
-  if (!main) return out;
-  seen.add(main.namespace ?? '');
-  const byNamespace = (folder: string, namespace: string): { path: string; text: string } | undefined => {
-    let names: string[] = [];
-    try { names = readdirSync(folder).filter((n) => /\.dmn$/i.test(n)).sort(); } catch { /* only the other files */ }
-    for (const path of [...names.map((n) => resolve(folder, n)), ...otherFiles.map((f) => resolve(f))]) {
-      try { if (!allow(path)) continue; const text = readFileSync(path, 'utf8'); if (parse(text)?.namespace === namespace) return { path, text }; } catch { /* next file */ }
-    }
-    return undefined;
-  };
-  const queue: { model: ModelLike; path: string }[] = [{ model: main, path: resolve(dmnPath) }];
-  for (let item = queue.shift(); item; item = queue.shift()) {
-    for (const imp of item.model.imports ?? []) {
-      const ns = imp.namespace ?? '';
-      if (!ns || seen.has(ns)) continue;
-      const folder = dirname(item.path);
-      let found: { path: string; text: string } | undefined;
-      const uri = (imp.locationURI ?? '').trim();
-      if (uri && !/^[a-z][a-z0-9+.-]*:/i.test(uri)) {
-        const path = resolve(folder, uri);
-        try { if (allow(path) && existsSync(path)) { const text = readFileSync(path, 'utf8'); if (parse(text)?.namespace === ns) found = { path, text }; } } catch { /* look by namespace */ }
-      }
-      found ??= byNamespace(folder, ns);
-      if (!found) continue;
-      seen.add(ns);
-      out.push(found.text);
-      const model = parse(found.text);
-      if (model) queue.push({ model, path: found.path });
-    }
-  }
-  return out;
 }
 
 const sha256 = (text: string) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
@@ -456,7 +411,15 @@ export function forConfluence(sidecar: Sidecar | null): { sidecar: Sidecar; prob
   return { sidecar: copy, problems };
 }
 
-export { validateWizard, formatProblems, applySidecarOverrides } from './sidecar';
+export { validateWizard, formatProblems, applySidecarOverrides, parseSidecarYaml } from './sidecar';
+export { findImportedModels, findImportedFiles } from './model-files';
+export { buildDecisionPackage, packageNameFor, readTestCases } from './decision/package';
+export type { DecisionPackageInput, DecisionPackageResult, DecisionPackageFile } from './decision/package';
+export { testModel, textReport, junitReport } from './decision/test-run';
+export type { ModelTestInput, ModelTestResult } from './decision/test-run';
+export { createDecider } from './decision/decider';
+export type { Decider, DecisionInfo, DecisionOutcome, DecideOptions, CheckOutcome } from './decision/decider';
+export type { ImportedFile } from './model-files';
 export { readImageFiles, readWizardImages } from './image-files';
 export type { ReadImagesOptions, ReadImagesResult } from './image-files';
 export type { Problem, WizardBundle } from './types';

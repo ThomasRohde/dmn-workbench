@@ -1,0 +1,331 @@
+// The decision skill of an APM package: the type schemas, the decider, the package writer, the decision script
+// and the commands `dmn-wizard build --target apm` and `dmn-wizard test`.
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import * as engine from '@dmn-workbench/engine';
+import { runCli } from '../src/cli';
+import { createDecider } from '../src/decision/decider';
+import { buildDecisionPackage, loadDecisionScript, packageNameFor, readTestCases, visibleScript } from '../src/decision/package';
+import { allowedValuesSchema, typeSchema } from '../src/decision/schema';
+import { junitReport, testModel } from '../src/decision/test-run';
+import { LOAN_DMN, example } from './helpers';
+
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const loanPath = here('../examples/loan-pre-approval.dmn');
+const psd2Path = here('../../../examples/psd2-sca-exemptions/psd2-sca-exemptions.dmn');
+const placementPath = here('../../../examples/eu-bank-workload-placement/workload-placement.dmn');
+const LOAN_INPUTS = { 'Loan request': { amount: 180000, rate: 0.041, months: 240 }, Applicant: { age: 34, 'monthly income': 5200, 'credit score': 668, employment: 'Employed' } };
+const loanCases = () => readTestCases(example('loan-pre-approval.tests.yaml')).cases;
+
+let decideJs = '';
+beforeAll(async () => {
+  decideJs = await loadDecisionScript();
+}, 60_000);
+
+/** Runs the decision script of a package folder with Node. */
+function script(dir: string, skill: string, args: string[], input?: string) {
+  const out = spawnSync(process.execPath, [join(dir, '.apm', 'skills', skill, 'scripts', 'decide.mjs'), ...args], { encoding: 'utf8', input });
+  return { code: out.status, out: out.stdout, err: out.stderr, json: () => JSON.parse(out.stdout) };
+}
+const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? files(join(dir, n)) : [join(dir, n)]));
+
+describe('DMN types as JSON Schema', () => {
+  it('says lists of values, ranges and bounds exactly, and keeps other tests as words', () => {
+    expect(allowedValuesSchema('"Low", "Medium", "High"')).toEqual({ enum: ['Low', 'Medium', 'High'] });
+    expect(allowedValuesSchema('"a, b", "c\\"d"')).toEqual({ enum: ['a, b', 'c"d'] });
+    expect(allowedValuesSchema('1, 2, 3')).toEqual({ enum: [1, 2, 3] });
+    expect(allowedValuesSchema('[0..100]')).toEqual({ minimum: 0, maximum: 100 });
+    expect(allowedValuesSchema('(0..1]')).toEqual({ exclusiveMinimum: 0, maximum: 1 });
+    expect(allowedValuesSchema('>= 18')).toEqual({ minimum: 18 });
+    expect(allowedValuesSchema('< 5')).toEqual({ exclusiveMaximum: 5 });
+    expect(allowedValuesSchema('not("Closed")')).toBeUndefined();
+    expect(allowedValuesSchema('>= 18, < 5')).toBeUndefined();
+  });
+
+  it('gives the fields of a structure, a list, and the built-in types', () => {
+    const model = engine.parseDmn(LOAN_DMN).model!;
+    const eng = engine.createEngine(model);
+    expect(typeSchema(eng, 'tApplicant')).toEqual({
+      type: 'object',
+      properties: {
+        age: { type: 'number' },
+        'monthly income': { type: 'number' },
+        'credit score': { type: 'number' },
+        employment: { type: 'string', enum: ['Employed', 'Self-employed', 'Student', 'Retired'] },
+      },
+    });
+    expect(typeSchema(eng, 'date')).toEqual({ type: 'string', format: 'date' });
+    expect(typeSchema(eng, 'feel:number')).toEqual({ type: 'number' });
+    expect(typeSchema(eng, undefined)).toEqual({});
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="m" namespace="urn:m">
+      <itemDefinition name="tScores" isCollection="true"><typeRef>number</typeRef><allowedValues><text>[0..10]</text></allowedValues></itemDefinition>
+      <itemDefinition name="tState"><description>The state of the case.</description><typeRef>string</typeRef><allowedValues><text>not("Closed")</text></allowedValues></itemDefinition>
+    </definitions>`;
+    const other = engine.createEngine(engine.parseDmn(xml).model!);
+    expect(typeSchema(other, 'tScores')).toEqual({ type: 'array', items: { type: 'number', minimum: 0, maximum: 10 } });
+    expect(typeSchema(other, 'tState')).toEqual({ type: 'string', description: 'The state of the case. Allowed values: not("Closed") (FEEL unary tests).' });
+  });
+});
+
+describe('the decider', () => {
+  const loan = createDecider({ dmnXml: LOAN_DMN }).decider!;
+
+  it('offers the top decisions of a model without a decision service, with their inputs', () => {
+    expect(loan.decisions.map((d) => d.name)).toEqual(['Pre-approval']);
+    expect(loan.decisions[0].inputs.map((i) => [i.name, i.type])).toEqual([['Loan request', 'tLoan'], ['Applicant', 'tApplicant']]);
+    expect(loan.otherDecisions).toContain('Credit risk category');
+    expect(loan.inputSchema('Pre-approval')).toMatchObject({ type: 'object', required: ['Loan request', 'Applicant'] });
+  });
+
+  it('decides, says why, and gives the same answer each time', () => {
+    const out = loan.decide(LOAN_INPUTS);
+    expect(out).toMatchObject({ decision: 'Pre-approval', status: 'decided', result: { 'Pre-approval': 'Approved' } });
+    expect(out.why).toEqual([
+      'Pre-approval is "Approved". FEEL: if Affordability and Credit risk category != "High" then "Approved" else "Referred"',
+      expect.stringMatching(/^Affordability is true\. FEEL: /),
+      expect.stringMatching(/^Credit risk category is "Medium"\. Rule \d+ matched\. Credit score 668 /),
+    ]);
+    expect(loan.decide(LOAN_INPUTS)).toEqual(out);
+    expect(loan.decide(LOAN_INPUTS, { explain: 'none' })).toEqual({ decision: 'Pre-approval', status: 'decided', result: { 'Pre-approval': 'Approved' } });
+    const full = loan.decide(LOAN_INPUTS, { explain: 'full' });
+    expect(full.trace?.decisions.map((s) => s.decision)).toEqual(expect.arrayContaining(['Credit risk category', 'Affordability', 'Pre-approval']));
+    expect(full.trace?.calls.length).toBeGreaterThan(0);
+  });
+
+  it('names the missing inputs and decides nothing, unless missing inputs are allowed', () => {
+    const out = loan.decide({ Applicant: LOAN_INPUTS.Applicant });
+    expect(out.status).toBe('needs-input');
+    expect(out.needs?.map((n) => n.name)).toEqual(['Loan request']);
+    expect(out.needs?.[0].schema).toMatchObject({ type: 'object' });
+    expect(out.result).toBeUndefined();
+    const anyway = loan.decide({ Applicant: LOAN_INPUTS.Applicant }, { allowMissing: true, explain: 'none' });
+    expect(anyway.status).not.toBe('needs-input');
+    expect(anyway.problems?.join(' ')).toMatch(/No value for "Loan request": read as null/);
+  });
+
+  it('reports a wrong decision, wrong inputs, a wrong time and an input it does not use', () => {
+    expect(loan.decide(LOAN_INPUTS, { decision: 'Nope' })).toMatchObject({ status: 'error', problems: [expect.stringMatching(/"Nope" is not a decision of this model/)] });
+    expect(loan.decide([1, 2]).status).toBe('error');
+    expect(loan.decide(LOAN_INPUTS, { now: 'yesterday' }).problems?.[0]).toMatch(/"now" must be a time/);
+    expect(loan.decide({ ...LOAN_INPUTS, Extra: 1 }, { explain: 'none' }).problems).toEqual(['The input value "Extra" is not used: the model has no input data element with this name.']);
+    const psd2 = createDecider({ dmnXml: readFileSync(psd2Path, 'utf8') }).decider!;
+    expect(psd2.decide({ intake: {} }).problems).toEqual(['"intake" is an input of the model, but "SCA check" does not use it.']);
+    // a decision that the skill does not offer can still be made by name
+    expect(loan.decide(LOAN_INPUTS, { decision: 'Credit risk category', explain: 'none' }).result).toEqual({ 'Credit risk category': 'Medium' });
+  });
+
+  it('offers the decision services of a model, and the rule notes are the reason', () => {
+    const psd2 = createDecider({ dmnXml: readFileSync(psd2Path, 'utf8') }).decider!;
+    expect(psd2.decisions.map((d) => [d.name, d.kind, d.results.length, d.inputs.length])).toEqual([['SCA check', 'decision service', 3, 5]]);
+    const cases = readTestCases(readFileSync(psd2Path.replace(/\.dmn$/, '.tests.yaml'), 'utf8')).cases;
+    const out = psd2.decide(cases[0].inputs);
+    expect(out.result).toEqual({ 'Strong customer authentication': 'Not required', 'Exemptions that apply': ['Art. 10'], 'Access through an account information service provider': 'Does not apply' });
+    expect(out.why).toHaveLength(3);
+    expect(out.why?.[1]).toMatch(/Notes: Art\. 10\(1\), \(2\)/);
+    expect(psd2.check(cases)).toMatchObject({ total: 139, passed: 139, failed: 0 });
+  });
+
+  it('uses the imported models, and refuses a model with an error', () => {
+    const made = createDecider({ dmnXml: example('quote-with-rates.dmn'), imports: [example('rates.dmn')] });
+    expect(made.problems).toEqual([]);
+    expect(made.decider?.decisions.map((d) => d.name)).toEqual(['Price', 'Customer band']);
+    expect(createDecider({ dmnXml: example('quote-with-rates.dmn') }).problems.join(' ')).toMatch(/not loaded/);
+    expect(createDecider({ dmnXml: '<nope/>' }).decider).toBeUndefined();
+    expect(createDecider({ dmnXml: LOAN_DMN, decisions: ['Nope'] }).problems).toEqual(['"Nope" is not a decision or a decision service of the model "Loan pre-approval".']);
+  });
+
+  it('runs test cases with the rule of the workbench', () => {
+    const out = loan.check(loanCases());
+    expect(out).toMatchObject({ total: 8, passed: 7, failed: 1 });
+    expect(out.cases.find((c) => !c.pass)).toMatchObject({ name: 'Score at limit 620', mismatches: [{ decision: 'Pre-approval', expected: 'Referred', actual: 'Approved' }] });
+  });
+});
+
+describe('the APM package', () => {
+  it('has a name from the file name', () => {
+    expect(packageNameFor('/x/PSD2 SCA exemptions.dmn')).toBe('psd2-sca-exemptions');
+    expect(packageNameFor('Ærø_løn.dmn')).toBe('r-l-n');
+    expect(packageNameFor('---.dmn')).toBe('decision');
+  });
+
+  it('writes the skill, the instructions and apm.yml; the script decides, describes and checks', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'apm-psd2-')), 'pkg');
+    const result = await buildDecisionPackage({ dmnPath: psd2Path, outDir: dir, decideJs });
+    expect(result).toMatchObject({ ok: true, problems: [], name: 'psd2-sca-exemptions', version: '1.0.0', decisions: ['SCA check'], tests: { total: 139, passed: 139, failed: 0 } });
+    const skill = 'psd2-sca-exemptions';
+    expect(files(dir).map((f) => relative(dir, f).split('\\').join('/')).sort()).toEqual([
+      '.apm/instructions/psd2-sca-exemptions.instructions.md',
+      '.apm/skills/psd2-sca-exemptions/SKILL.md',
+      '.apm/skills/psd2-sca-exemptions/assets/manifest.json',
+      '.apm/skills/psd2-sca-exemptions/assets/psd2-sca-exemptions.dmn',
+      '.apm/skills/psd2-sca-exemptions/assets/tests.json',
+      '.apm/skills/psd2-sca-exemptions/references/decisions.md',
+      '.apm/skills/psd2-sca-exemptions/scripts/decide.mjs',
+      'README.md',
+      'apm.yml',
+    ]);
+    const skillMd = readFileSync(join(dir, '.apm/skills', skill, 'SKILL.md'), 'utf8');
+    const front = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(skillMd);
+    expect(front?.[1]).toBe(skill);
+    expect(JSON.parse(front![2]).length).toBeLessThanOrEqual(1024);
+    expect(JSON.parse(front![2])).toMatch(/Must the payment service provider apply strong customer authentication\?/);
+    expect(readFileSync(join(dir, '.apm/instructions', `${skill}.instructions.md`), 'utf8')).toMatch(/applyTo: "\*\*"[\s\S]*use the skill "psd2-sca-exemptions"/);
+    expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toBe('name: psd2-sca-exemptions\nversion: 1.0.0\ndescription: A worked example for DMN Workbench.\n');
+    // no character that a reader cannot see: apm warns about them
+    expect(readFileSync(join(dir, '.apm/skills', skill, 'scripts/decide.mjs'), 'utf8')).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFEFF\u200B-\u200F]/);
+
+    expect(script(dir, skill, ['--version']).out).toMatch(/^psd2-sca-exemptions 1\.0\.0: model "PSD2: exemptions from strong customer authentication" \(sha256 [0-9a-f]{12}\)/);
+    expect(script(dir, skill, ['check'])).toMatchObject({ code: 0 });
+    expect(script(dir, skill, ['check']).json()).toEqual({ total: 139, passed: 139, failed: 0, cases: [] });
+    const list = script(dir, skill, ['describe']).json();
+    expect(list.decisions.map((d: { name: string }) => d.name)).toEqual(['SCA check']);
+    const one = script(dir, skill, ['describe', 'SCA check']).json();
+    expect(Object.keys(one.inputSchema.properties)).toEqual(['Request', 'Since last SCA', 'Account view', 'Provider', 'Risk indicators found']);
+    const inputs = join(dir, 'inputs.json');
+    writeFileSync(inputs, JSON.stringify(one.example.inputs));
+    const decided = script(dir, skill, ['decide', inputs, '--record', join(dir, 'records.jsonl')]);
+    expect(decided.code).toBe(0);
+    expect(decided.json()).toMatchObject({ status: 'decided', result: { 'Strong customer authentication': 'Not required' } });
+    // standard input, a list of cases, and JSON text
+    const two = script(dir, skill, ['decide', '-', '--explain', 'none'], JSON.stringify([one.example.inputs, {}])).json();
+    expect(two.map((o: { status: string }) => o.status)).toEqual(['decided', 'needs-input']);
+    expect(script(dir, skill, ['decide', '{}']).code).toBe(4);
+    expect(script(dir, skill, ['decide', '{"Request": ']).code).toBe(2);
+    expect(script(dir, skill, ['decide', inputs, '--explain', 'some']).code).toBe(2);
+    // the record: one line, with the hash of the model
+    const manifest = JSON.parse(readFileSync(join(dir, '.apm/skills', skill, 'assets/manifest.json'), 'utf8'));
+    const records = readFileSync(join(dir, 'records.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ type: 'dmn-decision-record', recordVersion: 1, package: { name: skill, version: '1.0.0' }, model: { sha256: manifest.model.sha256 }, decision: 'SCA check', status: 'decided', inputs: one.example.inputs });
+  }, 60_000);
+
+  it('accepts Windows line ends, and refuses a changed model', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'apm-loan-')), 'pkg');
+    expect((await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, decideJs })).ok).toBe(true);
+    const model = join(dir, '.apm/skills/loan-pre-approval/assets/loan-pre-approval.dmn');
+    writeFileSync(model, readFileSync(model, 'utf8').replace(/\n/g, '\r\n'));
+    expect(script(dir, 'loan-pre-approval', ['decide', JSON.stringify(LOAN_INPUTS), '--explain', 'none']).json().result).toEqual({ 'Pre-approval': 'Approved' });
+    writeFileSync(model, readFileSync(model, 'utf8').replace('"High"', '"Higher"'));
+    const changed = script(dir, 'loan-pre-approval', ['decide', JSON.stringify(LOAN_INPUTS)]);
+    expect(changed.code).toBe(3);
+    expect(changed.err).toMatch(/is not the file that was built/);
+    expect(changed.out).toBe('');
+  }, 60_000);
+
+  it('gives the same bytes for the same model, and keeps the version and a README of the user', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'apm-same-')), 'pkg');
+    const build = () => buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, decideJs });
+    await build();
+    const first = files(dir).map((f) => readFileSync(f, 'utf8'));
+    await build();
+    expect(files(dir).map((f) => readFileSync(f, 'utf8'))).toEqual(first);
+    writeFileSync(join(dir, 'apm.yml'), 'name: loan-pre-approval\nversion: 2.3.0\ndescription: Ours.\nauthor: Team\n');
+    writeFileSync(join(dir, 'README.md'), '# Our own text\n');
+    const again = await build();
+    expect(again).toMatchObject({ ok: true, version: '2.3.0' });
+    expect(again.problems).toEqual([expect.objectContaining({ severity: 'warning', path: 'README.md' })]);
+    expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toContain('author: Team');
+    expect(readFileSync(join(dir, 'README.md'), 'utf8')).toBe('# Our own text\n');
+    expect(JSON.parse(readFileSync(join(dir, '.apm/skills/loan-pre-approval/assets/manifest.json'), 'utf8')).package.version).toBe('2.3.0');
+    await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, decideJs, version: '2.4.0' });
+    expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toMatch(/version: 2\.4\.0[\s\S]*author: Team/);
+  }, 60_000);
+
+  it('refuses failing test cases, a wrong name and a wrong version', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apm-refuse-'));
+    const failing = await buildDecisionPackage({ dmnPath: loanPath, outDir: join(dir, 'a'), decideJs });
+    expect(failing.ok).toBe(false);
+    expect(failing.problems[0].message).toMatch(/1 of 8 test cases fail: "Score at limit 620" \(Pre-approval: expected "Referred", got "Approved"\)/);
+    expect(existsSync(join(dir, 'a'))).toBe(false);
+    expect((await buildDecisionPackage({ dmnPath: loanPath, outDir: join(dir, 'b'), name: 'Loan Check', decideJs })).problems[0].path).toBe('name');
+    expect((await buildDecisionPackage({ dmnPath: loanPath, outDir: join(dir, 'c'), version: 'one', tests: false, decideJs })).problems[0].path).toBe('version');
+  });
+
+  it('can make the folder of the model the package, and keeps its README', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apm-here-'));
+    copyFileSync(loanPath, join(dir, 'loan.dmn'));
+    writeFileSync(join(dir, 'README.md'), '# The loan model\n');
+    const result = await buildDecisionPackage({ dmnPath: join(dir, 'loan.dmn'), outDir: dir, tests: false, decideJs });
+    expect(result).toMatchObject({ ok: true, name: 'loan' });
+    expect(readFileSync(join(dir, 'README.md'), 'utf8')).toBe('# The loan model\n');
+    expect(script(dir, 'loan', ['decide', JSON.stringify(LOAN_INPUTS), '--explain', 'none']).json().result).toEqual({ 'Pre-approval': 'Approved' });
+  });
+
+  it('copies the imported models into the skill', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'apm-imports-')), 'pkg');
+    const result = await buildDecisionPackage({ dmnPath: placementPath, outDir: dir, decideJs });
+    expect(result).toMatchObject({ ok: true, decisions: ['Placement recommendation'], tests: { failed: 0 } });
+    const manifest = JSON.parse(readFileSync(join(dir, '.apm/skills/workload-placement/assets/manifest.json'), 'utf8'));
+    expect(manifest.imports.map((i: { file: string }) => i.file).sort()).toEqual(['imports/component-eligibility.dmn', 'imports/placement-planning.dmn', 'imports/placement-types.dmn', 'imports/platform-catalogue.dmn', 'imports/recovery-policy.dmn']);
+    expect(script(dir, 'workload-placement', ['check']).json()).toMatchObject({ failed: 0 });
+  }, 60_000);
+
+  it('writes hidden characters of the script as escapes that mean the same', () => {
+    const js = 'const a = "x\u0001y", b = /^\uFEFF/, c = `\u200B`;';
+    const safe = visibleScript(js);
+    expect(safe).toBe('const a = "x\\u0001y", b = /^\\uFEFF/, c = `\\u200B`;');
+    // eslint-disable-next-line no-new-func
+    const run = (code: string) => new Function(`${code} return [a, b.source, c];`)();
+    expect(run(safe)).toEqual([run(js)[0], '^\\uFEFF', '\u200B']);
+  });
+});
+
+describe('the command', () => {
+  const run = async (...argv: string[]) => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await runCli(argv, { out: (t) => out.push(t), err: (t) => err.push(t) });
+    return { code, out: out.join('\n'), err: err.join('\n') };
+  };
+
+  it('builds an APM package, and refuses options of the wizard', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'apm-cli-')), 'pkg');
+    const ok = await run('build', loanPath, '--target', 'apm', '--out', dir, '--no-tests', '--name', 'loan-check', '--package-version', '1.2.0', '--decision', 'Pre-approval', '--decision', 'Credit risk category', '--json');
+    expect(ok.code).toBe(0);
+    expect(JSON.parse(ok.out)).toMatchObject({ ok: true, target: 'apm', name: 'loan-check', packageVersion: '1.2.0', decisions: ['Pre-approval', 'Credit risk category'] });
+    expect(script(dir, 'loan-check', ['describe']).json().decisions).toHaveLength(2);
+    expect((await run('build', loanPath, '--target', 'apm', '--out', dir, '--scripts', 'external')).err).toMatch(/--scripts is not for --target apm/);
+    expect((await run('build', loanPath, '--name', 'x')).err).toMatch(/--name is only for --target apm/);
+    expect((await run('check', loanPath, '--target', 'apm')).code).toBe(2);
+    expect((await run('build', loanPath, '--target', 'apm', '--tests', 'x.yaml', '--no-tests')).code).toBe(2);
+    const failing = await run('build', loanPath, '--target', 'apm', '--out', join(dir, '..', 'other'));
+    expect(failing.code).toBe(1);
+    expect(failing.err).toMatch(/test cases fail/);
+  }, 60_000);
+
+  it('takes a sidecar and builds from its model', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'apm-sidecar-')), 'pkg');
+    const ok = await run('build', here('../../../examples/aws-disaster-recovery/disaster-recovery-plan.wizard.yaml'), '--target', 'apm', '--out', dir);
+    expect(ok.code).toBe(0);
+    expect(ok.out).toMatch(/Wrote the APM package disaster-recovery-plan 1\.0\.0 .*79 of 79 test cases pass/);
+  }, 60_000);
+
+  it('runs the test cases of a model, with a report for a CI system', async () => {
+    const text = await run('test', loanPath);
+    expect(text.code).toBe(1);
+    expect(text.out).toMatch(/^PASS {2}Medium risk, can pay$/m);
+    expect(text.out).toMatch(/FAIL {2}Score at limit 620\n {6}Pre-approval: expected "Referred", got "Approved"/);
+    expect(text.out).toMatch(/7 of 8 test cases pass, 1 fail\.$/);
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-test-'));
+    const junit = await run('test', psd2Path, '--reporter', 'junit', '--out', join(dir, 'report.xml'));
+    expect(junit.code).toBe(0);
+    const xml = readFileSync(join(dir, 'report.xml'), 'utf8');
+    expect(xml).toMatch(/^<\?xml version="1\.0" encoding="UTF-8"\?>\n<testsuites name="dmn-wizard test" tests="139" failures="0"/);
+    expect(xml.match(/<testcase /g)).toHaveLength(139);
+    const json = await run('test', loanPath, '--json');
+    expect(JSON.parse(json.out)).toMatchObject({ ok: false, total: 8, passed: 7, failed: 1 });
+    expect((await run('test', loanPath, '--reporter', 'tap')).code).toBe(2);
+    expect((await run('test', loanPath, '--target', 'apm')).code).toBe(2);
+    expect((await run('test', here('../examples/travel-claim.dmn'))).err).toMatch(/There is no test file/);
+  });
+
+  it('writes a failure into the JUnit report with the expected and the actual value', () => {
+    const result = testModel({ dmnPath: loanPath });
+    const xml = junitReport(result, 'loan-pre-approval.dmn');
+    expect(xml).toContain('<testcase name="Score at limit 620" classname="loan-pre-approval.dmn" time="0">\n      <failure message="Pre-approval: expected &quot;Referred&quot;, got &quot;Approved&quot;" type="mismatch">');
+  });
+});
