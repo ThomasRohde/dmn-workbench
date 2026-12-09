@@ -42,6 +42,7 @@ cases:
 |---|---|---|
 | `model` | Text | The file name of the model. On save, the workbench sets it to the file name of the open model. |
 | `cases` | List | The test cases. |
+| `now` | Text | Since 1.17.1. The time for `now()` and `today()` in every case, as ISO text, for example `2025-06-15T12:00:00Z`. The workbench, `dmn-wizard test`, the APM build and `decide.mjs check` all use it. Without it, a case runs with the time of the run. |
 
 Other top-level keys are kept. The workbench does not use them, and it writes them back on save.
 
@@ -133,6 +134,7 @@ The workbench reports these errors when it opens the file:
 | The file is not a map. | "The test file must start with "cases:"." |
 | `cases` is not a list. | "The test file is not in the right form: "cases:" must be a list, and each case starts with "- name:"." |
 | A case is not a map. | "The test file is not in the right form: case N must have a name, inputs and expected values." |
+| `now` is not a time. | "The test file is not in the right form: "now" must be a time as ISO text, ..." (`dmn-wizard` only; the workbench then uses the time of the run) |
 
 An empty file is a file with no cases. It is not an error.
 

@@ -224,3 +224,22 @@ describe('a tests file in the wrong form', () => {
     expect(parseTests('model: m.dmn\n').error).toBeUndefined();
   });
 });
+
+describe('the test clock', () => {
+  it('runs every case with the time of "now:" at the top of the file, as dmn-wizard test does', async () => {
+    const engine = await import('../src/engine');
+    const { evaluateAll } = await import('../src/store');
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="c" name="Clock" namespace="urn:clock">
+      <decision id="d_year" name="Year"><variable name="Year" typeRef="number"/><literalExpression><text>now().year</text></literalExpression></decision>
+    </definitions>`;
+    const model = engine.parseDmn(xml).model!;
+    const file = 'now: 2025-06-15T12:00:00Z\ncases:\n  - name: Year of the clock\n    inputs: {}\n    expect: { Year: 2025 }\n';
+    const { doc } = parseTests(file);
+    expect(evaluateAll(model, doc).results[0].pass).toBe(true);
+    // the key stays when the file is saved
+    expect(stringifyTests(doc)).toMatch(/^now: 2025-06-15T12:00:00Z$/m);
+    // with no clock, the case runs with the time of the run
+    const { doc: noClock } = parseTests(file.replace(/^now: .*\n/, ''));
+    expect(evaluateAll(model, noClock).results[0].pass).toBe(new Date().getFullYear() === 2025);
+  });
+});

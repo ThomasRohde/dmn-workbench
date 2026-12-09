@@ -243,7 +243,9 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
   try { issues = engine.validateModel(model); } catch (e: any) { issues = [{ severity: 'error', code: 'ENGINE', message: 'The engine could not check the model: ' + e.message }]; }
   let runner: ReturnType<typeof engine.createEngine> | null = null;
   let fatal: string | undefined;
-  try { runner = engine.createEngine(model); } catch (e: any) { fatal = String(e.message ?? e); }
+  // `now:` at the top of the test file: the time for now() and today() in every case, as in `dmn-wizard test`
+  const clock = typeof tests.extra?.now === 'string' && !Number.isNaN(new Date(tests.extra.now).getTime()) ? new Date(tests.extra.now) : undefined;
+  try { runner = engine.createEngine(model, clock ? { now: clock } : undefined); } catch (e: any) { fatal = String(e.message ?? e); }
   const modelProblems = new Set(issues.map(i => i.message));
   const results = tests.cases.map((c): CaseResult => {
     if (!runner) return { evaluation: null, error: fatal, checks: {}, pass: false };

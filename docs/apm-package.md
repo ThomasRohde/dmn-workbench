@@ -34,6 +34,7 @@ decisions that its tests say are wrong.
 | `--decision <name>` | A decision or a decision service that the skill offers. Give it again for more. | The decision services of the model; a model without one offers its top decisions (the decisions that no other decision needs) |
 | `--tests <file>` | The test cases. All must pass. | `<name>.tests.yaml` next to the model, when it exists |
 | `--no-tests` | No test cases in the package. | |
+| `--now <time>` | Since 1.17.1. The time for `now()` and `today()` in the test cases, as ISO text. The package keeps it, so `decide.mjs check` runs the cases with the same time. Decisions do not use it. | `now` of the test file ([tests-file.md](tests-file.md)), else the time of the build |
 | `--json` | Print the result as JSON: `ok`, `target`, `problems`, `outDir`, `name`, `packageVersion`, `decisions`, `files`, `tests`. | |
 
 The input can also be a sidecar (`<name>.wizard.yaml`): the package then uses the model that the sidecar names.
@@ -91,7 +92,7 @@ The agent runs the script from the skill folder. The output is JSON on standard 
 node scripts/decide.mjs describe                    the decisions of the skill and their inputs
 node scripts/decide.mjs describe "<decision>"       the inputs as JSON Schema, the results, an example
 node scripts/decide.mjs decide <inputs> [options]   make the decision
-node scripts/decide.mjs check                       run the test cases of the package
+node scripts/decide.mjs check [--now <time>]        run the test cases of the package
 node scripts/decide.mjs --version
 ```
 
@@ -105,6 +106,9 @@ input). A case is an object with a value for each input, by the name of the inpu
 | `--allow-missing` | Decide also when inputs are missing. They are read as null. |
 | `--now <time>` | The time for `now()` and `today()` in the model, as ISO text, for example `2026-12-09T10:00:00Z`. |
 | `--record <file>` | Add one line for each case to this JSON Lines file. |
+
+`check` runs the test cases with the time that the build used for them (the `now` of the test file or of
+`--now`), so it gives the result of the build gate again. `check --now <time>` runs them with another time.
 
 ### The output of `decide`
 
@@ -160,8 +164,10 @@ With `--record decisions.jsonl`, the script adds one JSON line for each case:
 ```
 
 `model.sha256` is the SHA-256 of the model file, with LF line ends. For a file that Git did not change, it is
-the hash that `apm.lock.yaml` has for the installed model file. So a record says which model made the decision.
-`now` is in the record when it was given. `needs` and `problems` are there when the case has them.
+the hash that `apm.lock.yaml` has for the installed model file. Since 1.17.1, a model that imports other models
+has `model.imports` too: the name, the namespace and the SHA-256 of each imported model (also the hash in
+`apm.lock.yaml`). So a record says, without other files, which models made the decision: a change of an imported
+model alone gives other hashes. `now` is in the record when it was given. `needs` and `problems` are there when the case has them.
 
 ### The check of the files
 
@@ -184,10 +190,12 @@ npx dmn-wizard test psd2-sca-exemptions.dmn --reporter junit --out test-results/
 | `--tests <file>` | The test cases. | `<name>.tests.yaml` next to the model |
 | `--reporter <form>` | `text`: one line for each case; `json`; `junit`: JUnit XML, which most CI systems show. | `text` |
 | `-o`, `--out <file>` | Write the report to this file. | The screen |
-| `--now <time>` | The time for `now()` and `today()`. | The time of the run |
+| `--now <time>` | The time for `now()` and `today()`. | `now` of the test file, else the time of the run |
 
 The exit code is 0 when all cases pass, 1 when a case fails or the model has an error, and 2 for a wrong command
-line.
+line. When the tests do not run (the model or the test file has an error), `--out` gets an error report (for
+`junit`: one test case with an `<error>`), so that a CI step that always publishes the file does not show the
+report of an earlier run.
 
 ## Limits
 

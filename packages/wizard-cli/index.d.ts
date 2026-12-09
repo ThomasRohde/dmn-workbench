@@ -132,6 +132,8 @@ export interface DecisionPackageInput {
   description?: string;
   /** The test file. Default: `<name>.tests.yaml` next to the model, when it exists. All cases must pass. `false`: no test cases. */
   tests?: string | false;
+  /** The time for `now()` and `today()` in the test cases, as ISO text. Default: `now` of the test file, else the time of the build. The package keeps it for `decide.mjs check` (since 1.17.1). */
+  now?: string;
   /** The decisions or decision services that the skill offers, by name. Default: the decision services of the model, else its top decisions. */
   decisions?: string[];
 }
@@ -173,11 +175,15 @@ export interface ModelTestResult {
     cases: { name: string; pass: boolean; mismatches?: { decision: string; expected: unknown; actual: unknown }[]; problems?: string[] }[];
   };
   ms?: number;
+  /** The time for `now()` and `today()` of the run, when the option or the test file (`now:`) gave one. */
+  now?: string;
 }
 
-/** Runs the test cases of a model (`<name>.tests.yaml` next to it, or `testsPath`): the same rule as the workbench. */
+/** Runs the test cases of a model (`<name>.tests.yaml` next to it, or `testsPath`): the same rule as the workbench. `now` wins over `now:` of the test file. */
 export declare function testModel(input: { dmnPath: string; testsPath?: string; now?: string }): ModelTestResult;
 /** The result of `testModel` as JUnit XML, for a CI system. */
 export declare function junitReport(result: ModelTestResult, fileName: string): string;
 /** The result of `testModel` as text: one line for each case, then the count. */
 export declare function textReport(result: ModelTestResult): string;
+/** The report when the tests did not run (`outcome` is missing): JUnit XML with one error, JSON or text (since 1.17.1). */
+export declare function errorReport(reporter: 'text' | 'json' | 'junit', problems: Problem[], fileName: string): string;

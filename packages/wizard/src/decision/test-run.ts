@@ -7,13 +7,13 @@ import { basename, resolve } from 'node:path';
 import { findImportedFiles } from '../model-files';
 import type { Problem } from '../types';
 import { createDecider, type CheckOutcome } from './decider';
-import { readTestCases } from './package';
+import { readTestCases, testClock } from './package';
 
 export interface ModelTestInput {
   dmnPath: string;
   /** Default: `<name>.tests.yaml` next to the model. */
   testsPath?: string;
-  /** The time for `now()` and `today()` in the model, as ISO text. */
+  /** The time for `now()` and `today()` in the model, as ISO text. Default: `now` of the test file. */
   now?: string;
 }
 
@@ -23,6 +23,8 @@ export interface ModelTestResult {
   model?: string;
   testsPath?: string;
   outcome?: CheckOutcome;
+  /** The time for `now()` and `today()` of the run, when one was given (option or test file). */
+  now?: string;
   /** The time of the run in milliseconds. */
   ms?: number;
 }
@@ -40,9 +42,12 @@ export function testModel(input: ModelTestInput): ModelTestResult {
   if (!made.decider) return { ok: false, problems: made.problems.map((message) => ({ severity: 'error', path: '', message })) };
   const read = readTestCases(readFileSync(testsPath, 'utf8'));
   if (read.error) return fail(read.error, 'tests');
+  const given = testClock(input.now, '--now');
+  if (given.error) return fail(given.error, 'now');
+  const now = given.now ?? read.now;
   const start = Date.now();
-  const outcome = made.decider.check(read.cases, input.now);
-  return { ok: outcome.failed === 0, problems: [], model: made.decider.model.name, testsPath, outcome, ms: Date.now() - start };
+  const outcome = made.decider.check(read.cases, now);
+  return { ok: outcome.failed === 0, problems: [], model: made.decider.model.name, testsPath, outcome, ms: Date.now() - start, ...(now ? { now } : {}) };
 }
 
 const show = (v: unknown) => (typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v) ?? 'null');
@@ -61,6 +66,27 @@ export function textReport(result: ModelTestResult): string {
 }
 
 const xml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+
+/**
+ * The report when the tests did not run (the model or the test file has an error). With `--out` it replaces the
+ * report of an earlier run, so that a CI step never shows an old green report.
+ */
+export function errorReport(reporter: 'text' | 'json' | 'junit', problems: Problem[], fileName: string): string {
+  const lines = problems.map((p) => p.message);
+  if (reporter === 'json') return JSON.stringify({ ok: false, problems }, null, 2) + '\n';
+  if (reporter === 'text') return `${lines.join('\n')}\n\nThe tests did not run.\n`;
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<testsuites name="dmn-wizard test" tests="1" failures="0" errors="1" time="0.000">',
+    `  <testsuite name="${xml(fileName)}" tests="1" failures="0" errors="1" skipped="0" time="0.000">`,
+    `    <testcase name="Read the model and the test cases" classname="${xml(fileName)}" time="0">`,
+    `      <error message="${xml(lines[0] ?? 'The tests did not run.')}" type="error">${xml(lines.join('\n'))}</error>`,
+    '    </testcase>',
+    '  </testsuite>',
+    '</testsuites>',
+    '',
+  ].join('\n');
+}
 
 /** JUnit XML: one test suite (the model), one test case for each case. Most CI systems show it. */
 export function junitReport(result: ModelTestResult, fileName: string): string {
