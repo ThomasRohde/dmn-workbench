@@ -10,7 +10,7 @@
  * that asks for the time (`now()`, `today()`) gets the time that the caller gives in `now`.
  */
 import * as engineModule from '@dmn-workbench/engine';
-import type { Decision, DecisionService, DmnModel, Engine, EngineInput, EvaluationResult, Issue } from '@dmn-workbench/engine';
+import type { Decision, DecisionService, DmnModel, Engine, EngineInput, EvaluationResult, InputData, Issue } from '@dmn-workbench/engine';
 import { matchesExpected } from './compare';
 import { typeName, typeSchema, type JsonSchema } from './schema';
 import { ruleNotes, shortNumber, whyText } from './why';
@@ -187,9 +187,24 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
   const inputInfo = (inp: EngineInput): DecisionInputInfo => {
     const typeRef = inp.variable?.typeRef;
     const description = inp.description?.trim() || inp.label?.trim() || undefined;
-    const type = typeName(engine, typeRef, inp.importName ?? '');
-    return { name: inp.name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, typeRef, inp.importName ?? '') };
+    // `inputsOf` writes the type of an input of an imported model as the main model names it (`rates.tCustomer`)
+    const type = typeName(engine, typeRef);
+    return { name: inp.name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, typeRef) };
   };
+  /**
+   * A decision service with input decisions is a function: the caller gives the values of its input decisions,
+   * and the service does not evaluate them. Its parameters are its input data, then its input decisions.
+   */
+  const asFunction = (e: Decision | DecisionService): e is DecisionService => e.kind === 'decisionService' && e.inputDecisions.length > 0;
+  const parametersOf = (ds: DecisionService): DecisionInputInfo[] =>
+    [...ds.inputData, ...ds.inputDecisions]
+      .map((id) => byId.get(id))
+      .filter((el): el is InputData | Decision => el?.kind === 'inputData' || el?.kind === 'decision')
+      .map((el) => {
+        const type = typeName(engine, el.variable.typeRef);
+        const description = el.description?.trim() || (el.kind === 'decision' ? el.question?.trim() : undefined) || el.label?.trim() || undefined;
+        return { name: el.name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, el.variable.typeRef) };
+      });
   const infoOf = (e: Decision | DecisionService): DecisionInfo => {
     const targets = targetsOf(e);
     const question = e.kind === 'decision' ? e.question?.trim() : undefined;
@@ -209,7 +224,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
           schema: typeSchema(engine, d.variable.typeRef),
         };
       }),
-      inputs: inputsOf(targets).map(inputInfo),
+      inputs: asFunction(e) ? parametersOf(e) : inputsOf(targets).map(inputInfo),
     };
   };
   const decisions = offered.map(infoOf);
@@ -288,6 +303,38 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     return lines;
   };
 
+  /** Decides with a decision service that has input decisions: one call, with the values that the caller gives. */
+  const callService = (ds: DecisionService, inputs: Record<string, unknown>, options: DecideOptions, eng: Engine, explain: ExplainLevel): DecisionOutcome => {
+    const params = parametersOf(ds);
+    const problems: string[] = [];
+    const names = new Set(params.map((p) => p.name));
+    for (const key of Object.keys(inputs)) if (!names.has(key)) problems.push(`"${key}" is not a parameter of "${ds.name}": it is not used.`);
+    const missing = params.filter((p) => inputs[p.name] === undefined);
+    if (missing.length && !options.allowMissing) return { decision: ds.name, status: 'needs-input', needs: missing, ...(problems.length ? { problems } : {}) };
+    if (missing.length) problems.push(`No value for ${missing.map((m) => `"${m.name}"`).join(', ')}: read as null.`);
+    const called = eng.invoke(ds.name, Object.fromEntries(params.map((p) => [p.name, inputs[p.name] ?? null])));
+    const targets = targetsOf(ds);
+    const result: Record<string, unknown> = {};
+    // one output decision: the call gives its value; more: a context with a value for each one
+    if (targets.length === 1) result[targets[0].name] = called.json ?? null;
+    else for (const d of targets) result[d.name] = isRecord(called.json) ? called.json[d.name] ?? null : null;
+    for (const issue of called.issues) {
+      const text = issueText(issue);
+      if (!problems.includes(text)) problems.push(text);
+    }
+    const failed = called.issues.some((i) => i.severity === 'error');
+    const out: DecisionOutcome = { decision: ds.name, status: failed ? 'error' : 'decided', result };
+    if (explain !== 'none') {
+      out.why = [
+        `"${ds.name}" is a decision service with input decisions: it ran as one call, with the values given for ${ds.inputDecisions.map((id) => byId.get(id)?.name ?? id).map((n) => `"${n}"`).join(', ')}. The rules of the decisions inside the service are not reported for such a call.`,
+        ...targets.map((d) => `${d.name} is ${show(engineModule.fromJson(result[d.name]), 200)}.`),
+      ];
+    }
+    if (explain === 'full') out.trace = { decisions: [], calls: called.invocations.map((c) => ({ function: c.elementName, ...(c.callerId && byId.get(c.callerId) ? { calledBy: byId.get(c.callerId)!.name } : {}), arguments: c.arguments, result: c.json ?? null })) };
+    if (problems.length) out.problems = problems;
+    return out;
+  };
+
   const decider: Decider = {
     model,
     decisions,
@@ -317,6 +364,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       const eng = engineAt(options.now);
       if (typeof eng === 'string') return { decision: name, status: 'error', problems: [eng] };
       const targets = targetsOf(target);
+      if (asFunction(target)) return callService(target, inputs, options, eng, explain);
       const ids = targets.map((d) => d.id);
       const known = inputsOf(targets);
       const problems: string[] = [];

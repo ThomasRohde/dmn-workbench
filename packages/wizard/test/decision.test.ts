@@ -138,6 +138,35 @@ describe('the decider', () => {
     expect(createDecider({ dmnXml: LOAN_DMN, decisions: ['Nope'] }).problems).toEqual(['"Nope" is not a decision or a decision service of the model "Loan pre-approval".']);
   });
 
+  it('gives the fields of an input of an imported model', () => {
+    const quote = createDecider({ dmnXml: example('quote-with-rates.dmn'), imports: [example('rates.dmn')] }).decider!;
+    const customer = quote.info('Price')!.inputs.find((i) => i.name === 'rates.Customer')!;
+    expect(customer.type).toBe('rates.tCustomer');
+    expect(customer.schema).toMatchObject({ type: 'object', properties: { name: { type: 'string' }, region: { type: 'string', enum: expect.any(Array) }, 'loyalty years': { type: 'number' } } });
+  });
+
+  it('calls a decision service with input decisions, with the values that the caller gives', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Service" namespace="urn:service">
+      <inputData id="in_a" name="A"><variable name="A" typeRef="number"/></inputData>
+      <decision id="d_base" name="Base"><variable name="Base" typeRef="number"/></decision>
+      <decision id="d_out" name="Out"><variable name="Out" typeRef="number"/>
+        <informationRequirement><requiredDecision href="#d_base"/></informationRequirement>
+        <informationRequirement><requiredInput href="#in_a"/></informationRequirement>
+        <literalExpression><text>Base + A</text></literalExpression></decision>
+      <decisionService id="ds" name="Add"><variable name="Add"/>
+        <outputDecision href="#d_out"/><inputDecision href="#d_base"/><inputData href="#in_a"/></decisionService>
+    </definitions>`;
+    const made = createDecider({ dmnXml: xml });
+    expect(made.problems).toEqual([]);
+    const service = made.decider!;
+    expect(service.decisions.map((d) => [d.name, d.inputs.map((i) => i.name)])).toEqual([['Add', ['A', 'Base']]]);
+    const out = service.decide({ A: 1, Base: 4 });
+    expect(out).toMatchObject({ decision: 'Add', status: 'decided', result: { Out: 5 } });
+    expect(out.why?.[1]).toBe('Out is 5.');
+    expect(service.decide({ A: 1 })).toMatchObject({ status: 'needs-input', needs: [{ name: 'Base', type: 'number', schema: { type: 'number' } }] });
+    expect(service.decide({ A: 1, Base: 4, C: 2 }, { explain: 'none' }).problems).toEqual(['"C" is not a parameter of "Add": it is not used.']);
+  });
+
   it('runs test cases with the rule of the workbench', () => {
     const out = loan.check(loanCases());
     expect(out).toMatchObject({ total: 8, passed: 7, failed: 1 });
@@ -263,6 +292,20 @@ describe('the APM package', () => {
     expect(manifest.imports.map((i: { file: string }) => i.file).sort()).toEqual(['imports/component-eligibility.dmn', 'imports/placement-planning.dmn', 'imports/placement-types.dmn', 'imports/platform-catalogue.dmn', 'imports/recovery-policy.dmn']);
     expect(script(dir, 'workload-placement', ['check']).json()).toMatchObject({ failed: 0 });
   }, 60_000);
+
+  it('refuses a test file with a case that is not a case', () => {
+    expect(readTestCases('cases:\n  - definitely-not-a-test-case\n')).toEqual({ cases: [], error: 'The test file is not in the right form: case 1 must have a name, inputs and expected values.' });
+    expect(readTestCases('cases:\n  - name: A\n    inputs: {}\n    expect: {}\n').cases).toHaveLength(1);
+  });
+
+  it('gives two imported files with the same name two names, for any extension', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'apm-same-name-')), 'pkg');
+    const rates = example('rates.dmn');
+    const result = await buildDecisionPackage({ dmnPath: here('../examples/quote-with-rates.dmn'), outDir: dir, tests: false, decideJs, imports: [{ path: '/a/rates.xml', text: rates }, { path: '/b/rates.xml', text: rates }, { path: '/c/rates.xml', text: rates }] });
+    expect(result.ok).toBe(true);
+    const manifest = JSON.parse(readFileSync(join(dir, '.apm/skills/quote-with-rates/assets/manifest.json'), 'utf8'));
+    expect(manifest.imports.map((i: { file: string }) => i.file)).toEqual(['imports/rates.xml', 'imports/rates-2.xml', 'imports/rates-3.xml']);
+  });
 
   it('writes hidden characters of the script as escapes that mean the same', () => {
     const js = 'const a = "x\u0001y", b = /^\uFEFF/, c = `\u200B`;';

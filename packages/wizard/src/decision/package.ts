@@ -291,8 +291,11 @@ export function readTestCases(text: string): { cases: TestCaseLike[]; error?: st
   if (cases === undefined || cases === null) return { cases: [] };
   if (!Array.isArray(cases)) return { cases: [], error: 'The test file is not in the right form: "cases:" must be a list.' };
   const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  // a case that is not a map is a fault of the file, as in the workbench: it must not pass the gate by going away
+  const wrong = cases.findIndex((c) => !isMap(c));
+  if (wrong >= 0) return { cases: [], error: `The test file is not in the right form: case ${wrong + 1} must have a name, inputs and expected values.` };
   return {
-    cases: cases.filter(isMap).map((c, i) => ({
+    cases: (cases as Record<string, unknown>[]).map((c, i) => ({
       name: String(c.name ?? `Case ${i + 1}`),
       inputs: isMap(c.inputs) ? c.inputs : {},
       expect: isMap(c.expect) ? c.expect : isMap(c.expected) ? c.expected : {},
@@ -359,8 +362,11 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
   const usedNames = new Set([modelFile.toLowerCase(), 'manifest.json', 'tests.json']);
   for (const [i, imp] of imports.entries()) {
     const parsed = createDecider({ dmnXml: imp.text }).decider?.model;
-    let file = imp.path ? basename(imp.path).replace(/[^\w.-]+/g, '-') : `import-${i + 1}.dmn`;
-    for (let n = 2; usedNames.has(`imports/${file}`.toLowerCase()); n++) file = file.replace(/(-\d+)?\.dmn$/i, `-${n}.dmn`);
+    const first = imp.path ? basename(imp.path).replace(/[^\w.-]+/g, '-') : `import-${i + 1}.dmn`;
+    // two imports with the same file name (from two folders): a number before the extension, for any extension
+    const [, stem, ext] = /^(.*?)(\.[^.]*)?$/.exec(first) ?? ['', first, ''];
+    let file = first;
+    for (let n = 2; usedNames.has(`imports/${file}`.toLowerCase()); n++) file = `${stem}-${n}${ext ?? ''}`;
     usedNames.add(`imports/${file}`.toLowerCase());
     importFiles.push({ ...(parsed?.name ? { name: parsed.name } : {}), namespace: (imp as { namespace?: string }).namespace ?? parsed?.namespace ?? '', file: `imports/${file}`, sha256: textHash(imp.text) });
     put(`assets/imports/${file}`, imp.text);

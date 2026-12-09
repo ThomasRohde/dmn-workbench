@@ -194,5 +194,8 @@ line.
 - The script needs Node.js 18 or newer on the computer of the agent.
 - The agent must still find the input values. The script tells which inputs are missing and gives their JSON
   Schema, but it does not ask the user itself.
+- A decision service with input decisions runs as one call: the caller gives the values of its input decisions
+  (its inputs are its input data, then its input decisions), and the `why` lines do not have the rules of the
+  decisions inside it.
 - APM installs files. It does not reach Microsoft 365 Copilot Chat or Copilot Studio.
 - The text of the `why` lines and of `SKILL.md` can change in a later version.
