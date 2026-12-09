@@ -104,7 +104,9 @@ input). A file can be UTF-8 or UTF-16 with a byte order mark (Windows PowerShell
 `Out-File`). A case is an object with a value for each input, by the name of the input, at the top level.
 
 Give each field of a structure too. `null` is a value: it says that there is no value, for example for an input or
-a field that does not apply to the case. A value that is not there is missing. Since 1.17.3 this is also true for a
+a field that does not apply to the case. A value that is not there is missing. Do not give `null` for a value that
+is not known yet: the script decides with it. Leave such a value out, and the script answers `needs-input` (since
+1.17.5 `SKILL.md` says this to the agent). Since 1.17.3 this is also true for a
 field: a case with `"Request": {"action": "Payment"}` and no `amount` gets `needs-input` with `Request.amount`.
 Before, the engine read such a field as null and could give another result with no word.
 

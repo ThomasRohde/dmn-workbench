@@ -42,8 +42,8 @@ export const SCRIPT_USAGE = `Usage:
   node scripts/decide.mjs --version
 
 <inputs> is a .json file, JSON text that starts with { (one case) or [ (a list of cases), or - (standard input).
-A case is an object with a value for each input, by input name, and for each field of a structure. Give null for
-a value that does not apply: a value that is not there is missing.
+A case is an object with a value for each input, by input name, and for each field of a structure. Give null only
+for a value that does not apply. Leave out a value that is not known: the script then says that it is missing.
 
 Options of decide:
   --decision "<name>"   the decision to make; needed when the skill offers more than one

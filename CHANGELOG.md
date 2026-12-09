@@ -28,6 +28,10 @@ packages, and two agents (Sonnet and Haiku) with `SKILL.md` alone.
   to the model, not into the folder, and left out the options of the build (for example `--no-tests`, so the
   build failed). It now has `--out .` and those options, `--decision` in the example for a skill with more than one
   decision, and "the decision" for one.
+- **`SKILL.md`: `null` only for a value that does not apply.** An agent gave `null` for values that the user had
+  not given yet, and the script decided with them (exit code 0). `SKILL.md` and the help of the script now say to
+  leave out a value that is not known, so that the script answers `needs-input`, and to give `null` only for a
+  value that does not apply.
 - **`SKILL.md`:** no `example.inputs` when the package has no test cases; "Inputs: none." for a decision with no
   inputs (was "Inputs: ."); `problems` of a decided case are warnings to tell the user; it says if the model reads
   the clock (`now()`, `today()`), so the agent knows when `--now` matters.

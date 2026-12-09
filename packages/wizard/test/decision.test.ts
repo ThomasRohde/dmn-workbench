@@ -396,6 +396,7 @@ describe('the APM package', () => {
     expect(skillMd).not.toMatch(/\?\./);
     expect(skillMd).toMatch(/`example\.inputs` is a full set of inputs/);
     expect(skillMd).toMatch(/Do not give the `result` of an error to the user/);
+    expect(skillMd).toMatch(/When you do not know a value, leave it out: the script then answers `needs-input`, and you ask the user\. Never give `null` for a value that is not known/);
     // one decision: no word about one file for all the decisions
     expect(skillMd).not.toMatch(/One file can have the inputs of all the decisions/);
     expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toBe('name: psd2-sca-exemptions\nversion: 1.0.0\ndescription: A worked example for DMN Workbench.\n');
