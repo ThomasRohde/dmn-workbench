@@ -115,6 +115,12 @@ parts after it go, with their fields. A part out of order is refused with the nu
 Not with `alternatives`. `validate_wizard` takes parts in the same way, and its parts are kept apart
 from those of `propose_change`.
 
+A proposal in parts is made from the text that the assistant read before part 1. When the model, the
+tests or the sidecar change in the workbench after part 1 (the user makes a change, or the file is opened
+again), the next part is refused: nothing shows, nothing changes, and the parts that came are gone. The
+assistant reads the sidecar again and sends the text again from part 1. This is checked again just before
+the proposal shows.
+
 ### What it returns
 
 For one proposal:

@@ -54,7 +54,8 @@ A host can refuse a large input or answer of one action call ("upload failed", "
 - When you must send a new full text, send it in parts of at most 25,000 characters, one call
   each: `propose_change {sidecar: "<lines of part 1>", sidecarPart: {part: 1, parts: 4}, title: "…"}`,
   then part 2, 3 and 4. Each part has whole lines, in order. The answer to each part says which part
-  to send next. The user sees the proposal when the last part came.
+  to send next. The user sees the proposal when the last part came. When an answer says that the
+  workbench changed after part 1, read the sidecar again and send all the parts again.
 - You need not check a long text with `validate_wizard` first: the answer of `propose_change` has
   `wizardWithThisChange` with the problems. When it has problems, tell the user. When the user
   accepts, propose the fixes with `set_sidecar`. `validate_wizard` also takes `sidecarPart`.

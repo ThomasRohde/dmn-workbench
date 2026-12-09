@@ -1195,8 +1195,24 @@ function longSidecarMap(s: State) {
   };
 }
 
-/** The parts of a sidecar text that came so far, by action: the model file, the texts and the other fields of each part. */
-const partsSoFar = new Map<string, { file: string | null; parts: number; texts: string[]; fields: Record<string, unknown>[] }>();
+/**
+ * The parts of a sidecar text that came so far, by action: the model file, the open session and the revision at part
+ * 1, the texts and the other fields of each part.
+ */
+const partsSoFar = new Map<string, { file: string | null; session: number; rev: number; parts: number; texts: string[]; fields: Record<string, unknown>[] }>();
+/** The workbench as it was at part 1 of a proposal in parts. */
+type PartsStart = { action: string; session: number; rev: number };
+
+/**
+ * A proposal in parts is made from what the assistant read before part 1. When the user changed the model, the tests or
+ * the sidecar after that, or the file was opened again, the proposal would take those changes back: refuse it, and
+ * forget its parts. Nothing is shown and nothing changes in the workbench.
+ */
+function sameAsAtPart1(start: PartsStart) {
+  if (start.session === openSession && start.rev === state.rev) return;
+  partsSoFar.delete(start.action);
+  throw new Error(`The model, the tests or the sidecar changed in the workbench after part 1 came (the user made a change, or the file was opened again). Nothing is shown, and the parts that came are gone. Read the sidecar again with get_wizard_sidecar, and send the text again from part 1.`);
+}
 
 /**
  * A long sidecar text can come in parts, one action call each: {sidecar: "<whole lines>", sidecarPart: {part, parts}}.
@@ -1205,7 +1221,7 @@ const partsSoFar = new Map<string, { file: string | null; parts: number; texts: 
  * part (a later part wins). A part that came already can come again: it replaces that part, and the parts after it
  * go, with their fields. Each action keeps its own parts.
  */
-export function sidecarInParts(action: string, input: Record<string, any>): { full: Record<string, any> } | { answer: Record<string, unknown> } {
+export function sidecarInParts(action: string, input: Record<string, any>): { full: Record<string, any>; start?: PartsStart } | { answer: Record<string, unknown> } {
   const { sidecarPart, ...rest } = input;
   if (sidecarPart === undefined || sidecarPart === null) return { full: input };
   const part = Number(sidecarPart?.part), parts = Number(sidecarPart?.parts);
@@ -1222,7 +1238,9 @@ export function sidecarInParts(action: string, input: Record<string, any>): { fu
     const next = sofar!.texts.length + 1;
     throw new Error(`Part ${part} of ${parts} came, but the next part is ${next}. Send part ${next} of ${parts}.`);
   }
-  const p = part === 1 ? { file, parts, texts: [] as string[], fields: [] as Record<string, unknown>[] } : sofar!;
+  // a proposal: the workbench must be as it was at part 1 (a check of a text in parts does not change anything)
+  if (part > 1 && action === 'propose_change') sameAsAtPart1({ action, session: sofar!.session, rev: sofar!.rev });
+  const p = part === 1 ? { file, session: openSession, rev: state.rev, parts, texts: [] as string[], fields: [] as Record<string, unknown>[] } : sofar!;
   p.texts.length = part - 1;
   p.fields.length = part - 1;
   p.texts.push(rest.sidecar);
@@ -1241,7 +1259,7 @@ export function sidecarInParts(action: string, input: Record<string, any>): { fu
     };
   }
   const whole = p.texts.map(t => (t === '' || t.endsWith('\n') ? t : t + '\n')).join('');
-  return { full: { ...Object.assign({}, ...p.fields), sidecar: whole } };
+  return { full: { ...Object.assign({}, ...p.fields), sidecar: whole }, start: { action, session: p.session, rev: p.rev } };
 }
 
 /** The selection of the Wizard view, for get_selection: the page, the picked parts with their lines, and the key at the cursor. */
@@ -1320,6 +1338,8 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
       const got = sidecarInParts('propose_change', input);
       if ('answer' in got) return got.answer;
       await prepareImportOperations(got.full);
+      // the user can change the model while the imported files are read
+      if (got.start) sameAsAtPart1(got.start);
       return propose(got.full);
     }
     case 'list_imports': { open(); return { file: state.filePath, imports: describeImports(state, true), modelsInTheWorkspace: await importableModels() }; }

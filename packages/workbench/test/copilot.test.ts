@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
-import { buildSnapshot, evaluateAll, getState, setState, handleAgentRequest, LONG_SIDECAR, propose, pickProposal, acceptProposal, rejectProposal, wizardContextText, wizardShown, type State } from '../src/store';
+import { buildSnapshot, editSidecar, evaluateAll, getState, openFile, setState, handleAgentRequest, LONG_SIDECAR, propose, pickProposal, acceptProposal, rejectProposal, wizardContextText, wizardShown, type State } from '../src/store';
 import { contextText } from '../src/ask';
 import { onTileAsk, setActiveTile, setTiles, viewInUse } from '../src/tiles';
 import { saveWizardRun } from '../src/store';
@@ -570,6 +570,59 @@ describe('the selection of the Wizard view for the assistant', () => {
     expect(p.sidecar).toContain('# in parts');
     expect(p.sidecar).not.toContain('NOT WANTED');
     rejectProposal();
+  });
+  it('a proposal in parts is refused when the workbench changed after part 1, and nothing shows', async () => {
+    const s = loadPsd2();
+    const lines = s.sidecar!.replace(/\n$/, '').split('\n');
+    const half = Math.floor(lines.length / 2);
+    const parts = [lines.slice(0, half).join('\n'), lines.slice(half).join('\n')].map(t => t.replace('Use the amount', 'Give the amount'));
+    // the user edits the sidecar between the parts: the proposal would take the edit back
+    await ask('propose_change', { sidecar: parts[0], sidecarPart: { part: 1, parts: 2 }, title: 'Help text' });
+    editSidecar(s.sidecar!.replace(/^schemaVersion: 1$/m, 'schemaVersion: 1\n# my own edit'));
+    const edited = getState().sidecar;
+    await expect(ask('propose_change', { sidecar: parts[1], sidecarPart: { part: 2, parts: 2 } })).rejects.toThrow(/changed in the workbench after part 1 came .* send the text again from part 1/);
+    expect(getState().proposal).toBeNull();
+    expect(getState().sidecar).toBe(edited);
+    // the parts are gone: a part 2 alone is refused, a new part 1 starts again
+    await expect(ask('propose_change', { sidecar: parts[1], sidecarPart: { part: 2, parts: 2 } })).rejects.toThrow(/no part 1 of 2/);
+    // a resend while nothing changed still works
+    await ask('propose_change', { sidecar: parts[0], sidecarPart: { part: 1, parts: 2 }, title: 'Help text' });
+    await ask('propose_change', { sidecar: parts[1], sidecarPart: { part: 2, parts: 2 } });
+    const again = await ask('propose_change', { sidecar: parts[1], sidecarPart: { part: 2, parts: 2 } });
+    expect(again.proposalId).toBeTruthy();
+    rejectProposal();
+    // a check in parts does not care: it changes nothing
+    await ask('validate_wizard', { sidecar: parts[0], sidecarPart: { part: 1, parts: 2 } });
+    editSidecar(edited + '# one more\n');
+    expect((await ask('validate_wizard', { sidecar: parts[1] + '\n', sidecarPart: { part: 2, parts: 2 } })).checkedText).toBe('the text you sent');
+  });
+  it('a proposal in parts is refused when the same file was opened again between the parts', async () => {
+    const file = (ext: string) => readFileSync(resolve(here, '../../../examples/psd2-sca-exemptions/psd2-sca-exemptions' + ext), 'utf8').replace(/\r\n/g, '\n');
+    const PATH = 'models/psd2-sca-exemptions.dmn';
+    const files: Record<string, string> = { [PATH]: file('.dmn'), 'models/psd2-sca-exemptions.tests.yaml': file('.tests.yaml'), 'models/psd2-sca-exemptions.wizard.yaml': file('.wizard.yaml') };
+    const json = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
+    const before = (globalThis as { fetch?: unknown }).fetch;
+    (globalThis as { fetch?: unknown }).fetch = async (url: string) => {
+      const u = String(url);
+      if (u === 'api/files') return json(200, { files: [{ path: PATH, hasTests: true, hasSidecar: true }] });
+      const m = /^api\/file\?path=(.*)$/.exec(u);
+      const path = m ? decodeURIComponent(m[1]) : '';
+      return path in files ? json(200, { path, content: files[path], mtime: 1 }) : json(404, { error: 'not found' });
+    };
+    try {
+      await openFile(PATH);
+      expect(getState().filePath).toBe(PATH);
+      const s = getState();
+      const lines = s.sidecar!.replace(/\n$/, '').split('\n');
+      const half = Math.floor(lines.length / 2);
+      await ask('propose_change', { sidecar: lines.slice(0, half).join('\n'), sidecarPart: { part: 1, parts: 2 }, title: 'Again' });
+      await openFile(PATH);
+      expect(getState().rev).toBe(s.rev);
+      await expect(ask('propose_change', { sidecar: lines.slice(half).join('\n').replace('Use the amount', 'Give the amount'), sidecarPart: { part: 2, parts: 2 } })).rejects.toThrow(/changed in the workbench after part 1 came/);
+      expect(getState().proposal).toBeNull();
+    } finally {
+      (globalThis as { fetch?: unknown }).fetch = before;
+    }
   });
   it('validate_wizard checks a long draft that comes in parts', async () => {
     const s = loadPsd2();
