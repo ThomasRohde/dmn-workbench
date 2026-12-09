@@ -125,6 +125,8 @@ export interface Decider {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+/** A typeRef without the `feel:` prefix of the built-in types. */
+const plain = (typeRef: string) => typeRef.trim().replace(/^feel:/, '');
 const issueText = (i: Issue) => (i.elementName && !i.message.includes(i.elementName) ? `${i.elementName}: ${i.message}` : i.message);
 
 /** A value as FEEL text, for the reason lines. Long decimals are cut; long texts end with "…". */
@@ -196,14 +198,32 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
    * and the service does not evaluate them. Its parameters are its input data, then its input decisions.
    */
   const asFunction = (e: Decision | DecisionService): e is DecisionService => e.kind === 'decisionService' && e.inputDecisions.length > 0;
+  /**
+   * The input data or decision that a link of the main model points to: an id of the model, or `namespace#id` for
+   * an element of an imported model. `name` is the name that the main model gives it: `other.Base` for an element
+   * of the import "other", as for the inputs of a decision.
+   */
+  const elementOf = (ref: string): { el: InputData | Decision; name: string; importName: string } | undefined => {
+    const at = ref.lastIndexOf('#');
+    const ns = at < 0 || ref.slice(0, at) === model.namespace ? '' : ref.slice(0, at);
+    const id = at < 0 ? ref : ref.slice(at + 1);
+    const el = ns === '' ? byId.get(id) : imports[ns]?.drgElements.find((x) => x.id === id);
+    if (el?.kind !== 'inputData' && el?.kind !== 'decision') return undefined;
+    const importName = ns === '' ? '' : model.imports.find((i) => i.namespace === ns)?.name ?? '';
+    return { el, name: importName ? `${importName}.${el.name}` : el.name, importName };
+  };
+  /** The parameters of a decision service: its input data, then its input decisions (the order of the standard). */
   const parametersOf = (ds: DecisionService): DecisionInputInfo[] =>
     [...ds.inputData, ...ds.inputDecisions]
-      .map((id) => byId.get(id))
-      .filter((el): el is InputData | Decision => el?.kind === 'inputData' || el?.kind === 'decision')
-      .map((el) => {
-        const type = typeName(engine, el.variable.typeRef);
+      .map(elementOf)
+      .filter((found): found is NonNullable<typeof found> => !!found)
+      .map(({ el, name, importName }) => {
+        // a type of an imported model, as the main model names it: `other.tAmount`
+        const own = el.variable.typeRef;
+        const typeRef = own && importName && engine.findType(plain(own), importName) ? `${importName}.${plain(own)}` : own;
+        const type = typeName(engine, typeRef);
         const description = el.description?.trim() || (el.kind === 'decision' ? el.question?.trim() : undefined) || el.label?.trim() || undefined;
-        return { name: el.name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, el.variable.typeRef) };
+        return { name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, typeRef) };
       });
   const infoOf = (e: Decision | DecisionService): DecisionInfo => {
     const targets = targetsOf(e);
@@ -332,7 +352,8 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     const missing = params.filter((p) => inputs[p.name] === undefined);
     if (missing.length && !options.allowMissing) return { decision: ds.name, status: 'needs-input', needs: missing, ...(problems.length ? { problems } : {}) };
     if (missing.length) problems.push(`No value for ${missing.map((m) => `"${m.name}"`).join(', ')}: read as null.`);
-    const called = eng.invoke(ds.name, Object.fromEntries(params.map((p) => [p.name, inputs[p.name] ?? null])));
+    // by position: the engine names a parameter of an imported element without the import name
+    const called = eng.invoke(ds.name, params.map((p) => inputs[p.name] ?? null));
     const targets = targetsOf(ds);
     const result: Record<string, unknown> = {};
     // one output decision: the call gives its value; more: a context with a value for each one
@@ -346,7 +367,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     const out: DecisionOutcome = { decision: ds.name, status: failed ? 'error' : 'decided', result };
     if (explain !== 'none') {
       out.why = [
-        `"${ds.name}" is a decision service with input decisions: it ran as one call, with the values given for ${ds.inputDecisions.map((id) => byId.get(id)?.name ?? id).map((n) => `"${n}"`).join(', ')}. The rules of the decisions inside the service are not reported for such a call.`,
+        `"${ds.name}" is a decision service with input decisions: it ran as one call, with the values given for ${ds.inputDecisions.map((id) => elementOf(id)?.name ?? id).map((n) => `"${n}"`).join(', ')}. The rules of the decisions inside the service are not reported for such a call.`,
         ...targets.map((d) => `${d.name} is ${show(engineModule.fromJson(result[d.name]), 200)}.`),
       ];
     }

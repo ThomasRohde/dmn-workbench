@@ -185,6 +185,35 @@ describe('the decider', () => {
     expect(service.decide({ Day: 'soon', Base: 1 }).status).not.toBe('decided');
   });
 
+  it('calls a decision service with input data and input decisions of an imported model', () => {
+    const other = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="o" name="Other" namespace="urn:other">
+      <itemDefinition name="tAmount"><typeRef>number</typeRef><allowedValues><text>&gt;= 0</text></allowedValues></itemDefinition>
+      <inputData id="in_day" name="Day"><variable name="Day" typeRef="date"/></inputData>
+      <decision id="d_base" name="Base"><variable name="Base" typeRef="tAmount"/></decision>
+    </definitions>`;
+    const main = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Main" namespace="urn:main">
+      <import name="other" namespace="urn:other" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="other.dmn"/>
+      <decision id="d_out" name="Out"><variable name="Out" typeRef="number"/>
+        <informationRequirement><requiredInput href="urn:other#in_day"/></informationRequirement>
+        <informationRequirement><requiredDecision href="urn:other#d_base"/></informationRequirement>
+        <literalExpression><text>other.Day.year + other.Base</text></literalExpression></decision>
+      <decisionService id="ds" name="Next"><variable name="Next"/>
+        <outputDecision href="#d_out"/><inputDecision href="urn:other#d_base"/><inputData href="urn:other#in_day"/></decisionService>
+    </definitions>`;
+    const made = createDecider({ dmnXml: main, imports: [other] });
+    expect(made.problems).toEqual([]);
+    const service = made.decider!;
+    expect(service.decisions[0].inputs).toEqual([
+      { name: 'other.Day', type: 'date', schema: expect.objectContaining({ type: 'string' }) },
+      { name: 'other.Base', type: 'other.tAmount', schema: { type: 'number', minimum: 0 } },
+    ]);
+    const out = service.decide({ 'other.Day': '2026-12-09', 'other.Base': 1 });
+    expect(out).toMatchObject({ status: 'decided', result: { Out: 2027 } });
+    expect(out.problems).toBeUndefined();
+    expect(out.why?.[0]).toMatch(/"other\.Base"/);
+    expect(service.decide({ 'other.Day': '2026-12-09' })).toMatchObject({ status: 'needs-input', needs: [{ name: 'other.Base' }] });
+  });
+
   it('gives the decisions of an imported model in the reasons', () => {
     const quote = createDecider({ dmnXml: example('quote-with-rates.dmn'), imports: [example('rates.dmn')] }).decider!;
     const inputs = { Order: { amount: 100, express: false }, 'rates.Customer': { name: 'Bo', region: 'North', 'loyalty years': 1 } };
