@@ -111,7 +111,7 @@ gave a "failed upload". So a sidecar text of more than about 25,000 characters g
 
 `title`, `description`, `operations` and `requestRef` can come with any part. A later part wins.
 Part 1 always starts again. A part that came already can come again: it replaces that part, and the
-parts after it go. A part out of order is refused with the number of the part that must come next.
+parts after it go, with their fields. A part out of order is refused with the number of the part that must come next.
 Not with `alternatives`. `validate_wizard` takes parts in the same way, and its parts are kept apart
 from those of `propose_change`.
 

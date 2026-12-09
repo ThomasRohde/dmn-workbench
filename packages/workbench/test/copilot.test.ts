@@ -550,6 +550,27 @@ describe('the selection of the Wizard view for the assistant', () => {
     await ask('validate_wizard', { sidecar: 'mode: guided\n', sidecarPart: { part: 1, parts: 2 } });
     await expect(ask('propose_change', { sidecar: 'a: 1', sidecarPart: { part: 2, parts: 2 } })).rejects.toThrow(/no part 1 of 2 for propose_change/);
   });
+  it('a sidecar in parts: each action keeps its own parts, and a part sent again takes the fields of later parts away', async () => {
+    const s = loadPsd2();
+    const lines = s.sidecar!.replace(/\n$/, '').split('\n');
+    const third = Math.floor(lines.length / 3);
+    const parts = [lines.slice(0, third), lines.slice(third, 2 * third), lines.slice(2 * third)].map(l => l.join('\n'));
+    const changed = parts[0].replace('schemaVersion: 1', 'schemaVersion: 1\n# in parts');
+    // a check in parts between the parts of a proposal does not stop the proposal
+    await ask('propose_change', { sidecar: changed, sidecarPart: { part: 1, parts: 3 }, title: 'In parts' });
+    await ask('validate_wizard', { sidecar: parts[0], sidecarPart: { part: 1, parts: 2 } });
+    await ask('propose_change', { sidecar: parts[1], sidecarPart: { part: 2, parts: 3 }, operations: [{ op: 'set_sidecar', path: 'presentation.title', value: 'NOT WANTED' }] });
+    expect((await ask('validate_wizard', { sidecar: [parts[1], parts[2]].join('\n'), sidecarPart: { part: 2, parts: 2 } })).ok).toBe(true);
+    // part 2 again, without the operation: the operation goes with the old part 2
+    await ask('propose_change', { sidecar: parts[1], sidecarPart: { part: 2, parts: 3 } });
+    const last = await ask('propose_change', { sidecar: parts[2], sidecarPart: { part: 3, parts: 3 } });
+    expect(last.changes).toEqual(['The wizard sidecar changes: 1 line added, 0 removed']);
+    const p = getState().proposal!;
+    expect(p.title).toBe('In parts');
+    expect(p.sidecar).toContain('# in parts');
+    expect(p.sidecar).not.toContain('NOT WANTED');
+    rejectProposal();
+  });
   it('validate_wizard checks a long draft that comes in parts', async () => {
     const s = loadPsd2();
     const lines = s.sidecar!.replace(/\n$/, '').split('\n');

@@ -1195,14 +1195,15 @@ function longSidecarMap(s: State) {
   };
 }
 
-/** The parts of a sidecar text that came so far, for one action and one model file. */
-let partsSoFar: { action: string; file: string | null; parts: number; texts: string[]; rest: Record<string, unknown> } | null = null;
+/** The parts of a sidecar text that came so far, by action: the model file, the texts and the other fields of each part. */
+const partsSoFar = new Map<string, { file: string | null; parts: number; texts: string[]; fields: Record<string, unknown>[] }>();
 
 /**
  * A long sidecar text can come in parts, one action call each: {sidecar: "<whole lines>", sidecarPart: {part, parts}}.
  * Until the last part comes, `answer` says which part to send next. With the last part, `full` is the input with the
  * whole text in "sidecar": the parts in order, each one ended with a line end. The other fields can come with any
- * part (a later part wins). A part that came already can come again: it replaces that part, and the parts after it go.
+ * part (a later part wins). A part that came already can come again: it replaces that part, and the parts after it
+ * go, with their fields. Each action keeps its own parts.
  */
 export function sidecarInParts(action: string, input: Record<string, any>): { full: Record<string, any> } | { answer: Record<string, unknown> } {
   const { sidecarPart, ...rest } = input;
@@ -1213,20 +1214,21 @@ export function sidecarInParts(action: string, input: Record<string, any>): { fu
   if (typeof rest.sidecar !== 'string') throw new Error(`Give the text of part ${part} of the sidecar in "sidecar".`);
   if (Array.isArray(rest.alternatives)) throw new Error('A sidecar in parts is for one proposal, not for "alternatives". Send the alternatives with set_sidecar operations, or send one full text in parts.');
   const file = state.filePath;
-  const sofar = partsSoFar;
-  if (part > 1 && (!sofar || sofar.action !== action || sofar.file !== file || sofar.parts !== parts)) {
+  const sofar = partsSoFar.get(action);
+  if (part > 1 && (!sofar || sofar.file !== file || sofar.parts !== parts)) {
     throw new Error(`Part ${part} of ${parts} came, but no part 1 of ${parts} for ${action} came before it. Send the sidecar again from part 1.`);
   }
   if (part > 1 && sofar!.texts.length < part - 1) {
     const next = sofar!.texts.length + 1;
     throw new Error(`Part ${part} of ${parts} came, but the next part is ${next}. Send part ${next} of ${parts}.`);
   }
-  const p = part === 1 ? { action, file, parts, texts: [] as string[], rest: {} as Record<string, unknown> } : sofar!;
+  const p = part === 1 ? { file, parts, texts: [] as string[], fields: [] as Record<string, unknown>[] } : sofar!;
   p.texts.length = part - 1;
+  p.fields.length = part - 1;
   p.texts.push(rest.sidecar);
   delete rest.sidecar;
-  for (const [k, v] of Object.entries(rest)) if (v !== undefined) p.rest[k] = v;
-  partsSoFar = p;
+  p.fields.push(Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)));
+  partsSoFar.set(action, p);
   if (part < parts) {
     return {
       answer: {
@@ -1239,7 +1241,7 @@ export function sidecarInParts(action: string, input: Record<string, any>): { fu
     };
   }
   const whole = p.texts.map(t => (t === '' || t.endsWith('\n') ? t : t + '\n')).join('');
-  return { full: { ...p.rest, sidecar: whole } };
+  return { full: { ...Object.assign({}, ...p.fields), sidecar: whole } };
 }
 
 /** The selection of the Wizard view, for get_selection: the page, the picked parts with their lines, and the key at the cursor. */
