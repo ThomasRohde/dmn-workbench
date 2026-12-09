@@ -9,6 +9,8 @@ This document is the reference of its public interface. The interface has a vers
 
 - How to put the built wizard into another page: [wizard-embedding.md](wizard-embedding.md).
 - How to run it in a Confluence page: [wizard-confluence.md](wizard-confluence.md).
+- How to make an APM package whose skill makes the decisions of the model for an agent:
+  [apm-package.md](apm-package.md).
 - The format of the sidecar: [wizard-sidecar.md](wizard-sidecar.md).
 
 ## Where to get it
@@ -26,6 +28,8 @@ All three are the same code. The package has no dependencies and needs Node.js 2
 ```
 dmn-wizard build <model.dmn | sidecar.yaml> [options]   build the wizard
 dmn-wizard check <model.dmn | sidecar.yaml> [options]   only check; write nothing
+dmn-wizard build <model.dmn> --target apm [options]     build an APM package with a decision skill (since 1.17)
+dmn-wizard test <model.dmn> [options]                   run the test cases of the model (since 1.17)
 dmn-wizard --version
 dmn-wizard --help
 ```
@@ -45,7 +49,7 @@ From the folder of the extension, the same command is `node <folder>/wizard/cli.
 | `-o`, `--out <file>` | The HTML file to write. | `<name>.wizard.html` next to the input |
 | `--scripts <inline or external>` | `external`: the engine and the wizard program are two `.js` files next to the HTML file. See [wizard-embedding.md](wizard-embedding.md). | `inline` |
 | `--script-base <address>` | With `--scripts external`: the address of the folder that will hold the two script files, or a placeholder such as `__SCRIPT_BASE__`. | The folder of the HTML file |
-| `--target <standard or confluence>` | `confluence`: a file for the HTML macro "HTML Just Add+" of Confluence Cloud. See [wizard-confluence.md](wizard-confluence.md). | `standard` |
+| `--target <standard, confluence or apm>` | `confluence`: a file for the HTML macro "HTML Just Add+" of Confluence Cloud. See [wizard-confluence.md](wizard-confluence.md). `apm`: not a wizard but an APM package (a folder), with its own options. See [apm-package.md](apm-package.md). | `standard` |
 | `--built-at <value>` | The build time in the file: `inputs`, `now`, `none`, or a text of your own. | `inputs` |
 | `--overrides <file or JSON>` | Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts with `{`. | |
 | `--json` | Print the result as JSON. | |
@@ -55,7 +59,7 @@ The exit code:
 | Code | Meaning |
 |---|---|
 | `0` | It worked. Warnings do not change the code. |
-| `1` | The model or the sidecar has an error. Nothing was written. |
+| `1` | The model or the sidecar has an error, or (for `--target apm` and `test`) a test case fails. Nothing was written. |
 | `2` | The command line is wrong, or a file does not exist. |
 
 Without `--json`, the problems go to the error output, one on each line:
@@ -78,6 +82,8 @@ Without `--json`, the problems go to the error output, one on each line:
 ```
 
 `outPath` and `bytes` are there after a build. `scripts` is there after a build with `--scripts external`.
+
+The options of `--target apm` and of `test`, and their output, are in [apm-package.md](apm-package.md).
 
 ## The function `compileWizard`
 
@@ -130,6 +136,9 @@ Give at least a sidecar or a DMN file.
 | `formatProblems(problems, fileName?)` | One line of text for each problem, for a terminal or a log. |
 | `COMPILER_API_VERSION` | `1`. It goes up only when a part of this interface changes its meaning or goes away. |
 | `WIZARD_VERSION` | The version of DMN Workbench that the compiler belongs to, for example `1.6.0`. |
+| `buildDecisionPackage(input)` | Since 1.17. Writes an APM package with a decision skill: the function of `--target apm`. See [apm-package.md](apm-package.md). |
+| `testModel({ dmnPath, testsPath?, now? })` | Since 1.17. Runs the test cases of a model: the function of `dmn-wizard test`. |
+| `junitReport(result, fileName)`, `textReport(result)` | Since 1.17. The result of `testModel` as JUnit XML or as text. |
 
 The file `compile.mjs` has more functions than these. They are internal: the hosts of the workbench use
 them, and they can change in any version.

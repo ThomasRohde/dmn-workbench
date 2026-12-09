@@ -6,6 +6,23 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A DMN model as an APM package.** `dmn-wizard build model.dmn --target apm` writes an APM package (Agent
+  Package Manager) with one skill. The script of the skill (`scripts/decide.mjs`) holds the engine and makes the
+  decisions of the model: an agent such as GitHub Copilot, Claude Code or Codex gives the inputs as JSON and gets
+  the result, the rule that gave it with the notes of that rule, and the inputs that are still missing. The same
+  inputs give the same result. The script needs Node.js and nothing more, and it refuses a model file that was
+  changed after the build. `--record` keeps each decision as a JSON line with the SHA-256 of the model. The build
+  runs the test cases of the model and writes nothing when one fails. The guide is `docs/apm-package.md`.
+- **`dmn-wizard test`** runs the test cases of a model without the workbench, with a report as text, JSON or
+  JUnit XML for a CI system.
+
+### Changed
+
+- The file `compile.mjs` of `dmn-wizard` has no spaces and line breaks of the sources (720 KB, was 870 KB), so
+  that each file of the Copilot extension stays well below the limit of the Copilot app.
+
 ## [1.16.1] - 2026-12-08
 
 ### Changed

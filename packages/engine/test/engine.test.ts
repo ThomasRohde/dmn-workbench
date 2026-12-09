@@ -521,6 +521,20 @@ describe('BKMs and boxed expressions', () => {
     expect(createEngine(m).invoke('Service', ['oops']).value).toBe(null);
   });
 
+  it('reads the arguments of a decision service call from JSON by the types of its inputs', () => {
+    const m = model(
+      input('Day', 'date'),
+      input('Base', 'number'),
+      decision('Year', 'Day.year + Base', ['in_Day', 'in_Base']),
+      { kind: 'decisionService', id: 'ds', name: 'Service', variable: { name: 'Service' }, outputDecisions: ['d_Year'], encapsulatedDecisions: [], inputDecisions: [], inputData: ['in_Day', 'in_Base'] },
+    );
+    expect(createEngine(m).invoke('Service', { Day: '2026-12-09', Base: 1 })).toMatchObject({ json: 2027, issues: [] });
+    expect(createEngine(m).invoke('Service', ['2026-12-09', 1]).json).toBe(2027);
+    const wrong = createEngine(m).invoke('Service', ['not a date', 1]);
+    expect(wrong.json).toBe(null);
+    expect(wrong.issues.map((i) => i.code)).toContain('INPUT_TYPE');
+  });
+
   it('reports a broken link inside a decision service to the caller', () => {
     const broken = decision('Answer', '42', ['d_missing']);
     const m = model(broken, { kind: 'decisionService', id: 'ds', name: 'Service', variable: { name: 'Service' }, outputDecisions: ['d_Answer'], encapsulatedDecisions: [], inputDecisions: [], inputData: [] });

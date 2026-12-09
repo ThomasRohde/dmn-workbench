@@ -68,6 +68,14 @@ jobs:
           npx dmn-wizard build "$GITHUB_WORKSPACE/packages/wizard/examples/loan-pre-approval.dmn" --out "$RUNNER_TEMP/try/loan.html"
           test -s "$RUNNER_TEMP/try/loan.html"
           node --input-type=module -e "import { compileWizard, COMPILER_API_VERSION } from 'dmn-wizard'; if (COMPILER_API_VERSION !== 1 || typeof compileWizard !== 'function') process.exit(1);"
+          npx dmn-wizard build "$GITHUB_WORKSPACE/packages/wizard/examples/fleet-insurance.dmn" --target apm --out "$RUNNER_TEMP/try/fleet-apm"
+          node "$RUNNER_TEMP/try/fleet-apm/.apm/skills/fleet-insurance/scripts/decide.mjs" check
+          npx dmn-wizard test "$GITHUB_WORKSPACE/examples/psd2-sca-exemptions/psd2-sca-exemptions.dmn" --reporter junit --out "$RUNNER_TEMP/try/psd2-tests.xml"
+      # The APM packages of the examples, installed by the real APM CLI (Agent Package Manager) for Copilot, Claude
+      # and Codex: the installed scripts decide, and "apm audit --ci" finds a changed file. The version is fixed, so
+      # that a run can be repeated.
+      - run: pipx install apm-cli==0.40.0
+      - run: npm run test:apm -w @dmn-workbench/wizard
 
   # The browser tests in three jobs at the same time, each with about 2 minutes of tests (they took 6 minutes in one
   # job). The parts of the workbench smoke test are named in PARTS; together the three jobs run every part.

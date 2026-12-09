@@ -100,6 +100,25 @@ The compiler that makes a built wizard is a public interface, version 1 (`COMPIL
 
 The other functions of `compile.mjs` are internal. The text of a problem is not a promise.
 
+## The APM package (since version 1.17)
+
+[apm-package.md](apm-package.md) is the reference. The promise:
+
+- **The functions** `buildDecisionPackage`, `testModel`, `junitReport` and `textReport` of `dmn-wizard`: the
+  fields of their input and of their result keep their names and their meaning. A new field is optional.
+- **The commands** `dmn-wizard build --target apm` and `dmn-wizard test`: the options of the reference, the exit
+  codes, and the fields of the output of `--json`.
+- **The layout of the package**: `apm.yml`, `.apm/instructions/<skill>.instructions.md` and the skill folder
+  `.apm/skills/<skill>/` with `SKILL.md`, `scripts/decide.mjs`, `assets/manifest.json` (`formatVersion: 1`) and
+  `references/`.
+- **The script `decide.mjs`**: the commands `describe`, `decide` and `check`, the options of the reference, the
+  exit codes 0 to 4, and the fields of its JSON output (`decision`, `status`, `result`, `why`, `trace`, `needs`,
+  `problems`). A new field can come.
+- **The record** of `--record`: `type: "dmn-decision-record"` with `recordVersion: 1` and its fields.
+
+Not promised: the text of the `why` lines, of `SKILL.md`, of the instructions and of `README.md`; the content
+of `decide.mjs` (it changes with each version of the engine).
+
 ## Where it runs
 
 | Host | The promise |

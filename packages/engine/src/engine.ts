@@ -528,9 +528,20 @@ export class EngineImpl implements Engine {
     run.loadInputs(inputs, issues);
     const fn = run.callable(unit, e) as FeelFunction;
     const report = (code: string, message: string, path?: string) => issues.push({ severity: code === 'INPUT_FIELD' ? 'warning' : 'error', code, message, ...where, ...(path ? { path } : {}) });
-    const typeOfParam = (i: number) => (e.kind === 'bkm' ? e.encapsulatedLogic?.parameters[i]?.typeRef : undefined);
+    // A BKM gives the types of its parameters. A decision service takes the types of its input data and input decisions,
+    // in the order of the standard, and of the model that each one belongs to.
+    const serviceRefs = e.kind === 'decisionService' ? [...e.inputData, ...e.inputDecisions] : [];
+    const typeOfParam = (i: number): { owner: EngineImpl; typeRef?: string } => {
+      if (e.kind === 'bkm') return { owner: unit, typeRef: e.encapsulatedLogic?.parameters[i]?.typeRef };
+      const ref = serviceRefs[i];
+      const target = ref === undefined ? undefined : unit.resolve(ref);
+      return target && (target.e.kind === 'inputData' || target.e.kind === 'decision') ? { owner: target.unit, typeRef: target.e.variable.typeRef } : { owner: unit };
+    };
     const list = Array.isArray(args) ? args : fn.parameters.map((p) => (args as Record<string, unknown>)[p]);
-    const values = fn.parameters.map((p, i) => unit.coerce(list[i], typeOfParam(i), p, report, run.rt));
+    const values = fn.parameters.map((p, i) => {
+      const t = typeOfParam(i);
+      return t.owner.coerce(list[i], t.typeRef, p, report, run.rt);
+    });
     const value = fn.invoke(values);
     issues.push(...(run.graphIssues.get(unit.key(e.id)) ?? []), ...run.issuesSince(0, where, unit));
     return { value, json: toJson(value), issues, invocations: run.invocations };

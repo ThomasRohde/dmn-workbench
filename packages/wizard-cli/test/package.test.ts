@@ -62,6 +62,25 @@ describe('the npm package dmn-wizard', () => {
     expect(readFileSync(answer.scripts[0].path, 'utf8').length).toBeGreaterThan(1000);
   });
 
+  it('the command builds an APM package whose script decides, and runs the test cases', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-wizard-apm-'));
+    const built = cli('build', join(examples, 'fleet-insurance.dmn'), '--target', 'apm', '--out', join(dir, 'pkg'));
+    expect(built.status, built.stderr).toBe(0);
+    expect(built.stdout).toMatch(/Wrote the APM package fleet-insurance 1\.0\.0 .*3 of 3 test cases pass/);
+    const decide = join(dir, 'pkg', '.apm', 'skills', 'fleet-insurance', 'scripts', 'decide.mjs');
+    const check = spawnSync(process.execPath, [decide, 'check'], { encoding: 'utf8' });
+    expect([check.status, JSON.parse(check.stdout).passed]).toEqual([0, 3]);
+    const version = spawnSync(process.execPath, [decide, '--version'], { encoding: 'utf8' });
+    expect(version.stdout).toMatch(new RegExp(`built with dmn-wizard ${pack.version.replace(/\./g, '\\.')}, engine `));
+    const result: Api.DecisionPackageResult = await api.buildDecisionPackage({ dmnPath: join(examples, 'loan-pre-approval.dmn'), outDir: join(dir, 'loan'), tests: false });
+    expect(result).toMatchObject({ ok: true, name: 'loan-pre-approval', decisions: ['Pre-approval'] });
+    const tested: Api.ModelTestResult = api.testModel({ dmnPath: join(examples, 'loan-pre-approval.dmn') });
+    expect(tested.outcome).toMatchObject({ total: 8, passed: 7, failed: 1 });
+    expect(api.junitReport(tested, 'loan.dmn')).toMatch(/<testsuites name="dmn-wizard test" tests="8" failures="1"/);
+    const report = cli('test', join(examples, 'fleet-insurance.dmn'), '--reporter', 'junit');
+    expect([report.status, report.stdout]).toEqual([0, expect.stringMatching(/^<\?xml/)]);
+  });
+
   it('the command checks, says its version, and ends with 1 for an error in the files and 2 for a wrong command line', () => {
     expect(cli('--version').stdout.trim()).toBe(`dmn-wizard ${pack.version} (compiler API 1)`);
     expect(cli('--help').stdout).toMatch(/dmn-wizard build <model\.dmn \| sidecar\.yaml>/);
