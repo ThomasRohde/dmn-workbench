@@ -467,7 +467,10 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       const absent: DecisionInputInfo[] = [];
       for (const i of known) if (!missing.has(i.name)) absentFields(inputInfo(i).schema, read.values[i.name], i.name, absent);
       if ((missing.size || absent.length) && !options.allowMissing) {
-        const all = [...problems, ...unknown];
+        // the problems of the given values (wrong type, a field with a typing fault): correct them with the missing ones
+        const inputIds = new Set(known.map((i) => i.id));
+        const wrong = read.issues.filter((i) => i.elementId !== undefined && inputIds.has(i.elementId)).map(issueText);
+        const all = [...problems, ...unknown, ...wrong.filter((t, n) => wrong.indexOf(t) === n)];
         return { decision: name, status: 'needs-input', needs: [...known.filter((i) => missing.has(i.name)).map(inputInfo), ...absent], ...(all.length ? { problems: all } : {}) };
       }
       const empty = [...missing, ...absent.map((a) => a.name)];

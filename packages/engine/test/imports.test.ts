@@ -198,8 +198,16 @@ describe('evaluating a model with an import', () => {
     // A plain name is not the imported input.
     expect(codes(engine.evaluate({ Amount: 1000, Customer: ann }, 'Quote').issues)).toContain('UNKNOWN_INPUT');
     // readInputs gives each value as the engine reads it, by the name of inputsOf, and the keys that no input reads
-    for (const form of forms) expect(engine.readInputs({ Amount: 1000, ...form })).toEqual({ values: { Amount: 1000, 'rates.Customer': ann }, unknown: [] });
-    expect(engine.readInputs({ Amount: 1000, Customer: ann })).toEqual({ values: { Amount: 1000 }, unknown: ['Customer'] });
+    for (const form of forms) expect(engine.readInputs({ Amount: 1000, ...form })).toEqual({ values: { Amount: 1000, 'rates.Customer': ann }, unknown: [], issues: [] });
+    expect(engine.readInputs({ Amount: 1000, Customer: ann })).toEqual({ values: { Amount: 1000 }, unknown: ['Customer'], issues: [] });
+    // the problems of the values, with the id of the input as inputsOf gives it, without evaluating
+    const ids = new Map(engine.inputsOf('Quote').map((i) => [i.name, i.id]));
+    const wrong = engine.readInputs({ Amount: 'much', 'rates.Customer': { region: 'East', 'loyalty yeras': 2 } }).issues;
+    expect(wrong.map((i) => [i.code, i.path, i.elementId])).toEqual([
+      ['INPUT_TYPE', 'Amount', ids.get('Amount')],
+      ['INPUT_NOT_ALLOWED', 'rates.Customer.region', ids.get('rates.Customer')],
+      ['INPUT_FIELD', 'rates.Customer.loyalty yeras', ids.get('rates.Customer')],
+    ]);
   });
 
   it('converts and checks the value of an imported input with the types of the imported model', () => {

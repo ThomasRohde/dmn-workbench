@@ -6,6 +6,32 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.17.4] - 2026-12-09
+
+### Added
+
+- **Engine: `readInputs(inputs)` gives `issues`**: the problems of the given values (a wrong type, a value that is
+  not allowed, a field that the type does not have), as `evaluate` reports them, without evaluating
+  ([engine-api.md](docs/engine-api.md)).
+
+### Fixed
+
+These came from a second black box test of the APM package: three other models (AML Article 19, the HUD letter
+2014-02 and NIST 800-63-3 section 6) built from the npm package, 268 expected values compared (no difference), bad
+inputs, a changed model, an install with APM CLI 0.40.0, and an agent that used the skills from `SKILL.md` alone.
+
+- **`needs-input` also names the wrong values.** A case with a missing field and a misspelled one
+  (`"personal saftey"`) got `needs-input` for `personal safety` and no word about the misspelled name, so an agent
+  asked the user again for a value that the user gave. Now `problems` names the given values that are wrong or not
+  used, for the inputs of the decision, so that one answer of the user corrects all.
+- **The example of `describe` is a case of that decision.** The example was the first test case with a value for
+  each input, also a case that tests another decision (for "Federation assurance level" a case with
+  `federating: false`). Now it is the first such case that expects a result of the decision.
+- **`SKILL.md`: the result of an error, and one file for all decisions.** An output with `"status": "error"` has a
+  `result`, made with the wrong value read as null (an amount given as `"EUR 10 000"` gave "None from Article 19").
+  `SKILL.md` and the guide now say not to give it. A skill with more than one decision says that one inputs file
+  can serve all of them.
+
 ## [1.17.3] - 2026-12-09
 
 ### Added
