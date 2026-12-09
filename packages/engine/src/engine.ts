@@ -100,6 +100,13 @@ export interface Engine {
    */
   missingInputs(inputs: InputValues, decisions?: string | string[]): string[];
   /**
+   * The values that `inputs` gives, as the engine reads them (since 1.17.3). `values`: the value of each input
+   * data element that has one, by its name in `inputsOf` (an input of an imported model by its qualified name),
+   * also when it came by id, by namespace or nested under an import name. The values are as given, not converted
+   * to their type. `unknown`: the keys of `inputs` that no input reads.
+   */
+  readInputs(inputs: InputValues): { values: Record<string, unknown>; unknown: string[] };
+  /**
    * Finds a type by the name that a `typeRef` has, also a type of an imported model (`rates.tCustomer`).
    * `importName` says in which model the `typeRef` is written ('' or nothing: the main model).
    */
@@ -545,6 +552,12 @@ export class EngineImpl implements Engine {
     const value = fn.invoke(values);
     issues.push(...(run.graphIssues.get(unit.key(e.id)) ?? []), ...run.issuesSince(0, where, unit));
     return { value, json: toJson(value), issues, invocations: run.invocations };
+  }
+
+  readInputs(inputs: InputValues): { values: Record<string, unknown>; unknown: string[] } {
+    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined));
+    run.loadInputs(inputs ?? {}, []);
+    return { values: Object.fromEntries(run.given), unknown: run.unknownKeys };
   }
 
   missingInputs(inputs: InputValues, decisions?: string | string[]): string[] {
@@ -1148,6 +1161,10 @@ class Run {
   inputs = new Map<string, FeelValue>();
   /** The inputs that got no value: the id for an input of the main model, the key for an imported one. */
   missing = new Set<string>();
+  /** The value of each input that got one, as given, by its name in `inputsOf` (see `readInputs`). */
+  given = new Map<string, unknown>();
+  /** The keys of the input values that no input reads. */
+  unknownKeys: string[] = [];
   overrides = new Map<string, FeelValue>();
   results = new Map<string, DecisionResult>();
   private visiting: string[] = [];
@@ -1244,6 +1261,7 @@ class Run {
         }
         if (!found) this.missing.add(unit === root ? e.id : unit.key(e.id));
         const label = unit.qualify(e.name);
+        if (found && !this.given.has(label)) this.given.set(label, raw);
         const where: Where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
         if (conflict)
           issues.push({ severity: 'warning', code: 'INPUT_CONFLICT', message: `The input "${label}" got different values under different names. It is one input, so the first value is used.`, ...where });
@@ -1254,8 +1272,10 @@ class Run {
     // A value nested under an import name (`{ rates: { ... } }`) is not reported when a part of it is not used.
     for (const l of root.links) if (l.name !== '') used.add(l.name);
     for (const key of Object.keys(values)) {
-      if (!used.has(key) && !root.findQualified(key))
+      if (!used.has(key) && !root.findQualified(key)) {
+        this.unknownKeys.push(key);
         issues.push({ severity: 'warning', code: 'UNKNOWN_INPUT', message: `The input value "${key}" is not used: the model has no input data element with this name.` });
+      }
     }
   }
 

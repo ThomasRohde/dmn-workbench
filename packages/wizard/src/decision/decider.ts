@@ -421,10 +421,6 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     return out;
   };
 
-  /** The names of all inputs: of the model and the qualified ones of its imports (`rates.Customer`). */
-  let allInputNames: Set<string> | undefined;
-  const isInputName = (key: string) => (allInputNames ??= new Set([...modelInputs, ...inputsOf(decisionsOfModel.map(nodeOf)).map((i) => i.name)])).has(key);
-
   const decider: Decider = {
     model,
     decisions,
@@ -460,15 +456,16 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       const problems: string[] = [];
       // an input of the model that this decision does not read (the engine reports a name that the model does not have)
       const knownNames = new Set(known.map((i) => i.name));
-      // a name that no input has: the engine says so when it decides; with missing inputs it does not decide
-      const unknown: string[] = [];
       for (const key of Object.keys(inputs)) {
         if (!knownNames.has(key) && modelInputs.has(key)) problems.push(`"${key}" is an input of the model, but "${name}" does not use it.`);
-        else if (!knownNames.has(key) && !isInputName(key)) unknown.push(`The input value "${key}" is not used: the model has no input data element with this name.${wrapHint(key, inputs)}`);
       }
       const missing = new Set(eng.missingInputs(inputs, ids));
+      // the values as the engine reads them: an input can come by id, by namespace or nested under an import name
+      const read = eng.readInputs(inputs);
+      // a name that no input reads: the engine says so when it decides; with missing inputs it does not decide
+      const unknown = read.unknown.map((key) => `The input value "${key}" is not used: the model has no input data element with this name.${wrapHint(key, inputs)}`);
       const absent: DecisionInputInfo[] = [];
-      for (const i of known) if (!missing.has(i.name)) absentFields(inputInfo(i).schema, inputs[i.name], i.name, absent);
+      for (const i of known) if (!missing.has(i.name)) absentFields(inputInfo(i).schema, read.values[i.name], i.name, absent);
       if ((missing.size || absent.length) && !options.allowMissing) {
         const all = [...problems, ...unknown];
         return { decision: name, status: 'needs-input', needs: [...known.filter((i) => missing.has(i.name)).map(inputInfo), ...absent], ...(all.length ? { problems: all } : {}) };

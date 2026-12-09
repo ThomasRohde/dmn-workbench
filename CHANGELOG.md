@@ -8,6 +8,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [1.17.3] - 2026-12-09
 
+### Added
+
+- **Engine: `readInputs(inputs)`** gives the value of each input as the engine reads it (by name, id, namespace or
+  nested under an import name), by the name of `inputsOf`, and the keys that no input reads
+  ([engine-api.md](docs/engine-api.md)). The decision script uses it, so that a missing field is found in each form.
+
 ### Fixed
 
 These came from a black box test of the APM package (`dmn-wizard build --target apm`): the three worked examples

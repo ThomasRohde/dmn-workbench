@@ -124,6 +124,27 @@ describe('the decider', () => {
     expect(psd2.decide({ ...base, intake: undefined, Request: request }).needs?.map((n) => n.name)).toEqual(['Request.amount']);
   });
 
+  it('finds a missing field also when the input comes by id, by namespace or nested under the import name', () => {
+    const quote = createDecider({ dmnXml: example('quote-with-rates.dmn'), imports: [example('rates.dmn')] }).decider!;
+    const order = { amount: 1000, express: false };
+    const customer = { region: 'North' };
+    const forms = [
+      { Order: order, 'rates.Customer': customer },
+      { Order: order, rates: { Customer: customer } },
+      { Order: order, 'https://example.org/dmn/rates#in_customer': customer },
+      { in_order: { amount: 1000 }, 'rates.Customer': { ...customer, name: 'Ann', 'loyalty years': 2 } },
+    ];
+    const needs = forms.map((f) => quote.decide(f, { decision: 'Price' }).needs?.map((n) => n.name));
+    expect(needs).toEqual([
+      ['rates.Customer.name', 'rates.Customer.loyalty years'],
+      ['rates.Customer.name', 'rates.Customer.loyalty years'],
+      ['rates.Customer.name', 'rates.Customer.loyalty years'],
+      ['Order.express'],
+    ]);
+    // the nested form is not a name that no input reads
+    expect(quote.decide(forms[1], { decision: 'Price' }).problems).toBeUndefined();
+  });
+
   it('says why an input name is not used, also when inputs are missing', () => {
     const typo = loan.decide({ Loan: LOAN_INPUTS['Loan request'], Applicant: LOAN_INPUTS.Applicant });
     expect(typo).toMatchObject({ status: 'needs-input', needs: [{ name: 'Loan request' }] });
