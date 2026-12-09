@@ -190,6 +190,7 @@ describe('the decider', () => {
       <itemDefinition name="tAmount"><typeRef>number</typeRef><allowedValues><text>&gt;= 0</text></allowedValues></itemDefinition>
       <inputData id="in_day" name="Day"><variable name="Day" typeRef="date"/></inputData>
       <decision id="d_base" name="Base"><variable name="Base" typeRef="tAmount"/></decision>
+      <decision id="d_answer" name="Answer"><variable name="Answer" typeRef="tAmount"/><literalExpression><text>42</text></literalExpression></decision>
     </definitions>`;
     const main = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Main" namespace="urn:main">
       <import name="other" namespace="urn:other" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="other.dmn"/>
@@ -198,20 +199,29 @@ describe('the decider', () => {
         <informationRequirement><requiredDecision href="urn:other#d_base"/></informationRequirement>
         <literalExpression><text>other.Day.year + other.Base</text></literalExpression></decision>
       <decisionService id="ds" name="Next"><variable name="Next"/>
-        <outputDecision href="#d_out"/><inputDecision href="urn:other#d_base"/><inputData href="urn:other#in_day"/></decisionService>
+        <outputDecision href="#d_out"/><outputDecision href="urn:other#d_answer"/><inputDecision href="urn:other#d_base"/><inputData href="urn:other#in_day"/></decisionService>
+      <decisionService id="ds_ask" name="Ask"><variable name="Ask"/><outputDecision href="urn:other#d_answer"/></decisionService>
     </definitions>`;
     const made = createDecider({ dmnXml: main, imports: [other] });
     expect(made.problems).toEqual([]);
     const service = made.decider!;
+    expect(service.decisions.map((d) => d.name)).toEqual(['Next', 'Ask']);
     expect(service.decisions[0].inputs).toEqual([
       { name: 'other.Day', type: 'date', schema: expect.objectContaining({ type: 'string' }) },
       { name: 'other.Base', type: 'other.tAmount', schema: { type: 'number', minimum: 0 } },
     ]);
-    const out = service.decide({ 'other.Day': '2026-12-09', 'other.Base': 1 });
-    expect(out).toMatchObject({ status: 'decided', result: { Out: 2027 } });
+    const out = service.decide({ 'other.Day': '2026-12-09', 'other.Base': 1 }, { decision: 'Next' });
+    expect(out).toMatchObject({ status: 'decided', result: { Out: 2027, 'other.Answer': 42 } });
     expect(out.problems).toBeUndefined();
     expect(out.why?.[0]).toMatch(/"other\.Base"/);
-    expect(service.decide({ 'other.Day': '2026-12-09' })).toMatchObject({ status: 'needs-input', needs: [{ name: 'other.Base' }] });
+    expect(out.why).toContain('other.Answer is 42.');
+    expect(service.decide({ 'other.Day': '2026-12-09' }, { decision: 'Next' })).toMatchObject({ status: 'needs-input', needs: [{ name: 'other.Base' }] });
+    // a service whose output decision is one of the imported model
+    expect(service.info('Ask')?.results).toEqual([{ name: 'other.Answer', type: 'other.tAmount', schema: { type: 'number', minimum: 0 } }]);
+    const asked = service.decide({}, { decision: 'Ask', explain: 'full' });
+    expect(asked).toMatchObject({ status: 'decided', result: { 'other.Answer': 42 } });
+    expect(asked.why?.[0]).toMatch(/^other\.Answer is 42\./);
+    expect(asked.trace?.decisions.map((t) => t.decision)).toEqual(['other.Answer']);
   });
 
   it('gives the decisions of an imported model in the reasons', () => {
@@ -356,6 +366,10 @@ describe('the APM package', () => {
   it('refuses a test file with a case that is not a case', () => {
     expect(readTestCases('cases:\n  - definitely-not-a-test-case\n')).toEqual({ cases: [], error: 'The test file is not in the right form: case 1 must have a name, inputs and expected values.' });
     expect(readTestCases('cases:\n  - name: A\n    inputs: {}\n    expect: {}\n').cases).toHaveLength(1);
+    // a list of cases with no "cases:" at the top is not "no cases"
+    expect(readTestCases('- name: A\n  inputs: {}\n  expect: { Answer: 99 }\n')).toEqual({ cases: [], error: 'The test file must start with "cases:".' });
+    expect(readTestCases('just text\n').error).toBe('The test file must start with "cases:".');
+    expect(readTestCases('')).toEqual({ cases: [] });
   });
 
   it('gives two imported files with the same name two names, for any extension', async () => {

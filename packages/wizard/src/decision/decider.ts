@@ -178,12 +178,39 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
   if (!offered.length && !problems.length) problems.push(`The model "${model.name}" has no decision.`);
   if (problems.length) return { problems };
 
-  const targetsOf = (e: Decision | DecisionService): Decision[] =>
-    e.kind === 'decision' ? [e] : e.outputDecisions.map((id) => byId.get(id)).filter((d): d is Decision => d?.kind === 'decision');
-  const inputsOf = (targets: Decision[]): EngineInput[] => {
+  /**
+   * A decision in the graph: one of the model, or one of an imported model. `key` is the key of its result in
+   * an evaluation: its id, or `namespace#id` for a decision of an imported model. `name` is the name that the
+   * main model gives it: `rates.Base rate` for a decision of the import "rates".
+   */
+  interface Node { d: Decision; key: string; ns: string; name: string }
+  const modelOf = (ns: string): DmnModel | undefined => (ns === '' ? model : imports[ns]);
+  /** The name of the import of a model: '' for the main model (and for a model that it does not import itself). */
+  const importNameOf = (ns: string) => (ns === '' ? '' : model.imports.find((i) => i.namespace === ns)?.name ?? '');
+  const nodeOf = (d: Decision): Node => ({ d, key: d.id, ns: '', name: d.name });
+  /** The decision that a requirement in the model `fromNs` points to: an id of that model, or `namespace#id`. */
+  const resolveRef = (ref: string, fromNs: string): Node | undefined => {
+    const at = ref.lastIndexOf('#');
+    const local = modelOf(fromNs)?.drgElements.find((e) => e.id === ref);
+    const ns = local ? fromNs : at < 0 ? undefined : ref.slice(0, at) === model.namespace ? '' : ref.slice(0, at);
+    if (ns === undefined) return undefined;
+    const id = local ? ref : ref.slice(at + 1);
+    const e = local ?? modelOf(ns)?.drgElements.find((x) => x.id === id);
+    if (e?.kind !== 'decision') return undefined;
+    const importName = importNameOf(ns);
+    return { d: e, ns, key: ns ? `${ns}#${id}` : id, name: importName ? `${importName}.${e.name}` : e.name };
+  };
+  /** A typeRef of an imported model, written so that the main model finds the type: `rates.tCustomer`. */
+  const qualifiedType = (typeRef: string | undefined, importName: string) =>
+    typeRef && importName && engine.findType(plain(typeRef), importName) ? `${importName}.${plain(typeRef)}` : typeRef;
+
+  /** The result decisions: the decision itself, or the output decisions of a service (also of an imported model). */
+  const targetsOf = (e: Decision | DecisionService): Node[] =>
+    e.kind === 'decision' ? [nodeOf(e)] : e.outputDecisions.map((ref) => resolveRef(ref, '')).filter((n): n is Node => !!n);
+  const inputsOf = (targets: Node[]): EngineInput[] => {
     const seen = new Set<string>();
     const out: EngineInput[] = [];
-    for (const d of targets) for (const inp of engine.inputsOf(d.id)) if (!seen.has(inp.name)) { seen.add(inp.name); out.push(inp); }
+    for (const n of targets) for (const inp of engine.inputsOf(n.key)) if (!seen.has(inp.name)) { seen.add(inp.name); out.push(inp); }
     return out;
   };
   const inputInfo = (inp: EngineInput): DecisionInputInfo => {
@@ -209,7 +236,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     const id = at < 0 ? ref : ref.slice(at + 1);
     const el = ns === '' ? byId.get(id) : imports[ns]?.drgElements.find((x) => x.id === id);
     if (el?.kind !== 'inputData' && el?.kind !== 'decision') return undefined;
-    const importName = ns === '' ? '' : model.imports.find((i) => i.namespace === ns)?.name ?? '';
+    const importName = importNameOf(ns);
     return { el, name: importName ? `${importName}.${el.name}` : el.name, importName };
   };
   /** The parameters of a decision service: its input data, then its input decisions (the order of the standard). */
@@ -219,8 +246,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       .filter((found): found is NonNullable<typeof found> => !!found)
       .map(({ el, name, importName }) => {
         // a type of an imported model, as the main model names it: `other.tAmount`
-        const own = el.variable.typeRef;
-        const typeRef = own && importName && engine.findType(plain(own), importName) ? `${importName}.${plain(own)}` : own;
+        const typeRef = qualifiedType(el.variable.typeRef, importName);
         const type = typeName(engine, typeRef);
         const description = el.description?.trim() || (el.kind === 'decision' ? el.question?.trim() : undefined) || el.label?.trim() || undefined;
         return { name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, typeRef) };
@@ -234,14 +260,15 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       kind: e.kind === 'decision' ? 'decision' : 'decision service',
       ...(question ? { question } : {}),
       ...(description ? { description } : {}),
-      results: targets.map((d) => {
-        const type = typeName(engine, d.variable.typeRef);
+      results: targets.map(({ d, ns, name }) => {
+        const typeRef = qualifiedType(d.variable.typeRef, importNameOf(ns));
+        const type = typeName(engine, typeRef);
         return {
-          name: d.name,
+          name,
           ...(type ? { type } : {}),
           ...(d.question?.trim() ? { question: d.question.trim() } : {}),
           ...(d.allowedAnswers?.trim() ? { allowedAnswers: d.allowedAnswers.trim() } : {}),
-          schema: typeSchema(engine, d.variable.typeRef),
+          schema: typeSchema(engine, typeRef),
         };
       }),
       inputs: asFunction(e) ? parametersOf(e) : inputsOf(targets).map(inputInfo),
@@ -265,29 +292,11 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     return engineModule.createEngine(model, { imports, now: time });
   };
 
-  /**
-   * A decision in the graph: one of the model, or one of an imported model. `key` is the key of its result in
-   * an evaluation: its id, or `namespace#id` for a decision of an imported model.
-   */
-  interface Node { d: Decision; key: string; ns: string }
-  const modelOf = (ns: string): DmnModel | undefined => (ns === '' ? model : imports[ns]);
-  const nodeOf = (d: Decision): Node => ({ d, key: d.id, ns: '' });
-  /** The decision that a requirement in the model `fromNs` points to: an id of that model, or `namespace#id`. */
-  const resolveRef = (ref: string, fromNs: string): Node | undefined => {
-    const local = modelOf(fromNs)?.drgElements.find((e) => e.id === ref);
-    if (local) return local.kind === 'decision' ? { d: local, ns: fromNs, key: fromNs ? `${fromNs}#${ref}` : ref } : undefined;
-    const at = ref.lastIndexOf('#');
-    if (at < 0) return undefined;
-    const ns = ref.slice(0, at) === model.namespace ? '' : ref.slice(0, at);
-    const id = ref.slice(at + 1);
-    const e = modelOf(ns)?.drgElements.find((x) => x.id === id);
-    return e?.kind === 'decision' ? { d: e, ns, key: ns ? `${ns}#${id}` : id } : undefined;
-  };
   /** The decisions under the targets, from the targets down, each one time, also those of imported models. */
-  const closure = (targets: Decision[]): Node[] => {
+  const closure = (targets: Node[]): Node[] => {
     const out: Node[] = [];
     const seen = new Set<string>();
-    const queue = targets.map(nodeOf);
+    const queue = [...targets];
     for (let n = queue.shift(); n; n = queue.shift()) {
       if (seen.has(n.key)) continue;
       seen.add(n.key);
@@ -328,17 +337,17 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
    * The short reason: for each result decision, its value, the rule that gave it and the notes of that rule. A
    * result that is not a table gets its FEEL text and the reasons of the decisions that it reads.
    */
-  const briefWhy = (targets: Decision[], evaluation: EvaluationResult): string[] => {
+  const briefWhy = (targets: Node[], evaluation: EvaluationResult): string[] => {
     const lines: string[] = [];
     const seen = new Set<string>();
     const add = (n: Node | undefined) => {
       const line = n && !seen.has(n.key) ? reasonLine(n, evaluation) : undefined;
       if (n && line) { seen.add(n.key); lines.push(line); }
     };
-    for (const d of targets) add(nodeOf(d));
-    for (const d of targets) {
-      if (d.expression?.kind === 'decisionTable') continue;
-      for (const r of d.informationRequirements) if (r.requiredDecision) add(resolveRef(r.requiredDecision, ''));
+    for (const n of targets) add(n);
+    for (const n of targets) {
+      if (n.d.expression?.kind === 'decisionTable') continue;
+      for (const r of n.d.informationRequirements) if (r.requiredDecision) add(resolveRef(r.requiredDecision, n.ns));
     }
     return lines;
   };
@@ -357,8 +366,9 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     const targets = targetsOf(ds);
     const result: Record<string, unknown> = {};
     // one output decision: the call gives its value; more: a context with a value for each one
+    // (the engine names each output by the name of the decision in its own model)
     if (targets.length === 1) result[targets[0].name] = called.json ?? null;
-    else for (const d of targets) result[d.name] = isRecord(called.json) ? called.json[d.name] ?? null : null;
+    else for (const n of targets) result[n.name] = isRecord(called.json) ? called.json[n.d.name] ?? null : null;
     for (const issue of called.issues) {
       const text = issueText(issue);
       if (!problems.includes(text)) problems.push(text);
@@ -368,7 +378,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     if (explain !== 'none') {
       out.why = [
         `"${ds.name}" is a decision service with input decisions: it ran as one call, with the values given for ${ds.inputDecisions.map((id) => elementOf(id)?.name ?? id).map((n) => `"${n}"`).join(', ')}. The rules of the decisions inside the service are not reported for such a call.`,
-        ...targets.map((d) => `${d.name} is ${show(engineModule.fromJson(result[d.name]), 200)}.`),
+        ...targets.map((n) => `${n.name} is ${show(engineModule.fromJson(result[n.name]), 200)}.`),
       ];
     }
     if (explain === 'full') out.trace = { decisions: [], calls: called.invocations.map((c) => ({ function: c.elementName, ...(c.callerId && byId.get(c.callerId) ? { calledBy: byId.get(c.callerId)!.name } : {}), arguments: c.arguments, result: c.json ?? null })) };
@@ -406,7 +416,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       if (typeof eng === 'string') return { decision: name, status: 'error', problems: [eng] };
       const targets = targetsOf(target);
       if (asFunction(target)) return callService(target, inputs, options, eng, explain);
-      const ids = targets.map((d) => d.id);
+      const ids = targets.map((n) => n.key);
       const known = inputsOf(targets);
       const problems: string[] = [];
       // an input of the model that this decision does not read (the engine reports a name that the model does not have)
@@ -421,7 +431,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       if (missing.size) problems.push(`No value for ${[...missing].map((m) => `"${m}"`).join(', ')}: read as null.`);
       const evaluation = eng.evaluate(inputs, ids);
       const result: Record<string, unknown> = {};
-      for (const d of targets) result[d.name] = evaluation.decisions[d.id]?.json ?? null;
+      for (const n of targets) result[n.name] = evaluation.decisions[n.key]?.json ?? null;
       for (const issue of evaluation.issues) {
         const text = issueText(issue);
         if (!problems.includes(text)) problems.push(text);

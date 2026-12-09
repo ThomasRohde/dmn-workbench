@@ -287,10 +287,12 @@ export function readTestCases(text: string): { cases: TestCaseLike[]; error?: st
   let raw: unknown;
   try { raw = YAML.parse(text); } catch (e) { return { cases: [], error: `The test file is not valid YAML: ${String((e as Error).message).split('\n')[0]}` }; }
   if (raw === null || raw === undefined) return { cases: [] };
-  const cases = (raw as { cases?: unknown }).cases;
+  const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  // a list or a text at the top is a fault, as in the workbench: it must not pass the gate as "no cases"
+  if (!isMap(raw)) return { cases: [], error: 'The test file must start with "cases:".' };
+  const cases = raw.cases;
   if (cases === undefined || cases === null) return { cases: [] };
   if (!Array.isArray(cases)) return { cases: [], error: 'The test file is not in the right form: "cases:" must be a list.' };
-  const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
   // a case that is not a map is a fault of the file, as in the workbench: it must not pass the gate by going away
   const wrong = cases.findIndex((c) => !isMap(c));
   if (wrong >= 0) return { cases: [], error: `The test file is not in the right form: case ${wrong + 1} must have a name, inputs and expected values.` };
