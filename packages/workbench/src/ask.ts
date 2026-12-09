@@ -58,6 +58,7 @@ export const HOW_WIZARD = chatHost.readOnlyCompanions ? 'The wizard sidecar is r
   '- Call get_wizard_sidecar first: it gives the sidecar text, the mode (form or guided), the problems, the names in the model and a reference of the format. With {path} or {lines} it gives only one key or some lines, with their numbers.',
   '- To change the sidecar, call propose_change with "sidecar" (the full new YAML text) or with set_sidecar and remove_sidecar operations for small changes. Do not edit the .wizard.yaml file yourself. The user sees a diff and accepts or rejects it.',
   '- Check a draft with validate_wizard {sidecar: "<text>"} before you propose it. Propose only a sidecar without errors.',
+  '- A long sidecar (more than 25,000 characters): get_wizard_sidecar gives a map of its keys, not the text. Read keys with {path} or {lines}, and change it with set_sidecar and remove_sidecar operations. Send a new full text in parts, one call each, with "sidecarPart": {"part": 1, "parts": n}: a host can refuse one large call. The answer of propose_change has the check of the proposed sidecar.',
   '- Write the texts for the person who fills in the wizard: short, plain, no jargon.',
 ].join('\n');
 const isWizard = (s: State, ctx: AskContext) => ctx.wizard ?? viewInUse(s.view) === 'wizard';

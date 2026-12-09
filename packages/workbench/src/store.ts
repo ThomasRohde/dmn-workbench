@@ -21,7 +21,7 @@ import { findNode, decisionsOf, exprOf, neighbours, describeLogic, attachedTo, n
 import { applyOperations, describeChanges, type Change, type Operation } from './proposals';
 import { loadSidecar, validateWizard, type Problem, type Sidecar } from '@dmn-workbench/wizard';
 import { baseName, normalizeText, sidecarPathFor } from './wizard/files';
-import { keyLines, numberedLines } from './wizard/key-lines';
+import { keyLines, keyMap, numberedLines } from './wizard/key-lines';
 import { applySidecarOperations, diffCounts, isSidecarOperation, lineDiff, nameChanges, renameInSidecar } from './wizard/sidecar-edit';
 import { formStarter, guidedStarter } from './wizard/starter';
 import { fieldsOfInput, modelFacts, resultValues } from './wizard/facts';
@@ -1170,6 +1170,78 @@ function sidecarRange(s: State, pathArg: unknown, linesArg: unknown) {
   return { ...base, lines: from === to ? `${from}` : `${from}-${Math.min(to, from + most - 1)}`, text: numberedLines(s.sidecar, from, to, most).join('\n'), ...problemsIn(from, to) };
 }
 
+// ------------------------------------------------------------------ a long sidecar: a map of keys, and text in parts
+
+/**
+ * Above this length (in characters), get_wizard_sidecar gives a map of the keys with their lines, not the whole
+ * text. Some hosts refuse a large input or answer of one action (the Copilot app with a sidecar of about 100 KB).
+ */
+export const LONG_SIDECAR = 25_000;
+/** The most parts of one sidecar text that comes in parts. */
+export const MOST_SIDECAR_PARTS = 50;
+
+/** get_wizard_sidecar for a long sidecar: the keys with their lines, and how to read and send the text. */
+function longSidecarMap(s: State) {
+  const text = s.sidecar!;
+  const map = keyMap(text, 2, 200);
+  const total = lineCount(text);
+  const how = `Read the text of one key with "path", or of some lines with "lines" (at most 400 lines in one answer). Change it with the operations set_sidecar and remove_sidecar of propose_change. To send a new full text, send it in parts of at most ${LONG_SIDECAR.toLocaleString('en')} characters: propose_change {sidecar: "<whole lines>", sidecarPart: {part: 1, parts: n}}, then part 2 and so on.`;
+  return {
+    sidecarLength: text.length, lineCount: total,
+    ...(map
+      ? { keys: map.keys.map(k => ({ path: k.path, lines: k.from === k.to ? `${k.from}` : `${k.from}-${k.to}` })), ...(map.more ? { moreKeys: map.more } : {}) }
+      : { keys: null }),
+    note: `The sidecar is long (${text.length.toLocaleString('en')} characters, ${total} lines), so this answer has a map of its keys and not the whole text${map ? '' : ' (here no map: the text is not valid YAML; "problems" says where)'}. ${how} Give "whole": true only when you must have the whole text in one answer.`,
+  };
+}
+
+/** The parts of a sidecar text that came so far, for one action and one model file. */
+let partsSoFar: { action: string; file: string | null; parts: number; texts: string[]; rest: Record<string, unknown> } | null = null;
+
+/**
+ * A long sidecar text can come in parts, one action call each: {sidecar: "<whole lines>", sidecarPart: {part, parts}}.
+ * Until the last part comes, `answer` says which part to send next. With the last part, `full` is the input with the
+ * whole text in "sidecar": the parts in order, each one ended with a line end. The other fields can come with any
+ * part (a later part wins). A part that came already can come again: it replaces that part, and the parts after it go.
+ */
+export function sidecarInParts(action: string, input: Record<string, any>): { full: Record<string, any> } | { answer: Record<string, unknown> } {
+  const { sidecarPart, ...rest } = input;
+  if (sidecarPart === undefined || sidecarPart === null) return { full: input };
+  const part = Number(sidecarPart?.part), parts = Number(sidecarPart?.parts);
+  if (typeof sidecarPart !== 'object' || !Number.isInteger(part) || !Number.isInteger(parts) || parts < 1 || parts > MOST_SIDECAR_PARTS || part < 1 || part > parts)
+    throw new Error(`"sidecarPart" must be {"part": n, "parts": m}, with m from 1 to ${MOST_SIDECAR_PARTS} and n from 1 to m.`);
+  if (typeof rest.sidecar !== 'string') throw new Error(`Give the text of part ${part} of the sidecar in "sidecar".`);
+  if (Array.isArray(rest.alternatives)) throw new Error('A sidecar in parts is for one proposal, not for "alternatives". Send the alternatives with set_sidecar operations, or send one full text in parts.');
+  const file = state.filePath;
+  const sofar = partsSoFar;
+  if (part > 1 && (!sofar || sofar.action !== action || sofar.file !== file || sofar.parts !== parts)) {
+    throw new Error(`Part ${part} of ${parts} came, but no part 1 of ${parts} for ${action} came before it. Send the sidecar again from part 1.`);
+  }
+  if (part > 1 && sofar!.texts.length < part - 1) {
+    const next = sofar!.texts.length + 1;
+    throw new Error(`Part ${part} of ${parts} came, but the next part is ${next}. Send part ${next} of ${parts}.`);
+  }
+  const p = part === 1 ? { action, file, parts, texts: [] as string[], rest: {} as Record<string, unknown> } : sofar!;
+  p.texts.length = part - 1;
+  p.texts.push(rest.sidecar);
+  delete rest.sidecar;
+  for (const [k, v] of Object.entries(rest)) if (v !== undefined) p.rest[k] = v;
+  partsSoFar = p;
+  if (part < parts) {
+    return {
+      answer: {
+        status: 'part received', part, parts, charactersSoFar: p.texts.reduce((n, t) => n + t.length, 0),
+        next: `Send part ${part + 1} of ${parts}: call ${action} again with "sidecarPart": {"part": ${part + 1}, "parts": ${parts}} and the next lines in "sidecar".`,
+        note: action === 'propose_change'
+          ? 'Nothing is shown to the user until the last part comes. The title, the description, the operations and the requestRef can come with any part.'
+          : 'The check runs when the last part comes.',
+      },
+    };
+  }
+  const whole = p.texts.map(t => (t === '' || t.endsWith('\n') ? t : t + '\n')).join('');
+  return { full: { ...p.rest, sidecar: whole } };
+}
+
 /** The selection of the Wizard view, for get_selection: the page, the picked parts with their lines, and the key at the cursor. */
 function wizardSelection(s: State, w: WizardPlace) {
   return {
@@ -1242,7 +1314,12 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
       await api.pushState(snapshot);
       return snapshot.summary;
     }
-    case 'propose_change': await prepareImportOperations(input); return propose(input);
+    case 'propose_change': {
+      const got = sidecarInParts('propose_change', input);
+      if ('answer' in got) return got.answer;
+      await prepareImportOperations(got.full);
+      return propose(got.full);
+    }
     case 'list_imports': { open(); return { file: state.filePath, imports: describeImports(state, true), modelsInTheWorkspace: await importableModels() }; }
     case 'propose_test_cases': {
       open();
@@ -1261,16 +1338,28 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
       const withWarnings = cases.filter((c: { inputWarnings?: string[]; problems?: string[] }) => c.inputWarnings || c.problems).length;
       return { casesWithWarnings: withWarnings, ...(withWarnings ? { warning: warningNote(withWarnings) } : {}), ...answer, cases };
     }
-    case 'validate_wizard': { open(); return describeWizard(state, typeof input.sidecar === 'string' && input.sidecar.trim() ? input.sidecar : undefined); }
+    case 'validate_wizard': {
+      open();
+      const got = sidecarInParts('validate_wizard', input);
+      if ('answer' in got) return got.answer;
+      const draft = got.full.sidecar;
+      return describeWizard(state, typeof draft === 'string' && draft.trim() ? draft : undefined);
+    }
     case 'get_wizard_sidecar': {
       const model = open();
       const part = sidecarRange(state, input.path, input.lines);
       if (part) return part;
       const facts = modelFacts(model);
       const about = describeWizard(state);
+      const long = state.sidecar !== null && state.sidecar.length > LONG_SIDECAR && input.whole !== true;
       return {
-        ...about, unsavedChanges: isDirty(), sidecar: state.sidecar, ...(state.sidecar !== null ? { lineCount: lineCount(state.sidecar) } : {}),
-        note: state.sidecar === null ? 'This model has no sidecar yet. It still gives a form wizard with the names from the model. Propose a first sidecar with propose_change {sidecar: "<the full YAML text>"}.' : undefined,
+        ...about, unsavedChanges: isDirty(),
+        ...(long
+          ? longSidecarMap(state)
+          : {
+              sidecar: state.sidecar, ...(state.sidecar !== null ? { lineCount: lineCount(state.sidecar) } : {}),
+              note: state.sidecar === null ? `This model has no sidecar yet. It still gives a form wizard with the names from the model. Propose a first sidecar with propose_change {sidecar: "<the full YAML text>"}. A text of more than ${LONG_SIDECAR.toLocaleString('en')} characters goes in parts: give "sidecarPart" {part, parts} with each part.` : undefined,
+            }),
         namesInTheModel: {
           decisions: facts.decisions, topDecision: facts.topDecision,
           inputData: facts.inputs.map(name => ({ name, fields: fieldsOfInput(model, name).map(f => ({ field: f.path, type: f.typeRef, permittedValues: f.allowed.length ? f.allowed : undefined })) })),

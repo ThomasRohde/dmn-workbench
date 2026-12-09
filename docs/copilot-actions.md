@@ -33,7 +33,7 @@ Rule numbers and column numbers in the input and the output of the actions start
 | `get_model_xml` | None | The DMN 1.6 XML, the tests YAML and the sidecar text as they are in the workbench now, with unsaved changes. |
 | `list_imports` | None | The imports of the open model: name, file, namespace, loaded or not, the elements and types with their qualified names, and where the model uses them. Also the other `.dmn` files of the workspace that can be imported. |
 | `select` | `element`, `testCase` (both optional) | Selects an element or a test case in the workbench, so that the user sees it. It changes nothing in the model. It returns the selection. |
-| `get_wizard_sidecar` | None | The text of the wizard sidecar, the mode (form or guided), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. |
+| `get_wizard_sidecar` | `path`, `lines`, `whole` (all optional) | The text of the wizard sidecar, the mode (form or guided), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. With `path` (one key) or `lines` (for example `"371-390"`, at most 400 lines), only those lines, with their numbers. A sidecar of more than 25,000 characters comes as a map of its keys with their lines (`keys`), not as the whole text, because a host can refuse a large answer. `whole: true` gives the whole text also then. |
 
 ### Check
 
@@ -41,7 +41,7 @@ Rule numbers and column numbers in the input and the output of the actions start
 |---|---|---|
 | `validate_model` | None | The problems of the whole model and of the models that it imports (a problem of an imported model has `importedModel`, and its message says the model and the file), `typeWarnings` (the places where the types surely do not fit: a number that is compared with a string, a field that the type does not have; warnings only, with the element and the table cell, and they never stop a save or a proposal), the gap and overlap check of each decision table, the input data that no decision reads, the elements with no logic, the test counts, `testCasesWithWarnings` (the test cases with an input value that does not fit the model, or with a problem in the evaluation), and the short lists of `get_coverage`: `rulesWithNoTest`, `decisionsWithNoExpectation` and `rulesWithNoSource`. |
 | `analyze_table` | `element` | The gap and overlap check of one decision table: the status (complete, problems or unknown), each gap and each overlap with an example. An example gives one value for each column of the table (`exampleInputs`). When a column is computed, such as `count(Fleet.vehicles)` or the result of another decision, its value is not an input of the model: the example is then in `exampleColumnValues`, and `computedColumns` and `exampleNote` say which columns are computed. The check knows that a count is never below 0 and is a whole number, so an example has no -1 claims. For an overlap: the rule numbers, and whether the outputs differ. When rules match together and the hit policy allows it (First, Priority, Collect and the others that are not Unique), that is not a problem: the answer has `allowedOverlaps` (how many groups of rules) and a `note` that says how the hit policy decides, and the summary is "No gaps. Overlaps are allowed". In a table that collects (Collect with no aggregation, Rule order, Output order), input values with no rule are not gaps, because the table gives an empty list there (with COUNT it gives 0): they are in `emptyResults`, `emptyNote` says what the table gives, and the summary is "No gaps that matter". |
-| `validate_wizard` | `sidecar` (optional: a full YAML text) | The check of the wizard: mode, ok or not, and the problems with path, line and column. With `sidecar`, the given text is checked. Without it, the sidecar in the workbench is checked. |
+| `validate_wizard` | `sidecar` (optional: a full YAML text), `sidecarPart` | The check of the wizard: mode, ok or not, and the problems with path, line and column. With `sidecar`, the given text is checked. Without it, the sidecar in the workbench is checked. A long text can come in parts, as for `propose_change`. |
 
 ### Test
 
@@ -88,13 +88,32 @@ An action that comes just after the canvas opened waits up to 10 seconds for the
 | `operations` | List | Small operations, applied in order. See the tables below. |
 | `dmn` | Text | The full new DMN XML of the model. For large changes. Elements that stay must keep their ids. |
 | `tests` | Text | The full new content of the tests YAML file. |
-| `sidecar` | Text | The full new text of the wizard sidecar. |
+| `sidecar` | Text | The full new text of the wizard sidecar, or one part of it with `sidecarPart`. |
+| `sidecarPart` | `{part, parts}` | Only for a long sidecar text: this call has part `part` of `parts` (at most 50). See [A long sidecar in parts](#a-long-sidecar-in-parts). |
 | `requestRef` | Text | The reference of the request from the canvas that this proposal answers. |
 | `alternatives` | List of 2 to 4 | Different ways to do the same thing. Each has `title` (necessary), `description`, and its own `operations`, `dmn`, `tests` and `sidecar`. |
 
 Each alternative is made from the model as it is now. It is not made on top of the alternative before it.
 The parts are applied in this order: `sidecar` text, `dmn`, `tests`, then `operations`.
 A proposal that changes nothing is refused.
+
+### A long sidecar in parts
+
+A host can refuse a large input of one action call: in the Copilot app, a sidecar of about 100 KB
+gave a "failed upload". So a sidecar text of more than about 25,000 characters goes in parts, one call each:
+
+1. `propose_change {sidecar: "<lines of part 1>", sidecarPart: {part: 1, parts: 4}, title: "…"}`.
+   The answer is `status: "part received"` and says which part to send next. Nothing shows yet.
+2. Parts 2, 3 and 4 the same way. Each part has whole lines, in order. The workbench adds a line end
+   to a part that does not end with one, and joins the parts.
+3. With the last part, the workbench makes the proposal from the whole text. The answer is the
+   usual answer of `propose_change`, with `wizardWithThisChange`.
+
+`title`, `description`, `operations` and `requestRef` can come with any part. A later part wins.
+Part 1 always starts again. A part that came already can come again: it replaces that part, and the
+parts after it go. A part out of order is refused with the number of the part that must come next.
+Not with `alternatives`. `validate_wizard` takes parts in the same way, and its parts are kept apart
+from those of `propose_change`.
 
 ### What it returns
 
@@ -194,7 +213,7 @@ The format of a test case is in [tests-file.md](tests-file.md).
 | `set_sidecar` | `path`, `value` | Sets one value of the sidecar. `path` is a list of keys and list positions (`["steps", 0, "title"]`) or text (`steps[0].title`). The maps and lists on the way are made when they are missing. Comments in the file stay. |
 | `remove_sidecar` | `path` | Removes a key or a list entry of the sidecar. |
 
-The operations need a sidecar that is valid YAML. For a first sidecar or a large change, use the field `sidecar` of `propose_change`.
+The operations need a sidecar that is valid YAML. For a first sidecar or a large change, use the field `sidecar` of `propose_change` (a long text in parts, with `sidecarPart`).
 The sidecar format is in [wizard-sidecar.md](wizard-sidecar.md).
 
 #### Imports

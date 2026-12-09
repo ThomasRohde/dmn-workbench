@@ -902,7 +902,28 @@
               },
               "sidecar": {
                 "type": "string",
-                "description": "The full new text of the wizard sidecar (<name>.wizard.yaml). Use it for a first sidecar or a large rewrite; use the set_sidecar and remove_sidecar operations for small changes. The user sees the change as a diff. Read the format with get_wizard_sidecar first."
+                "description": "The full new text of the wizard sidecar (<name>.wizard.yaml). Use it for a first sidecar or a large rewrite; use the set_sidecar and remove_sidecar operations for small changes. The user sees the change as a diff. Read the format with get_wizard_sidecar first. A text of more than about 25,000 characters goes in parts: see \"sidecarPart\"."
+              },
+              "sidecarPart": {
+                "type": "object",
+                "description": "Only for a long sidecar text (more than about 25,000 characters): the text comes in parts, one call each, because a host can refuse a large input of one call. Give the number of this part and the number of all parts, for example {\"part\": 1, \"parts\": 4}, and the lines of this part in \"sidecar\". Each part has whole lines, in order; the workbench joins them. The answer to each part but the last says which part to send next. Nothing happens until the last part comes. The title, the description, the operations and the requestRef can come with any part. Not with \"alternatives\".",
+                "properties": {
+                  "part": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The number of this part, from 1."
+                  },
+                  "parts": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "description": "The number of all parts (at most 50)."
+                  }
+                },
+                "required": [
+                  "part",
+                  "parts"
+                ]
               },
               "requestRef": {
                 "type": "string",
@@ -994,10 +1015,14 @@
                   }
                 ],
                 "description": "Optional: a line or a range of lines, for example \"371-390\" or 371. At most 400 lines in one answer."
+              },
+              "whole": {
+                "type": "boolean",
+                "description": "Optional: true gives the whole text also of a long sidecar. Use it only when you must have all of it in one answer: a host can refuse a large answer."
               }
             }
           },
-          "description": "[Explain] Returns the wizard of the open model: the text of its YAML sidecar (<name>.wizard.yaml, with unsaved changes), the mode (form: the steps come from the input data; guided: an intake decision of the model drives the questions), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. Call it before you write or change a sidecar. The skill wizard-sidecar says which key to use for what the user wants (route parts, tips, a glossary, displays and icons, blocks, showIf, the look, the language, Submit, the contract basic). A model without a sidecar still gives a form wizard. \"lineCount\" is the number of lines of the sidecar. Give \"path\" for one key only, or \"lines\" for some lines only: the answer then has the numbered lines and the problems on them, not the whole text. Use that for a long sidecar, and for a part that the user picked (get_selection gives its path)."
+          "description": "[Explain] Returns the wizard of the open model: the text of its YAML sidecar (<name>.wizard.yaml, with unsaved changes), the mode (form: the steps come from the input data; guided: an intake decision of the model drives the questions), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. Call it before you write or change a sidecar. The skill wizard-sidecar says which key to use for what the user wants (route parts, tips, a glossary, displays and icons, blocks, showIf, the look, the language, Submit, the contract basic). A model without a sidecar still gives a form wizard. \"lineCount\" is the number of lines of the sidecar. Give \"path\" for one key only, or \"lines\" for some lines only: the answer then has the numbered lines and the problems on them, not the whole text. Use that for a long sidecar, and for a part that the user picked (get_selection gives its path). A sidecar of more than 25,000 characters comes as a map of its keys with their lines (\"keys\"), not as the whole text."
         },
         {
           "name": "validate_wizard",
@@ -1006,11 +1031,32 @@
             "properties": {
               "sidecar": {
                 "type": "string",
-                "description": "Optional: a full sidecar text to check instead of the one in the workbench."
+                "description": "Optional: a full sidecar text to check instead of the one in the workbench, or one part of it with \"sidecarPart\"."
+              },
+              "sidecarPart": {
+                "type": "object",
+                "description": "Only for a long sidecar text (more than about 25,000 characters): the text comes in parts, one call each, because a host can refuse a large input of one call. Give the number of this part and the number of all parts, for example {\"part\": 1, \"parts\": 4}, and the lines of this part in \"sidecar\". Each part has whole lines, in order; the workbench joins them. The answer to each part but the last says which part to send next. Nothing happens until the last part comes.",
+                "properties": {
+                  "part": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The number of this part, from 1."
+                  },
+                  "parts": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "description": "The number of all parts (at most 50)."
+                  }
+                },
+                "required": [
+                  "part",
+                  "parts"
+                ]
               }
             }
           },
-          "description": "[Check] Checks the wizard of the open model: the YAML, the shape of the sidecar and every name against the model. Returns the problems in plain English with path, line and column. Give \"sidecar\" (a full YAML text) to check a draft before you propose it; without it the sidecar in the workbench is checked."
+          "description": "[Check] Checks the wizard of the open model: the YAML, the shape of the sidecar and every name against the model. Returns the problems in plain English with path, line and column. Give \"sidecar\" (a full YAML text) to check a draft before you propose it; without it the sidecar in the workbench is checked. A long text (more than about 25,000 characters) goes in parts with \"sidecarPart\"; you can also skip this check for it, because the answer of propose_change has the problems of the proposed sidecar (\"wizardWithThisChange\")."
         },
         {
           "name": "build_wizard",

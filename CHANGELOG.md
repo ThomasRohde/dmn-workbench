@@ -6,6 +6,18 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.17.2] - 2026-12-09
+
+### Fixed
+
+- **A long wizard sidecar no longer fails in the Copilot app.** The app refused an action call with a sidecar of
+  about 100 KB ("failed upload"). Now a sidecar text of more than 25,000 characters goes in parts, one call each:
+  `propose_change` and `validate_wizard` take `sidecarPart: {part, parts}` (at most 50 parts), and the workbench
+  joins the parts and shows one proposal when the last part came. `get_wizard_sidecar` gives a map of the keys
+  of such a sidecar with their lines, not the whole text (`whole: true` still gives it). The skill
+  `wizard-sidecar` tells the assistant to read a long sidecar by key or by lines, to change it with
+  `set_sidecar` operations, and to send a new full text in parts.
+
 ## [1.17.1] - 2026-12-09
 
 ### Fixed
