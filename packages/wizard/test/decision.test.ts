@@ -107,6 +107,65 @@ describe('the decider', () => {
     expect(anyway.problems?.join(' ')).toMatch(/No value for "Loan request": read as null/);
   });
 
+  it('names a missing field of a structure, as a missing input: a field that is left out is not a decision for null', () => {
+    const partial = { 'Loan request': { amount: 180000, rate: 0.041 }, Applicant: LOAN_INPUTS.Applicant };
+    const out = loan.decide(partial);
+    expect(out).toMatchObject({ status: 'needs-input', needs: [{ name: 'Loan request.months', schema: { type: 'number' } }] });
+    expect(out.result).toBeUndefined();
+    // null is a value: "no value" on purpose
+    expect(loan.decide({ ...partial, 'Loan request': { ...partial['Loan request'], months: null } }).status).not.toBe('needs-input');
+    const anyway = loan.decide(partial, { allowMissing: true, explain: 'none' });
+    expect(anyway.status).not.toBe('needs-input');
+    expect(anyway.problems?.join(' ')).toMatch(/No value for "Loan request\.months": read as null/);
+    // a list of structures: the item by its number
+    const psd2 = createDecider({ dmnXml: readFileSync(psd2Path, 'utf8') }).decider!;
+    const base = readTestCases(readFileSync(psd2Path.replace(/\.dmn$/, '.tests.yaml'), 'utf8')).cases[0].inputs as Record<string, Record<string, unknown>>;
+    const { amount: _amount, ...request } = base.Request;
+    expect(psd2.decide({ ...base, intake: undefined, Request: request }).needs?.map((n) => n.name)).toEqual(['Request.amount']);
+  });
+
+  it('finds a missing field also when the input comes by id, by namespace or nested under the import name', () => {
+    const quote = createDecider({ dmnXml: example('quote-with-rates.dmn'), imports: [example('rates.dmn')] }).decider!;
+    const order = { amount: 1000, express: false };
+    const customer = { region: 'North' };
+    const forms = [
+      { Order: order, 'rates.Customer': customer },
+      { Order: order, rates: { Customer: customer } },
+      { Order: order, 'https://example.org/dmn/rates#in_customer': customer },
+      { in_order: { amount: 1000 }, 'rates.Customer': { ...customer, name: 'Ann', 'loyalty years': 2 } },
+    ];
+    const needs = forms.map((f) => quote.decide(f, { decision: 'Price' }).needs?.map((n) => n.name));
+    expect(needs).toEqual([
+      ['rates.Customer.name', 'rates.Customer.loyalty years'],
+      ['rates.Customer.name', 'rates.Customer.loyalty years'],
+      ['rates.Customer.name', 'rates.Customer.loyalty years'],
+      ['Order.express'],
+    ]);
+    // the nested form is not a name that no input reads
+    expect(quote.decide(forms[1], { decision: 'Price' }).problems).toBeUndefined();
+  });
+
+  it('says why an input name is not used, also when inputs are missing', () => {
+    const typo = loan.decide({ Loan: LOAN_INPUTS['Loan request'], Applicant: LOAN_INPUTS.Applicant });
+    expect(typo).toMatchObject({ status: 'needs-input', needs: [{ name: 'Loan request' }] });
+    expect(typo.problems).toEqual(['The input value "Loan" is not used: the model has no input data element with this name.']);
+    // the form of a test case, or of the example of describe: the inputs inside "inputs"
+    const wrapped = loan.decide({ name: 'A case', inputs: LOAN_INPUTS });
+    expect(wrapped.status).toBe('needs-input');
+    expect(wrapped.problems?.join(' ')).toMatch(/"inputs" is not used[\s\S]*Give the input values at the top level of the case/);
+  });
+
+  it('follows the reason down to the tables when a result is not a table', () => {
+    const awsPath = here('../../../examples/aws-disaster-recovery/disaster-recovery-plan.dmn');
+    const aws = createDecider({ dmnXml: readFileSync(awsPath, 'utf8') }).decider!;
+    const cases = readTestCases(readFileSync(awsPath.replace(/\.dmn$/, '.tests.yaml'), 'utf8')).cases;
+    const why = aws.decide(cases[0].inputs).why ?? [];
+    // "Recovery strategy" is FEEL over two tables: their rules are the reason
+    expect(why.some((w) => w.startsWith('Recovery strategy is '))).toBe(true);
+    expect(why.some((w) => /^RTO strategy is "[^"]+"\. Rule \d+ matched/.test(w))).toBe(true);
+    expect(why.length).toBeLessThanOrEqual(16);
+  });
+
   it('reports a wrong decision, wrong inputs, a wrong time and an input it does not use', () => {
     expect(loan.decide(LOAN_INPUTS, { decision: 'Nope' })).toMatchObject({ status: 'error', problems: [expect.stringMatching(/"Nope" is not a decision of this model/)] });
     expect(loan.decide([1, 2]).status).toBe('error');
@@ -272,7 +331,9 @@ describe('the APM package', () => {
     expect(front?.[1]).toBe(skill);
     expect(JSON.parse(front![2]).length).toBeLessThanOrEqual(1024);
     expect(JSON.parse(front![2])).toMatch(/Must the payment service provider apply strong customer authentication\?/);
-    expect(readFileSync(join(dir, '.apm/instructions', `${skill}.instructions.md`), 'utf8')).toMatch(/applyTo: "\*\*"[\s\S]*use the skill "psd2-sca-exemptions"/);
+    expect(readFileSync(join(dir, '.apm/instructions', `${skill}.instructions.md`), 'utf8')).toMatch(/applyTo: "\*\*"[\s\S]*use the skill "psd2-sca-exemptions"\. It answers "Must the payment service provider apply strong customer authentication\?/);
+    expect(skillMd).not.toMatch(/\?\./);
+    expect(skillMd).toMatch(/`example\.inputs` is a full set of inputs/);
     expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toBe('name: psd2-sca-exemptions\nversion: 1.0.0\ndescription: A worked example for DMN Workbench.\n');
     // no character that a reader cannot see: apm warns about them
     expect(readFileSync(join(dir, '.apm/skills', skill, 'scripts/decide.mjs'), 'utf8')).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFEFF\u200B-\u200F]/);
@@ -300,6 +361,16 @@ describe('the APM package', () => {
     const records = readFileSync(join(dir, 'records.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({ type: 'dmn-decision-record', recordVersion: 1, package: { name: skill, version: '1.0.0' }, model: { sha256: manifest.model.sha256 }, decision: 'SCA check', status: 'decided', inputs: one.example.inputs });
+    // the record keeps the reason, also when the output has none
+    const quiet = script(dir, skill, ['decide', inputs, '--explain', 'none', '--record', join(dir, 'quiet.jsonl')]);
+    expect(quiet.json().why).toBeUndefined();
+    expect(JSON.parse(readFileSync(join(dir, 'quiet.jsonl'), 'utf8')).why).toEqual(decided.json().why);
+    // a file in UTF-16 (Windows PowerShell 5.1 writes it with ">" and Out-File)
+    const utf16 = join(dir, 'utf16.json');
+    writeFileSync(utf16, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(JSON.stringify(one.example.inputs), 'utf16le')]));
+    expect(script(dir, skill, ['decide', utf16, '--explain', 'none']).json()).toMatchObject({ status: 'decided' });
+    // a wrong time is a wrong command line, as for check
+    expect(script(dir, skill, ['decide', inputs, '--now', 'yesterday']).code).toBe(2);
   }, 60_000);
 
   it('accepts Windows line ends, and refuses a changed model', async () => {
@@ -313,6 +384,11 @@ describe('the APM package', () => {
     expect(changed.code).toBe(3);
     expect(changed.err).toMatch(/is not the file that was built/);
     expect(changed.out).toBe('');
+    // a manifest that is not JSON: a changed package, not a crash
+    writeFileSync(join(dir, '.apm/skills/loan-pre-approval/assets/manifest.json'), '{');
+    const broken = script(dir, 'loan-pre-approval', ['describe']);
+    expect(broken.code).toBe(3);
+    expect(broken.err).toMatch(/manifest\.json is not valid JSON/);
   }, 60_000);
 
   it('gives the same bytes for the same model, and keeps the version and a README of the user', async () => {
@@ -367,7 +443,9 @@ describe('the APM package', () => {
     const record = JSON.parse(readFileSync(join(dir, 'r.jsonl'), 'utf8'));
     expect(record.model.sha256).toBe(manifest.model.sha256);
     expect(record.model.imports.map((i: { sha256: string }) => i.sha256)).toEqual(manifest.imports.map((i: { sha256: string }) => i.sha256));
-    expect(record.model.imports[0]).toEqual({ ...(manifest.imports[0].name ? { name: manifest.imports[0].name } : {}), namespace: manifest.imports[0].namespace, sha256: manifest.imports[0].sha256 });
+    // the name of each imported model, also of a model with types only
+    expect(manifest.imports.map((i: { name?: string }) => i.name).sort()).toEqual(['Component eligibility', 'Placement planning', 'Placement types', 'Platform catalogue', 'Recovery policy']);
+    expect(record.model.imports[0]).toEqual({ name: manifest.imports[0].name, namespace: manifest.imports[0].namespace, sha256: manifest.imports[0].sha256 });
   }, 60_000);
 
   it('runs the test cases with one test clock: the test file, the build gate and the check of the package', async () => {

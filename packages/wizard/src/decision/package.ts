@@ -21,6 +21,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { basename, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
+import { parseDmn } from '@dmn-workbench/engine';
 import { findImportedFiles } from '../model-files';
 import type { Problem } from '../types';
 import { WIZARD_VERSION } from '../version';
@@ -121,6 +122,8 @@ const yamlText = (value: string) => (/^[\w .,()/-]*$/.test(value) && !/^[\d.-]|:
 const cut = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text);
 // a sentence ends before a capital letter: "Art. 10a" is not the end of one
 const firstSentence = (text: string) => (/^[\s\S]*?[.!?](?=\s+[A-Z"]|\s*$)/.exec(text.trim())?.[0] ?? text.trim()).replace(/\s+/g, ' ');
+/** A text as a sentence: one end mark, also after a question ("…?" stays, never "…?."). */
+const sentence = (text: string) => text.trim().replace(/[.]$/, '') + (/[?!]$/.test(text.trim()) ? '' : '.');
 const list = (names: string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 const quoted = (names: string[]) => list(names.map((n) => `"${n}"`));
 
@@ -202,16 +205,16 @@ function skillText(decider: Decider, skill: string, description: string, manifes
     '',
     '## The decisions',
     '',
-    ...decider.decisions.map((d) => `- **${d.name}** (${d.kind})${d.question ? `: ${d.question.replace(/[.]$/, '')}` : d.description ? `: ${firstSentence(d.description).replace(/[.]$/, '')}` : ''}. Result: ${quoted(d.results.map((r) => r.name))}. Inputs: ${quoted(d.inputs.map((i) => i.name))}.`),
+    ...decider.decisions.map((d) => `- **${d.name}** (${d.kind})${d.question ? `: ${sentence(d.question)}` : d.description ? `: ${sentence(firstSentence(d.description))}` : '.'} Result: ${quoted(d.results.map((r) => r.name))}. Inputs: ${quoted(d.inputs.map((i) => i.name))}.`),
     '',
     '## How to make a decision',
     '',
-    `1. Get the form of the inputs: \`node scripts/decide.mjs describe "${first.name}"\`. It gives each input as JSON Schema, and an example.`,
-    '2. Write the inputs as JSON in a file, for example `inputs.json`: one object with a value for each input, by input name. Use the values of the schema exactly (for example the texts in `enum`).',
+    `1. Get the form of the inputs: \`node scripts/decide.mjs describe "${first.name}"\`. It gives each input as JSON Schema, and an example: \`example.inputs\` is a full set of inputs from a test case. The output can be long: write it to a file and read the part that you need, or read [references/decisions.md](references/decisions.md).`,
+    '2. Write the inputs as JSON in a file, for example `inputs.json`: one object with a value for each input, by input name, at the top level (not inside `"inputs"`). Give each field of a structure too. Use the values of the schema exactly (for example the texts in `enum`). When an input or a field does not apply to the case, give `null`. Do not leave it out: a value that is not there is a missing value.',
     `3. Run \`node scripts/decide.mjs decide inputs.json${call(first)}\`. JSON text in place of the file name also works, and \`-\` reads standard input.`,
     '4. Read the JSON output:',
     '   - `"status": "decided"`: `result` has the value of each result decision, and `why` has the rule that gave it and the notes of that rule. Give the result as the script gives it. Do not change it.',
-    '   - `"status": "needs-input"`: `needs` lists the inputs that have no value, with their form. Ask the user for them or find them, then run again. Do not guess a value.',
+    '   - `"status": "needs-input"`: `needs` lists the inputs and the fields that have no value, with their form (a field by its path, for example `Request.amount`). Ask the user for them or find them, then run again. Do not guess a value. `problems` can name a value that the script did not use, for example a misspelled name.',
     '   - `"status": "error"`: `problems` says what is wrong. Correct the inputs and run again.',
     '',
     'Exit codes: 0 decided, 1 an error, 2 a wrong command line or input, 3 a package file was changed, 4 inputs are missing.',
@@ -250,7 +253,7 @@ function instructionsText(decider: Decider, skill: string): string {
     'applyTo: "**"',
     '---',
     '',
-    `For ${names.length === 1 ? 'the decision' : 'the decisions'} ${quoted(names)} (the DMN model "${decider.model.name}"), use the skill "${skill}". Its script makes the decision by the rules of the model and gives the same result for the same inputs. Do not make ${names.length === 1 ? 'this decision' : 'these decisions'} by your own reading of rules or policy text.`,
+    `For ${names.length === 1 ? 'the decision' : 'the decisions'} ${quoted(names)} (the DMN model "${decider.model.name}"), use the skill "${skill}". ${names.length === 1 ? 'It answers' : 'They answer'} ${list(decider.decisions.map(asksOf).map((a) => `"${a}"`))}. Its script makes the decision by the rules of the model and gives the same result for the same inputs. Do not make ${names.length === 1 ? 'this decision' : 'these decisions'} by your own reading of rules or policy text.`,
     '',
   ].join('\n');
 }
@@ -392,7 +395,8 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
   const importFiles: SkillManifest['imports'] = [];
   const usedNames = new Set([modelFile.toLowerCase(), 'manifest.json', 'tests.json']);
   for (const [i, imp] of imports.entries()) {
-    const parsed = createDecider({ dmnXml: imp.text }).decider?.model;
+    // the name from the model itself: a model of types only, or one that needs its own imports, has no decider
+    const parsed = parseDmn(imp.text).model;
     const first = imp.path ? basename(imp.path).replace(/[^\w.-]+/g, '-') : `import-${i + 1}.dmn`;
     // two imports with the same file name (from two folders): a number before the extension, for any extension
     const [, stem, ext] = /^(.*?)(\.[^.]*)?$/.exec(first) ?? ['', first, ''];

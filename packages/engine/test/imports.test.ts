@@ -197,6 +197,9 @@ describe('evaluating a model with an import', () => {
     expect(engine.evaluate({ Amount: 1000 }, 'Quote').values.Quote).toBe(null);
     // A plain name is not the imported input.
     expect(codes(engine.evaluate({ Amount: 1000, Customer: ann }, 'Quote').issues)).toContain('UNKNOWN_INPUT');
+    // readInputs gives each value as the engine reads it, by the name of inputsOf, and the keys that no input reads
+    for (const form of forms) expect(engine.readInputs({ Amount: 1000, ...form })).toEqual({ values: { Amount: 1000, 'rates.Customer': ann }, unknown: [] });
+    expect(engine.readInputs({ Amount: 1000, Customer: ann })).toEqual({ values: { Amount: 1000 }, unknown: ['Customer'] });
   });
 
   it('converts and checks the value of an imported input with the types of the imported model', () => {

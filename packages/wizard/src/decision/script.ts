@@ -42,7 +42,8 @@ export const SCRIPT_USAGE = `Usage:
   node scripts/decide.mjs --version
 
 <inputs> is a .json file, JSON text that starts with { (one case) or [ (a list of cases), or - (standard input).
-A case is an object with a value for each input, by input name.
+A case is an object with a value for each input, by input name, and for each field of a structure. Give null for
+a value that does not apply: a value that is not there is missing.
 
 Options of decide:
   --decision "<name>"   the decision to make; needed when the skill offers more than one
@@ -61,6 +62,16 @@ export interface ScriptIo {
   err: (text: string) => void;
   /** The text of standard input. */
   stdin: () => string;
+}
+
+/**
+ * The text of an inputs file or of standard input. UTF-8, with or without a byte order mark, and UTF-16 with a
+ * byte order mark: Windows PowerShell 5.1 writes UTF-16 with `>` and `Out-File`.
+ */
+export function inputText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+  return new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '');
 }
 
 /** The SHA-256 of a text with LF line ends, as the build counts it: Git can change the line ends of a file. */
@@ -82,19 +93,23 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
     io.err(`The file ${manifestPath} is missing. The skill is not complete: install the package again.`);
     return 3;
   }
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as SkillManifest;
+  let manifest: SkillManifest;
+  try { manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as SkillManifest; } catch (e) {
+    io.err(`The file ${manifestPath} is not valid JSON (${(e as Error).message}). The skill is not complete: install the package again.`);
+    return 3;
+  }
   if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
     io.out(`${manifest.package.name} ${manifest.package.version}: model "${manifest.model.name}" (sha256 ${manifest.model.sha256.slice(0, 12)}), built with dmn-wizard ${manifest.builtWith}, engine ${ENGINE_VERSION}`);
     return 0;
   }
 
   // The files must be the files that were built: the hash of each one is in the manifest.
-  const read = (file: string, expected: string): string | undefined => {
+  const read = (file: string, expected: string, refused = 'A decision from a changed model is not made.'): string | undefined => {
     const path = resolve(assets, file);
     if (!existsSync(path)) { io.err(`The file assets/${file} is missing. Install the package again.`); return undefined; }
     const text = readFileSync(path, 'utf8');
     if (sha256(text) !== expected) {
-      io.err(`The file assets/${file} is not the file that was built: its SHA-256 is not the one in assets/manifest.json. A decision from a changed model is not made. Build the package again with dmn-wizard, or install it again.`);
+      io.err(`The file assets/${file} is not the file that was built: its SHA-256 is not the one in assets/manifest.json. ${refused} Build the package again with dmn-wizard, or install it again.`);
       return undefined;
     }
     return text;
@@ -109,7 +124,7 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
   }
   const cases = (): TestCaseLike[] | undefined => {
     if (!manifest.tests) return [];
-    const text = read(manifest.tests.file, manifest.tests.sha256);
+    const text = read(manifest.tests.file, manifest.tests.sha256, 'The test cases of a changed file are not used.');
     return text === undefined ? undefined : (JSON.parse(text) as TestCaseLike[]);
   };
 
@@ -192,7 +207,12 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
       if (v !== 'none' && v !== 'brief' && v !== 'full') return usage('--explain must be none, brief or full.');
       options.explain = v as ExplainLevel;
     } else if (a === '--allow-missing') options.allowMissing = true;
-    else if (a === '--now') { const v = value(); if (v === undefined) return usage('--now needs a time, for example 2026-12-09T10:00:00Z.'); options.now = v; }
+    else if (a === '--now') {
+      const v = value();
+      if (v === undefined) return usage('--now needs a time, for example 2026-12-09T10:00:00Z.');
+      if (Number.isNaN(new Date(v).getTime())) return usage(`--now must be a time as ISO text, for example 2026-12-09T10:00:00Z, not ${JSON.stringify(v)}.`);
+      options.now = v;
+    }
     else if (a === '--record') { const v = value(); if (v === undefined) return usage('--record needs a file name.'); record = v; }
     else if (a.startsWith('--')) return usage(`Unknown option "${a}".`);
     else if (source === undefined) source = a;
@@ -202,14 +222,17 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
   let text: string;
   if (source === '-') text = io.stdin();
   else if (/^\s*[[{]/.test(source)) text = source;
-  else if (existsSync(source)) text = readFileSync(source, 'utf8');
+  else if (existsSync(source)) text = inputText(readFileSync(source));
   else return usage(`The inputs "${source}" are not JSON text and not a file.`);
   let parsed: unknown;
-  try { parsed = JSON.parse(text.replace(/^﻿/, '')); } catch (e) { return usage(`The inputs are not valid JSON: ${(e as Error).message}`); }
+  try { parsed = JSON.parse(text.replace(/^\uFEFF/, '')); } catch (e) { return usage(`The inputs are not valid JSON: ${(e as Error).message}`); }
 
   const many = Array.isArray(parsed);
   const list = many ? (parsed as unknown[]) : [parsed];
-  const outcomes: DecisionOutcome[] = list.map((inputs) => decider.decide(inputs, options));
+  // the record keeps the reason, also when the output has none
+  const keepWhy = record !== undefined && options.explain === 'none';
+  const decided: DecisionOutcome[] = list.map((inputs) => decider.decide(inputs, keepWhy ? { ...options, explain: 'brief' } : options));
+  const outcomes = keepWhy ? decided.map(({ why: _why, ...rest }) => rest) : decided;
   if (record) {
     const time = new Date().toISOString();
     const lines = outcomes.map((o, i) => JSON.stringify({
@@ -232,7 +255,7 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
       ...(options.now ? { now: options.now } : {}),
       inputs: list[i],
       ...(o.result ? { result: o.result } : {}),
-      ...(o.why ? { why: o.why } : {}),
+      ...(decided[i].why ? { why: decided[i].why } : {}),
       ...(o.needs ? { needs: o.needs.map((n) => n.name) } : {}),
       ...(o.problems ? { problems: o.problems } : {}),
     }));
@@ -250,6 +273,6 @@ export function main(): void {
   process.exitCode = runDecisionScript(process.argv.slice(2), resolve(here, '../assets'), {
     out: (t) => process.stdout.write(t + '\n'),
     err: (t) => process.stderr.write(t + '\n'),
-    stdin: () => readFileSync(0, 'utf8'),
+    stdin: () => inputText(readFileSync(0)),
   });
 }

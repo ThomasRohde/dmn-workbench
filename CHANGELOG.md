@@ -6,6 +6,45 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.17.3] - 2026-12-09
+
+### Added
+
+- **Engine: `readInputs(inputs)`** gives the value of each input as the engine reads it (by name, id, namespace or
+  nested under an import name), by the name of `inputsOf`, and the keys that no input reads
+  ([engine-api.md](docs/engine-api.md)). The decision script uses it, so that a missing field is found in each form.
+
+### Fixed
+
+These came from a black box test of the APM package (`dmn-wizard build --target apm`): the three worked examples
+built from the npm package, 635 expected values compared, bad inputs, changed files, an install with APM CLI 0.40.0,
+and an agent that used the skill from `SKILL.md` alone.
+
+- **A missing field no longer gives a decision.** A case that left out a field of a structure (for example
+  `"Request": {...}` with no `amount`) was decided as if the field was null, with exit code 0, and the result could
+  be another one with no word: the low-value payment of the PSD2 example was "Required" in place of "Not required".
+  Now `decide.mjs` answers `needs-input`, and `needs` names the field by its path (`Request.amount`, a list item as
+  `Data stores[2].name`). `null` is still a value: give it for a field that does not apply. `--allow-missing` still
+  decides, and `problems` names the fields that were read as null.
+- **The example of `describe` gives a clear answer.** `example` has `name` and `inputs`. An agent that gave the whole
+  `example` to `decide` got `needs-input` for all inputs and no reason. Now `problems` says that `inputs` is not an
+  input and that the values go at the top level. A name that no input has is now named also with `needs-input`.
+  `SKILL.md` says to use `example.inputs`, to give each field, and to give `null` for a value that does not apply.
+- **An inputs file in UTF-16 works.** Windows PowerShell 5.1 writes UTF-16 with `>` and `Out-File`; the script
+  said "not valid JSON". It now reads UTF-16 with a byte order mark, and UTF-8 with or without one.
+- **The record names each imported model.** `model.imports[].name` was missing for most imported models (a model
+  of types only, or one that needs its own imports). The manifest now has the name of each one.
+- **The record keeps the reason with `--explain none`.** The output has no `why` then, but the record has it.
+- **The reason goes down to the tables.** A result that is a FEEL expression showed the FEEL text of the decisions
+  that it reads, but not the rules of the tables under them ("Recovery strategy is Warm standby" with no RTO rule).
+  The `why` lines now follow the decisions down to the tables, at most 16 lines.
+- **Small faults of the script.** `decide --now <not a time>` is a wrong command line (exit code 2), as for
+  `check`. A `manifest.json` that is not JSON stops the script with exit code 3 and a message, not a stack trace.
+  The message for a changed `tests.json` no longer speaks of a changed model.
+- **Better words for the agent.** The instruction in `AGENTS.md` says which questions the skill answers, not only
+  the name of the decision. `SKILL.md` no longer writes "?." after a question, and says that the output of
+  `describe` can be long.
+
 ## [1.17.2] - 2026-12-09
 
 ### Fixed

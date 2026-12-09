@@ -214,6 +214,8 @@ The engine has these members:
 | `evaluate(inputs, decisions?)` | Evaluates decisions. See below. |
 | `validate()` | The same check as `validateModel`. |
 | `inputsOf(decision?)` | The input data elements that a decision needs, directly or through other decisions. |
+| `missingInputs(inputs, decisions?)` | The names of the inputs that a decision needs and that `inputs` gives no value. |
+| `readInputs(inputs)` | Since 1.17.3. The values that `inputs` gives, as the engine reads them, by the name of `inputsOf`, and the keys that no input reads. See below. |
 | `findType(typeRef, importName?)` | Finds a type by the name in a `typeRef`, also a type of an imported model. |
 | `importIssues` | The problems with the imports. |
 | `invoke(name, args, inputs?)` | Calls a BKM or a decision service. |
@@ -338,6 +340,23 @@ engine.inputsOf(decision?: string): EngineInput[]
 ```ts
 engine.inputsOf('Price').map(i => [i.name, i.variable.typeRef]);
 // [["Weight", "number"]]
+```
+
+### readInputs
+
+```ts
+engine.readInputs(inputs: InputValues): { values: Record<string, unknown>; unknown: string[] }
+```
+
+An input can get its value by name, by id, by `namespace#id`, by its qualified name (`rates.Customer`) or nested
+under the import name (`{ rates: { Customer: {...} } }`). `values` has the value of each input that got one, by
+its name in `inputsOf`, as it was given (not converted to its type). `unknown` has the keys that no input reads:
+`evaluate` gives a warning for each of them. The decision script of an APM package uses it to find the fields that
+a structure leaves out.
+
+```ts
+engine.readInputs({ Amount: 1000, rates: { Customer: { region: 'North' } }, Extra: 1 });
+// { values: { Amount: 1000, 'rates.Customer': { region: 'North' } }, unknown: ['Extra'] }
 ```
 
 ### invoke

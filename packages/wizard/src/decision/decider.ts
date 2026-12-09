@@ -90,7 +90,10 @@ export interface DecisionOutcome {
   why?: string[];
   /** With `explain: 'full'`: every decision that was evaluated, and every call of a function. */
   trace?: { decisions: TraceStep[]; calls: { function: string; calledBy?: string; arguments: Record<string, unknown>; result: unknown }[] };
-  /** With status `needs-input`: the inputs that have no value. */
+  /**
+   * With status `needs-input`: the inputs that have no value, and the fields of a structure that the inputs leave out
+   * (since 1.17.3), by their path: `Request.amount`, `Data stores[2].name`.
+   */
   needs?: DecisionInputInfo[];
   /** Errors, and warnings such as an input that the decision does not use. */
   problems?: string[];
@@ -125,9 +128,34 @@ export interface Decider {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+/** A hint for a case in the form of a test case, or of the example of `describe`: { "inputs": { … } }. */
+const wrapHint = (key: string, inputs: Record<string, unknown>) =>
+  key === 'inputs' && isRecord(inputs.inputs) ? ' Give the input values at the top level of the case ({"<input name>": <value>, …}), not inside "inputs". The "example" of describe has them in its "inputs".' : '';
 /** A typeRef without the `feel:` prefix of the built-in types. */
 const plain = (typeRef: string) => typeRef.trim().replace(/^feel:/, '');
 const issueText = (i: Issue) => (i.elementName && !i.message.includes(i.elementName) ? `${i.elementName}: ${i.message}` : i.message);
+
+/** The most reason lines of `brief`: the results, then the decisions under a result that is not a table. */
+const MAX_WHY = 16;
+
+/**
+ * The fields of a structure that a value leaves out, by path: `Request.amount`, a list item as `Data stores[2].name`.
+ * A field with the value null is given: null says "no value" on purpose. A field that is not there is missing, as an
+ * input that is not there: the engine reads it as null, and a rule can then give another result without a word.
+ */
+function absentFields(schema: JsonSchema, value: unknown, path: string, out: DecisionInputInfo[], depth = 0): void {
+  if (value === null || value === undefined || depth > 8) return;
+  const props = schema.properties as Record<string, JsonSchema> | undefined;
+  if (props && isRecord(value)) {
+    for (const [field, s] of Object.entries(props)) {
+      const at = `${path}.${field}`;
+      if (value[field] === undefined) out.push({ name: at, ...(typeof s.description === 'string' ? { description: s.description } : {}), schema: s });
+      else absentFields(s, value[field], at, out, depth + 1);
+    }
+  } else if (schema.type === 'array' && isRecord(schema.items) && Array.isArray(value)) {
+    value.forEach((item, i) => absentFields(schema.items as JsonSchema, item, `${path}[${i + 1}]`, out, depth + 1));
+  }
+}
 
 /** A value as FEEL text, for the reason lines. Long decimals are cut; long texts end with "…". */
 function show(value: unknown, max = 0): string {
@@ -335,19 +363,25 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
   };
   /**
    * The short reason: for each result decision, its value, the rule that gave it and the notes of that rule. A
-   * result that is not a table gets its FEEL text and the reasons of the decisions that it reads.
+   * result that is not a table gets its FEEL text and the reasons of the decisions that it reads, and so on down
+   * to the tables (their rules are the reason), at most MAX_WHY lines.
    */
   const briefWhy = (targets: Node[], evaluation: EvaluationResult): string[] => {
     const lines: string[] = [];
     const seen = new Set<string>();
-    const add = (n: Node | undefined) => {
-      const line = n && !seen.has(n.key) ? reasonLine(n, evaluation) : undefined;
-      if (n && line) { seen.add(n.key); lines.push(line); }
+    const add = (n: Node | undefined): boolean => {
+      const line = n && !seen.has(n.key) && lines.length < MAX_WHY ? reasonLine(n, evaluation) : undefined;
+      if (n && line) { seen.add(n.key); lines.push(line); return true; }
+      return false;
     };
     for (const n of targets) add(n);
-    for (const n of targets) {
-      if (n.d.expression?.kind === 'decisionTable') continue;
-      for (const r of n.d.informationRequirements) if (r.requiredDecision) add(resolveRef(r.requiredDecision, n.ns));
+    const isTable = (n: Node) => n.d.expression?.kind === 'decisionTable';
+    const queue = targets.filter((n) => !isTable(n));
+    for (let n = queue.shift(); n && lines.length < MAX_WHY; n = queue.shift()) {
+      for (const r of n.d.informationRequirements) {
+        const next = r.requiredDecision ? resolveRef(r.requiredDecision, n.ns) : undefined;
+        if (next && add(next) && !isTable(next)) queue.push(next);
+      }
     }
     return lines;
   };
@@ -357,8 +391,9 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     const params = parametersOf(ds);
     const problems: string[] = [];
     const names = new Set(params.map((p) => p.name));
-    for (const key of Object.keys(inputs)) if (!names.has(key)) problems.push(`"${key}" is not a parameter of "${ds.name}": it is not used.`);
+    for (const key of Object.keys(inputs)) if (!names.has(key)) problems.push(`"${key}" is not a parameter of "${ds.name}": it is not used.${wrapHint(key, inputs)}`);
     const missing = params.filter((p) => inputs[p.name] === undefined);
+    for (const p of params) absentFields(p.schema, inputs[p.name], p.name, missing);
     if (missing.length && !options.allowMissing) return { decision: ds.name, status: 'needs-input', needs: missing, ...(problems.length ? { problems } : {}) };
     if (missing.length) problems.push(`No value for ${missing.map((m) => `"${m.name}"`).join(', ')}: read as null.`);
     // by position: the engine names a parameter of an imported element without the import name
@@ -425,10 +460,18 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
         if (!knownNames.has(key) && modelInputs.has(key)) problems.push(`"${key}" is an input of the model, but "${name}" does not use it.`);
       }
       const missing = new Set(eng.missingInputs(inputs, ids));
-      if (missing.size && !options.allowMissing) {
-        return { decision: name, status: 'needs-input', needs: known.filter((i) => missing.has(i.name)).map(inputInfo), ...(problems.length ? { problems } : {}) };
+      // the values as the engine reads them: an input can come by id, by namespace or nested under an import name
+      const read = eng.readInputs(inputs);
+      // a name that no input reads: the engine says so when it decides; with missing inputs it does not decide
+      const unknown = read.unknown.map((key) => `The input value "${key}" is not used: the model has no input data element with this name.${wrapHint(key, inputs)}`);
+      const absent: DecisionInputInfo[] = [];
+      for (const i of known) if (!missing.has(i.name)) absentFields(inputInfo(i).schema, read.values[i.name], i.name, absent);
+      if ((missing.size || absent.length) && !options.allowMissing) {
+        const all = [...problems, ...unknown];
+        return { decision: name, status: 'needs-input', needs: [...known.filter((i) => missing.has(i.name)).map(inputInfo), ...absent], ...(all.length ? { problems: all } : {}) };
       }
-      if (missing.size) problems.push(`No value for ${[...missing].map((m) => `"${m}"`).join(', ')}: read as null.`);
+      const empty = [...missing, ...absent.map((a) => a.name)];
+      if (empty.length) problems.push(`No value for ${empty.map((m) => `"${m}"`).join(', ')}: read as null.`);
       const evaluation = eng.evaluate(inputs, ids);
       const result: Record<string, unknown> = {};
       for (const n of targets) result[n.name] = evaluation.decisions[n.key]?.json ?? null;
