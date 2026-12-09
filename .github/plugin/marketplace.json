@@ -5,14 +5,14 @@
   },
   "metadata": {
     "description": "DMN Workbench: the canvas for DMN decision models, with skills for the Copilot agent.",
-    "version": "1.17.0"
+    "version": "1.17.1"
   },
   "plugins": [
     {
       "name": "dmn-workbench",
       "source": "./plugin",
       "description": "Develop, test and manage DMN, FEEL and BKM decision models on a canvas. With skills that tell the agent how to drive the canvas, build a model from a policy text with a source on each rule, write FEEL, write test cases and write the wizard sidecar.",
-      "version": "1.17.0",
+      "version": "1.17.1",
       "author": {
         "name": "Thomas Klok Rohde"
       },

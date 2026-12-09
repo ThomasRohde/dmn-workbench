@@ -3,10 +3,10 @@
 // ../wizard/src/cli.ts
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
-import { COMPILER_API_VERSION, buildDecisionPackage, compileWizard, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport } from "./compile.mjs";
+import { COMPILER_API_VERSION, buildDecisionPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport } from "./compile.mjs";
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.17.0";
+var WIZARD_VERSION = "1.17.1";
 
 // ../wizard/src/cli.ts
 var USAGE = `Usage:
@@ -53,12 +53,14 @@ Options of --target apm:
                          decision services of the model, else its top decisions.
   --tests <file>         The test cases. Default: <name>.tests.yaml next to the model. All must pass.
   --no-tests             No test cases in the package.
+  --now <time>           The time for now() and today() in the test cases, as ISO text. Default: "now" in the test
+                         file, else the time of the build. The package keeps a given time for "decide.mjs check".
 
 Options of test:
   --tests <file>         The test cases. Default: <name>.tests.yaml next to the model.
   --reporter <form>      "text" (default), "json", or "junit" (JUnit XML, for a CI system).
   -o, --out <file>       Write the report to this file, not to the screen.
-  --now <time>           The time for now() and today() in the model, as ISO text.
+  --now <time>           The time for now() and today() in the model, as ISO text. Default: "now" in the test file.
 
 Exit code: 0 when it worked, 1 when the model or the sidecar has an error (or a test case fails), 2 for a wrong
 command line.`;
@@ -120,14 +122,14 @@ ${USAGE}`);
   }
   const apm = options["--target"] === "apm";
   if (apm) {
-    const wrong = given.find((o) => WIZARD_ONLY.includes(o) || o === "--reporter" || o === "--now");
+    const wrong = given.find((o) => WIZARD_ONLY.includes(o) || o === "--reporter");
     if (wrong) return usage(`${wrong} is not for --target apm: the package has no wizard.`);
     if (command === "check") return usage('"check" is for a wizard. For --target apm, use "build" (it checks the model and runs the tests) or "test".');
     if (noTests && options["--tests"] !== void 0) return usage("Give --tests or --no-tests, not both.");
     return runApm(input, options, decisions, noTests, json, io, usage);
   }
   const notHere = given.find((o) => APM_ONLY.includes(o) || o === "--tests" || o === "--reporter" || o === "--now");
-  if (notHere) return usage(`${notHere} is only for ${notHere === "--reporter" || notHere === "--now" ? '"test"' : "--target apm"}.`);
+  if (notHere) return usage(`${notHere} is only for ${notHere === "--reporter" ? '"test"' : notHere === "--now" ? '"test" and --target apm' : "--target apm"}.`);
   const isModel = /\.(dmn|xml)$/i.test(input);
   if (!isModel && !/\.ya?ml$/i.test(input)) return usage(`"${input}" must be a DMN file (.dmn) or a sidecar (.yaml).`);
   if (!isModel && (options["--sidecar"] || noSidecar)) return usage("The input is a sidecar already: --sidecar and --no-sidecar are for a DMN file.");
@@ -211,6 +213,7 @@ async function runApm(input, options, decisions, noTests, json, io, usage) {
     ...options["--package-version"] !== void 0 ? { version: options["--package-version"] } : {},
     ...options["--description"] !== void 0 ? { description: options["--description"] } : {},
     ...noTests ? { tests: false } : options["--tests"] !== void 0 ? { tests: options["--tests"] } : {},
+    ...options["--now"] !== void 0 ? { now: options["--now"] } : {},
     ...decisions.length ? { decisions } : {}
   });
   if (json) {
@@ -234,13 +237,17 @@ function runTests(input, options, json, io, usage) {
   if (options["--tests"] !== void 0 && !existsSync(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
   const result = testModel({ dmnPath: input, ...options["--tests"] !== void 0 ? { testsPath: options["--tests"] } : {}, ...options["--now"] !== void 0 ? { now: options["--now"] } : {} });
   if (!result.outcome) {
-    if (reporter === "json") io.out(JSON.stringify({ ok: false, problems: result.problems }, null, 2));
+    if (options["--out"] !== void 0) {
+      mkdirSync(dirname(resolve(options["--out"])), { recursive: true });
+      writeFileSync(options["--out"], errorReport(reporter, result.problems, basename(input)), "utf8");
+    }
+    if (reporter === "json" && options["--out"] === void 0) io.out(JSON.stringify({ ok: false, problems: result.problems }, null, 2));
     else io.err(`${formatProblems(result.problems, basename(input))}
 
-The tests did not run.`);
+The tests did not run.${options["--out"] !== void 0 ? ` Wrote the error to ${resolve(options["--out"])}.` : ""}`);
     return 1;
   }
-  const report = reporter === "junit" ? junitReport(result, basename(input)) : reporter === "json" ? JSON.stringify({ ok: result.ok, model: result.model, tests: result.testsPath, ...result.outcome }, null, 2) : textReport(result);
+  const report = reporter === "junit" ? junitReport(result, basename(input)) : reporter === "json" ? JSON.stringify({ ok: result.ok, model: result.model, tests: result.testsPath, ...result.now ? { now: result.now } : {}, ...result.outcome }, null, 2) : textReport(result);
   if (options["--out"] !== void 0) {
     mkdirSync(dirname(resolve(options["--out"])), { recursive: true });
     writeFileSync(options["--out"], report.endsWith("\n") ? report : report + "\n", "utf8");

@@ -139,6 +139,7 @@ Give at least a sidecar or a DMN file.
 | `buildDecisionPackage(input)` | Since 1.17. Writes an APM package with a decision skill: the function of `--target apm`. See [apm-package.md](apm-package.md). |
 | `testModel({ dmnPath, testsPath?, now? })` | Since 1.17. Runs the test cases of a model: the function of `dmn-wizard test`. |
 | `junitReport(result, fileName)`, `textReport(result)` | Since 1.17. The result of `testModel` as JUnit XML or as text. |
+| `errorReport(reporter, problems, fileName)` | Since 1.17.1. The report when the tests did not run: JUnit XML with one error, JSON or text. |
 
 The file `compile.mjs` has more functions than these. They are internal: the hosts of the workbench use
 them, and they can change in any version.

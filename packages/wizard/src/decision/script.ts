@@ -30,14 +30,15 @@ export interface SkillManifest {
   imports: { name?: string; namespace: string; file: string; sha256: string }[];
   /** The decisions that the skill offers, by name. Empty: the default of the decider. */
   decisions: string[];
-  tests?: { file: string; sha256: string; count: number };
+  /** `now`: the time for `now()` and `today()` in the test cases (since 1.17.1), as the build ran them. */
+  tests?: { file: string; sha256: string; count: number; now?: string };
 }
 
 export const SCRIPT_USAGE = `Usage:
   node scripts/decide.mjs describe                  what this skill decides: the decisions and their inputs
   node scripts/decide.mjs describe "<decision>"     the inputs of a decision as JSON Schema, its result, an example
   node scripts/decide.mjs decide <inputs> [options] decide; the result, the reason and the missing inputs as JSON
-  node scripts/decide.mjs check                     run the test cases that came with the model
+  node scripts/decide.mjs check [--now <time>]      run the test cases that came with the model
   node scripts/decide.mjs --version
 
 <inputs> is a .json file, JSON text that starts with { (one case) or [ (a list of cases), or - (standard input).
@@ -49,6 +50,9 @@ Options of decide:
   --allow-missing       decide also when inputs are missing (they are read as null)
   --now <time>          the time for now() and today() in the model, as ISO text (default: the time of the call)
   --record <file>       add one line for each case to this JSON Lines file: the record of the decision
+
+Option of check:
+  --now <time>          the time for now() and today() in the test cases (default: the time of the build tests)
 
 Exit code: 0 decided, 1 an error, 2 a wrong command line or input, 3 a package file was changed, 4 inputs missing.`;
 
@@ -154,15 +158,21 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
   }
 
   if (command === 'check') {
-    if (rest.length) return usage('"check" takes no arguments.');
+    let now = manifest.tests?.now;
+    if (rest[0] === '--now') {
+      if (rest.length < 2) return usage('--now needs a time, for example 2026-12-09T10:00:00Z.');
+      now = rest[1];
+    }
+    if (rest.length && (rest[0] !== '--now' || rest.length > 2)) return usage('"check" takes no arguments, only --now <time>.');
     const all = cases();
     if (all === undefined) return 3;
     if (!all.length) {
       io.out(json({ total: 0, passed: 0, failed: 0, note: 'The package has no test cases.' }));
       return 0;
     }
-    const outcome = decider.check(all);
-    io.out(json({ ...outcome, cases: outcome.cases.filter((c) => !c.pass) }));
+    if (now !== undefined && Number.isNaN(new Date(now).getTime())) return usage(`--now must be a time as ISO text, for example 2026-12-09T10:00:00Z, not ${JSON.stringify(now)}.`);
+    const outcome = decider.check(all, now);
+    io.out(json({ ...outcome, ...(now ? { now } : {}), cases: outcome.cases.filter((c) => !c.pass) }));
     return outcome.failed ? 1 : 0;
   }
 
@@ -208,7 +218,13 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
       id: randomUUID(),
       time,
       package: manifest.package,
-      model: { name: manifest.model.name, namespace: manifest.model.namespace, sha256: manifest.model.sha256 },
+      // the hash of each file that the engine read: the model and each model that it imports
+      model: {
+        name: manifest.model.name,
+        namespace: manifest.model.namespace,
+        sha256: manifest.model.sha256,
+        ...(manifest.imports?.length ? { imports: manifest.imports.map((i) => ({ ...(i.name ? { name: i.name } : {}), namespace: i.namespace, sha256: i.sha256 })) } : {}),
+      },
       engine: ENGINE_VERSION,
       builtWith: manifest.builtWith,
       decision: o.decision,

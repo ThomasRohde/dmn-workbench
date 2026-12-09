@@ -6,6 +6,22 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.17.1] - 2026-12-09
+
+### Fixed
+
+- **One test clock for the test cases.** A test file can have `now:` at the top: the time for `now()` and
+  `today()` in all its cases. The workbench, `dmn-wizard test`, the APM build and `decide.mjs check` use it, so a
+  case that passes in one passes in all. `dmn-wizard build --target apm` takes `--now` too, and the package keeps
+  that time for `check` (`check --now` gives another time). Decisions of the skill do not use it. Before, the build
+  and `check` used the time of the run and refused `--now`. A model that uses `now()` or `today()` with no test
+  time gets a warning at the build.
+- **No old report after an error.** When `dmn-wizard test` cannot run the tests (the test file is not valid, for
+  example), `--out` now gets an error report (JUnit: one `<error>`). Before, the file of an earlier green run
+  stayed, and a CI step could publish it.
+- **The record names the imported models.** A decision record of a model with imports has the SHA-256 of each
+  imported model (`model.imports`), not only of the main model.
+
 ## [1.17.0] - 2026-12-09
 
 ### Added

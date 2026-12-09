@@ -45,6 +45,12 @@ export interface DecisionPackageInput {
   description?: string;
   /** The test file. Default: `<name>.tests.yaml` next to the model, when it exists. `false`: no test cases. */
   tests?: string | false;
+  /**
+   * The time for `now()` and `today()` in the test cases, as ISO text. Default: `now` of the test file, else the
+   * time of the build. The package keeps a time that is given, so that `decide.mjs check` runs the cases with the
+   * same time. It does not keep the time of the build: then each build would give other bytes.
+   */
+  now?: string;
   /** The decisions that the skill offers, by name. Default: the decision services, else the top decisions. */
   decisions?: string[];
   /** The script. Default: from the build of dmn-wizard. A test can give it. */
@@ -282,21 +288,36 @@ function readmeText(decider: Decider, name: string, version: string, skill: stri
   ].join('\n');
 }
 
-/** Reads a tests.yaml file into cases. A file that is not in the right form gives a problem. */
-export function readTestCases(text: string): { cases: TestCaseLike[]; error?: string } {
+/** A time as ISO text, or a problem. A YAML time without quotes can come as a Date. */
+export function testClock(value: unknown, where: string): { now?: string; error?: string } {
+  if (value === undefined || value === null) return {};
+  const text = value instanceof Date ? value.toISOString() : typeof value === 'string' ? value.trim() : undefined;
+  if (!text || Number.isNaN(new Date(text).getTime())) return { error: `${where} must be a time as ISO text, for example 2026-12-09T10:00:00Z, not ${JSON.stringify(value)}.` };
+  return { now: text };
+}
+
+/**
+ * Reads a tests.yaml file into cases. A file that is not in the right form gives a problem. `now` at the top is
+ * the time for `now()` and `today()` in all cases (the same in the workbench, `dmn-wizard test` and the package).
+ */
+export function readTestCases(text: string): { cases: TestCaseLike[]; now?: string; error?: string } {
   let raw: unknown;
   try { raw = YAML.parse(text); } catch (e) { return { cases: [], error: `The test file is not valid YAML: ${String((e as Error).message).split('\n')[0]}` }; }
   if (raw === null || raw === undefined) return { cases: [] };
   const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
   // a list or a text at the top is a fault, as in the workbench: it must not pass the gate as "no cases"
   if (!isMap(raw)) return { cases: [], error: 'The test file must start with "cases:".' };
+  const clock = testClock(raw.now, 'The test file is not in the right form: "now"');
+  if (clock.error) return { cases: [], error: clock.error };
+  const now = clock.now ? { now: clock.now } : {};
   const cases = raw.cases;
-  if (cases === undefined || cases === null) return { cases: [] };
+  if (cases === undefined || cases === null) return { cases: [], ...now };
   if (!Array.isArray(cases)) return { cases: [], error: 'The test file is not in the right form: "cases:" must be a list.' };
   // a case that is not a map is a fault of the file, as in the workbench: it must not pass the gate by going away
   const wrong = cases.findIndex((c) => !isMap(c));
   if (wrong >= 0) return { cases: [], error: `The test file is not in the right form: case ${wrong + 1} must have a name, inputs and expected values.` };
   return {
+    ...now,
     cases: (cases as Record<string, unknown>[]).map((c, i) => ({
       name: String(c.name ?? `Case ${i + 1}`),
       inputs: isMap(c.inputs) ? c.inputs : {},
@@ -325,13 +346,21 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
   // the test cases: all must pass, or there is no package
   let cases: TestCaseLike[] = [];
   let tests: DecisionPackageResult['tests'];
+  const given = testClock(input.now, '"now"');
+  if (given.error) return fail(given.error, 'now');
+  let now = given.now;
   const testsPath = input.tests === false ? undefined : input.tests !== undefined ? resolve(input.tests) : [`${dmnPath.replace(/\.(dmn|xml)$/i, '')}.tests.yaml`, `${dmnPath.replace(/\.(dmn|xml)$/i, '')}.tests.yml`].find((p) => existsSync(p));
   if (testsPath) {
     if (!existsSync(testsPath)) return fail(`The test file "${input.tests}" does not exist.`, 'tests');
     const read = readTestCases(readFileSync(testsPath, 'utf8'));
     if (read.error) return fail(read.error, 'tests');
     cases = read.cases;
-    const outcome = decider.check(cases);
+    now ??= read.now;
+    // a model that reads the clock gives other results later: with no test time, `check` can fail one day
+    const texts = [dmnXml, ...imports.map((i) => i.text)];
+    if (!now && cases.length && texts.some((t) => /\b(now|today)\s*\(/.test(t)))
+      problems.push({ severity: 'warning', path: 'now', message: 'The model uses now() or today(), and the test file has no "now". The tests ran with the time of the build, and the package does not keep that time, so "decide.mjs check" can give another result later. Put "now: <time>" at the top of the test file, or build with --now.' });
+    const outcome = decider.check(cases, now);
     tests = { total: outcome.total, passed: outcome.passed, failed: outcome.failed };
     if (outcome.failed) {
       const shown = outcome.cases.filter((c) => !c.pass).slice(0, 10).map((c) => `"${c.name}"${c.mismatches?.length ? ` (${c.mismatches.map((m) => `${m.decision}: expected ${JSON.stringify(m.expected)}, got ${JSON.stringify(m.actual)}`).join('; ')})` : ''}`);
@@ -386,7 +415,7 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
     model: { name: decider.model.name, namespace: decider.model.namespace, file: modelFile, sha256: textHash(dmnXml) },
     imports: importFiles,
     decisions: decider.decisions.map((d) => d.name),
-    ...(testsJson ? { tests: { file: 'tests.json', sha256: textHash(testsJson), count: cases.length } } : {}),
+    ...(testsJson ? { tests: { file: 'tests.json', sha256: textHash(testsJson), count: cases.length, ...(now ? { now } : {}) } } : {}),
   };
   put('assets/manifest.json', JSON.stringify(manifest, null, 2) + '\n');
   const header = `#!/usr/bin/env node\n// The decision script of the skill "${skill}" (package ${name} ${version}), written by dmn-wizard ${WIZARD_VERSION}.\n// It holds the DMN engine of DMN Workbench (MIT licence, https://github.com/ThomasRohde/dmn-workbench). Do not change it: build the package again.\n`;

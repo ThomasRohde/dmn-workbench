@@ -415,7 +415,7 @@ export { validateWizard, formatProblems, applySidecarOverrides, parseSidecarYaml
 export { findImportedModels, findImportedFiles } from './model-files';
 export { buildDecisionPackage, packageNameFor, readTestCases } from './decision/package';
 export type { DecisionPackageInput, DecisionPackageResult, DecisionPackageFile } from './decision/package';
-export { testModel, textReport, junitReport } from './decision/test-run';
+export { testModel, textReport, junitReport, errorReport } from './decision/test-run';
 export type { ModelTestInput, ModelTestResult } from './decision/test-run';
 export { createDecider } from './decision/decider';
 export type { Decider, DecisionInfo, DecisionOutcome, DecideOptions, CheckOutcome } from './decision/decider';

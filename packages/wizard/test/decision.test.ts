@@ -361,6 +361,52 @@ describe('the APM package', () => {
     const manifest = JSON.parse(readFileSync(join(dir, '.apm/skills/workload-placement/assets/manifest.json'), 'utf8'));
     expect(manifest.imports.map((i: { file: string }) => i.file).sort()).toEqual(['imports/component-eligibility.dmn', 'imports/placement-planning.dmn', 'imports/placement-types.dmn', 'imports/platform-catalogue.dmn', 'imports/recovery-policy.dmn']);
     expect(script(dir, 'workload-placement', ['check']).json()).toMatchObject({ failed: 0 });
+    // the record names the hash of each imported model too: a change of an import alone changes the record
+    const cases = JSON.parse(readFileSync(join(dir, '.apm/skills/workload-placement/assets/tests.json'), 'utf8'));
+    expect(script(dir, 'workload-placement', ['decide', JSON.stringify(cases[0].inputs), '--explain', 'none', '--record', join(dir, 'r.jsonl')]).code).toBe(0);
+    const record = JSON.parse(readFileSync(join(dir, 'r.jsonl'), 'utf8'));
+    expect(record.model.sha256).toBe(manifest.model.sha256);
+    expect(record.model.imports.map((i: { sha256: string }) => i.sha256)).toEqual(manifest.imports.map((i: { sha256: string }) => i.sha256));
+    expect(record.model.imports[0]).toEqual({ ...(manifest.imports[0].name ? { name: manifest.imports[0].name } : {}), namespace: manifest.imports[0].namespace, sha256: manifest.imports[0].sha256 });
+  }, 60_000);
+
+  it('runs the test cases with one test clock: the test file, the build gate and the check of the package', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apm-clock-'));
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="c" name="Clock" namespace="urn:clock">
+      <decision id="d_year" name="Year"><variable name="Year" typeRef="number"/><literalExpression><text>now().year</text></literalExpression></decision>
+    </definitions>`;
+    writeFileSync(join(dir, 'clock.dmn'), xml);
+    writeFileSync(join(dir, 'clock.tests.yaml'), 'now: 2025-06-15T12:00:00Z\ncases:\n  - name: Year of the clock\n    inputs: {}\n    expect: { Year: 2025 }\n');
+    expect(readTestCases(readFileSync(join(dir, 'clock.tests.yaml'), 'utf8')).now).toBe('2025-06-15T12:00:00Z');
+    expect(readTestCases('now: soon\ncases: []\n').error).toBe('The test file is not in the right form: "now" must be a time as ISO text, for example 2026-12-09T10:00:00Z, not "soon".');
+    // dmn-wizard test: the clock of the file; --now wins
+    expect(testModel({ dmnPath: join(dir, 'clock.dmn') })).toMatchObject({ ok: true, now: '2025-06-15T12:00:00Z' });
+    expect(testModel({ dmnPath: join(dir, 'clock.dmn'), now: '2024-01-01T00:00:00Z' }).ok).toBe(false);
+    // the build gate runs with the same clock, and the package keeps it for check
+    const built = await buildDecisionPackage({ dmnPath: join(dir, 'clock.dmn'), outDir: join(dir, 'pkg'), decideJs });
+    expect(built).toMatchObject({ ok: true, tests: { passed: 1, failed: 0 } });
+    const manifest = JSON.parse(readFileSync(join(dir, 'pkg/.apm/skills/clock/assets/manifest.json'), 'utf8'));
+    expect(manifest.tests).toMatchObject({ count: 1, now: '2025-06-15T12:00:00Z' });
+    expect(script(join(dir, 'pkg'), 'clock', ['check']).json()).toMatchObject({ passed: 1, failed: 0, now: '2025-06-15T12:00:00Z' });
+    const later = script(join(dir, 'pkg'), 'clock', ['check', '--now', '2030-01-01T00:00:00Z']);
+    expect([later.code, later.json().failed]).toEqual([1, 1]);
+    expect(script(join(dir, 'pkg'), 'clock', ['check', '--now', 'soon']).code).toBe(2);
+    expect(script(join(dir, 'pkg'), 'clock', ['check', 'extra']).code).toBe(2);
+    // a decision is not pinned: decide uses the time of the call
+    expect([new Date().getUTCFullYear(), new Date().getFullYear()]).toContain(script(join(dir, 'pkg'), 'clock', ['decide', '{}', '--explain', 'none']).json().result.Year);
+    // --now of the build wins over the test file
+    const wrong = await buildDecisionPackage({ dmnPath: join(dir, 'clock.dmn'), outDir: join(dir, 'pkg2'), now: '2031-01-01T00:00:00Z', decideJs });
+    expect(wrong.ok).toBe(false);
+    expect((await buildDecisionPackage({ dmnPath: join(dir, 'clock.dmn'), outDir: join(dir, 'pkg3'), now: 'soon', decideJs })).problems[0].path).toBe('now');
+    // with no test time, the build does not keep its own time (the same model gives the same bytes), and warns
+    const year = new Date().getUTCFullYear();
+    writeFileSync(join(dir, 'clock.tests.yaml'), `cases:\n  - name: This year\n    inputs: {}\n    expect: { Year: ${year} }\n`);
+    const plain = await buildDecisionPackage({ dmnPath: join(dir, 'clock.dmn'), outDir: join(dir, 'pkg4'), decideJs });
+    expect(plain.ok).toBe(true);
+    expect(plain.problems).toContainEqual(expect.objectContaining({ severity: 'warning', path: 'now', message: expect.stringMatching(/uses now\(\) or today\(\), and the test file has no "now"/) }));
+    expect(JSON.parse(readFileSync(join(dir, 'pkg4/.apm/skills/clock/assets/manifest.json'), 'utf8')).tests.now).toBeUndefined();
+    // a model that does not read the clock gets no warning
+    expect((await buildDecisionPackage({ dmnPath: loanPath, outDir: join(dir, 'loan'), tests: false, decideJs })).problems.filter((p) => p.path === 'now')).toEqual([]);
   }, 60_000);
 
   it('refuses a test file with a case that is not a case', () => {
@@ -407,6 +453,8 @@ describe('the command', () => {
     expect(script(dir, 'loan-check', ['describe']).json().decisions).toHaveLength(2);
     expect((await run('build', loanPath, '--target', 'apm', '--out', dir, '--scripts', 'external')).err).toMatch(/--scripts is not for --target apm/);
     expect((await run('build', loanPath, '--name', 'x')).err).toMatch(/--name is only for --target apm/);
+    expect((await run('build', loanPath, '--now', '2026-01-01T00:00:00Z')).err).toMatch(/--now is only for "test" and --target apm/);
+    expect((await run('build', loanPath, '--target', 'apm', '--out', join(dir, '..', 'clock'), '--no-tests', '--now', '2026-01-01T00:00:00Z')).code).toBe(0);
     expect((await run('check', loanPath, '--target', 'apm')).code).toBe(2);
     expect((await run('build', loanPath, '--target', 'apm', '--tests', 'x.yaml', '--no-tests')).code).toBe(2);
     const failing = await run('build', loanPath, '--target', 'apm', '--out', join(dir, '..', 'other'));
@@ -438,6 +486,18 @@ describe('the command', () => {
     expect((await run('test', loanPath, '--reporter', 'tap')).code).toBe(2);
     expect((await run('test', loanPath, '--target', 'apm')).code).toBe(2);
     expect((await run('test', here('../examples/travel-claim.dmn'))).err).toMatch(/There is no test file/);
+    // a test file that cannot be read replaces the report of an earlier run with an error report
+    copyFileSync(psd2Path, join(dir, 'm.dmn'));
+    writeFileSync(join(dir, 'm.tests.yaml'), 'cases: [');
+    const broken = await run('test', join(dir, 'm.dmn'), '--reporter', 'junit', '--out', join(dir, 'report.xml'));
+    expect(broken.code).toBe(1);
+    expect(broken.err).toMatch(/not valid YAML[\s\S]*The tests did not run\. Wrote the error to /);
+    const error = readFileSync(join(dir, 'report.xml'), 'utf8');
+    expect(error).toMatch(/<testsuites name="dmn-wizard test" tests="1" failures="0" errors="1"/);
+    expect(error).toMatch(/<error message="The test file is not valid YAML/);
+    expect(JSON.parse((await run('test', join(dir, 'm.dmn'), '--json')).out)).toMatchObject({ ok: false, problems: [{ path: 'tests' }] });
+    await run('test', join(dir, 'm.dmn'), '--reporter', 'json', '--out', join(dir, 'report.json'));
+    expect(JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'))).toMatchObject({ ok: false });
   });
 
   it('writes a failure into the JUnit report with the expected and the actual value', () => {
