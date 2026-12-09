@@ -97,14 +97,24 @@ node scripts/decide.mjs --version
 ```
 
 `<inputs>` is a `.json` file, JSON text that starts with `{` (one case) or `[` (a list of cases), or `-` (standard
-input). A case is an object with a value for each input, by the name of the input.
+input). A file can be UTF-8 or UTF-16 with a byte order mark (Windows PowerShell 5.1 writes UTF-16 with `>` and
+`Out-File`). A case is an object with a value for each input, by the name of the input, at the top level.
+
+Give each field of a structure too. `null` is a value: it says that there is no value, for example for an input or
+a field that does not apply to the case. A value that is not there is missing. Since 1.17.3 this is also true for a
+field: a case with `"Request": {"action": "Payment"}` and no `amount` gets `needs-input` with `Request.amount`.
+Before, the engine read such a field as null and could give another result with no word.
+
+`describe "<decision>"` gives `inputs` (each input with its JSON Schema), `inputSchema` (all inputs as one JSON
+Schema), `results`, and `example`: the first test case that has a value for each input, as `name` and `inputs`.
+Give `example.inputs` to `decide`, not `example` itself.
 
 | Option of `decide` | What it does |
 |---|---|
 | `--decision "<name>"` | The decision to make. Necessary when the skill offers more than one. Another decision of the model can be made by its name too. |
 | `--explain <level>` | `brief` (default): for each result, the rule that gave it and the notes of that rule. `full`: also every decision that was evaluated and every function call. `none`: only the result. |
-| `--allow-missing` | Decide also when inputs are missing. They are read as null. |
-| `--now <time>` | The time for `now()` and `today()` in the model, as ISO text, for example `2026-12-09T10:00:00Z`. |
+| `--allow-missing` | Decide also when inputs or fields are missing. They are read as null, and `problems` names them. |
+| `--now <time>` | The time for `now()` and `today()` in the model, as ISO text, for example `2026-12-09T10:00:00Z`. A text that is not a time is a wrong command line (exit code 2, since 1.17.3). |
 | `--record <file>` | Add one line for each case to this JSON Lines file. |
 
 `check` runs the test cases with the time that the build used for them (the `now` of the test file or of
@@ -137,9 +147,9 @@ model uses `now()` or `today()` and the test file has no `now`, the build gives 
 | `decision` | The name of the decision or decision service. |
 | `status` | `decided`; `needs-input` (some inputs have no value: see `needs`); or `error` (see `problems`). |
 | `result` | The value of each result decision, by name. A decision service has one result for each output decision. |
-| `why` | The reason in short lines: the rule of each result and the notes (annotations) of that rule. A result that is not a decision table gets its FEEL text and the reasons of the decisions that it reads. |
+| `why` | The reason in short lines: the rule of each result and the notes (annotations) of that rule. A result that is not a decision table gets its FEEL text and the reasons of the decisions that it reads, and so on down to the decision tables (since 1.17.3), at most 16 lines. |
 | `trace` | With `--explain full`: `decisions` (each one with `value`, `logic`, `why`, `rules`, `notes`) and `calls` (each call of a business knowledge model or decision service). |
-| `needs` | With `needs-input`: the inputs with no value, each with `name`, `type`, `description` and `schema`. |
+| `needs` | With `needs-input`: the inputs with no value, each with `name`, `type`, `description` and `schema`. Since 1.17.3 also the fields of a structure that the case leaves out, by their path (`Request.amount`, a list item as `Data stores[2].name`), with `name`, `description` and `schema`. |
 | `problems` | Errors, and warnings such as an input value that the decision does not use. |
 
 A list of cases gives a list of outputs, in the same order.
@@ -170,12 +180,15 @@ With `--record decisions.jsonl`, the script adds one JSON line for each case:
 the hash that `apm.lock.yaml` has for the installed model file. Since 1.17.1, a model that imports other models
 has `model.imports` too: the name, the namespace and the SHA-256 of each imported model (also the hash in
 `apm.lock.yaml`). So a record says, without other files, which models made the decision: a change of an imported
-model alone gives other hashes. `now` is in the record when it was given. `needs` and `problems` are there when the case has them.
+model alone gives other hashes. (Version 1.17.1 and 1.17.2 wrote the name only for some imported models.) `now` is
+in the record when it was given. `needs` and `problems` are there when the case has them. Since 1.17.3 the record
+has the `why` lines also with `--explain none`: the output then has none, the record keeps the reason.
 
 ### The check of the files
 
 `assets/manifest.json` has the SHA-256 of the model, of each imported model and of `tests.json`. Before each
-command, the script reads each file and compares. Line ends do not count: Git can change LF to CRLF on Windows,
+command, the script reads the model and each imported model and compares. `describe "<decision>"` and `check`
+read `tests.json` too, and compare it. Line ends do not count: Git can change LF to CRLF on Windows,
 and the model stays the same. Any other change stops the script with exit code 3. To change the decision, change
 the model and build the package again.
 
