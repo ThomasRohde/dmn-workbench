@@ -476,6 +476,10 @@ Decider.decide = _wrong
       'string length(replace("\ud83d\ude00", "\\\\uDE00\\\\q?", ""))',
       'exp(1000) = null',
       'exp(709.79)',
+      // 15 digits as toPrecision(15) of JavaScript gives them: a value just between two goes away from zero
+      'sqrt(1.000061036087572574615478515625)',
+      'string(duration("PT1.000030517578125S"))',
+      'string(duration("-PT1.000030517578125S"))',
       // the categories of \\p{...} are those of the engine, also for a letter that Python's Unicode does not know yet
       'matches("\u088f", "^\\p{L}$")',
       'matches("\u088f\u0378", "^\\p{Assigned}\\P{Assigned}$")',
