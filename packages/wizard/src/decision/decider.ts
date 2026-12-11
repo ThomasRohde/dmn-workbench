@@ -12,7 +12,7 @@
 import * as engineModule from '@dmn-workbench/engine';
 import type { Decision, DecisionService, DmnModel, Engine, EngineInput, EvaluationResult, InputData, Issue } from '@dmn-workbench/engine';
 import { feelValueOf, matchesExpected } from './compare';
-import { typeName, typeSchema, type JsonSchema } from './schema';
+import { itemSchema, typeName, typeSchema, type JsonSchema } from './schema';
 import { ruleNotes, shortNumber, whyText } from './why';
 
 export interface DecisionModelSource {
@@ -280,9 +280,11 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
   };
   /**
    * A decision service with input decisions is a function: the caller gives the values of its input decisions,
-   * and the service does not evaluate them. Its parameters are its input data, then its input decisions.
+   * and the service does not evaluate them. Its parameters are its input data, then its input decisions. A decision
+   * service with a type runs as one call too (since 1.19), so that its result has that type, as an engine call
+   * gives it.
    */
-  const asFunction = (e: Decision | DecisionService): e is DecisionService => e.kind === 'decisionService' && e.inputDecisions.length > 0;
+  const asFunction = (e: Decision | DecisionService): e is DecisionService => e.kind === 'decisionService' && (e.inputDecisions.length > 0 || !!e.variable?.typeRef?.trim());
   /**
    * The input data or decision that a link of the main model points to: an id of the model, or `namespace#id` for
    * an element of an imported model. `name` is the name that the main model gives it: `other.Base` for an element
@@ -314,6 +316,28 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
         return { name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, typeRef), ...(fromDecision ? { fromDecision } : {}) };
       });
   /**
+   * The type and the schema of a result of a decision service with a type (since 1.19): the service gives its
+   * results in that type, as an engine call does. One result has the type of the service; more have the component
+   * of the service type (or of its item, for a list) with the name of the decision, with its list flag and fields.
+   * Undefined: the result has the type of its decision.
+   */
+  const serviceResultOf = (e: Decision | DecisionService, count: number, d: Decision): { type?: string; schema: JsonSchema } | undefined => {
+    const service = e.kind === 'decisionService' ? e.variable.typeRef?.trim() : undefined;
+    if (!service) return undefined;
+    if (count === 1) {
+      const type = typeName(engine, service);
+      return { ...(type ? { type } : {}), schema: typeSchema(engine, service) };
+    }
+    let found = engine.findType(plain(service));
+    // a list of a structure type: the fields of that type (each output is one field of the one item)
+    if (found && !found.type.components.length && found.type.typeRef?.trim()) found = engine.findType(plain(found.type.typeRef), found.importName) ?? found;
+    const part = found?.type.components.find((c) => c.name === d.name);
+    if (!found || !part) return undefined;
+    const base = part.typeRef?.trim() ? typeName(engine, qualifiedType(part.typeRef, found.importName)) : undefined;
+    const type = base && part.isCollection && !base.endsWith(' (a list)') ? `${base} (a list)` : base;
+    return { ...(type ? { type } : {}), schema: itemSchema(engine, part, found.importName) };
+  };
+  /**
    * The schema of the result of a decision: its type; for a decision table with no type, the types of its output
    * columns (since 1.17.5): one column gives its type, more give an object with a field for each column.
    */
@@ -341,13 +365,14 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       ...(description ? { description } : {}),
       results: targets.map(({ d, ns, name }) => {
         const typeRef = qualifiedType(d.variable.typeRef, importNameOf(ns));
-        const type = typeName(engine, typeRef);
+        const fromService = serviceResultOf(e, targets.length, d);
+        const type = fromService ? fromService.type : typeName(engine, typeRef);
         return {
           name,
           ...(type ? { type } : {}),
           ...(d.question?.trim() ? { question: d.question.trim() } : {}),
           ...(d.allowedAnswers?.trim() ? { allowedAnswers: d.allowedAnswers.trim() } : {}),
-          schema: resultSchema(d, typeRef, importNameOf(ns)),
+          schema: fromService?.schema ?? resultSchema(d, typeRef, importNameOf(ns)),
         };
       }),
       inputs: asFunction(e) ? parametersOf(e) : inputsOf(targets).map(inputInfo),
@@ -500,22 +525,34 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     const targets = targetsOf(ds);
     const result: Record<string, unknown> = {};
     // one output decision: the call gives its value; more: a context with a value for each one
-    // (the engine names each output by the name of the decision in its own model)
+    // (the engine names each output by the name of the decision in its own model). A service whose type is a list
+    // gives that context as the one item of a list (a value becomes a list of one): the outputs are in that item.
+    const one = (v: unknown): unknown => (targets.length > 1 && Array.isArray(v) && v.length === 1 ? v[0] : v);
+    const json = one(called.json);
+    const feel = one(called.value);
     if (targets.length === 1) result[targets[0].name] = called.json ?? null;
-    else for (const n of targets) result[n.name] = isRecord(called.json) ? called.json[n.d.name] ?? null : null;
+    else for (const n of targets) result[n.name] = isRecord(json) ? json[n.d.name] ?? null : null;
     // the FEEL values next to the JSON, for the compare of a test case
-    const context = called.value && typeof called.value === 'object' && !Array.isArray(called.value) ? (called.value as Record<string, unknown>) : undefined;
+    const context = feel && typeof feel === 'object' && !Array.isArray(feel) ? (feel as Record<string, unknown>) : undefined;
     feelOf.set(result, Object.fromEntries(targets.map((n) => [n.name, targets.length === 1 ? called.value : context?.[n.d.name]])));
     for (const text of [...wrong, ...called.issues.map(issueText)]) if (!problems.includes(text)) problems.push(text);
     const failed = wrong.length > 0 || called.issues.some(isFault);
     const out: DecisionOutcome = { decision: ds.name, status: 'decided', result };
+    // the decisions that ran inside the call (since 1.19): their reasons, as for a decision of the model
+    const inside = { decisions: called.decisions ?? {} } as EvaluationResult;
     if (explain !== 'none') {
+      const given = ds.inputDecisions.map((id) => elementOf(id)?.name ?? id);
+      const reasons = briefWhy(targets, inside);
       out.why = [
-        `"${ds.name}" is a decision service with input decisions: it ran as one call, with the values given for ${ds.inputDecisions.map((id) => elementOf(id)?.name ?? id).map((n) => `"${n}"`).join(', ')}. The rules of the decisions inside the service are not reported for such a call.`,
-        ...targets.map((n) => `${n.name} is ${show(engineModule.fromJson(result[n.name]), 200)}.`),
+        `"${ds.name}" is a decision service: it ran as one call${given.length ? `, with the values given for ${given.map((n) => `"${n}"`).join(', ')}` : ''}.`,
+        ...(reasons.length ? reasons : targets.map((n) => `${n.name} is ${show(engineModule.fromJson(result[n.name]), 200)}.`)),
       ];
     }
-    if (explain === 'full') out.trace = { decisions: [], calls: called.invocations.map((c) => ({ function: c.elementName, ...(c.callerId && byId.get(c.callerId) ? { calledBy: byId.get(c.callerId)!.name } : {}), arguments: c.arguments, result: c.json ?? null })) };
+    if (explain === 'full')
+      out.trace = {
+        decisions: closure(targets).map((d) => stepOf(d, inside)).filter((x): x is TraceStep => !!x).reverse(),
+        calls: called.invocations.map((c) => ({ function: c.elementName, ...(c.callerId && byId.get(c.callerId) ? { calledBy: byId.get(c.callerId)!.name } : {}), arguments: c.arguments, result: c.json ?? null })),
+      };
     return finish(out, failed, problems);
   };
 

@@ -26,7 +26,7 @@ import { readModelText } from '../model-files';
 import { runtimeBundler } from '../runtime-bundler';
 import type { Problem } from '../types';
 import { WIZARD_VERSION } from '../version';
-import { filesIn, prepareDecisions, writeOutputFolder } from './build-core';
+import { filesIn, prepareDecisions, readServiceFile, serviceFileOf, writeOutputFolder, type ServiceFile } from './build-core';
 import type { CheckOutcome, Decider, DecisionInfo } from './decider';
 import type { SkillManifest } from './script';
 import type { JsonSchema } from './schema';
@@ -56,6 +56,13 @@ export interface DecisionPackageInput {
   now?: string;
   /** The decisions that the skill offers, by name. Default: the decision services, else the top decisions. */
   decisions?: string[];
+  /** The one decision service that the skill offers (since 1.19), instead of `decisions`. */
+  service?: string;
+  /**
+   * `false`: do not read `<name>.service.yaml` next to the model (since 1.19). By default the build reads it: its
+   * `service`, its `version` and its `targets.apm` (`name`, `description`) are used where no option gives them.
+   */
+  serviceFile?: false;
   /** The script. Default: from the build of @trohde/dmn. A test can give it. */
   decideJs?: string;
 }
@@ -345,22 +352,39 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
   if (input.dmnText === undefined && !existsSync(dmnPath)) return fail(`The DMN file "${input.dmnPath}" does not exist.`);
   const dmnXml = input.dmnText ?? readModelText(dmnPath);
   const problems: Problem[] = [];
-  const name = input.name ?? packageNameFor(dmnPath);
+  // the service file: what to export, the version of the model, the settings of this target
+  let serviceFile: ServiceFile | undefined;
+  const servicePath = input.serviceFile === false ? undefined : serviceFileOf(dmnPath);
+  if (servicePath) {
+    const read = readServiceFile(servicePath);
+    if (!read.file) return { ok: false, problems: read.problems };
+    problems.push(...read.problems);
+    serviceFile = read.file;
+  }
+  const fromFile = serviceFile?.targets?.apm ?? {};
+  const name = input.name ?? fromFile.name ?? packageNameFor(dmnPath);
   if (!NAME.test(name) || name.length > 64)
-    return fail(`The name "${name}" is not a valid skill name: use small letters (a to z), digits and hyphens, at most 64 characters; it must start and end with a letter or a digit, and have no two hyphens in a row. For example "loan-pre-approval".`, 'name');
+    return fail(`${input.name === undefined && fromFile.name !== undefined ? `${servicePath}: "targets.apm.name": ` : ''}The name "${name}" is not a valid skill name: use small letters (a to z), digits and hyphens, at most 64 characters; it must start and end with a letter or a digit, and have no two hyphens in a row. For example "loan-pre-approval".`, input.name === undefined && fromFile.name !== undefined ? 'service.yaml/targets.apm.name' : 'name');
   // a file name with no Latin letter or digit gives the name "decision": two such skills would clash on install
-  if (input.name === undefined && name === 'decision' && !/^decision\.(dmn|xml)$/i.test(basename(dmnPath)))
+  if (input.name === undefined && fromFile.name === undefined && name === 'decision' && !/^decision\.(dmn|xml)$/i.test(basename(dmnPath)))
     problems.push({ severity: 'warning', path: 'name', message: `The file name "${basename(dmnPath)}" gives no skill name, so the name is "decision". Give a name with --name, for example --name price-check.` });
   const outDir = resolve(input.outDir ?? resolve(dirname(dmnPath), `${basename(dmnPath).replace(/\.(dmn|xml)$/i, '')}-apm`));
   if (existsSync(outDir) && !statSync(outDir).isDirectory()) return fail(`The package folder "${outDir}" is a file. Give a folder with --out.`, 'out');
 
-  const ready = prepareDecisions({ dmnPath, dmnXml, ...(input.imports ? { imports: input.imports } : {}), ...(input.decisions ? { decisions: input.decisions } : {}), ...(input.tests !== undefined ? { tests: input.tests } : {}), ...(input.now !== undefined ? { now: input.now } : {}) });
-  if (!ready.prepared) return { ok: false, ...(ready.failed.tests ? { tests: ready.failed.tests } : {}), problems: ready.failed.problems };
+  // the command line wins: --service or --decision, else the service of the file
+  const serviceOfFile = input.service === undefined && !input.decisions?.length ? serviceFile?.service : undefined;
+  const service = input.service ?? serviceOfFile;
+  const ready = prepareDecisions({ dmnPath, dmnXml, ...(input.imports ? { imports: input.imports } : {}), ...(input.decisions ? { decisions: input.decisions } : {}), ...(service !== undefined ? { service } : {}), ...(input.tests !== undefined ? { tests: input.tests } : {}), ...(input.now !== undefined ? { now: input.now } : {}) });
+  if (!ready.prepared) {
+    // a wrong service in the file is a fault of the file, not of the command line
+    const failed = serviceOfFile === undefined ? ready.failed.problems : ready.failed.problems.map((p) => (p.path === 'service' ? { ...p, path: 'service.yaml/service', message: `${servicePath}: ${p.message}` } : p));
+    return { ok: false, ...(ready.failed.tests ? { tests: ready.failed.tests } : {}), problems: [...problems, ...failed] };
+  }
   const { decider, imports, usesClock, cases, now, tests } = ready.prepared;
   problems.push(...ready.prepared.problems);
 
   const apmYml = resolve(outDir, 'apm.yml');
-  let version = input.version;
+  let version = input.version ?? serviceFile?.version;
   let keptYml: string | undefined;
   let keptDoc: YAML.Document | undefined;
   if (existsSync(apmYml)) {
@@ -421,8 +445,9 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
     package: { name, version },
     skill,
     builtWith: WIZARD_VERSION,
-    model: { name: decider.model.name, namespace: decider.model.namespace, file: modelFile, sha256: textHash(dmnXml) },
+    model: { name: decider.model.name, namespace: decider.model.namespace, ...(serviceFile?.version ? { version: serviceFile.version } : {}), file: modelFile, sha256: textHash(dmnXml) },
     imports: importFiles,
+    ...(service !== undefined ? { service } : {}),
     decisions: decider.decisions.map((d) => d.name),
     ...(testsJson ? { tests: { file: 'tests.json', sha256: textHash(testsJson), count: cases.length, ...(now ? { now } : {}) } } : {}),
   };
@@ -435,16 +460,17 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
 
   // apm.yml, README.md and the instructions file: what to write
   const others: { path: string; text: string }[] = [{ path: resolve(outDir, '.apm', 'instructions', `${skill}.instructions.md`), text: instructionsText(decider, skill) }];
-  const fullSummary = input.description ?? (decider.model.description?.trim() ? firstSentence(decider.model.description) : `The decisions of the DMN model "${decider.model.name}" as a skill with a script.`);
+  const givenDescription = input.description ?? fromFile.description;
+  const fullSummary = givenDescription ?? (decider.model.description?.trim() ? firstSentence(decider.model.description) : `The decisions of the DMN model "${decider.model.name}" as a skill with a script.`);
   const summary = cut(fullSummary.replace(/\s+/g, ' ').trim(), 300);
-  if (input.description !== undefined && summary !== input.description.replace(/\s+/g, ' ').trim())
+  if (givenDescription !== undefined && summary !== givenDescription.replace(/\s+/g, ' ').trim())
     problems.push({ severity: 'warning', path: 'description', message: `The description has more than 300 characters, so apm.yml has the first 299 and "…".` });
   if (keptYml === undefined) others.push({ path: apmYml, text: `name: ${name}\nversion: ${version}\ndescription: ${yamlText(summary)}\n` });
   else {
     // APM needs a name and a version: a kept file without them gets them
     const doc = keptDoc!;
     const set = (key: string, value: string, given: boolean) => { if (given || !doc.has(key)) { doc.set(key, value); return true; } return false; };
-    const changed = [set('name', name, input.name !== undefined), set('version', version, input.version !== undefined), set('description', summary, input.description !== undefined)].some(Boolean);
+    const changed = [set('name', name, input.name !== undefined || fromFile.name !== undefined), set('version', version, input.version !== undefined || serviceFile?.version !== undefined), set('description', summary, givenDescription !== undefined)].some(Boolean);
     if (changed) others.push({ path: apmYml, text: doc.toString() });
   }
   const readme = resolve(outDir, 'README.md');
@@ -456,6 +482,7 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
     arg(rel(dmnPath)),
     '--target apm --out .',
     ...(input.name !== undefined && input.name !== packageNameFor(dmnPath) ? [`--name ${name}`] : []),
+    ...(input.service !== undefined ? [`--service ${shellArg(input.service)}`] : []),
     ...[...new Set(input.decisions ?? [])].map((d) => `--decision ${shellArg(d)}`),
     ...(input.tests === false ? ['--no-tests'] : input.tests !== undefined ? [`--tests ${arg(rel(resolve(input.tests)))}`] : []),
     ...(input.now ? [`--now ${input.now}`] : []),

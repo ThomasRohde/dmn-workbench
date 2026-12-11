@@ -2,7 +2,7 @@ import { snapshotAnswer } from './snapshot';
 /**
  * One open workbench: a small HTTP server on 127.0.0.1 that
  *   - serves the built workbench UI,
- *   - reads and writes .dmn, .tests.yaml and .wizard.yaml files inside the workspace (never outside it),
+ *   - reads and writes .dmn, .tests.yaml, .wizard.yaml and .service.yaml files inside the workspace (never outside it),
  *   - builds a wizard into one HTML file next to the model,
  *   - pushes events to the page (server-sent events) and gets the page state back,
  *   - runs the actions of the assistant (the page answers the ones that need the model or the engine),

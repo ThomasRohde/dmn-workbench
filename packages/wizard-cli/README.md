@@ -24,7 +24,9 @@ dmn build model.dmn --overrides '{"export":{"explicitActions":["submit"],"submit
 dmn build model.dmn --target confluence     # for the Confluence macro HTML Just Add+ (docs/wizard-confluence.md)
 dmn build model.dmn --json                  # the result as JSON, for a script
 dmn build model.dmn --target apm            # an APM package: a skill whose script makes the decisions
+dmn build model.dmn --target apm --service "SCA check"   # offer one decision service (or: model.service.yaml)
 dmn test model.dmn --reporter junit         # run model.tests.yaml; JUnit XML for a CI system
+dmn targets                                 # the targets of "build", with their options
 ```
 
 `dmn --help` lists all options. The exit code is 0 when it worked, 1 when the model or the sidecar
@@ -52,7 +54,22 @@ if (!result.ok) {
 ```
 
 `compileWizard` does not throw for a problem in the model or the sidecar: read `ok` and `problems`.
-The same files give the same bytes on each build.
+The same files give the same bytes on each build. `buildTarget` builds any target by its name, and `listTargets`
+gives the list.
+
+## The runtime
+
+`@trohde/dmn/runtime` runs a model in a browser, Node or a worker, with no file access: the same evaluator as the
+script of an APM package and the test gate of a build.
+
+```js
+import { createDecider } from '@trohde/dmn/runtime';
+
+const { decider, problems } = createDecider({ dmnXml });
+if (!decider) throw new Error(problems.join('\n'));
+const outcome = decider.decide({ Applicant: { age: 34 } }, { decision: 'Pre-approval' });
+// outcome.status is 'decided', 'needs-input' or 'error'; outcome.result and outcome.why say what and why
+```
 
 ## What is stable
 
@@ -65,6 +82,7 @@ The full reference:
 - [Embed a built wizard in another page](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/wizard-embedding.md): SharePoint, Teams, the sandbox, the scripts.
 - [The sidecar format](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/wizard-sidecar.md), with the Submit message.
 - [A DMN model as an APM package](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/apm-package.md): the skill, its script, the record, the install with APM.
+- [Build targets](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/targets.md): the decision service as the unit of export, the service file, the identity, the runtime.
 
 ## Move from dmn-wizard
 

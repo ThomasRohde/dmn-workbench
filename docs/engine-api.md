@@ -366,11 +366,17 @@ engine.readInputs({ Amount: 1000, rates: { Customer: { region: 'North' } }, Extr
 ### invoke
 
 ```ts
-engine.invoke(name: string, args: unknown[] | Record<string, unknown>, inputs?: InputValues)
-  : { value: FeelValue; json: unknown; issues: Issue[]; invocations: InvocationTrace[] }
+engine.invoke(name: string, args: unknown[] | Record<string, unknown>, inputs?: InputValues): InvokeResult
+// InvokeResult: { value: FeelValue; json: unknown; issues: Issue[]; invocations: InvocationTrace[];
+//                 decisions?: Record<string, DecisionResult> }
 ```
 
 Calls a BKM or a decision service. The arguments are a list, or values by parameter name.
+
+Since 1.19, for a decision service, `decisions` has the result of each decision that ran inside the call (by id,
+as `decisions` of `evaluate`, with the table traces), so that a caller can say why the service gave its result.
+The result of a decision service is in the type of the service (its `variable` typeRef): a value of another type
+gives null and a `TYPE_MISMATCH` issue, as for a decision.
 
 ```ts
 engine.invoke('Rate per kg', ['Light']).json;             // 2

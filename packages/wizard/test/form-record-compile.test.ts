@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -289,7 +290,8 @@ describe('the compiler', () => {
     expect(data).not.toContain('<');
     const bundle = JSON.parse(data);
     expect(bundle.mode).toBe('guided');
-    expect(bundle.meta).toEqual({ modelFile: 'example-report-delivery.dmn', sidecarFile: 'example-report-delivery.wizard.yaml', builtAt: 'x' });
+    // since 1.19 the SHA-256 of the model text with LF line ends, as in an APM package
+    expect(bundle.meta).toEqual({ modelFile: 'example-report-delivery.dmn', sidecarFile: 'example-report-delivery.wizard.yaml', builtAt: 'x', modelSha256: createHash('sha256').update(example('example-report-delivery.dmn').replace(/\r\n?/g, '\n'), 'utf8').digest('hex') });
     expect(bundle.sidecar.questions['schedule-needed'].choices.no.value).toBe(false);
     expect(bundle.dmnXml.replace(/\r\n/g, '\n')).toBe(example('example-report-delivery.dmn'));
   }, 30_000);
@@ -320,7 +322,7 @@ describe('the compiler', () => {
     expect(meta((await compileWizard({ dmnPath: dmn })).html!).builtAt).toBe('2026-11-01T08:00:00.000Z');
     // A text that was not read from a file has no time: only the files that were read count.
     expect(meta((await compileWizard({ sidecarPath: yaml, sidecarText: example('loan-pre-approval.wizard.yaml') })).html!).builtAt).toBe('2026-11-01T08:00:00.000Z');
-    expect(meta((await compileWizard({ dmnText: example('loan-pre-approval.dmn') })).html!)).toEqual({});
+    expect(Object.keys(meta((await compileWizard({ dmnText: example('loan-pre-approval.dmn') })).html!))).toEqual(['modelSha256']);
     // The other choices
     expect(meta((await compileWizard({ sidecarPath: yaml, builtAt: 'none' })).html!).builtAt).toBeUndefined();
     const before = Date.now();

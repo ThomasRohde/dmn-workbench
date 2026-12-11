@@ -17,6 +17,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENGINE_VERSION, parseClock } from '@dmn-workbench/engine';
 import { createDecider, type DecideOptions, type DecisionOutcome, type ExplainLevel, type TestCaseLike } from './decider';
+import { identityOf } from './identity';
 
 /** The file `assets/manifest.json` of a skill. The build writes it; see package.ts. */
 export interface SkillManifest {
@@ -26,8 +27,11 @@ export interface SkillManifest {
   skill: string;
   /** The version of @trohde/dmn (before 1.18: dmn-wizard) that built the package. */
   builtWith: string;
-  model: { name: string; namespace: string; file: string; sha256: string };
+  /** `version`: the version of the model, from `<name>.service.yaml` (since 1.19). */
+  model: { name: string; namespace: string; version?: string; file: string; sha256: string };
   imports: { name?: string; namespace: string; file: string; sha256: string }[];
+  /** The decision service that the skill offers, when one was selected (since 1.19). */
+  service?: string;
   /** The decisions that the skill offers, by name. Empty: the default of the decider. */
   decisions: string[];
   /** `now`: the time for `now()` and `today()` in the test cases (since 1.17.1), as the build ran them. */
@@ -109,7 +113,8 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
     return 3;
   }
   if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
-    io.out(`${manifest.package.name} ${manifest.package.version}: model "${manifest.model.name}" (sha256 ${manifest.model.sha256.slice(0, 12)}), built with @trohde/dmn ${manifest.builtWith}, engine ${ENGINE_VERSION}`);
+    const model = `model "${manifest.model.name}"${manifest.model.version ? ` version ${manifest.model.version}` : ''} (sha256 ${manifest.model.sha256.slice(0, 12)})${manifest.service ? `, service "${manifest.service}"` : ''}`;
+    io.out(`${manifest.package.name} ${manifest.package.version}: ${model}, built with @trohde/dmn ${manifest.builtWith}, engine ${ENGINE_VERSION}`);
     return 0;
   }
 
@@ -295,21 +300,16 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
   const outcomes = keepWhy ? decided.map(({ why: _why, ...rest }) => rest) : decided;
   if (record && outcomes.length) {
     const time = new Date().toISOString();
+    const identity = identityOf({ model: manifest.model, imports: manifest.imports, ...(manifest.service ? { service: manifest.service } : {}), engine: ENGINE_VERSION, builtWith: manifest.builtWith });
     const lines = outcomes.map((o, i) => JSON.stringify({
       type: 'dmn-decision-record',
       recordVersion: 1,
       id: randomUUID(),
       time,
       package: manifest.package,
-      // the hash of each file that the engine read: the model and each model that it imports
-      model: {
-        name: manifest.model.name,
-        namespace: manifest.model.namespace,
-        sha256: manifest.model.sha256,
-        ...(manifest.imports?.length ? { imports: manifest.imports.map((i) => ({ ...(i.name ? { name: i.name } : {}), namespace: i.namespace, sha256: i.sha256 })) } : {}),
-      },
-      engine: ENGINE_VERSION,
-      builtWith: manifest.builtWith,
+      // the identity: the hash of each file that the engine read (the model and each model that it imports), the
+      // version of the model, the service, and the versions of the engine and of the builder
+      ...identity,
       decision: o.decision,
       status: o.status,
       ...(options.now ? { now: options.now } : {}),

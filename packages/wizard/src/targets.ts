@@ -28,25 +28,25 @@ export interface TargetInfo {
    * its build must then compare it with the engine on the test cases.
    */
   evaluator: 'engine' | 'translated';
-  /** The text of this target under `--target` in the help of the command line. The command line wraps it. */
-  help: string;
+  /** What the target makes, in one or two sentences: for the help, `dmn targets` and the Workbench. */
+  summary: string;
 }
 
 export const TARGETS: readonly TargetInfo[] = [
-  { name: 'standard', from: 'wizard', output: 'file', evaluator: 'engine', help: '"standard" (default): a wizard for a browser, a file, Teams, a SharePoint page.' },
+  { name: 'standard', from: 'wizard', output: 'file', evaluator: 'engine', summary: 'A wizard for a browser, a file, Teams, a SharePoint page.' },
   {
     name: 'confluence',
     from: 'wizard',
     output: 'file',
     evaluator: 'engine',
-    help: '"confluence": a wizard for the HTML macro "HTML Just Add+" in a Confluence Cloud page (paste the whole file into the macro body). No Submit, no Print, but the button "Copy for Confluence".',
+    summary: 'A wizard for the HTML macro "HTML Just Add+" in a Confluence Cloud page (paste the whole file into the macro body). No Submit, no Print, but the button "Copy for Confluence".',
   },
   {
     name: 'apm',
     from: 'decisions',
     output: 'folder',
     evaluator: 'engine',
-    help: '"apm": not a wizard but an APM package (a folder) with one skill. The skill has a script that makes the decisions of the model with the engine: the same inputs give the same result.',
+    summary: 'Not a wizard but an APM package (a folder) with one skill. The skill has a script that makes the decisions of the model with the engine: the same inputs give the same result.',
   },
 ];
 
@@ -96,7 +96,8 @@ export const BUILD_OPTIONS: readonly BuildOption[] = [
   { name: '--name', value: '<name>', targets: ['apm'] },
   { name: '--package-version', value: '<v>', targets: ['apm'] },
   { name: '--description', value: '<text>', targets: ['apm'] },
-  { name: '--decision', value: '<name>', repeat: true, targets: ['apm'] },
+  { name: '--service', value: '<name>', targets: ['apm'], test: true },
+  { name: '--decision', value: '<name>', repeat: true, targets: ['apm'], test: true },
   { name: '--tests', value: '<file>', targets: ['apm'], test: true },
   { name: '--no-tests', targets: ['apm'] },
   { name: '--now', value: '<time>', targets: ['apm'], test: true },
@@ -108,6 +109,32 @@ export const findOption = (name: string): BuildOption | undefined => BUILD_OPTIO
 /** True when `build --target <target>` takes the option. */
 export function optionFitsTarget(option: BuildOption, target: TargetInfo): boolean {
   return option.targets.some((t) => t === 'all' || t === target.name || t === target.from);
+}
+
+/** A target as `listTargets` and `dmn targets --json` give it (since 1.19). */
+export interface TargetDescription {
+  name: string;
+  summary: string;
+  from: TargetInfo['from'];
+  output: TargetInfo['output'];
+  evaluator: TargetInfo['evaluator'];
+  /** True for the target of a build that names none. */
+  default: boolean;
+  /** The options of `build` that this target takes. */
+  options: string[];
+}
+
+/** The targets of `build`, with the options of each: for a host, the Workbench and `dmn targets`. */
+export function listTargets(): TargetDescription[] {
+  return TARGETS.map((t) => ({
+    name: t.name,
+    summary: t.summary,
+    from: t.from,
+    output: t.output,
+    evaluator: t.evaluator,
+    default: t.name === DEFAULT_TARGET,
+    options: BUILD_OPTIONS.filter((o) => o.name !== '--target' && optionFitsTarget(o, t)).map((o) => o.name),
+  }));
 }
 
 /** Where an option is allowed, in words: `"test" and --target apm`, `--target apm`, `"test"`. */

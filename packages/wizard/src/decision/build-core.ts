@@ -10,6 +10,8 @@ import { parseClock } from '@dmn-workbench/engine';
 import { findImportedFiles } from '../model-files';
 import type { Problem } from '../types';
 import { createDecider, type Decider, type TestCaseLike } from './decider';
+import { parseServiceFile, type ServiceFile } from './service-file';
+export type { ServiceFile } from './service-file';
 
 /**
  * A time as ISO text with a time zone offset, or a problem (since 1.17.5 also for a time with no offset, or a date
@@ -53,6 +55,17 @@ export function readTestCases(text: string): { cases: TestCaseLike[]; now?: stri
   };
 }
 
+/** The service file of a model: `<name>.service.yaml` (or `.yml`) next to it, when it exists. */
+export function serviceFileOf(dmnPath: string): string | undefined {
+  const base = dmnPath.replace(/\.(dmn|xml)$/i, '');
+  return [`${base}.service.yaml`, `${base}.service.yml`].find((p) => existsSync(p));
+}
+
+/** Reads and checks a service file (see service-file.ts). */
+export function readServiceFile(path: string): { file?: ServiceFile; problems: Problem[] } {
+  return parseServiceFile(readFileSync(path, 'utf8'), path);
+}
+
 export interface DecisionModelInput {
   /** The DMN file (a full path). */
   dmnPath: string;
@@ -62,6 +75,8 @@ export interface DecisionModelInput {
   imports?: { path?: string; text: string }[];
   /** The decisions to offer, by name. Default: the decision services, else the top decisions. */
   decisions?: string[];
+  /** The one decision service to offer (since 1.19), instead of `decisions`. It must be a decision service of the model. */
+  service?: string;
   /** The test file. Default: `<name>.tests.yaml` next to the model, when it exists. `false`: no test cases. */
   tests?: string | false;
   /** The time for `now()` and `today()` in the test cases, as ISO text. Default: `now` of the test file. */
@@ -74,6 +89,8 @@ export interface GateTests { total: number; passed: number; failed: number; skip
 /** A model that is ready for a build: its decider, and the test cases that all pass. */
 export interface PreparedDecisions {
   decider: Decider;
+  /** The decision service that was selected (`service`). */
+  service?: string;
   imports: { path?: string; text: string }[];
   /** The model or an import reads the clock (`now()`, `today()`): it gives other results on another day. */
   usesClock: boolean;
@@ -89,19 +106,39 @@ export interface PreparedDecisions {
  * Makes the decider of a model and runs its test cases. All cases must pass: a build must not make decisions that
  * its tests say are wrong. Gives `failed` with the problems (and the counts of the tests) when the build must stop.
  */
+/**
+ * The decider of a build (and of `dmn test`): the decisions to offer, or the one decision service. A fault of the
+ * command line has the path `decision` or `service`.
+ */
+export function deciderFor(input: { dmnXml: string; imports: { text: string }[]; decisions?: string[]; service?: string }): { decider: Decider; warnings: Problem[]; problems?: undefined } | { decider?: undefined; problems: Problem[] } {
+  const fail = (message: string, path = '') => ({ problems: [{ severity: 'error' as const, path, message }] });
+  const { service } = input;
+  if (service !== undefined && input.decisions?.length) return fail('Give one decision service, or decisions, not both.', 'service');
+  const decisions = service !== undefined ? [service] : input.decisions;
+  const made = createDecider({ dmnXml: input.dmnXml, imports: input.imports.map((i) => i.text), ...(decisions?.length ? { decisions } : {}) });
+  if (!made.decider) {
+    // a decision that the model does not have is a fault of the command line
+    const named = new Set((decisions ?? []).map((d) => `"${d}" is not a decision`));
+    return { problems: made.problems.map((message) => ({ severity: 'error', path: [...named].some((n) => message.startsWith(n)) ? (service !== undefined ? 'service' : 'decision') : '', message })) };
+  }
+  const decider = made.decider;
+  if (service !== undefined && decider.decisions[0]?.kind !== 'decision service') {
+    const services = decider.model.drgElements.filter((e) => e.kind === 'decisionService').map((e) => `"${e.name}"`);
+    return fail(`"${service}" is a decision, not a decision service. ${services.length ? `The decision services of the model "${decider.model.name}": ${services.join(', ')}.` : `The model "${decider.model.name}" has no decision service: make one in DMN Workbench, or offer the decision with --decision.`}`, 'service');
+  }
+  return { decider, warnings: (made.warnings ?? []).map((message) => ({ severity: 'warning', path: '', message })) };
+}
+
 export function prepareDecisions(input: DecisionModelInput): { prepared: PreparedDecisions; failed?: undefined } | { prepared?: undefined; failed: { problems: Problem[]; tests?: GateTests } } {
   const fail = (message: string, path = '') => ({ failed: { problems: [{ severity: 'error' as const, path, message }] } });
   const { dmnPath, dmnXml } = input;
   const problems: Problem[] = [];
   const imports = input.imports ?? findImportedFiles(dmnXml, dmnPath);
-  const made = createDecider({ dmnXml, imports: imports.map((i) => i.text), ...(input.decisions?.length ? { decisions: input.decisions } : {}) });
-  if (!made.decider) {
-    // a decision that the model does not have is a fault of the command line
-    const named = new Set((input.decisions ?? []).map((d) => `"${d}" is not a decision`));
-    return { failed: { problems: made.problems.map((message) => ({ severity: 'error', path: [...named].some((n) => message.startsWith(n)) ? 'decision' : '', message })) } };
-  }
+  const { service } = input;
+  const made = deciderFor({ dmnXml, imports, ...(input.decisions ? { decisions: input.decisions } : {}), ...(service !== undefined ? { service } : {}) });
+  if (!made.decider) return { failed: { problems: made.problems } };
   const decider = made.decider;
-  for (const message of made.warnings ?? []) problems.push({ severity: 'warning', path: '', message });
+  problems.push(...made.warnings);
 
   // a model that reads the clock gives other results on another day
   const usesClock = [dmnXml, ...imports.map((i) => i.text)].some((t) => /\b(now|today)\s*\(/.test(t));
@@ -133,7 +170,7 @@ export function prepareDecisions(input: DecisionModelInput): { prepared: Prepare
     }
     if (outcome.skipped) problems.push({ severity: 'warning', path: 'tests', message: `${outcome.skipped} of ${outcome.total} test cases have no expected values: they do not test anything.` });
   }
-  return { prepared: { decider, imports, usesClock, cases, ...(now ? { now } : {}), ...(tests ? { tests } : {}), problems } };
+  return { prepared: { decider, ...(service !== undefined ? { service } : {}), imports, usesClock, cases, ...(now ? { now } : {}), ...(tests ? { tests } : {}), problems } };
 }
 
 /** The files in a folder, by their path from that folder with "/". */

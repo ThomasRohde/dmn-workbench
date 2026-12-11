@@ -18,7 +18,9 @@ import { runtimeBundler } from './runtime-bundler';
 import { findImportedModels, readModelText } from './model-files';
 import { hasErrors, overridesProblem, parseSidecarYaml, validateWizard } from './sidecar';
 import { WIZARD_CSS } from './styles';
-import { WIZARD_TARGETS, quotedList, type WizardTarget } from './targets';
+import { DEFAULT_TARGET, WIZARD_TARGETS, quotedList, targetNames, type WizardTarget } from './targets';
+import { buildDecisionPackage, textHash, type DecisionPackageInput, type DecisionPackageResult } from './decision/package';
+import { readServiceFile, serviceFileOf } from './decision/build-core';
 import { pageCss } from './theme';
 import type { EngineApi, Problem, Sidecar, WizardBundle, WizardMode } from './types';
 
@@ -348,6 +350,19 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
 
   const builtAt = builtAtOf(input.builtAt, readFiles);
   const problems = [...checked.problems];
+  // the version of the model from its service file, for the record (since 1.19); a fault there does not stop a wizard
+  let serviceVersion: string | undefined;
+  const servicePath = dmnPath ? serviceFileOf(dmnPath) : undefined;
+  if (servicePath) {
+    const read = readServiceFile(servicePath);
+    serviceVersion = read.file?.version;
+    problems.push(...read.problems.map((p) => (p.severity === 'error' ? { ...p, severity: 'warning' as const, message: `${p.message} The wizard does not use the file.` } : p)));
+  }
+  // the identity of the model files (since 1.19): the SHA-256 of each text with LF line ends, as in an APM package
+  const importIds = imports.map((text) => {
+    const m = engineModule.parseDmn(text).model;
+    return { ...(m?.name ? { name: m.name } : {}), namespace: m?.namespace ?? '', sha256: textHash(text) };
+  });
   let sidecar = (checked.sidecar ?? null) as Sidecar | null;
   if (confluence) {
     const changed = forConfluence(sidecar);
@@ -364,6 +379,9 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
       ...(dmnPath ? { modelFile: basename(dmnPath) } : {}),
       ...(input.sidecarPath ? { sidecarFile: basename(input.sidecarPath) } : {}),
       ...(builtAt ? { builtAt } : {}),
+      ...(serviceVersion ? { modelVersion: serviceVersion } : {}),
+      modelSha256: textHash(dmnText),
+      ...(importIds.length ? { imports: importIds } : {}),
     },
   };
   const assets = input.assets ?? (await loadWizardAssets());
@@ -382,6 +400,27 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
     }
   }
   return result;
+}
+
+/** The input of `buildTarget`: a wizard target with the input of `compileWizard`, or `apm` with the input of `buildDecisionPackage`. */
+export type BuildTargetInput = CompileInput | (DecisionPackageInput & { target: 'apm' });
+
+/** The result of `buildTarget`: the result of `compileWizard` or of `buildDecisionPackage`, with the target. */
+export type BuildTargetResult = (CompileResult & { target: WizardTarget }) | (DecisionPackageResult & { target: 'apm' });
+
+/**
+ * Builds any target of the list (`listTargets`) by its name (since 1.19). The same as `compileWizard` for a wizard
+ * and `buildDecisionPackage` for `apm`; a host needs no `if` of its own for each target.
+ */
+export async function buildTarget(input: BuildTargetInput): Promise<BuildTargetResult> {
+  const target = (input as { target?: unknown }).target ?? DEFAULT_TARGET;
+  if (target === 'apm') {
+    const { target: _t, ...rest } = input as DecisionPackageInput & { target: 'apm' };
+    return { target: 'apm', ...(await buildDecisionPackage(rest)) };
+  }
+  if (!(WIZARD_TARGETS as readonly unknown[]).includes(target))
+    return { target: target as WizardTarget, ok: false, mode: 'form', problems: [{ severity: 'error', path: 'target', message: `"target" must be ${quotedList(targetNames())}, but it is ${JSON.stringify(target)}.` }] };
+  return { target: target as WizardTarget, ...(await compileWizard(input as CompileInput)) };
 }
 
 /**
@@ -407,6 +446,12 @@ export function forConfluence(sidecar: Sidecar | null): { sidecar: Sidecar; prob
 export { validateWizard, formatProblems, applySidecarOverrides, parseSidecarYaml } from './sidecar';
 export { findImportedModels, findImportedFiles } from './model-files';
 export { buildDecisionPackage, packageNameFor, readTestCases } from './decision/package';
+export { readServiceFile, serviceFileOf } from './decision/build-core';
+export type { ServiceFile } from './decision/build-core';
+export { identityOf } from './decision/identity';
+export type { DecisionIdentity, ModelFileIdentity } from './decision/identity';
+export { listTargets } from './targets';
+export type { TargetDescription } from './targets';
 export type { DecisionPackageInput, DecisionPackageResult, DecisionPackageFile } from './decision/package';
 export { testModel, textReport, junitReport, errorReport } from './decision/test-run';
 export type { ModelTestInput, ModelTestResult } from './decision/test-run';

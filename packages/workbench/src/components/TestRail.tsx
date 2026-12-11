@@ -80,6 +80,7 @@ function failureSentence(s: State): { index: number; text: string; name: string 
   const structured = check && (summarize(check.actual) || summarize(check.expected));
   const diffs = structured ? testDifferences(check.expected, check.actual) : [];
   const text = r.error ? r.error
+    : r.serviceFail ? r.serviceFail
     : check && structured ? `${decision} is not as the test expects. ${diffs.length ? `${differenceText(diffs[0])}${diffs.length > 1 ? ` And ${diffs.length - 1} more.` : ''}` : ''}`.trim()
     : check ? `${decision} is ${check.actual === undefined ? 'missing' : valueText(check.actual, show(check.actual, 40), valueMode())}. The test expects ${valueText(check.expected, show(check.expected, 40), valueMode())}.` : 'The case failed.';
   return { index: i, name: s.tests.cases[i]?.name ?? '', text };
@@ -220,7 +221,7 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
                         </td>
                       );
                     })}
-                    <td class={`c-result ${r?.pass === true ? 'ok-text' : r?.pass === false ? 'bad-text' : 'muted'}`} title={r?.error}>{r?.pass === true ? 'Pass' : r?.pass === false ? 'Fail' : '–'}{warningsOf(r).length > 0 && <span class="warn-mark" data-case-warning role="img" aria-label={`Warning: ${warningsOf(r).join(' ')}`} title={warningsOf(r).join('\n')}>!</span>}</td>
+                    <td class={`c-result ${r?.pass === true ? 'ok-text' : r?.pass === false ? 'bad-text' : 'muted'}`} title={r?.error ?? r?.serviceFail}>{r?.pass === true ? 'Pass' : r?.pass === false ? 'Fail' : '–'}{warningsOf(r).length > 0 && <span class="warn-mark" data-case-warning role="img" aria-label={`Warning: ${warningsOf(r).join(' ')}`} title={warningsOf(r).join('\n')}>!</span>}</td>
                     <td class="c-actions">
                       <CopilotButton cls="btn ghost sm" about={`the test case ${c.name}`} targets={[{ place: 'case', caseIndex: i }]} title={r?.pass === false ? `${chatName}: why did this case fail, fix the model, or fix the expectation` : `${chatName}: why this result, and cases near this one`} />
                       <button class="btn ghost sm icon" aria-label={`${chatHost.readOnlyCompanions ? 'View' : 'Edit'} case ${c.name}`} title={chatHost.readOnlyCompanions ? 'View (Enter)' : 'Edit (Enter)'} onClick={e => { e.stopPropagation(); selectCase(i); setState({ editCase: i }); }}>{chatHost.readOnlyCompanions ? <IconOpen /> : <IconEdit />}</button>
@@ -317,6 +318,7 @@ export function CaseDialog() {
           <button class="btn ghost sm icon" aria-label="Close" onClick={close}><IconClose /></button>
         </header>
         <div class="dialog-body">
+          {r?.serviceFail && <div class="case-notes warn" data-case-service role="alert">{r.serviceFail}</div>}
           {(warningsOf(r).length > 0 || !!r?.notes?.remarks.length) && (
             <div class={`case-notes${warningsOf(r).length ? ' warn' : ''}`} data-case-notes role={warningsOf(r).length ? 'alert' : undefined}>
               {warningsOf(r).length > 0 && <><b>{warningsOf(r).length === 1 ? 'A warning' : `${warningsOf(r).length} warnings`}.</b> The case can pass for a wrong reason.</>}

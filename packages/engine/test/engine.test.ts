@@ -535,6 +535,28 @@ describe('BKMs and boxed expressions', () => {
     expect(wrong.issues.map((i) => i.code)).toContain('INPUT_TYPE');
   });
 
+  it('gives the decisions inside a decision service call, and the result in the type of the service (1.19)', () => {
+    const m = model(
+      input('A', 'number'),
+      decision('Kind', table('UNIQUE', ['A'], ['Kind'], [['0', '"zero"'], ['1', '"one"']]), ['in_A']),
+      decision('Label', 'Kind + "!"', ['d_Kind']),
+      { kind: 'decisionService', id: 'ds', name: 'Service', variable: { name: 'Service', typeRef: 'string' }, outputDecisions: ['d_Label'], encapsulatedDecisions: ['d_Kind'], inputDecisions: [], inputData: ['in_A'] },
+      { kind: 'decisionService', id: 'ds2', name: 'Wrong', variable: { name: 'Wrong', typeRef: 'number' }, outputDecisions: ['d_Label'], encapsulatedDecisions: ['d_Kind'], inputDecisions: [], inputData: ['in_A'] },
+    );
+    const called = createEngine(m).invoke('Service', [1]);
+    expect(called).toMatchObject({ json: 'one!', issues: [] });
+    expect(Object.keys(called.decisions ?? {}).sort()).toEqual(['d_Kind', 'd_Label']);
+    expect(called.decisions?.d_Kind).toMatchObject({ json: 'one', table: { matchedRules: [1] } });
+    expect(createEngine(m).invoke('Wrong', [1])).toMatchObject({ json: null });
+    expect(createEngine(m).invoke('Wrong', [1]).issues.map((i) => i.code)).toEqual(['TYPE_MISMATCH']);
+    const day = model(
+      input('D', 'date'),
+      decision('Same', 'D', ['in_D']),
+      { kind: 'decisionService', id: 'ds', name: 'Stamp', variable: { name: 'Stamp', typeRef: 'dateTime' }, outputDecisions: ['d_Same'], encapsulatedDecisions: [], inputDecisions: [], inputData: ['in_D'] },
+    );
+    expect(createEngine(day).invoke('Stamp', ['2026-12-11']).json).toBe('2026-12-11T00:00:00Z');
+  });
+
   it('reports a broken link inside a decision service to the caller', () => {
     const broken = decision('Answer', '42', ['d_missing']);
     const m = model(broken, { kind: 'decisionService', id: 'ds', name: 'Service', variable: { name: 'Service' }, outputDecisions: ['d_Answer'], encapsulatedDecisions: [], inputDecisions: [], inputData: [] });

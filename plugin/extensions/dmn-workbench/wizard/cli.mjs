@@ -7,20 +7,20 @@ import { COMPILER_API_VERSION, buildDecisionPackage, compileWizard, errorReport,
 
 // ../wizard/src/targets.ts
 var TARGETS = [
-  { name: "standard", from: "wizard", output: "file", evaluator: "engine", help: '"standard" (default): a wizard for a browser, a file, Teams, a SharePoint page.' },
+  { name: "standard", from: "wizard", output: "file", evaluator: "engine", summary: "A wizard for a browser, a file, Teams, a SharePoint page." },
   {
     name: "confluence",
     from: "wizard",
     output: "file",
     evaluator: "engine",
-    help: '"confluence": a wizard for the HTML macro "HTML Just Add+" in a Confluence Cloud page (paste the whole file into the macro body). No Submit, no Print, but the button "Copy for Confluence".'
+    summary: 'A wizard for the HTML macro "HTML Just Add+" in a Confluence Cloud page (paste the whole file into the macro body). No Submit, no Print, but the button "Copy for Confluence".'
   },
   {
     name: "apm",
     from: "decisions",
     output: "folder",
     evaluator: "engine",
-    help: '"apm": not a wizard but an APM package (a folder) with one skill. The skill has a script that makes the decisions of the model with the engine: the same inputs give the same result.'
+    summary: "Not a wizard but an APM package (a folder) with one skill. The skill has a script that makes the decisions of the model with the engine: the same inputs give the same result."
   }
 ];
 var DEFAULT_TARGET = "standard";
@@ -44,7 +44,8 @@ var BUILD_OPTIONS = [
   { name: "--name", value: "<name>", targets: ["apm"] },
   { name: "--package-version", value: "<v>", targets: ["apm"] },
   { name: "--description", value: "<text>", targets: ["apm"] },
-  { name: "--decision", value: "<name>", repeat: true, targets: ["apm"] },
+  { name: "--service", value: "<name>", targets: ["apm"], test: true },
+  { name: "--decision", value: "<name>", repeat: true, targets: ["apm"], test: true },
   { name: "--tests", value: "<file>", targets: ["apm"], test: true },
   { name: "--no-tests", targets: ["apm"] },
   { name: "--now", value: "<time>", targets: ["apm"], test: true },
@@ -54,13 +55,24 @@ var findOption = (name) => BUILD_OPTIONS.find((o) => o.name === name || o.alias 
 function optionFitsTarget(option, target) {
   return option.targets.some((t) => t === "all" || t === target.name || t === target.from);
 }
+function listTargets() {
+  return TARGETS.map((t) => ({
+    name: t.name,
+    summary: t.summary,
+    from: t.from,
+    output: t.output,
+    evaluator: t.evaluator,
+    default: t.name === DEFAULT_TARGET,
+    options: BUILD_OPTIONS.filter((o) => o.name !== "--target" && optionFitsTarget(o, t)).map((o) => o.name)
+  }));
+}
 function whereAllowed(option) {
   const targets = TARGETS.filter((t) => optionFitsTarget(option, t)).map((t) => `--target ${t.name}`);
   return [...option.test ? ['"test"'] : [], ...targets].join(" and ");
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.18.0";
+var WIZARD_VERSION = "1.19.0";
 
 // ../wizard/src/cli.ts
 function wrap(text, width) {
@@ -71,12 +83,13 @@ function wrap(text, width) {
   }
   return lines;
 }
-var TARGET_HELP = TARGETS.flatMap((t) => wrap(t.help, 92)).map((line, i) => `${i === 0 ? "  --target <where>       " : " ".repeat(25)}${line}`).join("\n");
+var TARGET_HELP = TARGETS.flatMap((t) => wrap(`"${t.name}"${t.name === DEFAULT_TARGET ? " (default)" : ""}: ${t.summary.charAt(0).toLowerCase()}${t.summary.slice(1)}`, 92)).map((line, i) => `${i === 0 ? "  --target <where>       " : " ".repeat(25)}${line}`).join("\n");
 var USAGE = `Usage:
   dmn build <model.dmn | sidecar.yaml> [options]   build the wizard: one HTML file
   dmn check <model.dmn | sidecar.yaml> [options]   only check the model and the sidecar; write nothing
   dmn build <model.dmn> --target apm [options]     build an APM package: a skill whose script makes the decisions
   dmn test <model.dmn> [options]                   run the test cases of the model (<name>.tests.yaml)
+  dmn targets [--json]                             list the targets of "build"
   dmn --version
   dmn --help
 
@@ -110,8 +123,10 @@ Options of --target apm:
   -o, --out <folder>     The package folder. Default: <name>-apm next to the model.
   --name <name>          The name of the package and of the skill (small letters, digits, hyphens). Default: from the
                          file name.
-  --package-version <v>  The version in apm.yml. Default: the version in the apm.yml that is there, else 1.0.0.
+  --package-version <v>  The version in apm.yml. Default: "version" of the service file, else the version in the
+                         apm.yml that is there, else 1.0.0.
   --description <text>   The description in apm.yml. Default: from the model.
+  --service <name>       The decision service that the skill offers (one). Default: "service" of the service file.
   --decision <name>      A decision or decision service that the skill offers. Give it again for more. Default: the
                          decision services of the model, else its top decisions.
   --tests <file>         The test cases. Default: <name>.tests.yaml next to the model. All must pass.
@@ -121,6 +136,13 @@ Options of --target apm:
                          Default: "now" in the test file, else the time of the build. The package keeps a given time
                          for "decide.mjs check".
 
+The service file <name>.service.yaml next to the model (optional) keeps what a build exports:
+  service: <name>                  the decision service to offer, as --service
+  version: <x.y.z>                 the version of the model: in the identity of each target and in apm.yml
+  targets:
+    apm: { name: <name>, description: <text> }
+  The options of the command line win over the file.
+
 Options of test:
   --tests <file>         The test cases. Default: <name>.tests.yaml next to the model.
   --reporter <form>      "text" (default), "json", or "junit" (JUnit XML, for a CI system).
@@ -128,8 +150,10 @@ Options of test:
   -o, --out <file>       Write the report to this file, not to the screen.
   --now <time>           The time for now() and today() in the model, as ISO text with a time zone offset.
                          Default: "now" in the test file, else the time of the run.
-  The cases run as the decision script of --target apm runs them: a case where the script gives an error fails,
-  and a case with no expected values is skipped.
+  --service <name>       Run the cases as this decision service. Default: "service" of the service file.
+  --decision <name>      Run the cases as these decisions. Give it again for more.
+  The cases run as the decision script of --target apm runs them, with the same service or decisions: a case
+  where the script gives an error fails, and a case with no expected values is skipped.
 
 An option value can also be given as --option=value. After --, every argument is the input file.
 
@@ -137,7 +161,7 @@ Exit code: 0 when it worked, 1 when the model or the sidecar has an error (or a 
 command line or a file that does not exist.`;
 var VALUE_OPTIONS = BUILD_OPTIONS.filter((o) => o.value).flatMap((o) => o.alias ? [o.name, o.alias] : [o.name]);
 var FLAGS = [...BUILD_OPTIONS.filter((o) => !o.value).map((o) => o.name), "-h", "--help"];
-var COMMAND_LINE = /* @__PURE__ */ new Set(["name", "version", "now", "decision", "out"]);
+var COMMAND_LINE = /* @__PURE__ */ new Set(["name", "version", "now", "decision", "service", "out"]);
 async function runCli(argv, io = { out: (t) => console.log(t), err: (t) => console.error(t) }) {
   try {
     return await runCommand(argv, io);
@@ -164,7 +188,8 @@ ${USAGE}`);
     return 0;
   }
   const command = argv[0];
-  if (command !== "build" && command !== "check" && command !== "test") return usage(command ? `Unknown command "${command}".` : "Give a command: build, check or test.");
+  if (command === "targets") return runTargets(argv.slice(1), io, usage);
+  if (command !== "build" && command !== "check" && command !== "test") return usage(command ? `Unknown command "${command}".` : "Give a command: build, check, test or targets.");
   let input;
   const options = {};
   const given = [];
@@ -216,7 +241,8 @@ ${USAGE}`);
     if (wrong2) return usage(`${wrong2} is not an option of "test".`);
     if (json && options["--reporter"] !== void 0) return usage("Give --json or --reporter, not both: --json is --reporter json.");
     if (options["--out"] !== void 0 && existsSync(options["--out"]) && statSync(options["--out"]).isDirectory()) return usage(`--out "${options["--out"]}" is a folder. Give a file for the report.`);
-    return runTests(input, options, json, io, usage);
+    if (options["--service"] !== void 0 && decisions.length) return usage("Give --service or --decision, not both: --service is one decision service.");
+    return runTests(input, options, decisions, json, io, usage);
   }
   const target = findTarget(options["--target"] ?? DEFAULT_TARGET);
   if (!target) return usage(`--target must be ${quotedList(targetNames())}, not "${options["--target"]}".`);
@@ -229,6 +255,7 @@ ${USAGE}`);
   if (target.from === "decisions") {
     if (command === "check") return usage(`"check" is for a wizard. For --target ${target.name}, use "build" (it checks the model and runs the tests) or "test".`);
     if (noTests && options["--tests"] !== void 0) return usage("Give --tests or --no-tests, not both.");
+    if (options["--service"] !== void 0 && decisions.length) return usage("Give --service or --decision, not both: --service is one decision service.");
     return runApm(input, options, decisions, noTests, json, io, usage);
   }
   const isModel = /\.(dmn|xml)$/i.test(input);
@@ -316,7 +343,8 @@ async function runApm(input, options, decisions, noTests, json, io, usage) {
     ...options["--description"] !== void 0 ? { description: options["--description"] } : {},
     ...noTests ? { tests: false } : options["--tests"] !== void 0 ? { tests: options["--tests"] } : {},
     ...options["--now"] !== void 0 ? { now: options["--now"] } : {},
-    ...decisions.length ? { decisions } : {}
+    ...decisions.length ? { decisions } : {},
+    ...options["--service"] !== void 0 ? { service: options["--service"] } : {}
   });
   const code = result.ok ? 0 : result.problems.some((p) => p.severity === "error" && COMMAND_LINE.has(p.path)) ? 2 : 1;
   if (json) {
@@ -334,13 +362,35 @@ async function runApm(input, options, decisions, noTests, json, io, usage) {
   io.out(`The skill makes: ${(result.decisions ?? []).map((d) => `"${d}"`).join(", ")}. Try it: node "${resolve(result.outDir ?? "", ".apm", "skills", result.name ?? "", "scripts", "decide.mjs")}" describe`);
   return 0;
 }
-function runTests(input, options, json, io, usage) {
+function runTargets(args, io, usage) {
+  const wrong = args.find((a) => a !== "--json");
+  if (wrong) return usage(`"targets" takes only --json, not "${wrong}".`);
+  const list = listTargets();
+  if (args.includes("--json")) {
+    io.out(JSON.stringify({ ok: true, apiVersion: COMPILER_API_VERSION, version: WIZARD_VERSION, targets: list }, null, 2));
+    return 0;
+  }
+  const lines = list.flatMap((t) => [
+    `${t.name}${t.name === DEFAULT_TARGET ? " (default)" : ""}: from the ${t.from === "wizard" ? "model and its sidecar" : "decisions of the model"}, writes a ${t.output}`,
+    ...wrap(t.summary, 100).map((l) => `  ${l}`),
+    ...t.options.length ? wrap(`Options: ${t.options.join(", ")}`, 100).map((l) => `  ${l}`) : []
+  ]);
+  io.out(lines.join("\n"));
+  return 0;
+}
+function runTests(input, options, decisions, json, io, usage) {
   if (!/\.(dmn|xml)$/i.test(input)) return usage(`"${input}" must be a DMN file (.dmn).`);
   const reporter = json ? "json" : options["--reporter"] ?? "text";
   if (reporter !== "text" && reporter !== "json" && reporter !== "junit") return usage(`--reporter must be "text", "json" or "junit", not "${reporter}".`);
   if (options["--tests"] !== void 0 && !existsSync(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
-  const result = testModel({ dmnPath: input, ...options["--tests"] !== void 0 ? { testsPath: options["--tests"] } : {}, ...options["--now"] !== void 0 ? { now: options["--now"] } : {} });
-  const code = result.problems.some((p) => p.path === "now" || /^There is no test file/.test(p.message)) ? 2 : 1;
+  const result = testModel({
+    dmnPath: input,
+    ...options["--tests"] !== void 0 ? { testsPath: options["--tests"] } : {},
+    ...options["--now"] !== void 0 ? { now: options["--now"] } : {},
+    ...options["--service"] !== void 0 ? { service: options["--service"] } : {},
+    ...decisions.length ? { decisions } : {}
+  });
+  const code = result.problems.some((p) => p.severity === "error" && (p.path === "now" || p.path === "service" || p.path === "decision" || /^There is no test file/.test(p.message))) ? 2 : 1;
   if (!result.outcome) {
     if (options["--out"] !== void 0) {
       mkdirSync(dirname(resolve(options["--out"])), { recursive: true });
@@ -352,7 +402,8 @@ function runTests(input, options, json, io, usage) {
 The tests did not run.${options["--out"] !== void 0 ? ` Wrote the error to ${resolve(options["--out"])}.` : ""}`);
     return code;
   }
-  const report = reporter === "junit" ? junitReport(result, basename(input)) : reporter === "json" ? JSON.stringify({ ok: result.ok, model: result.model, tests: result.testsPath, ...result.now ? { now: result.now } : {}, ...result.outcome }, null, 2) : textReport(result);
+  if (result.problems.length) io.err(formatProblems(result.problems, basename(input)));
+  const report = reporter === "junit" ? junitReport(result, basename(input)) : reporter === "json" ? JSON.stringify({ ok: result.ok, model: result.model, ...result.service !== void 0 ? { service: result.service } : {}, tests: result.testsPath, ...result.now ? { now: result.now } : {}, ...result.outcome }, null, 2) : textReport(result);
   if (options["--out"] !== void 0) {
     mkdirSync(dirname(resolve(options["--out"])), { recursive: true });
     writeFileSync(options["--out"], report.endsWith("\n") ? report : report + "\n", "utf8");

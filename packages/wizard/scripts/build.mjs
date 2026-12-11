@@ -3,6 +3,7 @@
 //   dist/decide.mjs    the decision script that goes into the skill of an APM package
 //   dist/compile.mjs   the compiler (validateWizard, compileWizard, buildDecisionPackage) for Node
 //   dist/cli.mjs       the command dmn-wizard. It loads compile.mjs from its own folder
+//   dist/runtime.mjs   the public runtime of @trohde/dmn (createDecider), browser-safe
 //   dist/index.mjs     the browser-safe API (validator, runtime, renderer) as one ES module
 import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -19,6 +20,8 @@ const alias = { '@dmn-workbench/engine': engineEntry };
  * A new file of dist/ that a target needs goes here, and the copies follow.
  */
 export const COMPILER_FILES = ['compile.mjs', 'cli.mjs', 'assets.json', 'decide.mjs'];
+/** The files of dist/ in the npm package: the compiler, and the public runtime (`@trohde/dmn/runtime`, since 1.19). */
+export const PACKAGE_FILES = [...COMPILER_FILES, 'runtime.mjs'];
 
 /**
  * The scripts that go into a built output (one per runtime) and their bundle options. This is the one place for
@@ -54,10 +57,12 @@ export async function buildWizardPackage({ quiet = false } = {}) {
   // The command uses the compiler file next to it, so the compiler is on disk once.
   const compilerNextToIt = { name: 'compiler-next-to-it', setup(b) { b.onResolve({ filter: /^\.\/compile$/ }, () => ({ path: './compile.mjs', external: true })); } };
   await build({ entryPoints: [resolve(root, 'src/cli-main.ts')], outfile: resolve(dist, 'cli.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node18', plugins: [compilerNextToIt], banner: { js: '#!/usr/bin/env node' }, legalComments: 'none', logLevel: 'warning' });
+  // The public runtime: browser-safe (no Node), so the platform is neutral. Names stay readable for a debugger.
+  await build({ entryPoints: [resolve(root, 'src/decision/public-runtime.ts')], outfile: resolve(dist, 'runtime.mjs'), bundle: true, format: 'esm', platform: 'neutral', target: 'es2020', minifyWhitespace: true, alias, legalComments: 'none', logLevel: 'warning' });
   await build({ entryPoints: [resolve(root, 'src/index.ts')], outfile: resolve(dist, 'index.mjs'), bundle: true, format: 'esm', target: 'es2020', alias, legalComments: 'none', logLevel: 'warning' });
   if (!quiet) {
     const kb = (s) => `${Math.round(s.length / 1024)} KB`;
-    console.log(`Built dist/: engine script ${kb(assets.engineIife)}, wizard script ${kb(assets.runtimeJs)}, decision script ${kb(decideJs)}, compile.mjs, cli.mjs, index.mjs`);
+    console.log(`Built dist/: engine script ${kb(assets.engineIife)}, wizard script ${kb(assets.runtimeJs)}, decision script ${kb(decideJs)}, compile.mjs, cli.mjs, runtime.mjs, index.mjs`);
   }
 }
 

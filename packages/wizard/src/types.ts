@@ -574,6 +574,12 @@ export interface WizardMeta {
   sidecarFile?: string;
   /** The build time (ISO text): by default the newest change time of the model file and the sidecar file. Left out when the build has none. */
   builtAt?: string;
+  /** `version` of the service file of the model (since 1.19). `model.version` of the sidecar wins. */
+  modelVersion?: string;
+  /** The SHA-256 of the model text with LF line ends (since 1.19). */
+  modelSha256?: string;
+  /** Each imported model: its name, namespace and SHA-256 (since 1.19). */
+  imports?: { name?: string; namespace: string; sha256: string }[];
 }
 
 /** Everything a wizard needs to run. This is what the compiler embeds in the HTML file as JSON. */

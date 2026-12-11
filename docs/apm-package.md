@@ -29,13 +29,34 @@ decisions that its tests say are wrong.
 |---|---|---|
 | `-o`, `--out <folder>` | The package folder. It can be the folder of the model. | `<name>-apm` next to the model |
 | `--name <name>` | The name of the package and of the skill: small letters, digits and hyphens, at most 64. | From the file name |
-| `--package-version <version>` | The version in `apm.yml`, for example `1.2.0`. | The version in the `apm.yml` that is there, else `1.0.0` |
+| `--package-version <version>` | The version in `apm.yml`, for example `1.2.0`. | `version` of the service file, else the version in the `apm.yml` that is there, else `1.0.0` |
 | `--description <text>` | The description in `apm.yml`. | The first sentence of the description of the model |
+| `--service <name>` | Since 1.19. The one decision service that the skill offers. A decision is refused, with the list of the decision services. Not with `--decision`. | `service` of the service file |
 | `--decision <name>` | A decision or a decision service that the skill offers. Give it again for more. | The decision services of the model; a model without one offers its top decisions (the decisions that no other decision needs) |
 | `--tests <file>` | The test cases. All must pass. | `<name>.tests.yaml` next to the model, when it exists |
 | `--no-tests` | No test cases in the package. | |
 | `--now <time>` | Since 1.17.1. The time for `now()` and `today()` in the test cases, as ISO text with a time zone offset (`2026-12-09T10:00:00Z`, `2026-12-09T10:00:00+01:00`; a date alone is 00:00 UTC). The package keeps it, so `decide.mjs check` runs the cases with the same time. Decisions do not use it. | `now` of the test file ([tests-file.md](tests-file.md)), else the time of the build (not kept: see below) |
 | `--json` | Print the result as JSON: `ok`, `target`, `problems`, `outDir`, `name`, `packageVersion`, `decisions`, `files`, `tests` (`total`, `passed`, `failed`, `skipped`). | |
+
+### The service file
+
+Since 1.19 the build reads `<name>.service.yaml` next to the model, when it is there. It keeps what a build
+exports, so that a build on the command line or in CI makes what the author chose in the Workbench (Export,
+"Decision service"). All keys are optional, and the options of the command line win:
+
+```yaml
+service: SCA check        # the decision service to offer (as --service)
+version: 2.3.0            # the version of the model: in the manifest, the record and apm.yml
+targets:
+  apm: { name: psd2-sca, description: The SCA check of PSD2 }   # as --name and --description
+```
+
+A fault in the form of the file (not YAML, a version that is not a semantic version, a `service` that is not a
+decision service of the model) stops the build with exit 1. A key that the build does not know is a warning. With
+`--service` or `--decision`, the build does not use `service` of the file. The full format is in
+[targets.md](targets.md#the-service-file).
+
+### More
 
 The input can also be a sidecar (`<name>.wizard.yaml`): the package then uses the model that the sidecar names.
 The package has no wizard. The models that the model imports go into the package too. A model file can be UTF-8
@@ -243,8 +264,8 @@ With `--record decisions.jsonl`, the script adds one JSON line for each case:
 ```json
 {"type":"dmn-decision-record","recordVersion":1,"id":"<UUID>","time":"2026-12-09T10:00:00.000Z",
  "package":{"name":"psd2-sca-exemptions","version":"1.0.0"},
- "model":{"name":"PSD2: exemptions from strong customer authentication","namespace":"https://example.org/dmn/psd2-sca-exemptions","sha256":"e0b40e10…"},
- "engine":"1.17.0","builtWith":"1.17.0","decision":"SCA check","status":"decided",
+ "model":{"name":"PSD2: exemptions from strong customer authentication","namespace":"https://example.org/dmn/psd2-sca-exemptions","version":"2.3.0","sha256":"e0b40e10…"},
+ "service":"SCA check","engine":"1.19.0","builtWith":"1.19.0","decision":"SCA check","status":"decided",
  "inputs":{…},"result":{…},"why":[…]}
 ```
 
@@ -255,6 +276,11 @@ has `model.imports` too: the name, the namespace and the SHA-256 of each importe
 model alone gives other hashes. (Version 1.17.1 and 1.17.2 wrote the name only for some imported models.) `now` is
 in the record when it was given. `needs` and `problems` are there when the case has them. Since 1.17.3 the record
 has the `why` lines also with `--explain none`: the output then has none, the record keeps the reason.
+
+Since 1.19 `model`, `service`, `engine` and `builtWith` are the identity block that every target gives
+([targets.md](targets.md#the-identity)). `model.version` is `version` of the service file, and `service` is the
+decision service that the build selected (`--service` or the service file). Both are left out when there is none.
+`node scripts/decide.mjs --version` says them too.
 
 ### The check of the test cases
 
@@ -296,9 +322,15 @@ npx @trohde/dmn test psd2-sca-exemptions.dmn --reporter junit --out test-results
 | `--reporter <form>` | `text`: one line for each case; `json` (also `--json`); `junit`: JUnit XML, which most CI systems show. A skipped case (empty `expect`) is `SKIP` in the text and `<skipped>` in JUnit. | `text` |
 | `-o`, `--out <file>` | Write the report to this file. | The screen |
 | `--now <time>` | The time for `now()` and `today()`, with a time zone offset. | `now` of the test file, else the time of the run |
+| `--service <name>` | Run the cases as this decision service, as `--service` of a build (since 1.19). | `service` of the service file |
+| `--decision <name>` | Run the cases as these decisions, as `--decision` of a build. Give it again for more. | The decision services, else the top decisions |
 
-The exit code is 0 when all cases pass, 1 when a case fails or the model has an error, and 2 for a wrong command
-line (also a missing test file and a `--now` that is not a time). When the tests do not run (the model or the test file has an error), `--out` gets an error report (for
+`dmn test` reads the service file as a build does, so it runs the cases as the same service as the package of the
+same folder.
+
+The exit code is 0 when all cases pass, 1 when a case fails or the model or the service file has an error, and 2
+for a wrong command line (also a missing test file, a `--now` that is not a time and a `--service` that is not a
+decision service of the model). When the tests do not run (the model or the test file has an error), `--out` gets an error report (for
 `junit`: one test case with an `<error>`), so that a CI step that always publishes the file does not show the
 report of an earlier run.
 

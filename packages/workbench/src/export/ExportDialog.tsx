@@ -1,6 +1,7 @@
 /**
  * The Export dialog: the diagram of the model as a picture, and the documentation of the model as formatted
- * content, as a page for print and as Markdown. For a wiki page, a document or a mail.
+ * content, as a page for print and as Markdown. For a wiki page, a document or a mail. Since 1.19 also the
+ * decision service that a build exports (ServiceSection.tsx).
  *
  * "Copy" puts the content on the clipboard. "Save" writes a file next to the model: the host writes it, because
  * the page of a canvas cannot save a file by itself.
@@ -16,6 +17,7 @@ import { htmlDocument, toClipboardHtml } from './doc-html';
 import { toMarkdown } from './doc-markdown';
 import { activeDoc, clipboard } from '../windows';
 import { KIND_LABEL } from '../model-ops';
+import { ServiceSection } from './ServiceSection';
 
 const SCALES: [number, string][] = [[1, 'Normal'], [2, 'Sharp (2x)'], [4, 'Large (4x)']];
 const kb = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
@@ -197,6 +199,7 @@ export function ExportDialog() {
           </div>
           <p class="muted small">A copy holds no picture: add the diagram with "Copy as picture". For a PDF file, save the HTML file, open it and print it.</p>
         </section>
+        <ServiceSection s={s} busy={busy} run={run} />
         <section class="ex-part ex-result" aria-live="polite">
           {saved && (
             <div class="ex-saved" role="status" data-export-saved>

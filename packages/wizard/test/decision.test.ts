@@ -290,9 +290,84 @@ describe('the decider', () => {
     expect(service.decisions.map((d) => [d.name, d.inputs.map((i) => i.name)])).toEqual([['Add', ['A', 'Base']]]);
     const out = service.decide({ A: 1, Base: 4 });
     expect(out).toMatchObject({ decision: 'Add', status: 'decided', result: { Out: 5 } });
-    expect(out.why?.[1]).toBe('Out is 5.');
+    // since 1.19 the reasons of the decisions inside the service, as for a decision of the model
+    expect(out.why).toEqual(['"Add" is a decision service: it ran as one call, with the values given for "Base".', 'Out is 5. FEEL: Base + A']);
+    expect(service.decide({ A: 1, Base: 4 }, { explain: 'full' }).trace?.decisions).toEqual([{ decision: 'Out', value: 5, logic: 'FEEL', why: 'FEEL: Base + A' }]);
     expect(service.decide({ A: 1 })).toMatchObject({ status: 'needs-input', needs: [{ name: 'Base', type: 'number', schema: { type: 'number' } }] });
     expect(service.decide({ A: 1, Base: 4, C: 2 }, { explain: 'none' }).problems).toEqual(['"C" is not a parameter of "Add": it is not used.']);
+  });
+
+  it('gives the result of a decision service with a type in that type, as an engine call does (since 1.19)', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Typed" namespace="urn:typed">
+      <inputData id="in_day" name="Day"><variable name="Day" typeRef="date"/></inputData>
+      <decision id="d_next" name="Next"><variable name="Next" typeRef="date"/>
+        <informationRequirement><requiredInput href="#in_day"/></informationRequirement>
+        <literalExpression><text>Day + duration("P1D")</text></literalExpression></decision>
+      <decisionService id="ds" name="When"><variable name="When" typeRef="dateTime"/>
+        <outputDecision href="#d_next"/><inputData href="#in_day"/></decisionService>
+    </definitions>`;
+    const decider = createDecider({ dmnXml: xml }).decider!;
+    const out = decider.decide({ Day: '2026-12-10' }, { decision: 'When' });
+    const called = engine.createEngine(engine.parseDmn(xml).model!).invoke('When', [ '2026-12-10' ]);
+    expect(called.json).not.toBe('2026-12-11');
+    expect(out).toMatchObject({ status: 'decided', result: { Next: called.json } });
+    expect(out.why).toEqual(['"When" is a decision service: it ran as one call.', expect.stringMatching(/^Next is /)]);
+    expect(decider.check([{ name: 'typed', inputs: { Day: '2026-12-10' }, expect: { Next: called.json } }])).toMatchObject({ passed: 1 });
+    // describe says the type that decide gives: the type of the service
+    expect(decider.info('When')!.results).toEqual([expect.objectContaining({ name: 'Next', type: 'dateTime', schema: expect.objectContaining({ pattern: expect.stringContaining('T') }) })]);
+  });
+
+  it('gives each result of a decision service with a structure type the type of its component (since 1.19)', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Typed" namespace="urn:typed">
+      <itemDefinition name="tDay"><typeRef>date</typeRef></itemDefinition>
+      <itemDefinition name="tWhen"><itemComponent name="Next"><typeRef>tDay</typeRef></itemComponent><itemComponent name="Count"><typeRef>number</typeRef></itemComponent></itemDefinition>
+      <inputData id="in_day" name="Day"><variable name="Day" typeRef="date"/></inputData>
+      <decision id="d_next" name="Next"><variable name="Next" typeRef="date"/>
+        <informationRequirement><requiredInput href="#in_day"/></informationRequirement>
+        <literalExpression><text>Day + duration("P1D")</text></literalExpression></decision>
+      <decision id="d_count" name="Count"><variable name="Count" typeRef="number"/><literalExpression><text>1</text></literalExpression></decision>
+      <decisionService id="ds" name="When"><variable name="When" typeRef="tWhen"/>
+        <outputDecision href="#d_next"/><outputDecision href="#d_count"/><inputData href="#in_day"/></decisionService>
+    </definitions>`;
+    const decider = createDecider({ dmnXml: xml }).decider!;
+    const results = decider.info('When')!.results;
+    expect(results.map((r) => [r.name, r.type])).toEqual([['Next', 'tDay'], ['Count', 'number']]);
+    const called = engine.createEngine(engine.parseDmn(xml).model!).invoke('When', ['2026-12-10']);
+    expect(called.json).toEqual({ Next: '2026-12-11', Count: 1 });
+    expect(decider.decide({ Day: '2026-12-10' }, { decision: 'When' }).result).toEqual(called.json);
+  });
+
+  it('splits the result of a decision service whose type is a list: the outputs are in its one item (since 1.19)', () => {
+    for (const types of [
+      '<itemDefinition name="tRows" isCollection="true"><itemComponent name="A"><typeRef>number</typeRef></itemComponent><itemComponent name="B"><typeRef>number</typeRef></itemComponent></itemDefinition>',
+      '<itemDefinition name="tRow"><itemComponent name="A"><typeRef>number</typeRef></itemComponent><itemComponent name="B"><typeRef>number</typeRef></itemComponent></itemDefinition><itemDefinition name="tRows" isCollection="true"><typeRef>tRow</typeRef></itemDefinition>',
+    ]) {
+      const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Rows" namespace="urn:rows">${types}
+        <decision id="d_a" name="A"><variable name="A" typeRef="number"/><literalExpression><text>1</text></literalExpression></decision>
+        <decision id="d_b" name="B"><variable name="B" typeRef="number"/><literalExpression><text>2</text></literalExpression></decision>
+        <decisionService id="ds" name="Both"><variable name="Both" typeRef="tRows"/><outputDecision href="#d_a"/><outputDecision href="#d_b"/></decisionService>
+      </definitions>`;
+      expect(engine.createEngine(engine.parseDmn(xml).model!).invoke('Both', []).json).toEqual([{ A: 1, B: 2 }]);
+      const decider = createDecider({ dmnXml: xml }).decider!;
+      expect(decider.decide({}, { decision: 'Both' })).toMatchObject({ status: 'decided', result: { A: 1, B: 2 } });
+      expect(decider.info('Both')!.results.map((r) => [r.name, r.type])).toEqual([['A', 'number'], ['B', 'number']]);
+      expect(decider.check([{ name: 'rows', inputs: {}, expect: { A: 1, B: 2 } }])).toMatchObject({ passed: 1 });
+    }
+  });
+
+  it('gives a result of a decision service the list flag and the fields of its component (since 1.19)', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Parts" namespace="urn:parts">
+      <itemDefinition name="tBoth"><itemComponent name="A" isCollection="true"><typeRef>number</typeRef></itemComponent>
+        <itemComponent name="B"><itemComponent name="x"><typeRef>number</typeRef></itemComponent></itemComponent></itemDefinition>
+      <decision id="d_a" name="A"><variable name="A"/><literalExpression><text>[1, 2]</text></literalExpression></decision>
+      <decision id="d_b" name="B"><variable name="B"/><literalExpression><text>{ x: 2 }</text></literalExpression></decision>
+      <decisionService id="ds" name="Both"><variable name="Both" typeRef="tBoth"/><outputDecision href="#d_a"/><outputDecision href="#d_b"/></decisionService>
+    </definitions>`;
+    const decider = createDecider({ dmnXml: xml }).decider!;
+    expect(decider.decide({}, { decision: 'Both' })).toMatchObject({ status: 'decided', result: { A: [1, 2], B: { x: 2 } } });
+    const [a, b] = decider.info('Both')!.results;
+    expect([a.type, a.schema]).toEqual(['number (a list)', { type: 'array', items: { type: 'number' } }]);
+    expect(b.schema).toMatchObject({ type: 'object', properties: { x: { type: 'number' } } });
   });
 
   it('reads typed values for a decision service, such as a date, from JSON', () => {
@@ -343,8 +418,18 @@ describe('the decider', () => {
     expect(out).toMatchObject({ status: 'decided', result: { Out: 2027, 'other.Answer': 42 } });
     expect(out.problems).toBeUndefined();
     expect(out.why?.[0]).toMatch(/"other\.Base"/);
-    expect(out.why).toContain('other.Answer is 42.');
+    expect(out.why?.some((line) => line.startsWith('other.Answer is 42.'))).toBe(true);
     expect(service.decide({ 'other.Day': '2026-12-09' }, { decision: 'Next' })).toMatchObject({ status: 'needs-input', needs: [{ name: 'other.Base' }] });
+    // Spot (#212): the fixture has the import and a decision that the caller gives; an explicit null is a value
+    const parsedMain = engine.parseDmn(main).model!;
+    expect(parsedMain.imports?.map((i) => i.namespace)).toEqual(['urn:other']);
+    expect(parsedMain.drgElements.find((e) => e.name === 'Next')).toMatchObject({ kind: 'decisionService', inputDecisions: ['urn:other#d_base'] });
+    expect(service.decide({ 'other.Day': '2026-12-09', 'other.Base': null }, { decision: 'Next' })).toMatchObject({ status: 'decided', result: { Out: null, 'other.Answer': 42 } });
+    const gate = service.check([
+      { name: 'given', inputs: { 'other.Day': '2026-12-09', 'other.Base': 1 }, expect: { Out: 2027, 'other.Answer': 42 } },
+      { name: 'null', inputs: { 'other.Day': '2026-12-09', 'other.Base': null }, expect: { Out: null } },
+    ]);
+    expect(gate).toMatchObject({ passed: 2, failed: 0 });
     // a service whose output decision is one of the imported model
     expect(service.info('Ask')?.results).toEqual([{ name: 'other.Answer', type: 'other.tAmount', schema: { type: 'number', minimum: 0 } }]);
     const asked = service.decide({}, { decision: 'Ask', explain: 'full' });

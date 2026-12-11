@@ -87,7 +87,8 @@ The compiler that makes a built wizard is a public interface, version 1 (`COMPIL
   `dmnText`, `imports`, `outPath`, `builtAt`, `scripts`, `scriptBaseUrl`, `sidecarOverrides`, `target`) and of its
   result (`ok`, `mode`, `problems`, `html`, `outPath`, `bytes`, `scripts`) keep their names and their
   meaning. A new field is optional. It does not throw for a problem in the model or the sidecar.
-- **`formatProblems`, `COMPILER_API_VERSION` and `WIZARD_VERSION`** stay.
+- **`formatProblems`, `COMPILER_API_VERSION` and `WIZARD_VERSION`** stay. Since 1.19 also `listTargets` and
+  `buildTarget`, and the command `dmn targets` with the fields of its `--json` output.
 - **The command `dmn`** (before 1.18 `dmn-wizard`; in 1.x the old name is the same command): the commands
   `build` and `check`, the options of the reference, the exit codes 0, 1 and 2, and the fields of the output of
   `--json`. A new option can come.
@@ -116,7 +117,18 @@ The other functions of `compile.mjs` are internal. The text of a problem is not 
 - **The script `decide.mjs`**: the commands `describe`, `decide` and `check`, the options of the reference, the
   exit codes 0 to 4, and the fields of its JSON output (`decision`, `status`, `result`, `why`, `trace`, `needs`,
   `problems`). A new field can come.
-- **The record** of `--record`: `type: "dmn-decision-record"` with `recordVersion: 1` and its fields.
+- **The record** of `--record`: `type: "dmn-decision-record"` with `recordVersion: 1` and its fields. Since 1.19
+  the fields `model.version` and `service` too (the identity block of [targets.md](targets.md#the-identity)).
+- **The service file** `<name>.service.yaml` (since 1.19): its keys `service`, `version` and `targets.apm`
+  (`name`, `description`), and the rule that the options of the command line win.
+
+## The runtime (since version 1.19)
+
+The entry `@trohde/dmn/runtime` of the npm package (`dist/runtime.mjs`, types in `runtime.d.ts`) runs in a
+browser and in Node, with no file access. The promise: `createDecider`, the fields of its input and of its
+result, the methods of the decider (`decisions`, `otherDecisions`, `info`, `inputSchema`, `decide`, `check`), the
+fields of `decide` (`decision`, `status`, `result`, `why`, `trace`, `needs`, `problems`) and of `check`, and
+`VERSION`. A new field can come. Not promised: the text of the `why` lines and of the problems.
 
 Not promised: the text of the `why` lines, of `SKILL.md`, of the instructions and of `README.md`; the content
 of `decide.mjs` (it changes with each version of the engine).

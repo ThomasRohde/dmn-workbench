@@ -6,6 +6,40 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-11
+
+### Added
+
+- **A decision service as the unit of export** (issue 212). `dmn build --target apm --service "<name>"` offers one
+  decision service. The new file `<name>.service.yaml` next to the model keeps the choice (`service`), the version
+  of the model (`version`) and the settings of a target (`targets.apm.name`, `targets.apm.description`), so that a
+  build on the command line or in CI makes the same as the Workbench. The options of the command line win. Guide:
+  `docs/targets.md`. `dmn test` reads the file too, and takes `--service` and `--decision`, so that it runs the
+  cases as the same service as the build.
+- **The Export dialog has a part "Decision service"**: choose the service, see its inputs, the input decisions
+  that the caller gives and its results, set the version of the model, save the choice, choose the target and copy
+  the command that builds it. A model with no decision service gets "Make a decision service": a proposal with the
+  top decisions as its results.
+- **One test runner.** When the service file chooses a service, the test rail runs each case also as that service,
+  as the build does, and its verdict is the verdict of the rail: a case that a build stops at fails, with the
+  reason, and a case that gives the value of an input decision passes as it does in the build.
+- **One identity block** in every target: the name, namespace, version and SHA-256 of the model and of each import,
+  the service, and the versions of the engine and of the builder. The record of `decide.mjs` gets `model.version`
+  and `service`, `decide.mjs --version` names them, and the Submit message of a wizard gets `about.modelSha256` and
+  `about.imports`. A wizard takes `about.modelVersion` from the service file when its sidecar has none.
+- **`@trohde/dmn/runtime`**: the evaluator of the targets (`createDecider`) for a browser, Node or a worker, with
+  its types.
+- `dmn targets [--json]`, and the functions `listTargets` and `buildTarget` of `@trohde/dmn`.
+
+### Changed
+
+- The reasons of a decision service with input decisions name the rules of the decisions inside it, as for a
+  decision (`why` and `--explain full`). The result of a decision service is in the type of the service: a value
+  of another type gives null and an error, as for a decision. A decision service with a type runs as one call in
+  `decide.mjs` and the runtime too, so they give the same result as the engine. The engine gives the decisions inside a call in
+  `invoke(...).decisions`.
+- The host lets the page read and write `<name>.service.yaml` files, and the file list says which model has one.
+
 ## [1.18.0] - 2026-12-11
 
 ### Changed
