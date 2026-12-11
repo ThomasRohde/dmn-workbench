@@ -253,7 +253,7 @@ Decider.decide = _wrong
     const built = await buildPythonPackage({ dmnPath: join(dir, 'binary.dmn'), outDir: join(dir, 'out'), tests: false });
     expect(built.problems.filter((p) => p.severity === 'error')).toEqual([]);
     const decider = createDecider({ dmnXml: xmlText }).decider!;
-    for (const text of ['{"X": 0.30000000000000004}', '{"X": 1.0000000000000002}', '{"X": 2.5e-310}', '{"X": 1e300}', '{"X": 72057594037927950}']) {
+    for (const text of ['{"X": 0.30000000000000004}', '{"X": 1.0000000000000002}', '{"X": 2.5e-310}', '{"X": 1e300}', '{"X": 72057594037927950}', '{"X": "1e999999999999999999999"}', '{"X": "0e999999999999999999999"}']) {
       for (let i = 0; i < exprs.length; i++) {
         const want = decider.decide(JSON.parse(text), { decision: `E${i}`, explain: 'none' });
         const got = JSON.parse(py(join(dir, 'out'), ['binary.py', 'decide', '-', '--decision', `E${i}`, '--explain', 'none'], text).out);
@@ -832,12 +832,14 @@ rows = [
   book.assess([['Total', 'Tier']], [['100.0000000000000000000000000000000001', 'Silver']], 'Price service'),
   book.assess([['Total', 'Tier']], [['1e6001', 'Silver']], 'Price service'),
   book.test([['Total', 'Tier']], [['100', 'Gold']], [['Price']], [['90']], 'Price service'),
+  book.assess([['Total', 'Tier']], [['1e999999999999999999999', 'Silver']], 'Price service'),
+  book.test([['Total', 'Tier']], [['100', 'Gold']], [['Price']], [['1e999999999999999998']], 'Price service'),
   [book._same({'a': 1, 'b': 2}, {'a': 1}), book._same(1100.2567, 1100.26), book._same('PT36H', 'P1DT12H'), book._same([1, 2], [1]), book._same('12:00:00+00:00', '12:00:00Z'), book._same(1100.2567, 1100.25)],
 ]
 print(book.json_text(rows))`;
     const run = py(join(dir, 'py'), ['-c', program]);
     expect(run.code, run.err).toBe(0);
-    const [note, silver, blank, missing, nul, columns, failed, passed, digits, huge, textPassed, same] = JSON.parse(run.out);
+    const [note, silver, blank, missing, nul, columns, failed, passed, digits, huge, textPassed, giant, giantExpected, same] = JSON.parse(run.out);
     expect(note[0].slice(0, 2)).toEqual(['decided', '2026-03-01 3']);
     expect(silver[0].slice(0, 2)).toEqual(['decided', 200]);
     expect(blank).toEqual([['', '', '', '']]);
@@ -853,6 +855,9 @@ print(book.json_text(rows))`;
     expect(digits[0].slice(0, 2)).toEqual(['decided', 100]);
     expect(huge[0][0]).toBe('error');
     expect(textPassed[0].slice(0, 3)).toEqual(['pass', 'decided', 90]);
+    // an exponent beyond the Decimal of Python: an error of the input, or a failed test, not a crash
+    expect(giant[0][0]).toBe('error');
+    expect(giantExpected[0].slice(0, 3)).toEqual(['fail', 'decided', 90]);
     expect(same).toEqual([true, true, true, false, true, false]);
   }, 120_000);
 });

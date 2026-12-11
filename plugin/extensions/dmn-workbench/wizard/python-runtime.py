@@ -309,10 +309,22 @@ def _float15(f):
     return _as_binary(_norm(Decimal(repr(float('%.15g' % f)))))
 
 
+def _exact(text):
+    """Decimal(text), or None when its exponent is beyond the Decimal of Python (about 1e18)."""
+    try:
+        return Decimal(text)
+    except (ArithmeticError, ValueError):
+        return None
+
+
 def num_parse(text):
     if not _re.match(r'^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\Z', text):
         return None
-    return _bounded(Decimal(text))
+    d = _exact(text)
+    if d is None:
+        # an exponent such as 1e999999999999999999999: beyond the bounds of the engine, so no value; zero stays zero
+        return _D0 if not _re.search('[1-9]', _re.split('[eE]', text)[0]) else None
+    return _bounded(d)
 
 
 def _pad_year(y):
@@ -4858,7 +4870,8 @@ def _cell_value(v, schema, separator=';', expected=False):
             except ValueError:
                 return t
         if kind in ('number', 'integer'):
-            return Decimal(t) if expected and _NUM_TEXT.match(t) else t
+            n = _exact(t) if expected and _NUM_TEXT.match(t) else None
+            return t if n is None else n
         if kind == 'boolean':
             return True if t.lower() == 'true' else (False if t.lower() == 'false' else t)
         if kind == 'array':
@@ -5024,17 +5037,20 @@ def _same(a, e):
         return isinstance(a, bool) and isinstance(e, bool) and a == e
     if isinstance(e, (int, float, Decimal)):
         if isinstance(a, str) and _NUM_TEXT.match(_js_trim(a)):
-            a = Decimal(_js_trim(a))
+            a = _exact(_js_trim(a))
         if not isinstance(a, (int, float, Decimal)):
             return False
         x, y = _num(a), _num(e)
         if x is None or y is None:
             return x is y
-        if x == y or abs(x - y) <= Decimal('1e-9') * abs(y):
-            return True
-        exponent = y.normalize().as_tuple().exponent
-        places = -exponent if isinstance(exponent, int) and exponent < 0 else 0
         try:
+            if x == y or abs(x - y) <= Decimal('1e-9') * abs(y):
+                return True
+        except ArithmeticError:
+            return False
+        try:
+            exponent = y.normalize().as_tuple().exponent
+            places = -exponent if isinstance(exponent, int) and exponent < 0 else 0
             return places > 0 and x.quantize(Decimal(1).scaleb(-places), rounding=_decimal.ROUND_HALF_UP) == y
         except ArithmeticError:
             return False
