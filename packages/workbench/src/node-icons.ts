@@ -59,7 +59,8 @@ const TYPE_ICON: Record<string, NodeIconName> = {
 export function typeIconOf(model: DmnModel, typeRef: string | undefined): { icon: NodeIconName; text: string } {
   let ref = typeRef?.trim();
   for (let depth = 0; ref && depth < 9; depth++) {
-    if (TYPE_ICON[ref]) return { icon: TYPE_ICON[ref], text: ref };
+    // Own keys only: a type named "constructor" or "toString" is a type of the model, not a key of every object.
+    if (Object.hasOwn(TYPE_ICON, ref)) return { icon: TYPE_ICON[ref], text: ref };
     const def = findType(model, ref);
     if (!def) break;
     if (def.isCollection) return { icon: 'list', text: 'a list' };
@@ -78,7 +79,7 @@ export function nodeIcon(model: DmnModel, node: AnyNode): NodeIcon | null {
     const title = e.kind === 'decisionTable' ? `${label}, ${e.rules.length} ${e.rules.length === 1 ? 'rule' : 'rules'}`
       : e.kind === 'literal' || e.kind === 'unsupported' ? label
       : `Boxed ${label.toLowerCase()}`;
-    return { name: LOGIC_ICON[e.kind] ?? 'other', title };
+    return { name: Object.hasOwn(LOGIC_ICON, e.kind) ? LOGIC_ICON[e.kind] : 'other', title };
   }
   if (node.kind === 'inputData') {
     const t = typeIconOf(model, node.variable.typeRef);

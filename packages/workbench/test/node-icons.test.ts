@@ -40,6 +40,13 @@ describe('the icon of a node', () => {
     expect(nodeIcon(basket, byName(basket, 'Basket'))).toEqual({ name: 'list', title: 'Data type: tLines (a list)' });
     loan.itemDefinitions.push({ name: 'tRisk', typeRef: 'string', isCollection: false, components: [] } as never);
     expect(typeIconOf(loan, 'tRisk')).toEqual({ icon: 'text', text: 'string' });
+    // a type with the name of a key of every object is a type of the model, not a key of the list of built-in types
+    loan.itemDefinitions.push({ name: 'constructor', typeRef: 'number', isCollection: false, components: [] } as never);
+    expect(typeIconOf(loan, 'constructor')).toEqual({ icon: 'number', text: 'number' });
+    expect(typeIconOf(loan, 'toString')).toEqual({ icon: 'any', text: 'toString' });
+    const input = loan.drgElements.find(e => e.kind === 'inputData')!;
+    const icon = nodeIcon(loan, { ...input, variable: { ...(input as { variable?: object }).variable, typeRef: 'constructor' } } as typeof input);
+    expect(icon && NODE_ICON_PATHS[icon.name]).toBeTruthy();
   });
   it('has path data for each icon, inside the box of 16 by 16', () => {
     for (const [name, paths] of Object.entries(NODE_ICON_PATHS)) {
