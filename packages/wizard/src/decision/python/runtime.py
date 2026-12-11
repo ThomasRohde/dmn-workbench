@@ -160,7 +160,9 @@ def float_num(f):
     """A number from Excel or JSON (a binary float) as the shortest decimal that gives the same float."""
     if f != f or f in (float('inf'), float('-inf')):
         return None
-    if f == int(f) and abs(f) < 1e17:
+    # a safe whole number as it is; any other number by its shortest digits, as String(n) of the engine gives them
+    # (72057594037927950, not the 72057594037927952 of the binary number)
+    if f == int(f) and abs(f) <= 9007199254740991:
         return _as_binary(Decimal(int(f)))
     return _as_binary(_norm(Decimal(repr(f))))
 
@@ -1432,17 +1434,19 @@ def _iterate(iterators, index, scope, rt, extra, body):
             if first.low.to_integral_value(_decimal.ROUND_FLOOR).copy_abs() > _SAFE or first.high.to_integral_value(_decimal.ROUND_CEILING).copy_abs() > _SAFE:
                 rt.warn('BAD_ITERATION', 'A range in a loop needs numbers that are not larger than 9007199254740991, but got %s and %s.' % (describe_value(first.low), describe_value(first.high)), src)
                 return False
-            if first.high - first.low > 1000000:
+            # the engine counts in binary: -0.9 + 1 is 0.09999999999999998
+            low, high = float(first.low), float(first.high)
+            if high - low > 1000000:
                 rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).', src)
                 return False
-            if first.low > first.high:
+            if low > high:
                 rt.warn('BAD_ITERATION', 'The range %s starts after its end, so a loop cannot go through it.' % first, src)
                 return False
             values = []
-            n = first.low if first.li else first.low + 1
-            while (n <= first.high) if first.hi else (n < first.high):
-                values.append(n)
-                n = _CTX.add(n, _D1)
+            n = low if first.li else low + 1
+            while (n <= high) if first.hi else (n < high):
+                values.append(float_num(n))
+                n += 1
         elif isinstance(first, FRange):
             rt.warn('BAD_ITERATION', 'A loop can go through a range of whole numbers only, but the range is %s.' % first, src)
             return False

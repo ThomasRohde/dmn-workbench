@@ -244,7 +244,7 @@ Decider.decide = _wrong
 
   it('keeps a number of JSON with more than 15 digits as a binary number, as the engine does', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
-    const exprs = ['string(time(12, 0, X))', 'string(time(12, 0, abs(-X)))', 'string(time(12, 0, X + 0))', '[1, 2, 3][X]', 'string(duration("PT1S") * X)', 'sqrt(X)', 'string(floor(X))'];
+    const exprs = ['string(time(12, 0, X))', 'string(time(12, 0, abs(-X)))', 'string(time(12, 0, X + 0))', '[1, 2, 3][X]', 'string(duration("PT1S") * X)', 'sqrt(X)', 'string(floor(X))', 'X = 72057594037927950', 'string(X)'];
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="b" name="Binary" namespace="urn:binary">
   <inputData id="i_x" name="X"><variable name="X" typeRef="number"/></inputData>
   ${exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><variable name="E${i}"/><informationRequirement><requiredInput href="#i_x"/></informationRequirement><literalExpression><text>${e}</text></literalExpression></decision>`).join('\n  ')}
@@ -253,7 +253,7 @@ Decider.decide = _wrong
     const built = await buildPythonPackage({ dmnPath: join(dir, 'binary.dmn'), outDir: join(dir, 'out'), tests: false });
     expect(built.problems.filter((p) => p.severity === 'error')).toEqual([]);
     const decider = createDecider({ dmnXml: xmlText }).decider!;
-    for (const text of ['{"X": 0.30000000000000004}', '{"X": 1.0000000000000002}', '{"X": 2.5e-310}', '{"X": 1e300}']) {
+    for (const text of ['{"X": 0.30000000000000004}', '{"X": 1.0000000000000002}', '{"X": 2.5e-310}', '{"X": 1e300}', '{"X": 72057594037927950}']) {
       for (let i = 0; i < exprs.length; i++) {
         const want = decider.decide(JSON.parse(text), { decision: `E${i}`, explain: 'none' });
         const got = JSON.parse(py(join(dir, 'out'), ['binary.py', 'decide', '-', '--decision', `E${i}`, '--explain', 'none'], text).out);
@@ -434,6 +434,8 @@ Decider.decide = _wrong
       'ceiling(1, -6001) = null',
       'round down(1, -6001)',
       'round up(1, -5999) = 1e5999',
+      'for x in [-0.9..1.1] return x = 0.1',
+      'for x in (-0.9..1.1] return string(x)',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
