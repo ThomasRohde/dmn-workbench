@@ -1304,6 +1304,14 @@ try {
       assert.equal(await bar.getAttribute('data-buttons'), 'bar');
       assert.equal(await bar.evaluate((el) => getComputedStyle(el).position), 'sticky');
       assert.equal(await p.locator('.wz-result > .wz-result-bar [data-action="back"]').count(), 1, 'the bar is the end of the card, with Back');
+      // in a low window the result is taller than the window: the bar stays at the bottom of the window, not at the end of the card
+      const size = p.viewportSize();
+      await p.setViewportSize({ width: size.width, height: 420 });
+      await p.evaluate(() => window.scrollTo(0, 0));
+      const where = await bar.evaluate((el) => ({ bottom: Math.round(el.getBoundingClientRect().bottom), window: innerHeight, page: document.documentElement.scrollHeight }));
+      await p.setViewportSize(size);
+      assert.ok(where.page > where.window + 100, `the result is taller than the window: ${JSON.stringify(where)}`);
+      assert.ok(Math.abs(where.bottom - where.window) <= 2, `the bar is at the bottom of the window: ${JSON.stringify(where)}`);
       const q = await ctx.newPage();
       watch(q, 'travel claim, buttons top');
       await q.goto(travelButtonsTopUrl);

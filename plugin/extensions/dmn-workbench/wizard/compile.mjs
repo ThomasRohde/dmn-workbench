@@ -737,6 +737,8 @@ button.wz-band-chip:hover { border-color: var(--wz-sky-500); }
 .wz-result-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px 16px; border-top: 1px solid var(--wz-n-200); border-radius: 0 0 var(--wz-r-card) var(--wz-r-card); background: var(--wz-glass); box-shadow: 0 -6px 16px rgba(0, 55, 85, 0.06); }
 @media (min-width: 600px) { .wz-result-bar { padding: 12px 32px; } }
 .wz-result-bar .wz-export-buttons { margin-left: auto; justify-content: flex-end; }
+/* a sticky bar needs a card that clips but does not scroll (overflow: hidden makes the card the scroller of the bar) */
+.wz-card.wz-result { overflow: clip; }
 /* look.buttons: "end" keeps the bar at the end of the card, where the page scrolls it. "top" puts it in the card, under the result. */
 .wz-result-bar.wz-buttons-end { position: static; box-shadow: none; }
 .wz-result-bar.wz-buttons-top { position: static; padding: 12px 0; border-top: 1px solid var(--wz-n-200); border-bottom: 1px solid var(--wz-n-200); border-radius: 0; background: none; box-shadow: none; }
