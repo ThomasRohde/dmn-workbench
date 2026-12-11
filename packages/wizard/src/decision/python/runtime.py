@@ -2012,7 +2012,7 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
     # without the flag u, JavaScript matches the UTF-16 units of the text: an emoji is two characters (see _units)
     s = list(pattern if unicode else _units(pattern))
     st = {'i': 0, 'groups': 0, 'assert': False, 'nonu': False, 'quant': False, 'cib': False,
-          'all': 0, 'inner': None, 'stale': set(), 'refs': set(), 'nums': {}, 'props': []}
+          'all': 0, 'inner': None, 'inner_lb': None, 'stale': set(), 'refs': set(), 'nums': {}, 'props': []}
     # 0: a group that does not capture, n: group n, '=': a lookahead, another text: a named group
     open_groups = []
     # for each open group: how many groups that capture (named too) were before it, and whether it captures
@@ -2239,6 +2239,11 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
         inner, st['inner'] = st['inner'], None
         if inner and repeats_at(st['i']):
             st['stale'] |= inner
+        # JavaScript reads a look-behind from right to left: of a repeated group inside it, the text of the first
+        # repeat stays, in Python the text of the last. These groups are marked too.
+        inner_lb, st['inner_lb'] = st['inner_lb'], None
+        if inner_lb and repeats_at(st['i']):
+            st['stale'] |= inner_lb
         if st['assert']:
             # JavaScript does not repeat ^, $, \b and \B
             st['assert'] = False
@@ -2324,6 +2329,9 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
             # the groups that capture inside this group: a repeat right after it makes them "stale" groups
             base, capturing = spans.pop() if spans else (st['all'], False)
             st['inner'] = set(range(base + (2 if capturing else 1), st['all'] + 1))
+            # inside a look-behind (the nearest look-around), the group itself too
+            around = next((x for x in reversed(open_groups) if x == '=' or isinstance(x, tuple)), None)
+            st['inner_lb'] = set(range(base + 1, st['all'] + 1)) if isinstance(around, tuple) and around[2] == '=' else None
             if isinstance(g, tuple):
                 # JavaScript never repeats a look-behind
                 st['assert'] = True
@@ -2358,9 +2366,10 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
                           'data of the scripts and of the binary properties of Unicode (other than ASCII, Any and '
                           'Assigned).' % (pattern, st['props'][0]))
     if st['refs'] & st['stale']:
-        raise _RegexLimit('the pattern "%s" has a back reference to a group inside a repeated group: JavaScript forgets '
-                          'the text of such a group at each repeat and Python does not, so the Python target cannot run '
-                          'it.' % pattern)
+        raise _RegexLimit('the pattern "%s" has a back reference to a group inside a repeated group (or to a repeated '
+                          'group inside a look-behind): JavaScript and Python keep other texts of such a group (JavaScript '
+                          'forgets the text at each repeat and reads a look-behind from right to left), so the Python '
+                          'target cannot run it.' % pattern)
     # marks (comments of the pattern) for _regexp and replace: no flag u (match the UTF-16 units), the stale groups,
     # a back reference with the flag i
     return (('' if unicode else '(?#nu)') + out + ('(?#st:%s)' % ','.join(str(n) for n in sorted(st['stale'])) if st['stale'] else '')
@@ -2400,7 +2409,8 @@ class _RegexLimit(Exception):
 
 
 def _stale_groups(r):
-    """The groups of a compiled pattern that are inside a repeated group (see _from_xpath)."""
+    """The groups of a compiled pattern that are inside a repeated group, or repeated inside a look-behind (see
+    _from_xpath)."""
     m = _STALE.search(r.pattern)
     return set(int(n) for n in m.group(1).split(',')) if m else set()
 
@@ -2849,9 +2859,9 @@ def _b_replace(a, rt):
         try:
             out.append(_substitute(template, m, stale))
         except _RegexLimit:
-            return _bad(rt, 'replace', 'the pattern "%s" has a group inside a repeated group, and the replacement uses '
-                        'its text: JavaScript forgets that text at each repeat and Python does not, so the Python target '
-                        'cannot run it.' % a[1])
+            return _bad(rt, 'replace', 'the pattern "%s" has a group inside a repeated group (or a repeated group '
+                        'inside a look-behind), and the replacement uses its text: JavaScript and Python keep other '
+                        'texts of such a group, so the Python target cannot run it.' % a[1])
         last = m.end()
         pos = m.end() + 1 if m.end() == m.start() else m.end()
     out.append(text[last:])
@@ -2926,8 +2936,9 @@ def _b_split(a, rt):
     if r is None:
         return None
     if _stale_groups(r) and r.search(_units(a[0]) if _no_u(r) else a[0]) is not None:
-        return _bad(rt, 'split', 'the pattern "%s" has a group inside a repeated group: JavaScript forgets its text at '
-                    'each repeat and Python does not, so the Python target cannot give the parts of split.' % a[1])
+        return _bad(rt, 'split', 'the pattern "%s" has a group inside a repeated group (or a repeated group inside a '
+                    'look-behind): JavaScript and Python keep other texts of such a group, so the Python target cannot '
+                    'give the parts of split.' % a[1])
     if _no_u(r):
         return [_utf16(x) if isinstance(x, str) else x for x in _split(r, _units(a[0]))]
     return _split(r, a[0])

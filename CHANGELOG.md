@@ -34,7 +34,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the line ends and the case folding of JavaScript); a test compares 2,000 random patterns with the engine.
   Python needs one length for a look-behind (`(?<=a+)` does not work): the build stops when the model writes such
   a pattern as text. A back reference with the flag `i` on a text with a pair such as `i` and `İ` gives null with
-  a message in Python, and so does a use of the text of a group inside a repeated group (`(b)` in `(a|(b))+`).
+  a message in Python, and so does a use of the text of a group inside a repeated group (`(b)` in `(a|(b))+`)
+  or of a repeated group inside a look-behind (`(a|b)` in `(?<=(a|b){2})c`).
   Python has no data of the Unicode scripts and binary properties (`\p{Script=Greek}`, `\p{Emoji}`; `\p{ASCII}`,
   `\p{Any}` and `\p{Assigned}` work): such a pattern stops the build, or gives null with a message.
   The module carries the Unicode data of the Node.js that built it (Python can know an older Unicode):

@@ -46,7 +46,9 @@ so. Build on a computer with Python, and with test cases, to have the check.
 - A group inside a repeated group, such as `(b)` in `(a|(b))+`: JavaScript forgets its text at each repeat, Python
   keeps the text of an earlier repeat. A back reference to such a group stops the build (or gives null with a
   message when a case makes the pattern), and so does a use of its text in `replace` (`$2`) or the parts of `split`.
-  Other uses of such a pattern (`matches`, `$&`, the other groups) give the engine's result.
+  Other uses of such a pattern (`matches`, `$&`, the other groups) give the engine's result. The same holds for a
+  repeated group inside a look-behind, such as `(a|b)` in `(?<=(a|b){2})c`: JavaScript reads a look-behind from
+  right to left and keeps the text of the first repeat, Python the text of the last.
 - A look-behind in a pattern needs one length in Python. `(?<=ab|c)` works (the build writes one look-behind per
   choice), but `(?<=a+)`, `(?<=(ab|c))` and a back reference inside a look-behind do not. The build stops when the
   model writes such a pattern as text; a pattern that a case makes at run time gives null and a message.

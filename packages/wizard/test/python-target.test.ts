@@ -472,6 +472,11 @@ Decider.decide = _wrong
       'for x in 9007199254740981..9007199254740991 return [1, 2][x]',
       'for x in 1000000000000002..999999999999998 return string(x)',
       'for x in 0..2, y in 999999999999999..1000000000000001 return [7][y - x]',
+      // a look-behind with a repeated group: the same result where its text is not used
+      'replace("abcbc", "(?<=(a|b){2})c", "-$&-")',
+      'matches("abc", "(?<=(a|b){2})c")',
+      'replace("abc", "(?<=(a)(b))c", "$2$1")',
+      'replace("aab", "(?=(a){2})", "[$1]")',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
@@ -503,6 +508,15 @@ Decider.decide = _wrong
     expect(stale.code, stale.err).toBe(0);
     expect(stale.out.split('\n')[0]).toContain('None [a] None the pattern "(?:(a)|b)+\\1" has a back reference to a group');
     expect(stale.out).toContain('the replacement uses its text');
+    // JavaScript reads a look-behind from right to left: a repeated group inside it keeps the text of its first
+    // repeat ("a" of "ab"), Python the text of the last; a use of that text gives no result
+    const behind = py(join(dir, 'out'), ['-c', 'import texts; rt = texts.Rt(); print(texts._b_replace(["abc", "(?<=(a|b){2})c", "$1"], rt), texts._b_replace(["abc", "(?<=(a|b){2})c", "x"], rt), texts._b_matches(["abc", "(?<=(a|b){2})c"], rt), texts._b_split(["abcd", "(?<=(a|b){2})c"], rt), texts._b_replace(["abc", "(?<=(?:(a)|b){2})c", "$1"], rt), texts._b_replace(["abc", "(?<=(a)(b))c", "$2$1"], rt)); print(texts._compile_regexp("(?<=(a|b){2})c\\\\1", None)); print(rt.warnings[0][1]); print(rt.warnings[1][1])']);
+    expect(behind.code, behind.err).toBe(0);
+    const behindLines = behind.out.split('\n');
+    expect(behindLines[0]).toBe('None abx True None None abba');
+    expect(behindLines[1]).toMatch(/^the pattern "\(\?<=\(a\|b\)\{2\}\)c\\1" has a back reference to a group inside a repeated group \(or to a repeated group inside a look-behind\)/);
+    expect(behindLines[2]).toMatch(/^replace: the pattern .* \(or a repeated group inside a look-behind\), and the replacement uses its text/);
+    expect(behindLines[3]).toMatch(/^split: the pattern .* cannot give the parts of split\.$/);
     // a script or a binary property of Unicode: Python has no data for it, so no result (and the build stops on it);
     // with a part that JavaScript refuses with the flag u, the engine reads \p{...} as text, and so does Python
     const props = py(join(dir, 'out'), ['-c', 'import texts; rt = texts.Rt(); print(texts._b_matches(["\u03a3", "\\p{Script=Greek}"], rt), texts._b_matches(["p{Emoji}A", "\\p{Emoji}\\A"], rt), rt.warnings[0][1])']);
