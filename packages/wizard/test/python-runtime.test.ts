@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { readTestCases } from '../src/decision/build-core';
-import { createDecider } from '../src/decision/decider';
+import { createDecider, type TestCaseLike } from '../src/decision/decider';
 import { checkPythonModule, findPython, loadPythonRuntime, pythonModuleText } from '../src/decision/python-package';
 import { pythonModelData } from '../src/decision/python-model';
 
@@ -61,8 +61,8 @@ describe.skipIf(!python)('the Python runtime gives the results of the engine', (
       const testsPath = dmnPath.replace(/\.dmn$/, '.tests.yaml');
       const cases = existsSync(testsPath) ? readTestCases(readFileSync(testsPath, 'utf8')).cases : [];
       // a model with no test file: one case with no inputs (needs-input for each decision)
-      const used = cases.length ? cases : [{ name: 'no inputs', inputs: {} }];
-      const all = [...used, ...used.slice(0, 3).flatMap((c, i) => variants(c.inputs).map((inputs, j) => ({ name: `${c.name} (variant ${i + 1}.${j + 1})`, inputs })))];
+      const used: TestCaseLike[] = cases.length ? cases : [{ name: 'no inputs', inputs: {}, expect: {} }];
+      const all = [...used, ...used.slice(0, 3).flatMap((c, i) => variants(c.inputs).map((inputs, j) => ({ name: `${c.name} (variant ${i + 1}.${j + 1})`, inputs, expect: {} })))];
       const text = pythonModuleText(data.data!, { name: 'checked_model', version: '1.0.0', identity: { model: { name: decider.model.name, namespace: decider.model.namespace, sha256: '' }, engine: '', builtWith: '' }, runtimePy, commandLine: true, header: [] });
       const outcome = checkPythonModule(text, decider, all, NOW);
       expect(outcome.problem?.message).toBeUndefined();

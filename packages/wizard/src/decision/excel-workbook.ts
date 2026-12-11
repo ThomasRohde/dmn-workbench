@@ -262,8 +262,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
   const fail = (message: string, path = ''): ExcelWorkbookResult => ({ ok: false, problems: [{ severity: 'error', path, message }] });
   if (!input.dmnPath) return fail('Give the DMN file.');
   const dmnPath = resolve(input.dmnPath);
-  const name = input.name ?? moduleNameFor(dmnPath);
-  if (!PYTHON_NAME.test(name) || name.length > 64) return fail(`The name "${name}" is not valid: use small letters (a to z), digits and _, not a digit first, at most 64 characters, for example "price_check".`, 'name');
+  if (input.name !== undefined && (!PYTHON_NAME.test(input.name) || input.name.length > 64)) return fail(`The name "${input.name}" is not valid: use small letters (a to z), digits and _, not a digit first, at most 64 characters, for example "price_check".`, 'name');
   const stem = basename(dmnPath).replace(/\.(dmn|xml)$/i, '');
   let outFile = resolve(input.outFile ?? resolve(dirname(dmnPath), `${stem}.xlsx`));
   if (existsSync(outFile) && statSync(outFile).isDirectory()) outFile = resolve(outFile, `${stem}.xlsx`);
@@ -273,6 +272,10 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
   if (!ready.build) return { ok: false, ...ready.failed! };
   const build = ready.build;
   const { decider, prepared, identity } = build;
+  // the name of the program: given, else the name of the Python module in the service file, else from the file name
+  const ofFile = build.serviceFile?.targets?.python?.name;
+  const name = input.name ?? ofFile ?? moduleNameFor(dmnPath);
+  if (!PYTHON_NAME.test(name) || name.length > 64) return fail(`${build.servicePath}: "targets.python.name": The name "${name}" is not valid: use small letters (a to z), digits and _, not a digit first, at most 64 characters, for example "price_check".`, 'service.yaml/targets.python.name');
   const version = (input.version ?? build.serviceFile?.version ?? '1.0.0').trim();
   if (!VERSION.test(version)) return fail(`The version "${version}" is not a semantic version such as 1.0.0 (three numbers with no leading zero).`, 'version');
 
