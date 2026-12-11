@@ -380,16 +380,17 @@ export function runBatchCases(decider: Decider, decision: string, cases: BatchCa
     if (c.error !== undefined || !c.inputs) return { ...head, status: 'error' as const, problems: [c.error ?? 'The case has no inputs.'] };
     // each input decision is made from the facts of the case; the facts that only an input decision reads are
     // removed after all of them are made (two input decisions can read the same fact)
-    let given = c.inputs;
+    const facts = c.inputs;
+    let given = facts;
     const used: string[] = [];
     for (const i of info.inputs) {
-      if (!i.fromDecision || c.inputs[i.name] !== undefined) continue;
-      if (!i.fromDecision.inputs.some((n) => c.inputs[n] !== undefined)) continue;
-      const made = decider.decide(c.inputs, { ...base, decision: i.fromDecision.name, explain: 'none' });
+      if (!i.fromDecision || facts[i.name] !== undefined) continue;
+      if (!i.fromDecision.inputs.some((n) => facts[n] !== undefined)) continue;
+      const made = decider.decide(facts, { ...base, decision: i.fromDecision.name, explain: 'none' });
       if (made.status !== 'decided' || !made.result) {
         return { ...head, status: made.status, ...(made.needs ? { needs: made.needs.map((n) => n.name) } : {}), problems: (made.problems ?? [`decide gives the status "${made.status}".`]).map((p) => `${i.fromDecision!.name}: ${p}`) };
       }
-      if (given === c.inputs) given = { ...c.inputs };
+      if (given === facts) given = { ...facts };
       given[i.name] = made.result[i.fromDecision.name] ?? null;
       used.push(...i.fromDecision.inputs);
     }
