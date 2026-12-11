@@ -138,13 +138,31 @@ def _num(v):
     return Decimal(v)
 
 
+class _JsNum(Decimal):
+    """A number that the engine keeps as a binary number of JavaScript, but with more than 15 digits or beyond 1e-290
+    to 1e290: a number of JSON or Excel such as 0.30000000000000004, or the result of a binary calculation. A
+    function that needs a binary number (time(), a list position) takes it, as in the engine. A calculation with it
+    gives a plain Decimal, as the engine gives an exact decimal."""
+    __slots__ = ()
+
+
+def _as_binary(d):
+    """Marks a number that the engine keeps as a binary number (see _JsNum)."""
+    return d if d is None or isinstance(d, _JsNum) or _js_number(d) else _JsNum(d)
+
+
+def _keep(src, d):
+    """-x and abs(x) of a binary number stay binary numbers, as in the engine."""
+    return _JsNum(d) if isinstance(src, _JsNum) else d
+
+
 def float_num(f):
     """A number from Excel or JSON (a binary float) as the shortest decimal that gives the same float."""
     if f != f or f in (float('inf'), float('-inf')):
         return None
     if f == int(f) and abs(f) < 1e17:
-        return Decimal(int(f))
-    return _norm(Decimal(repr(f)))
+        return _as_binary(Decimal(int(f)))
+    return _as_binary(_norm(Decimal(repr(f))))
 
 
 def is_num(v):
@@ -160,7 +178,10 @@ _HUGE = Decimal('1e290')
 
 def _js_number(v):
     """A number that the engine keeps as a number of JavaScript: 15 significant digits or fewer, and not
-    so small or so large that a binary number cannot hold it (the engine keeps those as exact decimals)."""
+    so small or so large that a binary number cannot hold it (the engine keeps those as exact decimals), or a number
+    that is a binary number already (_JsNum)."""
+    if isinstance(v, _JsNum):
+        return True
     return (is_num(v) and v.is_finite() and len(v.normalize(_CTX).as_tuple().digits) <= 15
             and (v.is_zero() or _TINY <= v.copy_abs() <= _HUGE))
 
@@ -197,11 +218,11 @@ def _countable(v):
 
 def _neg(v):
     """-v with no rounding: the sign of a Decimal changes without the context of 28 digits (an int as it is)."""
-    return v.copy_negate() if isinstance(v, Decimal) else -v
+    return _keep(v, v.copy_negate()) if isinstance(v, Decimal) else -v
 
 
 def _abs(v):
-    return v.copy_abs() if isinstance(v, Decimal) else abs(v)
+    return _keep(v, v.copy_abs()) if isinstance(v, Decimal) else abs(v)
 
 
 def is_int(v):
@@ -263,8 +284,9 @@ def _js_round(f):
     if f != f or f in (float('inf'), float('-inf')):
         return None
     if f == int(f) and abs(f) < 9007199254740992:
-        return Decimal(int(f))
-    return _norm(Decimal('%.15g' % f))
+        return _as_binary(Decimal(int(f)))
+    # Number(x.toPrecision(15)): the 15 digits become a binary number again (a very small number has fewer digits)
+    return _as_binary(_norm(Decimal(repr(float('%.15g' % f)))))
 
 
 def _fit_duration(d):
@@ -282,7 +304,7 @@ def _float15(f):
     """The result of a binary calculation (sqrt, log, exp) with 15 significant digits, as the engine gives it."""
     if f != f or f in (float('inf'), float('-inf')):
         return None
-    return _norm(Decimal('%.15g' % f))
+    return _as_binary(_norm(Decimal(repr(float('%.15g' % f)))))
 
 
 def num_parse(text):
@@ -917,7 +939,7 @@ def evaluate(node, scope, rt):
         if v is None:
             return None
         if is_num(v):
-            return v.copy_negate()
+            return _keep(v, v.copy_negate())
         if isinstance(v, FYM):
             return FYM(_neg(v.months))
         if isinstance(v, FDT):
@@ -2951,7 +2973,7 @@ def _b_abs(a, rt, names=None):
     if v is None:
         return None
     if is_num(v):
-        return v.copy_abs()
+        return _keep(v, v.copy_abs())
     if isinstance(v, FYM):
         return FYM(_abs(v.months))
     if isinstance(v, FDT):
@@ -4740,8 +4762,10 @@ def _schema_type(schema):
     return None
 
 
-def _cell_value(v, schema, separator=';'):
-    """The value of a cell by the type of its input: _MISSING for a blank cell, None for #null."""
+def _cell_value(v, schema, separator=';', expected=False):
+    """The value of a cell by the type of its input: _MISSING for a blank cell, None for #null. A number typed as text
+    in the cell of an input stays text: the input is read as the engine reads a number in a text (34 digits, and
+    an error beyond 1e6000). `expected`: the cell of an expected result, where such a text is the number."""
     import datetime as _dt
     kind = _schema_type(schema)
     if v is None:
@@ -4758,12 +4782,12 @@ def _cell_value(v, schema, separator=';'):
             except ValueError:
                 return t
         if kind in ('number', 'integer'):
-            return Decimal(t) if _NUM_TEXT.match(t) else t
+            return Decimal(t) if expected and _NUM_TEXT.match(t) else t
         if kind == 'boolean':
             return True if t.lower() == 'true' else (False if t.lower() == 'false' else t)
         if kind == 'array':
             items = schema.get('items') if isinstance(schema.get('items'), dict) else {}
-            out = [_cell_value(x, items, separator) for x in t.split(separator)]
+            out = [_cell_value(x, items, separator, expected) for x in t.split(separator)]
             return [x for x in out if x is not _MISSING]
         return t
     if isinstance(v, bool):
@@ -4961,7 +4985,7 @@ def test(header, row, expect_header, expect_row, decision=None, slots=None, now=
     for i, name in enumerate(names):
         if name is None or i >= len(values) or str(name).strip() not in schemas:
             continue
-        value = _cell_value(values[i], schemas[str(name).strip()])
+        value = _cell_value(values[i], schemas[str(name).strip()], expected=True)
         if value is not _MISSING:
             expected[str(name).strip()] = value
     out = decide(case_inputs(header, row, decision), decision, 'brief', True, now)

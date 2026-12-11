@@ -242,6 +242,27 @@ Decider.decide = _wrong
     expect(py(join(dir, 'out'), ['signs.py', 'decide', '-'], '{"X": NaN}').code).toBe(2);
   }, 120_000);
 
+  it('keeps a number of JSON with more than 15 digits as a binary number, as the engine does', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+    const exprs = ['string(time(12, 0, X))', 'string(time(12, 0, abs(-X)))', 'string(time(12, 0, X + 0))', '[1, 2, 3][X]', 'string(duration("PT1S") * X)', 'sqrt(X)', 'string(floor(X))'];
+    const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="b" name="Binary" namespace="urn:binary">
+  <inputData id="i_x" name="X"><variable name="X" typeRef="number"/></inputData>
+  ${exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><variable name="E${i}"/><informationRequirement><requiredInput href="#i_x"/></informationRequirement><literalExpression><text>${e}</text></literalExpression></decision>`).join('\n  ')}
+</definitions>`;
+    writeFileSync(join(dir, 'binary.dmn'), xmlText);
+    const built = await buildPythonPackage({ dmnPath: join(dir, 'binary.dmn'), outDir: join(dir, 'out'), tests: false });
+    expect(built.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    const decider = createDecider({ dmnXml: xmlText }).decider!;
+    for (const text of ['{"X": 0.30000000000000004}', '{"X": 1.0000000000000002}', '{"X": 2.5e-310}', '{"X": 1e300}']) {
+      for (let i = 0; i < exprs.length; i++) {
+        const want = decider.decide(JSON.parse(text), { decision: `E${i}`, explain: 'none' });
+        const got = JSON.parse(py(join(dir, 'out'), ['binary.py', 'decide', '-', '--decision', `E${i}`, '--explain', 'none'], text).out);
+        expect({ status: got.status, result: got.result ?? null, problems: got.problems ?? null }, `${text} ${exprs[i]}`).toEqual({ status: want.status, result: want.result ?? null, problems: want.problems ?? null });
+      }
+    }
+    expect(decider.decide({ X: 0.30000000000000004 }, { decision: 'E0' }).result).toEqual({ E0: '12:00:00.3' });
+  }, 120_000);
+
   it('gives the patterns, the split and the loops over ranges of the engine, with the standard library only', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
     const exprs = [
@@ -787,12 +808,15 @@ rows = [
   book.columns('Price service'),
   book.test([['Total', 'Tier']], [[100.0, 'Gold']], [['Price']], [[91.0]], 'Price service'),
   book.test([['Total', 'Tier']], [[100.0, 'Gold']], [['Price']], [[90.0]], 'Price service'),
+  book.assess([['Total', 'Tier']], [['100.0000000000000000000000000000000001', 'Silver']], 'Price service'),
+  book.assess([['Total', 'Tier']], [['1e6001', 'Silver']], 'Price service'),
+  book.test([['Total', 'Tier']], [['100', 'Gold']], [['Price']], [['90']], 'Price service'),
   [book._same({'a': 1, 'b': 2}, {'a': 1}), book._same(1100.2567, 1100.26), book._same('PT36H', 'P1DT12H'), book._same([1, 2], [1]), book._same('12:00:00+00:00', '12:00:00Z'), book._same(1100.2567, 1100.25)],
 ]
 print(book.json_text(rows))`;
     const run = py(join(dir, 'py'), ['-c', program]);
     expect(run.code, run.err).toBe(0);
-    const [note, silver, blank, missing, nul, columns, failed, passed, same] = JSON.parse(run.out);
+    const [note, silver, blank, missing, nul, columns, failed, passed, digits, huge, textPassed, same] = JSON.parse(run.out);
     expect(note[0].slice(0, 2)).toEqual(['decided', '2026-03-01 3']);
     expect(silver[0].slice(0, 2)).toEqual(['decided', 200]);
     expect(blank).toEqual([['', '', '', '']]);
@@ -803,6 +827,11 @@ print(book.json_text(rows))`;
     // the precision of the expected number, a duration in another form)
     expect(failed[0].slice(0, 4)).toEqual(['fail', 'decided', 90, 'Price: expected 91, got 90.']);
     expect(passed[0].slice(0, 4)).toEqual(['pass', 'decided', 90, '']);
+    // a number typed as text in an input cell is read as the engine reads a number in a text: 34 digits, and an error
+    // beyond 1e6000
+    expect(digits[0].slice(0, 2)).toEqual(['decided', 100]);
+    expect(huge[0][0]).toBe('error');
+    expect(textPassed[0].slice(0, 3)).toEqual(['pass', 'decided', 90]);
     expect(same).toEqual([true, true, true, false, true, false]);
   }, 120_000);
 });

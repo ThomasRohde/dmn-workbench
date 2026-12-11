@@ -166,6 +166,7 @@ when an input of its row changes. A new build is calculated when it opens.
 | `#null` | null ("does not apply") |
 | `TRUE`, `FALSE` | true and false |
 | a number | a number |
+| a number typed as text | a number, read as the engine reads a number in a text (34 digits; beyond `1e6000` an error) |
 | `a;b;c` | a list of simple values (the separator is `;`) |
 | `[...]` or `{...}` | a list or a structure, as JSON text |
 | an Excel date, or `2026-12-11` | a date (an Excel date and time for a date and time input) |
