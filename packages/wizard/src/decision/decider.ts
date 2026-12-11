@@ -11,7 +11,7 @@
  */
 import * as engineModule from '@dmn-workbench/engine';
 import type { Decision, DecisionService, DmnModel, Engine, EngineInput, EvaluationResult, InputData, Issue } from '@dmn-workbench/engine';
-import { matchesExpected } from './compare';
+import { feelValueOf, matchesExpected } from './compare';
 import { typeName, typeSchema, type JsonSchema } from './schema';
 import { ruleNotes, shortNumber, whyText } from './why';
 
@@ -33,6 +33,11 @@ export interface DecisionInputInfo {
   type?: string;
   description?: string;
   schema: JsonSchema;
+  /**
+   * A parameter of a decision service that is an input decision (since 1.17.5): the caller gives the value of
+   * that decision. `decide --decision "<name>"` makes it from `inputs`.
+   */
+  fromDecision?: { name: string; inputs: string[] };
 }
 
 export interface DecisionResultInfo {
@@ -109,7 +114,9 @@ export interface CheckOutcome {
   total: number;
   passed: number;
   failed: number;
-  cases: { name: string; pass: boolean; mismatches?: { decision: string; expected: unknown; actual: unknown }[]; problems?: string[] }[];
+  /** The cases with no expected values (since 1.17.5): they neither pass nor fail. */
+  skipped?: number;
+  cases: { name: string; pass: boolean; skipped?: boolean; mismatches?: { decision: string; expected: unknown; actual: unknown }[]; problems?: string[] }[];
 }
 
 export interface Decider {
@@ -123,7 +130,11 @@ export interface Decider {
   /** The inputs as one JSON Schema object, for the `inputs` of `decide`. */
   inputSchema(name: string): JsonSchema | undefined;
   decide(inputs: unknown, options?: DecideOptions): DecisionOutcome;
-  /** Runs test cases: all decisions, then each expected value by decision name. */
+  /**
+   * Runs test cases as `decide` would (since 1.17.5): each expected value of an offered decision comes from
+   * `decide` with that decision, so a case passes only when the script gives that value. A case where `decide`
+   * gives an error fails. Missing inputs are read as null, as in the workbench.
+   */
   check(cases: TestCaseLike[], now?: string): CheckOutcome;
 }
 
@@ -134,6 +145,22 @@ const wrapHint = (key: string, inputs: Record<string, unknown>) =>
 /** A typeRef without the `feel:` prefix of the built-in types. */
 const plain = (typeRef: string) => typeRef.trim().replace(/^feel:/, '');
 const issueText = (i: Issue) => (i.elementName && !i.message.includes(i.elementName) ? `${i.elementName}: ${i.message}` : i.message);
+
+/**
+ * The problems of an evaluation that make its result wrong, so the status is `error` (since 1.17.5): an error of
+ * the engine, and a fault while the model runs, for example a division by zero, a loop through a list that is
+ * null, a value of the wrong type for an operator or a test. A table with no rule for the inputs is a warning.
+ */
+const FAULTS = new Set(['NO_RESULT', 'BAD_OPERAND', 'BAD_COMPARE', 'BAD_ITERATION', 'BAD_ARGUMENT', 'BAD_TEST', 'BAD_RANGE', 'BAD_INDEX', 'BAD_CONDITION', 'TYPE_MISMATCH', 'UNKNOWN_FIELD']);
+const isFault = (i: Issue) => i.severity === 'error' || FAULTS.has(i.code);
+
+/** The paths of the numbers in a JSON value that JSON cannot hold (Infinity): the engine can hold them, JSON not. */
+function infinitePaths(value: unknown, path: string, out: string[], depth = 0): void {
+  if (depth > 20 || out.length > 5) return;
+  if (typeof value === 'number' && !Number.isFinite(value)) out.push(path);
+  else if (Array.isArray(value)) value.forEach((v, i) => infinitePaths(v, `${path}[${i + 1}]`, out, depth + 1));
+  else if (isRecord(value)) for (const [k, v] of Object.entries(value)) infinitePaths(v, `${path}.${k}`, out, depth + 1);
+}
 
 /** The most reason lines of `brief`: the results, then the decisions under a result that is not a table. */
 const MAX_WHY = 16;
@@ -168,7 +195,7 @@ function show(value: unknown, max = 0): string {
 }
 
 /** Reads the model and its imports, and checks them. A model with an error gives `problems` and no decider. */
-export function createDecider(source: DecisionModelSource): { decider?: Decider; problems: string[] } {
+export function createDecider(source: DecisionModelSource): { decider?: Decider; problems: string[]; warnings?: string[] } {
   const parsed = engineModule.parseDmn(source.dmnXml);
   const problems = parsed.issues.filter((i) => i.severity === 'error').map(issueText);
   const model = parsed.model;
@@ -180,8 +207,11 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
   }
   const engine = engineModule.createEngine(model, { imports });
   problems.push(...engine.importIssues.filter((i) => i.severity === 'error').map(issueText));
-  problems.push(...engine.validate().filter((i) => i.severity === 'error').map(issueText));
+  const checked = engine.validate();
+  problems.push(...checked.filter((i) => i.severity === 'error').map(issueText));
   if (problems.length) return { problems: [...new Set(problems)] };
+  // a type that the model does not define: any value passes it, so the caller must know (since 1.17.5)
+  const warnings = [...new Set(checked.filter((i) => i.code === 'UNKNOWN_TYPE').map((i) => `${issueText(i)} A value of this type is not checked: any value passes. Define the type, or use a FEEL type (number, string, boolean, date, ...).`))];
 
   const decisionsOfModel = model.drgElements.filter((e): e is Decision => e.kind === 'decision');
   const services = model.drgElements.filter((e): e is DecisionService => e.kind === 'decisionService');
@@ -192,7 +222,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
   let offered: (Decision | DecisionService)[];
   if (source.decisions?.length) {
     offered = [];
-    for (const name of source.decisions) {
+    for (const name of [...new Set(source.decisions)]) {
       const found = byName(name);
       if (found) offered.push(found);
       else problems.push(`"${name}" is not a decision or a decision service of the model "${model.name}".`);
@@ -270,15 +300,36 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
   /** The parameters of a decision service: its input data, then its input decisions (the order of the standard). */
   const parametersOf = (ds: DecisionService): DecisionInputInfo[] =>
     [...ds.inputData, ...ds.inputDecisions]
-      .map(elementOf)
-      .filter((found): found is NonNullable<typeof found> => !!found)
-      .map(({ el, name, importName }) => {
+      .map((ref) => ({ ref, found: elementOf(ref) }))
+      .filter((x): x is { ref: string; found: NonNullable<ReturnType<typeof elementOf>> } => !!x.found)
+      .map(({ ref, found: { el, name, importName } }) => {
         // a type of an imported model, as the main model names it: `other.tAmount`
         const typeRef = qualifiedType(el.variable.typeRef, importName);
         const type = typeName(engine, typeRef);
         const description = el.description?.trim() || (el.kind === 'decision' ? el.question?.trim() : undefined) || el.label?.trim() || undefined;
-        return { name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, typeRef) };
+        // an input decision: the value of a decision, that the caller gives or makes with that decision first
+        // (only a decision of the main model: `decide --decision` does not make a decision of an imported model)
+        const node = el.kind === 'decision' && !importName ? resolveRef(ref, '') : undefined;
+        const fromDecision = node ? { name, inputs: inputsOf([node]).map((i) => i.name) } : undefined;
+        return { name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, typeRef), ...(fromDecision ? { fromDecision } : {}) };
       });
+  /**
+   * The schema of the result of a decision: its type; for a decision table with no type, the types of its output
+   * columns (since 1.17.5): one column gives its type, more give an object with a field for each column.
+   */
+  const resultSchema = (d: Decision, typeRef: string | undefined, importName: string): JsonSchema => {
+    if (typeRef?.trim() || d.expression?.kind !== 'decisionTable') return typeSchema(engine, typeRef);
+    const outputs = d.expression.outputs;
+    // COLLECT with COUNT gives the number of rules, and SUM a number, whatever the output column holds; MIN and MAX
+    // give a value of the column
+    const aggregation = d.expression.hitPolicy === 'COLLECT' ? String(d.expression.aggregation ?? '').toUpperCase() : '';
+    if (aggregation === 'COUNT' || aggregation === 'SUM') return { type: 'number' };
+    const column = (o: (typeof outputs)[number]) => (o.typeRef?.trim() ? typeSchema(engine, qualifiedType(o.typeRef, importName)) : {});
+    const one: JsonSchema = outputs.length === 1 ? column(outputs[0]) : { type: 'object', properties: Object.fromEntries(outputs.filter((o) => o.name).map((o) => [o.name!, column(o)])) };
+    // a table that gives a list: COLLECT without an aggregation, RULE ORDER, OUTPUT ORDER
+    const multi = ['COLLECT', 'RULE ORDER', 'OUTPUT ORDER'].includes(d.expression.hitPolicy) && !(d.expression.hitPolicy === 'COLLECT' && d.expression.aggregation);
+    return multi ? { type: 'array', items: one } : one;
+  };
   const infoOf = (e: Decision | DecisionService): DecisionInfo => {
     const targets = targetsOf(e);
     const question = e.kind === 'decision' ? e.question?.trim() : undefined;
@@ -296,7 +347,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
           ...(type ? { type } : {}),
           ...(d.question?.trim() ? { question: d.question.trim() } : {}),
           ...(d.allowedAnswers?.trim() ? { allowedAnswers: d.allowedAnswers.trim() } : {}),
-          schema: typeSchema(engine, typeRef),
+          schema: resultSchema(d, typeRef, importNameOf(ns)),
         };
       }),
       inputs: asFunction(e) ? parametersOf(e) : inputsOf(targets).map(inputInfo),
@@ -311,14 +362,22 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       if (offered.length === 1) return offered[0];
       return `Name the decision: ${offered.map((e) => `"${e.name}"`).join(', ')}.`;
     }
-    return byName(name) ?? `"${name}" is not a decision of this model. The decisions: ${offered.map((e) => `"${e.name}"`).join(', ')}.`;
+    const others = otherDecisions.length ? ` Other decisions of the model: ${otherDecisions.map((n) => `"${n}"`).join(', ')}.` : '';
+    return byName(name) ?? `"${name}" is not a decision of this model. The decisions of the skill: ${offered.map((e) => `"${e.name}"`).join(', ')}.${others}`;
   };
+  /** The engine with the clock of `now`: today() is the date at the offset of the text (since 1.17.5). */
   const engineAt = (now: string | undefined): Engine | string => {
     if (now === undefined) return engine;
-    const time = new Date(now);
-    if (Number.isNaN(time.getTime())) return `"now" must be a time as ISO text, for example 2026-12-09T10:00:00Z, not ${JSON.stringify(now)}.`;
-    return engineModule.createEngine(model, { imports, now: time });
+    const clock = engineModule.parseClock(now);
+    if (clock.error !== undefined) return clock.error;
+    return engineModule.createEngine(model, { imports, now: clock.now, nowOffset: clock.nowOffset });
   };
+  /** The names of the decisions, the services and the functions of the model, also of imported models (`rates.Base rate`). */
+  const elementNames = new Set<string>(model.drgElements.filter((e) => e.kind !== 'inputData' && e.kind !== 'knowledgeSource').map((e) => e.name));
+  for (const imp of model.imports) {
+    const m = imports[imp.namespace];
+    if (m && imp.name) for (const e of m.drgElements) if (e.kind !== 'inputData' && e.kind !== 'knowledgeSource') elementNames.add(`${imp.name}.${e.name}`);
+  }
 
   /** The decisions under the targets, from the targets down, each one time, also those of imported models. */
   const closure = (targets: Node[]): Node[] => {
@@ -386,15 +445,55 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     return lines;
   };
 
+  /**
+   * The end of a decision: an error has no `result` and no `why` (since 1.17.5): a result made with a wrong value,
+   * or with a fault while the model ran, can look right and still be wrong. `--explain full` keeps the trace.
+   */
+  /** The FEEL value of each result, by the result object of an outcome: the compare of a test case needs the type. */
+  const feelOf = new WeakMap<object, Record<string, unknown>>();
+  const finish = (out: DecisionOutcome, failed: boolean, problems: string[]): DecisionOutcome => {
+    // a number that JSON cannot hold: the result would show null
+    const huge: string[] = [];
+    for (const [k, v] of Object.entries(out.result ?? {})) infinitePaths(v, k, huge);
+    if (huge.length) problems.push(`The result ${huge.map((h) => `"${h}"`).join(', ')} is a number that is too large for JSON (more than about 1.8e308).`);
+    if (failed || huge.length) {
+      out.status = 'error';
+      delete out.result;
+      delete out.why;
+    }
+    if (problems.length) out.problems = problems;
+    return out;
+  };
+  /** The keys of the input data of a decision service, as the engine names an input in a problem. */
+  const inputKeysOf = (ds: DecisionService) =>
+    new Set(ds.inputData.map((ref) => {
+      const at = ref.lastIndexOf('#');
+      const ns = at < 0 || ref.slice(0, at) === model.namespace ? '' : ref.slice(0, at);
+      const id = at < 0 ? ref : ref.slice(at + 1);
+      return ns ? `${ns}#${id}` : id;
+    }));
+
   /** Decides with a decision service that has input decisions: one call, with the values that the caller gives. */
   const callService = (ds: DecisionService, inputs: Record<string, unknown>, options: DecideOptions, eng: Engine, explain: ExplainLevel): DecisionOutcome => {
     const params = parametersOf(ds);
     const problems: string[] = [];
     const names = new Set(params.map((p) => p.name));
-    for (const key of Object.keys(inputs)) if (!names.has(key)) problems.push(`"${key}" is not a parameter of "${ds.name}": it is not used.${wrapHint(key, inputs)}`);
+    for (const key of Object.keys(inputs)) {
+      if (names.has(key)) continue;
+      // an input of an input decision: the caller makes that decision first
+      const via = params.filter((p) => p.fromDecision?.inputs.includes(key)).map((p) => p.fromDecision!.name);
+      const hint = via.length ? ` It is an input of ${via.map((v) => `"${v}"`).join(' and ')}: make ${via.length > 1 ? 'these decisions' : 'that decision'} first with decide --decision "${via[0]}", and give the result as the value of "${via[0]}".` : wrapHint(key, inputs);
+      problems.push(`"${key}" is not a parameter of "${ds.name}": it is not used.${hint}`);
+    }
+    // the values that are given and wrong (type, allowed values): with the missing ones, so that one answer corrects all
+    const inputKeys = inputKeysOf(ds);
+    const wrong = eng.readInputs(inputs).issues.filter((i) => i.severity === 'error' && i.elementId !== undefined && inputKeys.has(i.elementId)).map(issueText);
     const missing = params.filter((p) => inputs[p.name] === undefined);
     for (const p of params) absentFields(p.schema, inputs[p.name], p.name, missing);
-    if (missing.length && !options.allowMissing) return { decision: ds.name, status: 'needs-input', needs: missing, ...(problems.length ? { problems } : {}) };
+    if (missing.length && !options.allowMissing) {
+      const all = [...problems, ...wrong.filter((t, n) => wrong.indexOf(t) === n)];
+      return { decision: ds.name, status: 'needs-input', needs: missing, ...(all.length ? { problems: all } : {}) };
+    }
     if (missing.length) problems.push(`No value for ${missing.map((m) => `"${m.name}"`).join(', ')}: read as null.`);
     // by position: the engine names a parameter of an imported element without the import name
     const called = eng.invoke(ds.name, params.map((p) => inputs[p.name] ?? null));
@@ -404,12 +503,12 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     // (the engine names each output by the name of the decision in its own model)
     if (targets.length === 1) result[targets[0].name] = called.json ?? null;
     else for (const n of targets) result[n.name] = isRecord(called.json) ? called.json[n.d.name] ?? null : null;
-    for (const issue of called.issues) {
-      const text = issueText(issue);
-      if (!problems.includes(text)) problems.push(text);
-    }
-    const failed = called.issues.some((i) => i.severity === 'error');
-    const out: DecisionOutcome = { decision: ds.name, status: failed ? 'error' : 'decided', result };
+    // the FEEL values next to the JSON, for the compare of a test case
+    const context = called.value && typeof called.value === 'object' && !Array.isArray(called.value) ? (called.value as Record<string, unknown>) : undefined;
+    feelOf.set(result, Object.fromEntries(targets.map((n) => [n.name, targets.length === 1 ? called.value : context?.[n.d.name]])));
+    for (const text of [...wrong, ...called.issues.map(issueText)]) if (!problems.includes(text)) problems.push(text);
+    const failed = wrong.length > 0 || called.issues.some(isFault);
+    const out: DecisionOutcome = { decision: ds.name, status: 'decided', result };
     if (explain !== 'none') {
       out.why = [
         `"${ds.name}" is a decision service with input decisions: it ran as one call, with the values given for ${ds.inputDecisions.map((id) => elementOf(id)?.name ?? id).map((n) => `"${n}"`).join(', ')}. The rules of the decisions inside the service are not reported for such a call.`,
@@ -417,9 +516,152 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       ];
     }
     if (explain === 'full') out.trace = { decisions: [], calls: called.invocations.map((c) => ({ function: c.elementName, ...(c.callerId && byId.get(c.callerId) ? { calledBy: byId.get(c.callerId)!.name } : {}), arguments: c.arguments, result: c.json ?? null })) };
-    if (problems.length) out.problems = problems;
-    return out;
+    return finish(out, failed, problems);
   };
+
+  /** `decide` with an engine that is ready (the clock of `now` is in it). */
+  const decideWith = (eng: Engine, inputs: unknown, options: DecideOptions): DecisionOutcome => {
+    const target = find(options.decision);
+    const name = typeof target === 'string' ? options.decision ?? '' : target.name;
+    if (typeof target === 'string') return { decision: name, status: 'error', problems: [target] };
+    if (!isRecord(inputs)) return { decision: name, status: 'error', problems: ['The inputs must be a JSON object with a value for each input, by input name.'] };
+    const explain = options.explain ?? 'brief';
+    if (!['none', 'brief', 'full'].includes(explain)) return { decision: name, status: 'error', problems: [`"explain" must be none, brief or full, not ${JSON.stringify(explain)}.`] };
+    const targets = targetsOf(target);
+    if (asFunction(target)) return callService(target, inputs, options, eng, explain);
+    const ids = targets.map((n) => n.key);
+    const known = inputsOf(targets);
+    const problems: string[] = [];
+    const knownNames = new Set(known.map((i) => i.name));
+    for (const key of Object.keys(inputs)) {
+      if (knownNames.has(key)) continue;
+      // an input of the model that this decision does not read (the engine reports a name that the model does not have)
+      if (modelInputs.has(key)) problems.push(`"${key}" is an input of the model, but "${name}" does not use it.`);
+      // the name of a decision: the model makes its value, the engine does not read a value for it (since 1.17.5)
+      else if (elementNames.has(key)) problems.push(`"${key}" is a decision of the model, not an input: the model makes its value, so the value given for it is not used.`);
+    }
+    const missing = new Set(eng.missingInputs(inputs, ids));
+    // the values as the engine reads them: an input can come by id, by namespace or nested under an import name
+    const read = eng.readInputs(inputs);
+    // a name that no input reads: the engine says so when it decides; with missing inputs it does not decide
+    const unknown = read.unknown.map((key) => `The input value "${key}" is not used: the model has no input data element with this name.${wrapHint(key, inputs)}`);
+    const absent: DecisionInputInfo[] = [];
+    for (const i of known) if (!missing.has(i.name)) absentFields(inputInfo(i).schema, read.values[i.name], i.name, absent);
+    // the problems of the given values (wrong type, a value that is not allowed, a field with a typing fault)
+    const inputIds = new Set(known.map((i) => i.id));
+    const wrongAll = read.issues.filter((i) => i.elementId !== undefined && inputIds.has(i.elementId)).map(issueText);
+    const wrong = wrongAll.filter((t, n) => wrongAll.indexOf(t) === n);
+    if ((missing.size || absent.length) && !options.allowMissing) {
+      // correct them with the missing ones
+      const all = [...problems, ...unknown, ...wrong];
+      return { decision: name, status: 'needs-input', needs: [...known.filter((i) => missing.has(i.name)).map(inputInfo), ...absent], ...(all.length ? { problems: all } : {}) };
+    }
+    // a value of the wrong type or not allowed: no decision, as the engine would read it as null (since 1.17.5)
+    const refused = read.issues.filter((i) => i.severity === 'error').map(issueText);
+    if (refused.length) {
+      const all = [...problems, ...unknown, ...refused.filter((t, n) => refused.indexOf(t) === n)];
+      return { decision: name, status: 'error', problems: all };
+    }
+    const empty = [...missing, ...absent.map((a) => a.name)];
+    if (empty.length) problems.push(`No value for ${empty.map((m) => `"${m}"`).join(', ')}: read as null.`);
+    const evaluation = eng.evaluate(inputs, ids);
+    const result: Record<string, unknown> = {};
+    for (const n of targets) result[n.name] = evaluation.decisions[n.key]?.json ?? null;
+    feelOf.set(result, Object.fromEntries(targets.map((n) => [n.name, evaluation.decisions[n.key]?.value])));
+    for (const issue of evaluation.issues) {
+      const text = issueText(issue);
+      if (!problems.includes(text)) problems.push(text);
+    }
+    const failed = evaluation.issues.some(isFault);
+    const out: DecisionOutcome = { decision: name, status: 'decided', result };
+    if (explain === 'brief') out.why = briefWhy(targets, evaluation);
+    if (explain === 'full') {
+      out.why = briefWhy(targets, evaluation);
+      out.trace = {
+        decisions: closure(targets).map((d) => stepOf(d, evaluation)).filter((s): s is TraceStep => !!s).reverse(),
+        calls: evaluation.invocations.map((c) => ({ function: c.elementName, ...(c.callerId && byId.get(c.callerId) ? { calledBy: byId.get(c.callerId)!.name } : {}), arguments: c.arguments, result: c.json ?? null })),
+      };
+    }
+    return finish(out, failed, problems);
+  };
+
+  /**
+   * One test case as `decide` runs it. Each expected value of a result of an offered decision comes from `decide`
+   * with that decision; a decision service with input decisions gets the values of those decisions as an agent
+   * makes them (`decide --decision` with the inputs of the case), unless the case gives them. Another decision of
+   * the model comes from `decide` with its own name; a decision of an imported model from the whole model.
+   */
+  const checkCase = (eng: Engine, c: TestCaseLike): CheckOutcome['cases'][number] => {
+    const expect = isRecord(c.expect) ? c.expect : {};
+    const inputs = isRecord(c.inputs) ? c.inputs : {};
+    const keys = Object.keys(expect);
+    if (!keys.length) return { name: c.name, pass: true, skipped: true };
+    const mismatches: { decision: string; expected: unknown; actual: unknown }[] = [];
+    const problems: string[] = [];
+    const compare = (key: string, actual: unknown, feel: unknown) => {
+      if (!matchesExpected(expect[key], actual, feel)) mismatches.push({ decision: key, expected: expect[key], actual });
+    };
+    // a value that no input reads, or a field with a typing fault: the case does not test what it says
+    const read = eng.readInputs(inputs);
+    for (const key of read.unknown) if (!elementNames.has(key)) problems.push(`The input value "${key}" is not used: the model has no input data element with this name.`);
+    for (const i of read.issues) if (i.code === 'INPUT_FIELD') problems.push(issueText(i));
+    // the keys by the decision that `decide` makes for them
+    const groups = new Map<string, string[]>();
+    const rest: string[] = [];
+    for (const key of keys) {
+      const by = decisions.find((d) => d.results.some((r) => r.name === key))?.name ?? (byName(key) ? key : undefined);
+      if (by === undefined) rest.push(key);
+      else groups.set(by, [...(groups.get(by) ?? []), key]);
+    }
+    const opts: DecideOptions = { explain: 'none', allowMissing: true };
+    /** A decision with no result: the case fails with its problems, as an agent would get no result. */
+    const failWith = (decision: string, out: DecisionOutcome, wanted: string[]) => {
+      problems.push(...(out.problems ?? []).map((p) => `${decision}: ${p}`));
+      if (!out.problems?.length) problems.push(`${decision}: decide gives the status "${out.status}".`);
+      for (const k of wanted) mismatches.push({ decision: k, expected: expect[k], actual: `no result (${decision}: ${out.status})` });
+    };
+    groups: for (const [decision, wanted] of groups) {
+      const target = byName(decision);
+      let given = inputs;
+      if (target && asFunction(target)) {
+        given = { ...inputs };
+        for (const p of parametersOf(target)) {
+          if (given[p.name] !== undefined || !p.fromDecision) continue;
+          const made = decideWith(eng, inputs, { ...opts, decision: p.fromDecision.name });
+          // an input decision with an error: the service must not run with that value missing (read as null)
+          if (made.status !== 'decided' || !made.result) {
+            failWith(p.fromDecision.name, made, wanted);
+            continue groups;
+          }
+          given[p.name] = made.result[p.fromDecision.name] ?? null;
+          for (const k of p.fromDecision.inputs) if (!params(target).has(k)) delete given[k];
+        }
+      }
+      const out = decideWith(eng, given, { ...opts, decision });
+      if (out.status !== 'decided') {
+        failWith(decision, out, wanted);
+        continue;
+      }
+      const feel = out.result ? feelOf.get(out.result) : undefined;
+      const names = Object.keys(out.result ?? {});
+      for (const k of wanted) {
+        // the name of a decision service is not one of its results: the case must name an output decision
+        if (!names.includes(k)) mismatches.push({ decision: k, expected: expect[k], actual: `not a result of "${decision}": its results are ${names.map((n) => `"${n}"`).join(', ')}` });
+        else compare(k, out.result![k], feel?.[k]);
+      }
+    }
+    if (rest.length) {
+      const evaluation = eng.evaluate(inputs);
+      for (const key of rest) {
+        if (!(key in evaluation.values)) mismatches.push({ decision: key, expected: expect[key], actual: 'no such decision' });
+        else compare(key, evaluation.values[key], feelValueOf(evaluation, key));
+      }
+      if (mismatches.length) problems.push(...evaluation.issues.filter((i) => i.severity === 'error').map(issueText));
+    }
+    const pass = mismatches.length === 0 && problems.length === 0;
+    return { name: c.name, pass, ...(mismatches.length ? { mismatches } : {}), ...(!pass && problems.length ? { problems: [...new Set(problems)] } : {}) };
+  };
+  const params = (ds: DecisionService) => new Set(parametersOf(ds).map((p) => p.name));
 
   const decider: Decider = {
     model,
@@ -441,76 +683,22 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       };
     },
     decide: (inputs, options = {}) => {
-      const target = find(options.decision);
-      const name = typeof target === 'string' ? options.decision ?? '' : target.name;
-      if (typeof target === 'string') return { decision: name, status: 'error', problems: [target] };
-      if (!isRecord(inputs)) return { decision: name, status: 'error', problems: ['The inputs must be a JSON object with a value for each input, by input name.'] };
-      const explain = options.explain ?? 'brief';
-      if (!['none', 'brief', 'full'].includes(explain)) return { decision: name, status: 'error', problems: [`"explain" must be none, brief or full, not ${JSON.stringify(explain)}.`] };
       const eng = engineAt(options.now);
-      if (typeof eng === 'string') return { decision: name, status: 'error', problems: [eng] };
-      const targets = targetsOf(target);
-      if (asFunction(target)) return callService(target, inputs, options, eng, explain);
-      const ids = targets.map((n) => n.key);
-      const known = inputsOf(targets);
-      const problems: string[] = [];
-      // an input of the model that this decision does not read (the engine reports a name that the model does not have)
-      const knownNames = new Set(known.map((i) => i.name));
-      for (const key of Object.keys(inputs)) {
-        if (!knownNames.has(key) && modelInputs.has(key)) problems.push(`"${key}" is an input of the model, but "${name}" does not use it.`);
-      }
-      const missing = new Set(eng.missingInputs(inputs, ids));
-      // the values as the engine reads them: an input can come by id, by namespace or nested under an import name
-      const read = eng.readInputs(inputs);
-      // a name that no input reads: the engine says so when it decides; with missing inputs it does not decide
-      const unknown = read.unknown.map((key) => `The input value "${key}" is not used: the model has no input data element with this name.${wrapHint(key, inputs)}`);
-      const absent: DecisionInputInfo[] = [];
-      for (const i of known) if (!missing.has(i.name)) absentFields(inputInfo(i).schema, read.values[i.name], i.name, absent);
-      if ((missing.size || absent.length) && !options.allowMissing) {
-        // the problems of the given values (wrong type, a field with a typing fault): correct them with the missing ones
-        const inputIds = new Set(known.map((i) => i.id));
-        const wrong = read.issues.filter((i) => i.elementId !== undefined && inputIds.has(i.elementId)).map(issueText);
-        const all = [...problems, ...unknown, ...wrong.filter((t, n) => wrong.indexOf(t) === n)];
-        return { decision: name, status: 'needs-input', needs: [...known.filter((i) => missing.has(i.name)).map(inputInfo), ...absent], ...(all.length ? { problems: all } : {}) };
-      }
-      const empty = [...missing, ...absent.map((a) => a.name)];
-      if (empty.length) problems.push(`No value for ${empty.map((m) => `"${m}"`).join(', ')}: read as null.`);
-      const evaluation = eng.evaluate(inputs, ids);
-      const result: Record<string, unknown> = {};
-      for (const n of targets) result[n.name] = evaluation.decisions[n.key]?.json ?? null;
-      for (const issue of evaluation.issues) {
-        const text = issueText(issue);
-        if (!problems.includes(text)) problems.push(text);
-      }
-      const failed = evaluation.issues.some((i) => i.severity === 'error');
-      const out: DecisionOutcome = { decision: name, status: failed ? 'error' : 'decided', result };
-      if (explain === 'brief') out.why = briefWhy(targets, evaluation);
-      if (explain === 'full') {
-        out.why = briefWhy(targets, evaluation);
-        out.trace = {
-          decisions: closure(targets).map((d) => stepOf(d, evaluation)).filter((s): s is TraceStep => !!s).reverse(),
-          calls: evaluation.invocations.map((c) => ({ function: c.elementName, ...(c.callerId && byId.get(c.callerId) ? { calledBy: byId.get(c.callerId)!.name } : {}), arguments: c.arguments, result: c.json ?? null })),
-        };
-      }
-      if (problems.length) out.problems = problems;
-      return out;
+      if (typeof eng === 'string') return { decision: options.decision ?? '', status: 'error', problems: [eng] };
+      return decideWith(eng, inputs, options);
     },
     check: (cases, now) => {
       const eng = engineAt(now);
-      const out: CheckOutcome = { total: cases.length, passed: 0, failed: 0, cases: [] };
+      const out: CheckOutcome = { total: cases.length, passed: 0, failed: 0, skipped: 0, cases: [] };
       for (const c of cases) {
-        if (typeof eng === 'string') { out.failed++; out.cases.push({ name: c.name, pass: false, problems: [eng] }); continue; }
-        const evaluation = eng.evaluate(c.inputs ?? {});
-        const mismatches = Object.entries(c.expect ?? {})
-          .filter(([decision, expected]) => !(decision in evaluation.values) || !matchesExpected(expected, evaluation.values[decision]))
-          .map(([decision, expected]) => ({ decision, expected, actual: decision in evaluation.values ? evaluation.values[decision] : 'no such decision' }));
-        const errors = evaluation.issues.filter((i) => i.severity === 'error').map(issueText);
-        const pass = mismatches.length === 0;
-        if (pass) out.passed++; else out.failed++;
-        out.cases.push({ name: c.name, pass, ...(mismatches.length ? { mismatches } : {}), ...(!pass && errors.length ? { problems: errors } : {}) });
+        const one = typeof eng === 'string' ? { name: c.name, pass: false, problems: [eng] } : checkCase(eng, c);
+        if (one.skipped) out.skipped!++;
+        else if (one.pass) out.passed++;
+        else out.failed++;
+        out.cases.push(one);
       }
       return out;
     },
   };
-  return { decider, problems: [] };
+  return { decider, problems: [], ...(warnings.length ? { warnings } : {}) };
 }

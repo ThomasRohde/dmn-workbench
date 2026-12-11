@@ -42,7 +42,7 @@ cases:
 |---|---|---|
 | `model` | Text | The file name of the model. On save, the workbench sets it to the file name of the open model. |
 | `cases` | List | The test cases. |
-| `now` | Text | Since 1.17.1. The time for `now()` and `today()` in every case, as ISO text, for example `2025-06-15T12:00:00Z`. The workbench, `dmn-wizard test`, the APM build and `decide.mjs check` all use it. Without it, a case runs with the time of the run. |
+| `now` | Text | Since 1.17.1. The time for `now()` and `today()` in every case, as ISO text with a time zone offset, for example `2025-06-15T12:00:00Z` or `2025-06-15T12:00:00+02:00`. `now()` has that offset and `today()` is the date at it (since 1.17.5). A date alone is 00:00 UTC. The workbench, `dmn-wizard test`, the APM build and `decide.mjs check` all use it. Without it, a case runs with the time of the run. |
 
 Other top-level keys are kept. The workbench does not use them, and it writes them back on save.
 
@@ -73,6 +73,7 @@ Other keys of a case are kept. The workbench does not use them, and it writes th
 - Only the decisions in the map are checked. Other decisions are not checked.
 - A name that is not a decision of the result makes the check fail.
 - A case with an empty `expect` has no pass or fail. The workbench shows it as a case with no expectation.
+  `dmn-wizard test`, the APM build and `decide.mjs check` count it as skipped.
 
 ## How a case runs
 
@@ -80,6 +81,11 @@ Other keys of a case are kept. The workbench does not use them, and it writes th
 2. For each name in `expect`, the workbench compares the expected value with the plain JSON result of that decision.
 3. The case passes when each check passes.
 4. When the engine cannot evaluate the case, the case fails and shows the error.
+
+`dmn-wizard test`, the APM build and `decide.mjs check` run a case as an agent runs `decide.mjs decide`: each
+decision by itself, with the inputs of the case (since 1.17.5). For most models the result is the same. A case
+also fails there when an input value is not an input of the model, or a field is not a field of its type
+([apm-package.md](apm-package.md#the-check-of-the-test-cases)).
 
 ## How values are compared
 
@@ -122,6 +128,9 @@ Keys that are only in the result are not checked. Thus you can expect a part of 
 ### Other values
 
 Text, `true` and `false` must be equal to the result. Text is compared with upper and lower case: `Approved` is not `approved`.
+Since 1.17.5 a result that is a duration is compared by its value: `PT90M` is `PT1H30M`, and `P12M` is `P1Y`. A
+result that is a time or a date and time with `+00:00` or `-00:00` is the same as with `Z`. A result that is text
+must be equal, also when it looks like a duration: the text `"P1Y"` is not `P12M`.
 An expected `null` passes when the result is `null`, and also when the result has no value for that key.
 
 ## Errors in the file
@@ -134,7 +143,7 @@ The workbench reports these errors when it opens the file:
 | The file is not a map. | "The test file must start with "cases:"." |
 | `cases` is not a list. | "The test file is not in the right form: "cases:" must be a list, and each case starts with "- name:"." |
 | A case is not a map. | "The test file is not in the right form: case N must have a name, inputs and expected values." |
-| `now` is not a time. | "The test file is not in the right form: "now" must be a time as ISO text, ..." (`dmn-wizard` only; the workbench then uses the time of the run) |
+| `now` is not a time, or has no time zone offset. | "The test file is not in the right form: "now" must be a date and time as ISO text with a time zone offset, ..." (`dmn-wizard` only; the workbench then uses the time of the run) |
 
 An empty file is a file with no cases. It is not an error.
 

@@ -4,7 +4,7 @@
  */
 import * as engine from './engine';
 import type { DmnModel } from './engine';
-import { matchesExpected } from './tests-file';
+import { feelValueOf, matchesExpected } from './tests-file';
 import { missingInputWarnings } from './input-check';
 
 /** The most rows in one call. A larger data set goes in several calls. */
@@ -69,7 +69,7 @@ export function evaluateBatch(model: DmnModel, input: Record<string, unknown>) {
   }
 
   // The same inputs are evaluated one time. Each row still gets its own result.
-  const seen = new Map<string, { values?: Record<string, unknown>; problems?: string[]; errors?: string[]; error?: string }>();
+  const seen = new Map<string, { values?: Record<string, unknown>; feel?: (name: string) => unknown; problems?: string[]; errors?: string[]; error?: string }>();
   const run = (inputs: Record<string, unknown>, targets: string[] | undefined) => {
     // The order of the keys stays in the key: FEEL can see it (get entries), so another order can be another result.
     const key = JSON.stringify([inputs, targets ?? null]);
@@ -82,7 +82,7 @@ export function evaluateBatch(model: DmnModel, input: Record<string, unknown>) {
         const errors = issues.filter(i => i.severity === 'error').map(i => i.message);
         // An input with no value reads as null, and the engine says nothing. A row can then match for a wrong reason.
         const problems = [...issues.map(i => i.message), ...missingInputWarnings(runner as never, inputs, targets)];
-        r = { values: evaluation.values, problems: problems.length ? problems : undefined, errors: errors.length ? errors : undefined };
+        r = { values: evaluation.values, feel: (name: string) => feelValueOf(evaluation, name), problems: problems.length ? problems : undefined, errors: errors.length ? errors : undefined };
       } catch (e) {
         r = { error: String((e as Error).message ?? e) };
       }
@@ -105,7 +105,7 @@ export function evaluateBatch(model: DmnModel, input: Record<string, unknown>) {
       continue;
     }
     const values = r.values;
-    const mismatched = expected.filter(name => !(name in values) || !matchesExpected(expect[name], values[name]))
+    const mismatched = expected.filter(name => !(name in values) || !matchesExpected(expect[name], values[name], r.feel?.(name)))
       .map(name => ({ decision: name, expected: expect[name], actual: name in values ? values[name] : undefined, ...(name in values ? {} : { note: 'The model has no decision with this name.' }) }));
     // The engine reports a wrong input value or a decision that cannot be evaluated as a problem with the severity
     // "error". Such a row is an error, whatever was expected: an expected null must not make it a match.

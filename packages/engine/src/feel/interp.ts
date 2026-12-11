@@ -57,7 +57,14 @@ export class Runtime {
   /** Checks a value against a named type from the model (item definition). */
   resolveType?: (name: string) => ((v: FeelValue) => boolean) | undefined;
 
-  constructor(public now: () => Date = () => new Date()) {}
+  /**
+   * `now`: the time for now() and today(). `nowOffset`: their time zone offset in seconds east of UTC; without it,
+   * now() is in UTC and today() is the date in the time zone of the computer.
+   */
+  constructor(
+    public now: () => Date = () => new Date(),
+    public nowOffset?: number,
+  ) {}
 
   /** Reads a range from text, for the function range(). Only fixed values are allowed. */
   parseRange(text: string): FeelValue {

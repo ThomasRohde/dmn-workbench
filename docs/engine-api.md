@@ -204,6 +204,7 @@ Makes an engine for one model.
 | Option | What it does |
 |---|---|
 | `now` | A fixed `Date` for the FEEL functions `now()` and `today()`. Tests then give the same result each time. |
+| `nowOffset` | Since 1.17.5. With `now`: the time zone offset of the clock, in seconds east of UTC (`3600` for `+01:00`). `now()` then has this offset, and `today()` is the date at this offset. Without it, `now()` is in UTC and `today()` is the date in the time zone of the computer. `parseClock(text)` reads ISO text such as `2026-12-09T10:00:00+01:00` into `{ now, nowOffset }`, or gives `{ error }` (also for a time with no offset). |
 | `imports` | The imported models: a map by namespace, or a function that returns the model for an import. |
 
 The engine has these members:

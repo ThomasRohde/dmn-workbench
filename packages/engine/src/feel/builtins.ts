@@ -832,13 +832,19 @@ const B: Record<string, Builtin> = {
   // ---- date and time
   now: {
     params: [[]],
-    fn: (_a, rt) => dateTimeFromLocalSeconds(Math.floor(rt.now().getTime() / 1000), 0, null),
+    fn: (_a, rt) => {
+      const offset = rt.nowOffset ?? 0;
+      return dateTimeFromLocalSeconds(Math.floor(rt.now().getTime() / 1000) + offset, offset, null);
+    },
   },
   today: {
     params: [[]],
     fn: (_a, rt) => {
       const d = rt.now();
-      return new FeelDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+      if (rt.nowOffset === undefined) return new FeelDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+      // the date at the offset of the clock, never the date in the time zone of the computer
+      const at = new Date(d.getTime() + rt.nowOffset * 1000);
+      return new FeelDate(at.getUTCFullYear(), at.getUTCMonth() + 1, at.getUTCDate());
     },
   },
   'day of week': { params: [['date']], fn: typed('day of week', ['date'], (a) => DAYS[weekday(a[0] as FeelDate) - 1]) },

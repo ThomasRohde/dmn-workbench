@@ -324,4 +324,4 @@ function keepSpacing(source: string | Map<string, string>, text: string): string
 }
 
 /** Is the actual value what the test expects? The rule is shared with the decision script of an APM package. */
-export { matchesExpected } from '@dmn-workbench/wizard/decision/compare';
+export { matchesExpected, feelValueOf } from '@dmn-workbench/wizard/decision/compare';

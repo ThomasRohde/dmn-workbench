@@ -5,14 +5,14 @@
   },
   "metadata": {
     "description": "DMN Workbench for Claude: skills for DMN decision models, FEEL, test cases and wizards.",
-    "version": "1.17.4"
+    "version": "1.17.5"
   },
   "plugins": [
     {
       "name": "dmn-workbench",
       "source": "./claude-plugin",
       "description": "Skills that tell Claude how to drive DMN Workbench, build a DMN model from a policy text with a source on each rule, write FEEL, write test cases and write the wizard sidecar. The workbench itself comes with the DMN Workbench extension for the Claude desktop app.",
-      "version": "1.17.4",
+      "version": "1.17.5",
       "author": {
         "name": "Thomas Klok Rohde"
       },

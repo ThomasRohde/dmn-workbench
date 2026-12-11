@@ -131,7 +131,7 @@ function prepare(context: Record<string, unknown> | undefined, extraNames?: Iter
 
 function runtime(options?: EvaluateOptions): Runtime {
   const now = options?.now;
-  return new Runtime(now ? () => now : undefined);
+  return new Runtime(now ? () => now : undefined, now ? options?.nowOffset : undefined);
 }
 
 /**

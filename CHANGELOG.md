@@ -6,6 +6,85 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.17.5] - 2026-12-11
+
+### Fixed
+
+These came from a last round of black box tests of the APM package: 17 models (the three examples, seven policy
+trials, the sample models and a new model with a decision service) built from the npm package, 1,255 expected
+values compared, 5,900 cases with a field left out, null, of a wrong type or unknown (no fault), the same output
+on each run, records, Node.js 18, 20 and 22, paths with spaces, APM CLI 0.40.0 install, update and audit of all 17
+packages, and two agents (Sonnet and Haiku) with `SKILL.md` alone.
+
+- **An input decision of a decision service.** For "Price service" (inputs "Customer" and "Total", where "Total"
+  is a decision), an agent with the amount and the rate gave the amount as "Total" and got a wrong price. Now the
+  input has `fromDecision` (the decision and its inputs) in `describe` and in `needs`, `SKILL.md` says to make
+  that decision first with `--decision "Total"`, `problems` says the same when a case gives "Amount" and "Rate"
+  to the service, and `describe` makes an example from a test case.
+- **A new `--name` left the old skill.** A build into an existing package with another `--name` kept the skill of
+  the old name, so the package had two skills for the same decisions. Now the build removes the skill of the same
+  model (with a warning) and writes the new name into `apm.yml`.
+- **The `README.md` of the package gives the right command.** The command to build again wrote the package next
+  to the model, not into the folder, and left out the options of the build (for example `--no-tests`, so the
+  build failed). It now has `--out .` and those options, `--decision` in the example for a skill with more than one
+  decision, and "the decision" for one.
+- **`SKILL.md`: `null` only for a value that does not apply.** An agent gave `null` for values that the user had
+  not given yet, and the script decided with them (exit code 0). `SKILL.md` and the help of the script now say to
+  leave out a value that is not known, so that the script answers `needs-input`, and to give `null` only for a
+  value that does not apply.
+- **`SKILL.md`:** no `example.inputs` when the package has no test cases; "Inputs: none." for a decision with no
+  inputs (was "Inputs: ."); `problems` of a decided case are warnings to tell the user; it says if the model reads
+  the clock (`now()`, `today()`), so the agent knows when `--now` matters.
+- **The command line of `decide.mjs`.** An option given two times (`--decision a --decision b`) is refused (it
+  used the last one); a folder in place of the inputs file gave a stack trace; `5` or `null` as inputs said "not
+  JSON text"; no command printed the help on standard output. All are now exit code 2 with a clear message on
+  standard error.
+
+A second part of the round ran on Windows with the package 1.17.4 from npm (Windows PowerShell, APM CLI 0.40.0).
+It found no wrong decision for right inputs, and these faults:
+
+- **`--now` and `today()`.** `--now 2026-12-09T23:30:00+01:00` gave `today()` the date in the time zone of the
+  computer, so the same call gave another date on another computer. Now `now()` has the offset of `--now`, and
+  `today()` is the date at that offset, in `decide.mjs`, `dmn-wizard test`, the build gate and the workbench. A
+  time with no offset is refused (exit code 2): it is another instant on each computer. A date alone is 00:00 UTC.
+  The engine has the option `nowOffset` for this ([engine-api.md](docs/engine-api.md)).
+- **An error has no result.** A case with a value of a wrong type and no missing input ran the model with null and
+  gave a result with `status: "error"`; an agent could still use it. A fault while the model ran (no rule matched,
+  a wrong operand, a result of a wrong type) gave `decided`. Now all of these are `error` with no `result` and no
+  `why`, and the model does not run with a wrong value. A result too large for JSON is an error too.
+- **The test cases run as `decide` runs them.** `decide.mjs check`, `dmn-wizard test` and the build gate evaluated
+  the whole model at once, so a case could pass while `decide` gave another result (for example a decision service
+  with input decisions). Now each expected value comes from `decide` of its decision. A case fails when an input
+  value is not an input of the model or a field is not a field of its type. A case with an empty `expect` is
+  skipped (counted as `skipped`, `<skipped>` in JUnit), not passed.
+- **A value for a decision.** A key with the name of a decision (for example `"Total": 120`) was not used, with
+  no word. Now `problems` says that the model makes that value.
+- **The build.** It removed a file of your own in the skill folder with no word; now it stops and writes nothing
+  (keep your files outside the skill folder). It also stops before it writes when a file cannot be written (a
+  read-only file), when `--out` is a file, and when the `apm.yml` that is there is not a map or has a version that
+  is not a version; an empty `apm.yml` counts as none. A model in UTF-16 is read. Letters such as æ, ø and ß give
+  ae, o and ss in the name. A new `--name` removes the old skill only for the same model and the same decisions.
+  A type that the model names and does not define gives a warning: the script does not check its values.
+- **Types and schemas.** The types `integer`, `long` and `double` of Camunda models are numbers (they were not
+  checked). A list type with a constraint checks the whole list. A number larger than about 1.8e308 is an error,
+  not `null`. The JSON Schema of `describe` has patterns for times, dates and times and durations, `required` for
+  the fields of a structure, and the types of the output columns of a table with no type.
+- **Compare of test values.** A result that is a duration is compared by its value (`PT90M` is `PT1H30M`), and
+  `+00:00` is `Z` for a time; a text result must still be equal. In the workbench, a `now:` with an offset or a date
+  alone gives `today()` the same date as `dmn-wizard test`, on each computer.
+- **The command lines.** `decide.mjs` gives exit code 2 for a decision name that the model does not have and for
+  no `--decision` when the skill offers more than one, takes `--now=<time>` and the like, gives one line and the
+  command for the help (not the whole help) for a wrong command line, has no stack trace for inputs nested very
+  deep or a closed pipe, and normalizes all line ends of the model files for the hash check. `dmn-wizard` takes
+  `--out=<file>`, `--` and values that start with `-`, gives exit code 2 for a wrong `--name`, version, `--now`,
+  `--decision` or `--out` and for a missing test file, and one line, not a stack trace, for a program fault.
+- **Texts.** `SKILL.md` says what to do with an error ("Do not make a result yourself"), that a note about an unused
+  input is not a fault, that Windows PowerShell 5.1 needs a file for the inputs, and where a record goes (outside
+  the skill folder, a folder that exists; also `needs-input` and `error`). The package `README.md` says how to
+  install from a local path, update and uninstall (`apm compile --clean`). `why` keeps small numbers (`0.00004`).
+  The guide [apm-package.md](docs/apm-package.md) has the JSON form of each FEEL type, the rules of `error`, of
+  the check of test cases and of the clock.
+
 ## [1.17.4] - 2026-12-09
 
 ### Added

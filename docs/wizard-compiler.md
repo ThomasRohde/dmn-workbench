@@ -54,13 +54,17 @@ From the folder of the extension, the same command is `node <folder>/wizard/cli.
 | `--overrides <file or JSON>` | Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts with `{`. | |
 | `--json` | Print the result as JSON. | |
 
+An option with a value can also be written as `--out=<file>`. After `--`, each word is an input, also a word that
+starts with `-`. A value can start with `-` (for example `--description "-"`), unless it is an option of the
+command (since 1.17.5).
+
 The exit code:
 
 | Code | Meaning |
 |---|---|
 | `0` | It worked. Warnings do not change the code. |
-| `1` | The model or the sidecar has an error, or (for `--target apm` and `test`) a test case fails. Nothing was written. |
-| `2` | The command line is wrong, or a file does not exist. |
+| `1` | The model or the sidecar has an error, or (for `--target apm` and `test`) a test case fails. Nothing was written. Also a program fault: one line "dmn-wizard stopped: …" (since 1.17.5; with `--json`, a JSON value with `ok: false`). |
+| `2` | The command line is wrong, or a file does not exist. Since 1.17.5 also: an option that takes no value given one (`--no-tests=yes`), `--out` that is a folder where a file is needed (or a file where `--target apm` needs a folder), a wrong `--name`, `--package-version` or `--now`, a `--decision` that the model does not have, and for `test` a missing test file or `--json` together with `--reporter`. |
 
 Without `--json`, the problems go to the error output, one on each line:
 `file:line:column  error  path: message`. With `--json`, the output is one JSON value:

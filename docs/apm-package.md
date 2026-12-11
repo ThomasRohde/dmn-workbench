@@ -34,11 +34,20 @@ decisions that its tests say are wrong.
 | `--decision <name>` | A decision or a decision service that the skill offers. Give it again for more. | The decision services of the model; a model without one offers its top decisions (the decisions that no other decision needs) |
 | `--tests <file>` | The test cases. All must pass. | `<name>.tests.yaml` next to the model, when it exists |
 | `--no-tests` | No test cases in the package. | |
-| `--now <time>` | Since 1.17.1. The time for `now()` and `today()` in the test cases, as ISO text. The package keeps it, so `decide.mjs check` runs the cases with the same time. Decisions do not use it. | `now` of the test file ([tests-file.md](tests-file.md)), else the time of the build (not kept: see below) |
-| `--json` | Print the result as JSON: `ok`, `target`, `problems`, `outDir`, `name`, `packageVersion`, `decisions`, `files`, `tests`. | |
+| `--now <time>` | Since 1.17.1. The time for `now()` and `today()` in the test cases, as ISO text with a time zone offset (`2026-12-09T10:00:00Z`, `2026-12-09T10:00:00+01:00`; a date alone is 00:00 UTC). The package keeps it, so `decide.mjs check` runs the cases with the same time. Decisions do not use it. | `now` of the test file ([tests-file.md](tests-file.md)), else the time of the build (not kept: see below) |
+| `--json` | Print the result as JSON: `ok`, `target`, `problems`, `outDir`, `name`, `packageVersion`, `decisions`, `files`, `tests` (`total`, `passed`, `failed`, `skipped`). | |
 
 The input can also be a sidecar (`<name>.wizard.yaml`): the package then uses the model that the sidecar names.
-The package has no wizard. The models that the model imports go into the package too.
+The package has no wizard. The models that the model imports go into the package too. A model file can be UTF-8
+or UTF-16 with a byte order mark (since 1.17.5).
+
+The name that the build makes from the file name has small letters, digits and hyphens only. Since 1.17.5 a
+letter such as æ, ø, é or ß becomes ae, o, e or ss (`Ærø-lån.dmn` gives `aero-lan`). When no letter is left, the
+name is `decision`, with a warning: give `--name`.
+
+The test cases run as `decide.mjs` runs them (since 1.17.5): see [The check of the test cases](#the-check-of-the-test-cases).
+A case with an empty `expect` is skipped (a warning). A type that the model names and does not define (for
+example `tPlace` with no item definition) gives a warning: the script does not check a value of such a type.
 
 The function is `buildDecisionPackage` of the npm package `dmn-wizard`, with the same choices
 ([wizard-compiler.md](wizard-compiler.md)).
@@ -59,8 +68,20 @@ README.md                                      for people
 ```
 
 The build owns the skill folder and the instructions file: it removes them and writes them again. It keeps
-`apm.yml` (it changes only the version or the description, when you give them) and a `README.md` that it did not
-write. The same model and the same options give the same bytes, so the hashes in `apm.lock.yaml` change only when
+`apm.yml` (it changes only the name, the version or the description, when you give them) and a `README.md` that it
+did not write. Since 1.17.5 a build with another `--name` removes the skill of the same model and the same
+decisions under its old name (with a warning), so that the package does not have two skills for the same
+decisions; a skill of another model, or of other decisions of the same model, stays.
+
+Since 1.17.5 the build stops, and writes nothing, when:
+
+- the skill folder has a file that the build did not write (for example notes of your own: keep them outside
+  `.apm/skills/<skill>/`, because the build removes that folder);
+- it cannot write a file of the package (a read-only file, or a file that a program keeps open);
+- the `apm.yml` that is there is not a map, or its `version` is not a version (`1.2`, `v1.2.0`). An empty
+  `apm.yml` counts as none, and a missing `name` or `version` is added;
+- `--out` is a file. The `README.md` that the build writes has the command that builds the folder again,
+with `--out .` and the options that made it (`--name`, `--decision`, `--tests`, `--no-tests`, `--now`). The same model and the same options give the same bytes, so the hashes in `apm.lock.yaml` change only when
 the model changes.
 
 Put the folder in a Git repository (one package for each repository, or one folder for each package). Give a new
@@ -75,11 +96,16 @@ apm install <owner>/<repository>[/<path to the package folder>]
 apm compile
 ```
 
-`apm install` copies the skill to `.agents/skills/<skill>/` (GitHub Copilot, Codex, Cursor) and to
-`.claude/skills/<skill>/` (Claude Code), as the `targets` of the project say. `apm compile` puts the instruction
-into `AGENTS.md` and `CLAUDE.md`, so that the agent knows that these decisions belong to the skill. The lock file
+`<owner>/<repository>` can also be a local path to the package folder. `apm install` copies the skill to
+`.agents/skills/<skill>/` (GitHub Copilot, Codex, Cursor) and to `.claude/skills/<skill>/` (Claude Code), as the
+`targets` of the project say (APM CLI 0.40.0 needs `targets:` in the `apm.yml` of the project). `apm compile`
+puts the instruction where each target reads it (for example `AGENTS.md`, `.github/instructions/` or
+`.claude/rules/`), so that the agent knows that these decisions belong to the skill. The lock file
 `apm.lock.yaml` has the SHA-256 of each installed file. `apm audit --ci` ends with code 1 when an installed file
 was changed.
+
+After a new version of the package, run `apm install` again. After `apm uninstall`, run `apm compile --clean`, so
+that the instruction goes too. Two packages with the same skill name clash: build one of them with `--name`.
 
 The CI of DMN Workbench installs the packages of the examples with APM CLI 0.40.0 for the targets copilot,
 claude and codex, and runs the installed scripts (`npm run test:apm -w @dmn-workbench/wizard`).
@@ -98,30 +124,61 @@ node scripts/decide.mjs --version
 
 `<inputs>` is a `.json` file, JSON text that starts with `{` (one case) or `[` (a list of cases), or `-` (standard
 input). A file can be UTF-8 or UTF-16 with a byte order mark (Windows PowerShell 5.1 writes UTF-16 with `>` and
-`Out-File`). A case is an object with a value for each input, by the name of the input, at the top level.
+`Out-File`). In Windows PowerShell 5.1, give a file: it changes letters such as ø and é in a pipe, and the quotes
+in JSON text on the command line. A case is an object with a value for each input, by the name of the input, at
+the top level. An option can also be given as `--decision=<name>` (since 1.17.5).
+
+A value of a FEEL type that JSON does not have is text:
+
+| FEEL type | JSON | Example |
+|---|---|---|
+| `date` | ISO date | `"2026-12-09"` |
+| `time` | ISO time, with or without an offset or a zone | `"10:00:00"`, `"10:00:00+01:00"`, `"10:00:00@Europe/Copenhagen"` |
+| `date and time` | ISO date and time | `"2026-12-09T10:00:00Z"` |
+| `days and time duration` | ISO duration | `"PT1H30M"`, `"P2D"` |
+| `years and months duration` | ISO duration | `"P1Y6M"` |
+| `number` | number (text with digits only, such as `"150000"`, is read too) | `150000`, `0.05` |
+
+The types `integer`, `long` and `double` of Camunda models are numbers (since 1.17.5). A number larger than about
+1.8e308 is an error. A type that the model does not define is not checked: any value passes. A list item in a
+path counts from 1, as in FEEL: `Data stores[1]` is the first item.
 
 Give each field of a structure too. `null` is a value: it says that there is no value, for example for an input or
-a field that does not apply to the case. A value that is not there is missing. Since 1.17.3 this is also true for a
+a field that does not apply to the case. A value that is not there is missing. Do not give `null` for a value that
+is not known yet: the script decides with it. Leave such a value out, and the script answers `needs-input` (since
+1.17.5 `SKILL.md` says this to the agent). Since 1.17.3 this is also true for a
 field: a case with `"Request": {"action": "Payment"}` and no `amount` gets `needs-input` with `Request.amount`.
 Before, the engine read such a field as null and could give another result with no word.
 
 `describe "<decision>"` gives `inputs` (each input with its JSON Schema), `inputSchema` (all inputs as one JSON
 Schema), `results`, and `example`: a test case that has a value for each input, as `name` and `inputs`. Since
 1.17.4 it is the first such case that expects a result of this decision, and else the first such case of the
-file. Give `example.inputs` to `decide`, not `example` itself.
+file. Give `example.inputs` to `decide`, not `example` itself. A package with no test cases has no example.
+
+The JSON Schema says the form of a value. It is not the check: the script checks the values itself, with the
+types of the model, and it allows `null` for each input and field (a value that does not apply). Since 1.17.5 the
+schema has a `pattern` for a time, a date and time and a duration, `required` for the fields of a structure, and,
+for a decision table with no type, the types of its output columns.
+
+A decision service with input decisions takes the value of each input decision as an input. Since 1.17.5 such an
+input has `fromDecision` (`name`, and the `inputs` of that decision): make that decision first with
+`decide --decision "<name>"`, or give the value that the user gives. Its `example` takes the inputs of a test
+case and makes the values of the input decisions from them (`note` says so). When a case gives the inputs of an
+input decision to the service, `problems` says to make that decision first.
 
 One file of inputs can serve all the decisions of a skill: a decision does not use an input that it does not need,
-and `problems` says so ("… is an input of the model, but … does not use it").
+and `problems` says so ("… is an input of the model, but … does not use it"). A value given for a decision of
+the model is not used either: the model makes that value (`problems` says so, since 1.17.5).
 
 | Option of `decide` | What it does |
 |---|---|
-| `--decision "<name>"` | The decision to make. Necessary when the skill offers more than one. Another decision of the model can be made by its name too. |
+| `--decision "<name>"` | The decision to make. Necessary when the skill offers more than one: without it, exit code 2 (since 1.17.5). Another decision of the model can be made by its name too. A name that the model does not have is exit code 2, with the names that it has. |
 | `--explain <level>` | `brief` (default): for each result, the rule that gave it and the notes of that rule. `full`: also every decision that was evaluated and every function call. `none`: only the result. |
 | `--allow-missing` | Decide also when inputs or fields are missing. They are read as null, and `problems` names them. |
-| `--now <time>` | The time for `now()` and `today()` in the model, as ISO text, for example `2026-12-09T10:00:00Z`. A text that is not a time is a wrong command line (exit code 2, since 1.17.3). |
-| `--record <file>` | Add one line for each case to this JSON Lines file. |
+| `--now <time>` | The time for `now()` and `today()` in the model, as ISO text with a time zone offset, for example `2026-12-09T10:00:00Z` or `2026-12-09T10:00:00+01:00`. `now()` has that offset, and `today()` is the date at that offset (since 1.17.5). A date alone is 00:00 UTC. A text that is not a time, or a time with no offset, is a wrong command line (exit code 2). Without `--now`, `now()` is the time of the call in UTC, and `today()` the date in the time zone of the computer. |
+| `--record <file>` | Add one line for each case to this JSON Lines file, also for `needs-input` and `error`. The folder must exist. A relative path is from the current folder. Keep the file outside the skill folder: a new install of the package replaces that folder. |
 
-`check` runs the test cases with the time that the build used for them (the `now` of the test file or of
+`check` runs the test cases as `decide` runs them (see [The check of the test cases](#the-check-of-the-test-cases)), with the time that the build used for them (the `now` of the test file or of
 `--now`), so it gives the result of the build gate again. `check --now <time>` runs them with another time.
 Without such a time, the build and `check` use the time of the run. The package does not keep the time of the
 build: then the same model would give other bytes (and other hashes in `apm.lock.yaml`) at each build. When the
@@ -149,8 +206,8 @@ model uses `now()` or `today()` and the test file has no `now`, the build gives 
 | Field | What it is |
 |---|---|
 | `decision` | The name of the decision or decision service. |
-| `status` | `decided`; `needs-input` (some inputs have no value: see `needs`); or `error` (see `problems`). With `error`, do not use `result`: the script read the wrong value as null, so the result can be wrong (for example "None from Article 19" for an amount given as `"EUR 10 000"`). |
-| `result` | The value of each result decision, by name. A decision service has one result for each output decision. |
+| `status` | `decided`; `needs-input` (some inputs have no value: see `needs`); or `error` (see `problems`). |
+| `result` | The value of each result decision, by name. A decision service has one result for each output decision. An `error` has no `result` and no `why` (since 1.17.5). |
 | `why` | The reason in short lines: the rule of each result and the notes (annotations) of that rule. A result that is not a decision table gets its FEEL text and the reasons of the decisions that it reads, and so on down to the decision tables (since 1.17.3), at most 16 lines. |
 | `trace` | With `--explain full`: `decisions` (each one with `value`, `logic`, `why`, `rules`, `notes`) and `calls` (each call of a business knowledge model or decision service). |
 | `needs` | With `needs-input`: the inputs with no value, each with `name`, `type`, `description` and `schema`. Since 1.17.3 also the fields of a structure that the case leaves out, by their path (`Request.amount`, a list item as `Data stores[2].name`), with `name`, `description` and `schema`. |
@@ -158,13 +215,24 @@ model uses `now()` or `today()` and the test file has no `now`, the build gives 
 
 A list of cases gives a list of outputs, in the same order.
 
+Since 1.17.5 the status is `error`, with no result, when:
+
+- a given value is wrong (a wrong type, a value that is not allowed, a list that does not meet its constraint) and
+  no input is missing: the model does not run, because the engine would read the value as null and could give a
+  result that looks right (before, "None from Article 19" for an amount given as `"EUR 10 000"`);
+- the model has a fault while it runs: no rule matched in a table with no default, a wrong operand, a compare of
+  values of other types, a function with a wrong argument, a result that does not meet its type;
+- a result is a number too large for JSON.
+
+A decision does not have an error for a note only, for example an input value that it does not use.
+
 The exit code:
 
 | Code | Meaning |
 |---|---|
 | `0` | Decided (all cases). For `check`: all test cases pass. |
 | `1` | An error in a case or in the model, or a test case fails. |
-| `2` | The command line or the input text is wrong. |
+| `2` | The command line or the input text is wrong: also an option given two times, a folder in place of a file, JSON that is not an object or a list, a decision name that the model does not have, no `--decision` when the skill offers more than one, and inputs nested more than about 1000 levels (since 1.17.5). The message is one line on standard error, with the command for the help. |
 | `3` | A file of the package was changed after the build. The script decides nothing. |
 | `4` | Inputs are missing (and no case has an error). |
 
@@ -188,6 +256,23 @@ model alone gives other hashes. (Version 1.17.1 and 1.17.2 wrote the name only f
 in the record when it was given. `needs` and `problems` are there when the case has them. Since 1.17.3 the record
 has the `why` lines also with `--explain none`: the output then has none, the record keeps the reason.
 
+### The check of the test cases
+
+`decide.mjs check`, `dmn-wizard test` and the build gate run a test case as an agent runs `decide` (since 1.17.5;
+before, they evaluated the whole model at once, so a case could pass and `decide` give another result):
+
+- Each expected value of a result of an offered decision comes from `decide --decision "<that decision>"`.
+  Another decision of the model comes from `decide` with its own name; a decision of an imported model from the
+  whole model.
+- A decision service with input decisions gets the values of those decisions as an agent makes them: `decide`
+  of each input decision with the inputs of the case, unless the case gives the value. When such a decision has
+  an `error`, the case fails: the service does not run with that value missing.
+- Missing inputs are read as null (as `--allow-missing`), as in the workbench.
+- A case fails when it has an `error`, a name in `expect` that is not a result (the name of a decision service
+  is not a result: name its output decisions), an input value that no input reads, or a field that the type does
+  not have.
+- A case with an empty `expect` is skipped. The output counts it (`skipped`).
+
 ### The check of the files
 
 `assets/manifest.json` has the SHA-256 of the model, of each imported model and of `tests.json`. Before each
@@ -198,8 +283,8 @@ the model and build the package again.
 
 ## Test cases in a pipeline
 
-`dmn-wizard test <model.dmn>` runs the test cases of a model with the same rule as the workbench, without a
-package:
+`dmn-wizard test <model.dmn>` runs the test cases of a model as `decide.mjs check` runs them (see
+[The check of the test cases](#the-check-of-the-test-cases)), without a package:
 
 ```
 npx dmn-wizard test psd2-sca-exemptions.dmn --reporter junit --out test-results/psd2.xml
@@ -208,18 +293,22 @@ npx dmn-wizard test psd2-sca-exemptions.dmn --reporter junit --out test-results/
 | Option | What it does | Default |
 |---|---|---|
 | `--tests <file>` | The test cases. | `<name>.tests.yaml` next to the model |
-| `--reporter <form>` | `text`: one line for each case; `json`; `junit`: JUnit XML, which most CI systems show. | `text` |
+| `--reporter <form>` | `text`: one line for each case; `json` (also `--json`); `junit`: JUnit XML, which most CI systems show. A skipped case (empty `expect`) is `SKIP` in the text and `<skipped>` in JUnit. | `text` |
 | `-o`, `--out <file>` | Write the report to this file. | The screen |
-| `--now <time>` | The time for `now()` and `today()`. | `now` of the test file, else the time of the run |
+| `--now <time>` | The time for `now()` and `today()`, with a time zone offset. | `now` of the test file, else the time of the run |
 
 The exit code is 0 when all cases pass, 1 when a case fails or the model has an error, and 2 for a wrong command
-line. When the tests do not run (the model or the test file has an error), `--out` gets an error report (for
+line (also a missing test file and a `--now` that is not a time). When the tests do not run (the model or the test file has an error), `--out` gets an error report (for
 `junit`: one test case with an `<error>`), so that a CI step that always publishes the file does not show the
 report of an earlier run.
 
 ## Limits
 
 - The script needs Node.js 18 or newer on the computer of the agent.
+- The skill offers the decisions and the decision services of the model, not the decisions or the business
+  knowledge models of an imported model by themselves.
+- The result of a decision service is not converted to the type of the service (the engine gives the values of its
+  output decisions).
 - The agent must still find the input values. The script tells which inputs are missing and gives their JSON
   Schema, but it does not ask the user itself.
 - A decision service with input decisions runs as one call: the caller gives the values of its input decisions

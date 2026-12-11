@@ -242,4 +242,27 @@ describe('the test clock', () => {
     const { doc: noClock } = parseTests(file.replace(/^now: .*\n/, ''));
     expect(evaluateAll(model, noClock).results[0].pass).toBe(new Date().getFullYear() === 2025);
   });
+
+  it('gives today() the date at the offset of "now:", and a date alone is 00:00 UTC (1.17.5)', async () => {
+    const engine = await import('../src/engine');
+    const { evaluateAll } = await import('../src/store');
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="c" name="Clock" namespace="urn:clock">
+      <decision id="d_day" name="Day"><variable name="Day" typeRef="string"/><literalExpression><text>string(today())</text></literalExpression></decision>
+    </definitions>`;
+    const model = engine.parseDmn(xml).model!;
+    const run = (now: string, day: string) => evaluateAll(model, parseTests(`now: "${now}"\ncases:\n  - name: Day\n    inputs: {}\n    expect: { Day: "${day}" }\n`).doc).results[0].pass;
+    // the same date on each computer, whatever its time zone (Node.js reads TZ at once)
+    const zone = process.env.TZ;
+    try {
+      for (const tz of ['America/New_York', 'Asia/Tokyo', 'UTC']) {
+        process.env.TZ = tz;
+        expect(run('2026-12-09', '2026-12-09')).toBe(true);
+        expect(run('2026-12-09T23:30:00-05:00', '2026-12-09')).toBe(true);
+        expect(run('2026-12-10T00:30:00+01:00', '2026-12-10')).toBe(true);
+      }
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
 });

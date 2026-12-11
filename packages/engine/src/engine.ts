@@ -74,6 +74,10 @@ const SIMPLE_TYPES: Record<string, string> = {
   dayTimeDuration: 'days and time duration',
   'years and months duration': 'years and months duration',
   yearMonthDuration: 'years and months duration',
+  // the column types of Camunda Modeler (since 1.17.5): FEEL has one number type
+  integer: 'number',
+  long: 'number',
+  double: 'number',
 };
 
 const list = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
@@ -496,7 +500,7 @@ export class EngineImpl implements Engine {
   }
 
   evaluate(inputs: InputValues, decisions?: string | string[]): EvaluationResult {
-    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined));
+    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined, this.options.now ? this.options.nowOffset : undefined));
     const issues: Issue[] = [];
     run.loadInputs(inputs ?? {}, issues);
     let targets: Ref<Decision>[];
@@ -533,7 +537,7 @@ export class EngineImpl implements Engine {
       return { value: null, json: null, issues: [{ severity: 'error', code: 'UNKNOWN_FUNCTION', message: `There is no BKM or decision service with the name or id "${name}" in this model.` }], invocations: [] };
     const unit = found.unit;
     const where: Where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
-    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined));
+    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined, this.options.now ? this.options.nowOffset : undefined));
     const issues: Issue[] = [];
     run.loadInputs(inputs, issues);
     const fn = run.callable(unit, e) as FeelFunction;
@@ -558,14 +562,14 @@ export class EngineImpl implements Engine {
   }
 
   readInputs(inputs: InputValues): { values: Record<string, unknown>; unknown: string[]; issues: Issue[] } {
-    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined));
+    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined, this.options.now ? this.options.nowOffset : undefined));
     const issues: Issue[] = [];
     run.loadInputs(inputs ?? {}, issues);
     return { values: Object.fromEntries(run.given), unknown: run.unknownKeys, issues: issues.filter((i) => i.elementId !== undefined) };
   }
 
   missingInputs(inputs: InputValues, decisions?: string | string[]): string[] {
-    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined));
+    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined, this.options.now ? this.options.nowOffset : undefined));
     run.loadInputs(inputs ?? {}, []);
     const targets = decisions === undefined ? this.decisions().map((d) => d.id) : Array.isArray(decisions) ? decisions : [decisions];
     const out: string[] = [];
@@ -638,7 +642,19 @@ export class EngineImpl implements Engine {
         report('INPUT_TYPE', `The input "${label}" must be a list, but the value is ${formatValue(fromJson(v))}.`, label);
         return null;
       }
-      return v.map((x, i) => this.coerceItem(x, item, `${label}[${i + 1}]`, report, rt, depth + 1, true));
+      const items = v.map((x, i) => this.coerceItem(x, item, `${label}[${i + 1}]`, report, rt, depth + 1, true));
+      // DMN 1.5+: the constraint of a list type is on the list itself, for example count(?) <= 2 (since 1.17.5)
+      const tests = item.typeConstraint;
+      if (tests?.text.trim()) {
+        const c = this.compile(tests.text, 'unaryTests');
+        if (c.node) {
+          rt.muted++;
+          const ok = evaluateTests(c.node, items, new Scope({}), rt);
+          rt.muted--;
+          if (ok !== true) report('INPUT_NOT_ALLOWED', `The list ${formatValue(items)} does not meet the constraint of "${label}": ${tests.text}.`, label);
+        }
+      }
+      return items;
     }
     let value: FeelValue;
     if (item.components.length) {
@@ -657,20 +673,27 @@ export class EngineImpl implements Engine {
       value = ctx;
     } else value = this.coerce(v, item.typeRef, label, report, rt, depth + 1);
     if (value !== null) {
-      for (const tests of [item.allowedValues, item.typeConstraint]) {
+      // an item of a list: the constraint of the list type is on the whole list (see above)
+      const checks: [typeof item.allowedValues, string][] = [[item.allowedValues, 'Allowed values'], [element && item.isCollection ? undefined : item.typeConstraint, 'Constraint']];
+      for (const [tests, word] of checks) {
         if (!tests || !tests.text.trim()) continue;
         const c = this.compile(tests.text, 'unaryTests');
         if (!c.node) continue;
         rt.muted++;
         const ok = evaluateTests(c.node, value, new Scope({}), rt);
         rt.muted--;
-        if (ok !== true) report('INPUT_NOT_ALLOWED', `The value ${formatValue(value)} is not allowed for "${label}". Allowed values: ${tests.text}.`, label);
+        if (ok !== true) report('INPUT_NOT_ALLOWED', `The value ${formatValue(value)} is not allowed for "${label}". ${word}: ${tests.text}.`, label);
       }
     }
     return value;
   }
 
   private coerceSimple(v: unknown, type: string, label: string, report: (code: string, message: string, path?: string) => void): FeelValue {
+    // JSON can write a number that a double cannot hold (1E400): it comes as Infinity
+    if (typeof v === 'number' && !Number.isFinite(v)) {
+      report('INPUT_TYPE', `The input "${label}" is a number that is too large: a number can be at most about 1.8e308.`, label);
+      return null;
+    }
     const value = fromJson(v);
     const actual = typeOf(value);
     if (actual === type) return value;
@@ -737,6 +760,16 @@ export class EngineImpl implements Engine {
         const m = this.itemMismatch(x, item, rt, depth + 1, true, exact);
         if (m) return m;
       }
+      // DMN 1.5+: the constraint of a list type is on the list itself (since 1.17.5)
+      if (!exact && item.typeConstraint?.text.trim()) {
+        const c = this.compile(item.typeConstraint.text, 'unaryTests');
+        if (c.node) {
+          rt.muted++;
+          const ok = evaluateTests(c.node, value, new Scope({}), rt);
+          rt.muted--;
+          if (ok !== true) return `${formatValue(value)} does not meet the constraint ${item.typeConstraint.text}`;
+        }
+      }
       return undefined;
     }
     if (item.components.length) {
@@ -752,7 +785,7 @@ export class EngineImpl implements Engine {
       if (m) return m;
     }
     if (exact) return undefined;
-    for (const tests of [item.allowedValues, item.typeConstraint]) {
+    for (const tests of [item.allowedValues, element && item.isCollection ? undefined : item.typeConstraint]) {
       if (!tests || !tests.text.trim()) continue;
       const c = this.compile(tests.text, 'unaryTests');
       if (!c.node) continue;
