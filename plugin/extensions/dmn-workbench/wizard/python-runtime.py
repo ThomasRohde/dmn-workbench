@@ -257,13 +257,6 @@ def num_text(n):
     return ('-' if sign and s != '0' else '') + s
 
 
-def _round15(x):
-    """A value of seconds as the engine keeps it: 15 significant digits."""
-    if x == x.to_integral_value():
-        return _norm(x)
-    return _norm(_decimal.Context(prec=15, rounding=_decimal.ROUND_HALF_EVEN).plus(x))
-
-
 def _js_round(f):
     """roundNumber of the engine for a binary number: a whole number below 2^53 as it is, else 15 significant
     digits. None for Infinity and NaN."""
@@ -503,7 +496,8 @@ def parse_time(s):
     if not m:
         return None
     h, mi = int(m.group(1)), int(m.group(2))
-    sec = Decimal(m.group(3)) + (Decimal('0' + m.group(4)) if m.group(4) else _D0)
+    # in binary, as the engine reads the seconds: 59.99999999999999999 is 60, so not a valid time
+    sec = float(m.group(3)) + (float('0' + m.group(4)) if m.group(4) else 0.0)
     if h > 23 or mi > 59 or sec >= 60:
         return None
     offset, zone = None, None
@@ -520,7 +514,7 @@ def parse_time(s):
             if p[0] > 18 or p[1] > 59:
                 return None
             offset = (-1 if z[0] == '-' else 1) * (p[0] * 3600 + p[1] * 60 + (p[2] if len(p) > 2 else 0))
-    return FTime(h, mi, _norm(sec), offset, zone)
+    return FTime(h, mi, float_num(sec), offset, zone)
 
 
 def parse_datetime(s):
@@ -550,8 +544,10 @@ def parse_duration(s):
     if ym:
         return _fit_duration(FYM(sign * (int(m.group(2) or 0) * 12 + int(m.group(3) or 0))))
     if dt:
-        secs = Decimal(int(m.group(4) or 0) * 86400 + int(m.group(5) or 0) * 3600 + int(m.group(6) or 0) * 60) + Decimal(m.group(7) or 0)
-        return _fit_duration(FDT(_norm(sign * secs)))
+        # in binary, as the engine adds the parts: PT1.0000000000000001S is PT1S
+        f = sign * (float(m.group(4) or 0) * 86400 + float(m.group(5) or 0) * 3600 + float(m.group(6) or 0) * 60 + float(m.group(7) or 0))
+        secs = float_num(f)
+        return None if secs is None else _fit_duration(FDT(secs))
     return None
 
 
@@ -1187,7 +1183,7 @@ def arithmetic(op, l, r):
         if isinstance(l, FYM) and isinstance(r, FYM):
             return FYM(l.months + r.months)
         if isinstance(l, FDT) and isinstance(r, FDT):
-            return FDT(_round15(l.seconds + r.seconds))
+            return _dt_of(float(l.seconds) + float(r.seconds))
         if is_date(l) and isinstance(r, FYM):
             return add_months(l, r.months)
         if is_date(r) and isinstance(l, FYM):
@@ -1201,7 +1197,7 @@ def arithmetic(op, l, r):
         if isinstance(l, FYM) and isinstance(r, FYM):
             return FYM(l.months - r.months)
         if isinstance(l, FDT) and isinstance(r, FDT):
-            return FDT(_round15(l.seconds - r.seconds))
+            return _dt_of(float(l.seconds) - float(r.seconds))
         if is_date(l) and is_date(r):
             def zoned(v):
                 return not isinstance(v, FDateTime) or v.offset is not None or v.zone is not None
@@ -1276,15 +1272,16 @@ def member(base, name, rt, span=None):
         if name == 'months':
             return Decimal(int(_math.fmod(base.months, 12)))
     if isinstance(base, FDT):
-        s = base.seconds
+        # in binary, as the engine: P1DT0.1S has 0.100000000005821 seconds
+        s = float(base.seconds)
         if name == 'days':
             return Decimal(int(s / 86400))
         if name == 'hours':
-            return Decimal(int(_CTX.remainder(s, Decimal(86400)) / 3600))
+            return Decimal(int(_math.fmod(s, 86400) / 3600))
         if name == 'minutes':
-            return Decimal(int(_CTX.remainder(s, Decimal(3600)) / 60))
+            return Decimal(int(_math.fmod(s, 3600) / 60))
         if name == 'seconds':
-            return _round15(_CTX.remainder(s, Decimal(60)))
+            return _js_round(_math.fmod(s, 60))
     if isinstance(base, FRange):
         if name == 'start':
             return base.low
@@ -2369,7 +2366,7 @@ def _b_time(a, rt, names=None):
         if a[0] is None or a[1] is None or a[2] is None:
             return None
         off = a[3] if len(a) > 3 else None
-        if not is_int(a[0]) or not is_int(a[1]) or not is_num(a[2]) or not (0 <= a[0] <= 23) or not (0 <= a[1] <= 59) or not (0 <= a[2] < 60) or (off is not None and not isinstance(off, FDT)):
+        if not is_int(a[0]) or not is_int(a[1]) or not _js_number(a[2]) or not (0 <= a[0] <= 23) or not (0 <= a[1] <= 59) or not (0 <= a[2] < 60) or (off is not None and not isinstance(off, FDT)):
             return _bad(rt, 'time', '%s is not a valid hour, minute, second and offset.' % ', '.join(fmt(x) for x in a))
         return FTime(int(a[0]), int(a[1]), a[2], off.seconds if off else None)
     v = a[0] if a else None

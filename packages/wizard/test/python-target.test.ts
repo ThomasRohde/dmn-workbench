@@ -360,6 +360,14 @@ Decider.decide = _wrong
       'replace("Aq Yzq", "(?<=a|[bc]|x|yz)q", "#", "i")',
       'matches("b", "(?<=a)*b")',
       'matches("ab", "(?<=a) *b", "x")',
+      'duration("PT1.0000000000000001S") = duration("PT1S")',
+      'duration("PT1.0000000000000001S") - duration("PT1S")',
+      'duration("P1DT0.1S").seconds',
+      'duration("-P3DT12345.6789012345S").hours',
+      'duration("PT0.1S") + duration("PT0.2S")',
+      'time("23:59:59.99999999999999999")',
+      'time("12:00:00.10000000000000001").second',
+      'time(12, 0, 1.0000000000000001)',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
@@ -413,6 +421,9 @@ Decider.decide = _wrong
     expect(Object.values(at('replace("xcd abd ad", "(?<!ab|c)d", "#")').result!)).toEqual(['xcd abd a#']);
     expect(Object.values(at('replace("Aq Yzq", "(?<=a|[bc]|x|yz)q", "#", "i")').result!)).toEqual(['A# Yz#']);
     expect(JSON.stringify(at('insert before([1], 1e300, 2)').problems)).toContain('the position 1e+300 is outside');
+    // a duration and a time read their seconds in binary, as the engine does
+    expect(Object.values(at('duration("PT1.0000000000000001S") = duration("PT1S")').result!)).toEqual([true]);
+    expect(Object.values(at('duration("P1DT0.1S").seconds').result!)).toEqual([0.100000000005821]);
 
     // a look-behind of a length that can vary, written as text in the model: Python cannot run it, so the build stops
     writeFileSync(join(dir, 'look.dmn'), `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="l" name="Look" namespace="urn:look">
