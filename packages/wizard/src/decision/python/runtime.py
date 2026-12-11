@@ -1837,9 +1837,12 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
     takes it without u, where \\p{L} is the text p{L} and the flag i compares upper case letters (unicode False).
     """
     s = list(pattern)
-    st = {'i': 0, 'groups': 0, 'assert': False, 'nonu': False, 'quant': False, 'cib': False}
+    st = {'i': 0, 'groups': 0, 'assert': False, 'nonu': False, 'quant': False, 'cib': False,
+          'all': 0, 'inner': None, 'stale': set(), 'refs': set(), 'nums': {}}
     # 0: a group that does not capture, n: group n, '=': a lookahead, another text: a named group
     open_groups = []
+    # for each open group: how many groups that capture (named too) were before it, and whether it captures
+    spans = []
     closed = set()
     names = set(_re.findall(r'\(\?<([^=!>][^>]*)>', pattern))
     closed_names = set()
@@ -1859,6 +1862,18 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
         if negated:
             return '(?:(?![%s])[^%s])' % (extra, body)
         return '(?:[%s]|[%s])' % (body, extra)
+
+    def repeats_at(k):
+        """A repeat that can take a group more than once: *, +, {2}, {1,}, {0,3}; not ? or {0,1}."""
+        if k >= len(s):
+            return False
+        if s[k] in '*+':
+            return True
+        m = _QUANTIFIER.match(''.join(s[k:k + 40])) if s[k] == '{' else None
+        if m is None:
+            return False
+        low, comma, high = m.group(0)[1:-1].partition(',')
+        return int(high or low) >= 2 if (high or not comma) else True
 
     def quantifier_at(k):
         return k < len(s) and (s[k] in '*+?' or (s[k] == '{' and _QUANTIFIER.match(''.join(s[k:k + 40])) is not None))
@@ -1884,6 +1899,7 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
                 return None
             # JavaScript: a group that did not take part in the match gives the empty text (Python fails)
             st['cib'] = st['cib'] or ci
+            st['refs'].add(n)
             return '(?(%d)(?i:\\%d))' % (n, n) if ci else '(?(%d)\\%d)' % (n, n)
         if c in ('p', 'P'):
             if i + 2 >= len(s) or s[i + 2] != '{':
@@ -1963,6 +1979,7 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
                 return '(?:)'
             ref = '(?P=%s)' % name
             st['cib'] = st['cib'] or ci
+            st['refs'].add(st['nums'].get(name))
             return '(?(%s)%s)' % (name, '(?i:%s)' % ref if ci else ref)
         if c in ('x', 'u'):
             n = 2 if c == 'x' else 4
@@ -2030,6 +2047,11 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
         if free and _js_space(c):
             st['i'] += 1
             continue
+        # JavaScript forgets the text of a group inside a repeated group at each repeat; Python keeps the text of an
+        # earlier repeat. Such groups are marked, so that a use of their text can be refused.
+        inner, st['inner'] = st['inner'], None
+        if inner and repeats_at(st['i']):
+            st['stale'] |= inner
         if st['assert']:
             # JavaScript does not repeat ^, $, \b and \B
             st['assert'] = False
@@ -2079,6 +2101,11 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
             out += '\\' + c
             st['i'] += 1
         elif c == '(':
+            ahead = ''.join(s[st['i'] + 1:st['i'] + 4])
+            capturing = not ahead.startswith('?') or (ahead[:2] == '?<' and ahead[2:3] not in ('=', '!', ''))
+            spans.append((st['all'], capturing))
+            if capturing:
+                st['all'] += 1
             if st['i'] + 1 < len(s) and s[st['i'] + 1] == '?':
                 nxt = ''.join(s[st['i'] + 2:st['i'] + 4])
                 if nxt[:1] in ('=', '!'):
@@ -2092,6 +2119,7 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
                     if end < 0:
                         return None
                     name = ''.join(s[st['i'] + 3:end])
+                    st['nums'][name] = st['all']
                     open_groups.append(name)
                     out += '(?P<%s>' % name
                     st['i'] = end + 1
@@ -2106,6 +2134,9 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
             st['i'] += 1
         elif c == ')':
             g = open_groups.pop() if open_groups else 0
+            # the groups that capture inside this group: a repeat right after it makes them "stale" groups
+            base, capturing = spans.pop() if spans else (st['all'], False)
+            st['inner'] = set(range(base + (2 if capturing else 1), st['all'] + 1))
             if isinstance(g, tuple):
                 # JavaScript never repeats a look-behind
                 st['assert'] = True
@@ -2135,8 +2166,13 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
             st['i'] += 1
     if st['nonu']:
         return _from_xpath(pattern, free, dotall, multiline, ci, False)
-    # a back reference with the flag i: a mark (a comment of the pattern) for _regexp, which checks the text
-    return out + ('(?#cib%s)' % ('u' if unicode else '') if st['cib'] else '')
+    if st['refs'] & st['stale']:
+        raise _RegexLimit('the pattern "%s" has a back reference to a group inside a repeated group: JavaScript forgets '
+                          'the text of such a group at each repeat and Python does not, so the Python target cannot run '
+                          'it.' % pattern)
+    # marks (comments of the pattern) for _regexp and replace: the stale groups, a back reference with the flag i
+    return (out + ('(?#st:%s)' % ','.join(str(n) for n in sorted(st['stale'])) if st['stale'] else '')
+            + ('(?#cib%s)' % ('u' if unicode else '') if st['cib'] else ''))
 
 
 def _top_choices(p):
@@ -2164,6 +2200,17 @@ def _top_choices(p):
 
 
 _REGEXPS = {}
+_STALE = _re.compile(r'\(\?#st:([0-9,]+)\)')
+
+
+class _RegexLimit(Exception):
+    """A pattern that JavaScript runs and the re module of Python cannot run in the same way."""
+
+
+def _stale_groups(r):
+    """The groups of a compiled pattern that are inside a repeated group (see _from_xpath)."""
+    m = _STALE.search(r.pattern)
+    return set(int(n) for n in m.group(1).split(',')) if m else set()
 
 
 def _regexp(rt, name, pattern, flags, text=None):
@@ -2243,7 +2290,10 @@ def _compile_regexp(pattern, flags):
     if isinstance(flags, str) and 'q' in flags:
         p = ''.join(_lit(ch, ci) for ch in pattern)
     else:
-        p = _from_xpath(pattern, free, dotall, multiline, ci)
+        try:
+            p = _from_xpath(pattern, free, dotall, multiline, ci)
+        except _RegexLimit as e:
+            return str(e)
     try:
         if p is not None:
             return _re.compile(p)
@@ -2589,19 +2639,25 @@ def _b_replace(a, rt):
     text = a[0]
     out = []
     last = pos = 0
+    stale = _stale_groups(r)
     while pos <= len(text):
         m = r.search(text, pos)
         if m is None:
             break
         out.append(text[last:m.start()])
-        out.append(_substitute(template, m))
+        try:
+            out.append(_substitute(template, m, stale))
+        except _RegexLimit:
+            return _bad(rt, 'replace', 'the pattern "%s" has a group inside a repeated group, and the replacement uses '
+                        'its text: JavaScript forgets that text at each repeat and Python does not, so the Python target '
+                        'cannot run it.' % a[1])
         last = m.end()
         pos = m.end() + 1 if m.end() == m.start() else m.end()
     out.append(text[last:])
     return _utf16(''.join(out))
 
 
-def _substitute(template, m):
+def _substitute(template, m, stale=()):
     """The text for one match, as String.prototype.replace of JavaScript makes it ($1, $12, $$, $&, $`, $' and
     $<name>)."""
     out = []
@@ -2635,6 +2691,8 @@ def _substitute(template, m):
                 i += 2
             else:
                 index = names.get(template[i + 2:end])
+                if index in stale:
+                    raise _RegexLimit()
                 out.append((m.group(index) or '') if index else '')
                 i = end + 1
         elif d in '0123456789':
@@ -2642,6 +2700,8 @@ def _substitute(template, m):
             index = int(template[i + 1:i + 1 + count])
             if index > groups and count == 2:
                 count, index = 1, int(d)
+            if 1 <= index <= groups and index in stale:
+                raise _RegexLimit()
             out.append((m.group(index) or '') if 1 <= index <= groups else template[i:i + 1 + count])
             i += 1 + count
         else:
@@ -2657,7 +2717,12 @@ def _b_matches(a, rt):
 
 def _b_split(a, rt):
     r = _regexp(rt, 'split', a[1], None)
-    return _split(r, a[0]) if r is not None else None
+    if r is None:
+        return None
+    if _stale_groups(r) and r.search(a[0]) is not None:
+        return _bad(rt, 'split', 'the pattern "%s" has a group inside a repeated group: JavaScript forgets its text at '
+                    'each repeat and Python does not, so the Python target cannot give the parts of split.' % a[1])
+    return _split(r, a[0])
 
 
 def _split(r, s):

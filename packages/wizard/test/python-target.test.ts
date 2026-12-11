@@ -426,6 +426,11 @@ Decider.decide = _wrong
     const ci = py(join(dir, 'out'), ['-c', 'import texts; rt = texts.Rt(); print(texts._b_matches(["i\u0130", "(i)\\\\1", "i"], rt), texts._b_matches(["iI", "(i)\\\\1", "i"], rt), rt.warnings[0][1])']);
     expect(ci.code, ci.err).toBe(0);
     expect(ci.out).toMatch(/^None True matches: the pattern "\(i\)\\1" has a back reference with the flag i, and the text has the letters "i" and "\u0130"/);
+    // a group inside a repeated group: JavaScript forgets its text at each repeat, so a use of its text gives no result
+    const stale = py(join(dir, 'out'), ['-c', 'import texts; rt = texts.Rt(); print(texts._b_replace(["aba", "(a|(b))+", "$2"], rt), texts._b_replace(["aba", "(a|(b))+", "[$1]"], rt), texts._b_split(["aba", "(a|(b))+"], rt), texts._compile_regexp("(?:(a)|b)+\\\\1", None)[:60]); print(rt.warnings[0][1])']);
+    expect(stale.code, stale.err).toBe(0);
+    expect(stale.out.split('\n')[0]).toContain('None [a] None the pattern "(?:(a)|b)+\\1" has a back reference to a group');
+    expect(stale.out).toContain('the replacement uses its text');
     // spot checks of the engine's answers
     expect(decider.decide({}, { decision: 'E0' }).result).toEqual({ E0: true });
     expect(decider.decide({}, { decision: 'E11' }).result).toEqual({ E11: ['a', 'b', 'c'] });

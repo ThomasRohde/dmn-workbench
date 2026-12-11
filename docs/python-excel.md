@@ -43,6 +43,10 @@ so. Build on a computer with Python, and with test cases, to have the check.
   engine by case folding. For a few pairs of letters these differ (`i` and `İ`, `s` and `ſ`, `σ` and `ς`, some
   Greek and Cyrillic forms). When the text has such a pair, the Python module gives null with a message that names
   the letters, not a result that could differ.
+- A group inside a repeated group, such as `(b)` in `(a|(b))+`: JavaScript forgets its text at each repeat, Python
+  keeps the text of an earlier repeat. A back reference to such a group stops the build (or gives null with a
+  message when a case makes the pattern), and so does a use of its text in `replace` (`$2`) or the parts of `split`.
+  Other uses of such a pattern (`matches`, `$&`, the other groups) give the engine's result.
 - A look-behind in a pattern needs one length in Python. `(?<=ab|c)` works (the build writes one look-behind per
   choice), but `(?<=a+)`, `(?<=(ab|c))` and a back reference inside a look-behind do not. The build stops when the
   model writes such a pattern as text; a pattern that a case makes at run time gives null and a message.
