@@ -111,7 +111,8 @@ The workbook has these sheets:
 |---|---|
 | `Python` (hidden) | The program, one line in each cell, so that you can read it. Its first cell (`A1`) is the `=PY` cell that loads the program with `exec()`. The sheet is hidden (right-click a sheet tab, Unhide, to see it) and protected (with no password), and must stay the first sheet. |
 | `Cases` | One row for each case. A column for each input, or for each field of an input structure (`Request.amount`), in blue cells, then `Status`, a column for each result, `Message` and `Why`. With more than one decision, each decision has a sheet of its own, with the name of the decision. |
-| `Test cases` | Each test case of the model: its inputs (blue), the expected results (grey), and the results in Excel. `Check` is `pass` (green) or `fail` (red). The second row counts the test cases that pass, for example "139 of 139 test cases pass in Excel." |
+| `Test cases` | Each test case of the model: its inputs (blue), the expected results (grey), and the results in Excel. `Check` is `pass` (green) or `fail` (red). The second row counts the test cases that pass, for example "85 of 85 test cases pass in Excel." |
+| `Test cases inside` | Only when test cases expect only the results of a decision inside the service: those test cases, in a part for each such decision, with its own inputs. |
 | `About` | How to use the workbook, where the data goes, and the identity of the model. |
 
 The first rows of a sheet of cases are test cases of the model (at most 25: those that a row can hold exactly),
@@ -123,8 +124,9 @@ with wrapped text as high as all of its text when it saves the workbook.)
 
 Each row runs a test case as `dmn test` runs it: a blank input is read as null, a structure is compared by the
 fields that the test case gives, and a number at the precision of the expected number. The sheet has a part for
-each decision of the workbook. A test case that expects only the result of a decision inside the service is in a
-part of that decision, with its own inputs. A test case is not on the sheet when a row cannot hold its inputs or its
+each decision of the workbook. A test case that expects only the result of a decision inside the service is on the
+sheet `Test cases inside`, in a part of that decision, with its own inputs. In each part, the results in Excel,
+`Message` and `Why` are in the same columns. A test case is not on a sheet when a row cannot hold its inputs or its
 expected results exactly, or when it gives the facts of an input decision of the service in place of its value (at
 most 500 rows); the third row says how many are not on it. The build runs all test cases in Python and in the
 engine in any case.

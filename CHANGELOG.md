@@ -20,7 +20,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and its first cell runs it with `exec()`, because a formula of Excel has at most 8,192 characters; the sheet is
   hidden. No add-in and no macro. The sheet `Test cases` runs each test case of the model in Excel, with its
   inputs, the expected results and the results in Excel, and `pass` (green) or `fail` (red); its second row counts
-  the cases that pass. The sheet `About` says that the inputs go to the Microsoft cloud, and what a sensitivity
+  the cases that pass (a test case of a decision inside the service is on the sheet `Test cases inside`). The
+  sheet `About` says that the inputs go to the Microsoft cloud, and what a sensitivity
   label does. Tested in Excel on Windows: the results stay the same after a save and a new open.
 - **A check against the engine.** The Python code is a port of the engine, so each build runs every test case in
   Python and in the engine (each decision, with and without missing inputs allowed) and stops when a status,

@@ -337,12 +337,17 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     // "Note service": a date as text and a list with the separator
     expect(parts['xl/worksheets/sheet3.xml']).toContain('<t xml:space="preserve">a;b</t>');
     expect((results['Note service'].D2 as unknown[][])[0].slice(0, 2)).toEqual(['decided', '2026-03-01 2']);
-    // the sheet "Test cases": a section for each service, and the case with the facts of the input decision in the
-    // section of the decision "Price" inside the service (with its own inputs)
-    const tests = parts['xl/worksheets/sheet4.xml'];
-    expect([...tests.matchAll(/<c r="A\d+" s="1" t="inlineStr"><is><t xml:space="preserve">([^<]+)<\/t>/g)].map((m) => m[1])).toEqual(['Price service', 'Note service', 'Price']);
-    expect(tests).not.toContain('not on this sheet');
-    expect(Object.values(results['Test cases']).map((v) => (v as unknown[][])[0].slice(0, 3))).toEqual([['pass', 'decided', 90], ['pass', 'decided', '2026-03-01 2'], ['pass', 'decided', 30]]);
+    // the sheet "Test cases": a part for each service; the case with the facts of the input decision is on the sheet
+    // "Test cases inside", in the part of the decision "Price" inside the service (with its own inputs)
+    const titles = (xml: string) => [...xml.matchAll(/<c r="A\d+" s="1" t="inlineStr"><is><t xml:space="preserve">([^<]+)<\/t>/g)].map((m) => m[1]);
+    expect([...parts['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1])).toEqual(['Python', 'Price service', 'Note service', 'Test cases', 'Test cases inside', 'About']);
+    expect(titles(parts['xl/worksheets/sheet4.xml'])).toEqual(['Price service', 'Note service']);
+    expect(parts['xl/worksheets/sheet4.xml']).not.toContain('not on a sheet');
+    expect(parts['xl/worksheets/sheet5.xml']).toContain('<t xml:space="preserve">The test cases that expect only the results of a decision inside the service.');
+    expect(Object.values(results['Test cases']).map((v) => (v as unknown[][])[0].slice(0, 3))).toEqual([['pass', 'decided', 90], ['pass', 'decided', '2026-03-01 2']]);
+    // both parts have their message and reason in the same columns: the =PY cell fills the result cells it needs
+    expect(Object.values(results['Test cases']).map((v) => (v as unknown[][])[0].length)).toEqual([5, 5]);
+    expect(Object.values(results['Test cases inside']).map((v) => (v as unknown[][])[0].slice(0, 3))).toEqual([['pass', 'decided', 30]]);
 
     // the module of the workbook with the cells as pandas gives them: a datetime, a float, NaN, a blank row
     mkdirSync(join(dir, 'py'));

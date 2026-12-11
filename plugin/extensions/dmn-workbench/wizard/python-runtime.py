@@ -3783,13 +3783,14 @@ def _same(a, e):
     return e == a or (e is None and a is _MISSING)
 
 
-def test(header, row, expect_header, expect_row, decision=None, now=None):
+def test(header, row, expect_header, expect_row, decision=None, slots=None, now=None):
     """One test case of the sheet "Test cases": [[pass or fail, status, result 1, ..., message, why]]. The case runs
     as `dmn test` runs it (a missing input is read as null); each result with a value in the expected cells must be
-    the same."""
+    the same. `slots`: the number of result cells (blank cells after the results), so that the message and the
+    reason of each part of the sheet are in the same columns."""
     item = MODEL._find(decision)
     if isinstance(item, str):
-        return [['fail', 'error', item, '']]
+        return [['fail', 'error'] + [''] * int(slots or 0) + [item, '']]
     results = item['info']['results']
     schemas = dict((r['name'], r.get('schema') or {}) for r in results)
     expected = {}
@@ -3814,6 +3815,7 @@ def test(header, row, expect_header, expect_row, decision=None, now=None):
     if not expected:
         wrong.append('The row has no expected value.')
     values_out = [_excel_value(got.get(r['name'])) if status == 'decided' else '' for r in results]
+    values_out += [''] * max(0, int(slots or 0) - len(values_out))
     check = 'fail' if wrong else 'pass'
     return [[check, _STATUS_WORDS.get(status, status)] + values_out + [' '.join(wrong)[:30000], '\n'.join(out.get('why') or [])[:30000]]]
 
