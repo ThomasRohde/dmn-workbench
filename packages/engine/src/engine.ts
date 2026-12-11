@@ -1598,13 +1598,19 @@ class Run {
             inner.overrides.set(target ? target.unit.key(target.e.id) : ids[i], value);
           }
           const out: FeelContext = {};
-          for (const ref of e.outputDecisions) {
-            const target = unit.resolve(ref);
+          const outputs = e.outputDecisions.map((ref) => ({ ref, target: unit.resolve(ref) }));
+          // Each output has the name of its decision. When an output decision of an imported model has the same name
+          // as another output, its value has the name with the import name ("other.Out"), so that no value is lost.
+          const count = new Map<string, number>();
+          for (const { target } of outputs) if (target?.e.kind === 'decision') count.set(target.e.name, (count.get(target.e.name) ?? 0) + 1);
+          for (const { ref, target } of outputs) {
             if (!target || target.e.kind !== 'decision') {
               this.at(where, undefined, () => this.rt.warn('BROKEN_LINK', `The decision service "${e.name}" has an output decision "${ref}" that does not exist.`, undefined));
               continue;
             }
-            out[target.e.name] = inner.decision(target.unit, target.e);
+            const alias = target.unit === unit ? '' : unit.aliasesOf(target.unit).find((a) => a !== '') ?? '';
+            const key = (count.get(target.e.name) ?? 0) > 1 && alias ? `${alias}.${target.e.name}` : target.e.name;
+            out[key] = inner.decision(target.unit, target.e);
           }
           // The decisions inside the service ran in a run of their own. Their graph problems must reach the caller,
           // or a service with a broken link would look fine.

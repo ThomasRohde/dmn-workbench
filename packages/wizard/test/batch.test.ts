@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as engine from '@dmn-workbench/engine';
 import { runCli } from '../src/cli';
 import { buildTarget } from '../src/compile';
-import { casesFromCsv, cellValue, columnMapFor, parseCsv, resolvePath, type BatchCompareResult, type BatchRunResult } from '../src/decision/batch';
+import { casesFromCsv, cellValue, columnMapFor, parseCsv, resolvePath, type BatchCompareResult, type BatchRunResult, type ColumnMap } from '../src/decision/batch';
 import { buildBatchPackage, loadBatchScript } from '../src/decision/batch-package';
 import { createDecider } from '../src/decision/decider';
 
@@ -290,9 +290,12 @@ describe('the batch runner', () => {
     expect((await buildBatchPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out'), batchJs })).ok).toBe(true);
     // a case that stops the engine in an input decision is an error of that case only
     const deep = `{"id": "deep", "inputs": {"Amount": ${'['.repeat(10_000)}${']'.repeat(10_000)}}}`;
-    writeFileSync(join(dir, 'cases.jsonl'), `${deep}\n${JSON.stringify({ id: 'facts', inputs: { Amount: 100 } })}\n`);
+    // a case that is a deep list (not an object) is an error of that line only
+    const list = `${'['.repeat(10_000)}${']'.repeat(10_000)}`;
+    writeFileSync(join(dir, 'cases.jsonl'), `${deep}\n${list}\n${JSON.stringify({ id: 'facts', inputs: { Amount: 100 } })}\n`);
     const result = JSON.parse(batch(dir, 'out', ['run', 'cases.jsonl', '--now', NOW, '--format', 'json']).out) as BatchRunResult;
-    expect(result.cases.map((c) => [c.id, c.status, c.result?.Price ?? c.needs ?? null])).toEqual([['deep', 'error', null], ['facts', 'decided', 210]]);
+    expect(result.cases.map((c) => [c.id ?? null, c.status, c.result?.Price ?? c.needs ?? null])).toEqual([['deep', 'error', null], [null, 'error', null], ['facts', 'decided', 210]]);
+    expect(result.cases[1].problems?.[0]).toMatch(/^The case is not a JSON object: /);
   }, 60_000);
 
   it('makes an input decision that reads no input, and keeps a null structure out of the CSV example', async () => {
@@ -348,6 +351,16 @@ cases:
     writeFileSync(join(dir, 'cases.jsonl'), [{ id: 'none', inputs: {} }, { id: 'null', inputs: { Amount: null } }, { id: 'three', inputs: { Amount: 3 } }].map((c) => JSON.stringify(c)).join('\n'));
     const result = JSON.parse(batch(dir, 'out', ['run', 'cases.jsonl', '--now', NOW, '--allow-missing', '--format', 'json']).out) as BatchRunResult;
     expect(result.cases.map((c) => [c.id, c.status, c.result?.Result])).toEqual([['none', 'decided', 10], ['null', 'decided', 10], ['three', 'decided', 12]]);
+    // a CSV row gives the facts of the input decision, as a JSON case does: the map has a column for them
+    const map = JSON.parse(batch(dir, 'out', ['map']).out) as ColumnMap;
+    expect(map.inputs).toEqual({ Total: 'Total', Amount: 'Amount' });
+    writeFileSync(join(dir, 'map.json'), JSON.stringify({ id: 'id', inputs: { Amount: 'Amount' } }));
+    writeFileSync(join(dir, 'cases.csv'), 'id,Amount\nthree,3\nvalue,\n');
+    for (const extra of [[], ['--allow-missing']]) {
+      const csv = JSON.parse(batch(dir, 'out', ['run', 'cases.csv', '--map', 'map.json', '--now', NOW, '--format', 'json', ...extra]).out) as BatchRunResult;
+      expect(csv.problems ?? []).toEqual([]);
+      expect(csv.cases.map((c) => [c.id, c.status, c.result?.Result ?? c.needs])).toEqual([['three', 'decided', 12], extra.length ? ['value', 'decided', 10] : ['value', 'needs-input', ['Total']]]);
+    }
   }, 60_000);
 
   it('keeps a case that a CSV cell cannot hold exactly out of the CSV example', async () => {

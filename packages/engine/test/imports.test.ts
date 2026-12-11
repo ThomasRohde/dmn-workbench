@@ -262,6 +262,27 @@ describe('evaluating a model with an import', () => {
     expect(engine.invoke('rates.Describe customer', [{ name: 'Bo', region: 'West' }]).issues[0]).toMatchObject({ code: 'INPUT_NOT_ALLOWED', elementId: `${RATES}#bkm_describe`, modelNamespace: RATES });
   });
 
+  it('keeps both values of a service whose output decisions have the same name in two models', () => {
+    const other = parseDmn(`<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="o" name="Other" namespace="urn:other">
+      <decision id="d_out" name="Out"><variable name="Out" typeRef="number"/><literalExpression><text>42</text></literalExpression></decision>
+    </definitions>`).model!;
+    const main = (outputs: string) =>
+      parseDmn(`<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Main" namespace="urn:main">
+      <import name="other" namespace="urn:other" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="other.dmn"/>
+      <decision id="d_out" name="Out"><variable name="Out" typeRef="number"/><literalExpression><text>2027</text></literalExpression></decision>
+      <decision id="d_mine" name="Mine"><variable name="Mine" typeRef="number"/><literalExpression><text>1</text></literalExpression></decision>
+      <decisionService id="ds" name="Both"><variable name="Both"/>${outputs}</decisionService>
+      <decisionService id="ds_one" name="One"><variable name="One"/><outputDecision href="#d_mine"/><outputDecision href="urn:other#d_out"/></decisionService>
+    </definitions>`).model!;
+    for (const outputs of ['<outputDecision href="#d_out"/><outputDecision href="urn:other#d_out"/>', '<outputDecision href="urn:other#d_out"/><outputDecision href="#d_out"/>']) {
+      const engine = createEngine(main(outputs), { imports: { 'urn:other': other } });
+      // the output of the imported model has the name with the import name: no value is lost
+      expect(engine.invoke('Both', []).json).toEqual({ Out: 2027, 'other.Out': 42 });
+      // with no second output of that name, the name of the decision alone (as before)
+      expect(engine.invoke('One', []).json).toEqual({ Mine: 1, Out: 42 });
+    }
+  });
+
   it('accepts the imported models as a map by namespace or as a function', () => {
     const quote = read('quote.dmn');
     const rates = read('rates.dmn');

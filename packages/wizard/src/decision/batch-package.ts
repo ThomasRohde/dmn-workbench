@@ -22,9 +22,9 @@ import { readModelText } from '../model-files';
 import { runtimeBundler } from '../runtime-bundler';
 import type { Problem } from '../types';
 import { WIZARD_VERSION } from '../version';
-import { casesFromCsv, cellValue, columnMapFor, resolvePath, type BatchManifest, type ColumnMap } from './batch';
+import { casesFromCsv, cellValue, columnMapFor, factsOf, resolvePath, type BatchManifest, type ColumnMap } from './batch';
 import { prepareDecisions, readServiceFile, serviceFileOf, writeOutputFolder, type ServiceFile } from './build-core';
-import type { Decider, DecisionInfo, TestCaseLike } from './decider';
+import type { Decider, DecisionInfo, DecisionInputInfo, TestCaseLike } from './decider';
 import { packageNameFor, textHash, visibleScript, type DecisionPackageResult } from './package';
 
 export interface BatchPackageInput {
@@ -77,8 +77,8 @@ export async function loadBatchScript(): Promise<string> {
  * The value of a case at a path of the map, as the text of a cell (the reverse of `cellValue`). `undefined` when no
  * text gives the same value back, such as the text "#null" or an empty text: that case is not in the table.
  */
-function cellText(inputs: Record<string, unknown>, info: DecisionInfo, path: string, separator: string | undefined): string | undefined {
-  const target = resolvePath(path, info);
+function cellText(inputs: Record<string, unknown>, info: DecisionInfo, facts: DecisionInputInfo[], path: string, separator: string | undefined): string | undefined {
+  const target = resolvePath(path, info, facts);
   if (!target) return '';
   let value: unknown = inputs[target.input];
   for (const f of target.fields) {
@@ -111,25 +111,23 @@ function exampleCases(info: DecisionInfo, cases: TestCaseLike[]): TestCaseLike[]
 
 function examples(decider: Decider, cases: TestCaseLike[]): { map: ColumnMap; jsonl?: string; csv?: string } {
   const info = decider.decisions[0];
-  const map = columnMapFor(info);
+  // the facts of the input decisions have columns too: a row may give them in place of the value of the decision
+  const facts = factsOf(decider, info);
+  const map = columnMapFor(info, facts);
   const used = exampleCases(info, cases);
   if (!used.length) return { map };
   const jsonl = used.map((c) => JSON.stringify({ id: c.name, inputs: c.inputs })).join('\n') + '\n';
-  // the table has a column for each input of the decision: a case that gives the inputs of an input decision, not its
-  // value, is in the JSON Lines only (the runner makes that decision first)
-  const rows = used.filter((c) => info.inputs.every((i) => !i.fromDecision || c.inputs[i.name] !== undefined));
-  if (!rows.length) return { map, jsonl };
   const paths = Object.entries(map.inputs).map(([path, spec]) => ({ path, column: typeof spec === 'string' ? spec : spec.column, separator: typeof spec === 'string' ? undefined : spec.separator }));
   const lines = [[map.id ?? 'id', ...paths.map((p) => p.column)].map(csvCell).join(',')];
   const header = lines[0];
-  const own = new Set(info.inputs.map((i) => i.name));
-  for (const c of rows) {
-    const cells = paths.map((p) => cellText(c.inputs, info, p.path, p.separator));
+  const own = new Set([...info.inputs, ...facts].map((i) => i.name));
+  for (const c of used) {
+    const cells = paths.map((p) => cellText(c.inputs, info, facts, p.path, p.separator));
     // a value that no cell text gives back (such as the text "#null"): the case is in the JSON Lines only
     if (!cells.every((t) => t !== undefined)) continue;
     const line = [c.name, ...(cells as string[])].map(csvCell).join(',');
     // the row must give the inputs of the case back exactly (an empty structure, for example, has no cells)
-    const back = casesFromCsv(`${header}\n${line}\n`, map, info).cases[0]?.inputs;
+    const back = casesFromCsv(`${header}\n${line}\n`, map, info, { facts }).cases[0]?.inputs;
     const given = Object.fromEntries(Object.entries(c.inputs).filter(([k]) => own.has(k)));
     if (back && sameValue(back, given)) lines.push(line);
   }

@@ -59,7 +59,7 @@ targets:
 | `model/<name>.dmn` | The model. `model/imports/` has the imported models, when there are any. |
 | `examples/map.json` | A column map for a CSV file, to start from. |
 | `examples/cases.jsonl` | The test cases of the model as JSON Lines, when there are test cases. |
-| `examples/cases.csv` | The same cases as a CSV file, for the map above. A case that a cell cannot hold exactly (for example the text `#null`, an empty text, or a case that gives the facts of an input decision and not its value) is in `cases.jsonl` only. |
+| `examples/cases.csv` | The same cases as a CSV file, for the map above. A case that a cell cannot hold exactly (for example the text `#null`, an empty text, or an empty structure) is in `cases.jsonl` only. |
 | `README.md` | For people: how to run it and how to build it again. |
 
 The build writes only these files; other files in the folder stay. `README.md` is written again at each build,
@@ -136,8 +136,10 @@ a structure:
 ```
 
 `node batch.mjs map > map.json` writes a map to start from: one column for each input and for each field of a
-structure, with the same name. A column that is not in the header row stops the run. A name in the map that is not
-an input of the decision is a warning.
+structure, with the same name. A decision service with an input decision also gets a column for each input of that
+decision (its facts): a row gives the value of the input decision, or its facts, and the runner makes the decision
+first. A column that is not in the header row stops the run. A name in the map that is not an input of the decision
+(or a fact of one of its input decisions) is a warning.
 
 In a cell:
 

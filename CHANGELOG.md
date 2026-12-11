@@ -22,6 +22,16 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   case changed, so a pipeline can stop a release. The function is `buildBatchPackage` (also
   `buildTarget({ target: 'batch' })`); the service file takes `targets.batch.name`. Guide: `docs/batch.md`.
 
+### Fixed
+
+- **A decision service with two output decisions of the same name** (a decision of the model and a decision of an
+  imported model, both named `Out`) gave null for both, with the status `decided` (found by Spot). Now the output
+  of the imported model has the name with the import name (`other.Out`) in the result of the call, also in FEEL,
+  and `decide`, `check`, the APM and JS packages and the batch runner give both values. A service with no two
+  outputs of the same name gives its result as before.
+- The APM guide said that a table with no matching rule and no default is an error. It is not: the status is
+  `decided`, the result is null, and `problems` says that no rule matched (found by Spot).
+
 ## [1.20.0] - 2026-12-11
 
 ### Added

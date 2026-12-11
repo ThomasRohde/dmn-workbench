@@ -20,7 +20,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENGINE_VERSION, parseClock } from '@dmn-workbench/engine';
-import { createDecider, type Decider, type DecisionInfo, type DecisionOutcome, type ExplainLevel } from './decider';
+import { createDecider, type Decider, type DecisionInfo, type DecisionInputInfo, type DecisionOutcome, type ExplainLevel } from './decider';
 import { identityOf, type DecisionIdentity } from './identity';
 import type { JsonSchema } from './schema';
 import { inputText } from './script';
@@ -227,9 +227,10 @@ export function parseCsv(text: string, delimiter?: string): { delimiter: string;
 /**
  * Where a path of a column map goes: an input and the fields under it. A name of an input or a field can have a dot
  * (`net.income`): the path is read against the names of the inputs and the fields of their types, the longest
- * name first.
+ * name first. `facts`: the inputs of the input decisions of a service (`factsOf`), which a case may give in place of
+ * the value of that decision.
  */
-export function resolvePath(path: string, info: DecisionInfo): { input: string; fields: string[]; schema: JsonSchema } | undefined {
+export function resolvePath(path: string, info: DecisionInfo, facts: DecisionInputInfo[] = []): { input: string; fields: string[]; schema: JsonSchema } | undefined {
   const fieldsOf = (rest: string, schema: JsonSchema, depth: number): { fields: string[]; schema: JsonSchema } | undefined => {
     if (rest === '') return { fields: [], schema };
     const props = schema.properties as Record<string, JsonSchema> | undefined;
@@ -241,7 +242,7 @@ export function resolvePath(path: string, info: DecisionInfo): { input: string; 
     }
     return undefined;
   };
-  for (const input of [...info.inputs].sort((a, b) => b.name.length - a.name.length)) {
+  for (const input of [...info.inputs, ...facts].sort((a, b) => b.name.length - a.name.length)) {
     if (path !== input.name && !path.startsWith(`${input.name}.`)) continue;
     const found = fieldsOf(path.slice(input.name.length + 1), input.schema, 0);
     if (found) return { input: input.name, ...found };
@@ -274,7 +275,7 @@ export function cellValue(text: string, schema: JsonSchema, separator = ';'): un
 }
 
 /** The cases of a CSV file, with a column map. A problem of the map or of the header stops the run (`error`). */
-export function casesFromCsv(text: string, map: ColumnMap, info: DecisionInfo, options: { delimiter?: string; idColumn?: string } = {}): { cases: BatchCase[]; problems: string[]; error?: string } {
+export function casesFromCsv(text: string, map: ColumnMap, info: DecisionInfo, options: { delimiter?: string; idColumn?: string; facts?: DecisionInputInfo[] } = {}): { cases: BatchCase[]; problems: string[]; error?: string } {
   const { rows } = parseCsv(text, options.delimiter);
   if (!rows.length) return { cases: [], problems: [], error: 'The CSV file has no header row.' };
   const header = rows[0].cells.map((c) => c.trim());
@@ -287,7 +288,7 @@ export function casesFromCsv(text: string, map: ColumnMap, info: DecisionInfo, o
     const column = typeof spec === 'string' ? spec : spec.column;
     const index = at(column);
     if (index < 0) return { cases: [], problems, error: `The map gives "${path}" the column "${column}", which is not in the header row of the CSV file. The columns: ${quoted(header)}.` };
-    const target = resolvePath(path, info);
+    const target = resolvePath(path, info, options.facts);
     if (!target) {
       problems.push(`The map names "${path}", which is not an input of "${info.name}" or a field of one: the column "${column}" is not read.`);
       continue;
@@ -321,7 +322,12 @@ export function casesFromCsv(text: string, map: ColumnMap, info: DecisionInfo, o
 
 /** One case of a JSON value: `{ id, inputs }`, or the inputs alone (with the id under `idKey`). */
 function jsonCase(value: unknown, line: number, idKey: string | undefined): BatchCase {
-  if (!isMap(value)) return { line, error: `The case is not a JSON object: ${JSON.stringify(value)?.slice(0, 60)}.` };
+  if (!isMap(value)) {
+    // a deep value can stop JSON.stringify: name only its kind then
+    let text: string;
+    try { text = String(JSON.stringify(value)).slice(0, 60); } catch { text = Array.isArray(value) ? 'a list' : typeof value; }
+    return { line, error: `The case is not a JSON object: ${text}.` };
+  }
   const idText = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : undefined);
   if (idKey === undefined && isMap(value.inputs)) {
     const id = idText(value.id ?? value.name);
@@ -371,8 +377,11 @@ export function parseColumnMap(text: string): { map?: ColumnMap; error?: string 
   return { map: raw as unknown as ColumnMap };
 }
 
-/** A column map with a column for each input and each field of a structure, named as the path. */
-export function columnMapFor(info: DecisionInfo): ColumnMap {
+/**
+ * A column map with a column for each input and each field of a structure, named as the path. `facts`
+ * (`factsOf`): the inputs of the input decisions of a service get columns too, after the inputs of the service.
+ */
+export function columnMapFor(info: DecisionInfo, facts: DecisionInputInfo[] = []): ColumnMap {
   const inputs: ColumnMap['inputs'] = {};
   const walk = (path: string, schema: JsonSchema, depth: number) => {
     const props = schema.properties as Record<string, JsonSchema> | undefined;
@@ -384,12 +393,26 @@ export function columnMapFor(info: DecisionInfo): ColumnMap {
     // a list of simple values: one cell, with a separator; a list of structures: JSON text in the cell
     inputs[path] = typeOf(schema) === 'array' && items && typeOf(items) !== 'object' && typeOf(items) !== 'array' ? { column: path, separator: ';' } : path;
   };
-  for (const i of info.inputs) walk(i.name, i.schema, 0);
+  for (const i of [...info.inputs, ...facts]) walk(i.name, i.schema, 0);
   // the column of the case id must not be the column of an input (an input named "id")
   const columns = new Set(Object.values(inputs).map((spec) => (typeof spec === 'string' ? spec : spec.column).toLowerCase()));
   let id = 'id';
   for (let n = 2; columns.has(id.toLowerCase()); n++) id = n === 2 ? 'case id' : `case id ${n - 1}`;
   return { id, inputs };
+}
+
+/**
+ * The inputs of the input decisions of a decision service that the service does not have itself. A case may give
+ * these facts in place of the value of the input decision: the runner makes that decision first.
+ */
+export function factsOf(decider: Pick<Decider, 'info'>, info: DecisionInfo): DecisionInputInfo[] {
+  const own = new Set(info.inputs.map((i) => i.name));
+  const facts = new Map<string, DecisionInputInfo>();
+  for (const i of info.inputs) {
+    if (!i.fromDecision) continue;
+    for (const fact of decider.info(i.fromDecision.name)?.inputs ?? []) if (!own.has(fact.name) && !facts.has(fact.name)) facts.set(fact.name, fact);
+  }
+  return [...facts.values()];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -728,7 +751,7 @@ export function runBatchScript(argv: string[], folder: string, io: BatchIo): num
     }
     const info = chooseDecision();
     if (typeof info === 'string') return usage(info);
-    return write(JSON.stringify(columnMapFor(info), null, 2)) ? 0 : 1;
+    return write(JSON.stringify(columnMapFor(info, factsOf(decider, info)), null, 2)) ? 0 : 1;
   }
   if (command !== 'run' && command !== 'compare') return usage(`Unknown command "${command}".`, true);
   const want = command === 'run' ? 1 : 2;
@@ -763,7 +786,7 @@ export function runBatchScript(argv: string[], folder: string, io: BatchIo): num
   const problems: string[] = [];
   if (kind === 'csv') {
     if (!map) return usage('A CSV file needs a column map: --map <map.json>. "node batch.mjs map > map.json" writes one to start from.');
-    const read = casesFromCsv(text, map, info, { ...(delimiter ? { delimiter } : {}), ...(options['--id'] !== undefined ? { idColumn: options['--id'] } : {}) });
+    const read = casesFromCsv(text, map, info, { ...(delimiter ? { delimiter } : {}), ...(options['--id'] !== undefined ? { idColumn: options['--id'] } : {}), facts: factsOf(decider, info) });
     if (read.error) return usage(read.error);
     cases = read.cases;
     problems.push(...read.problems);
