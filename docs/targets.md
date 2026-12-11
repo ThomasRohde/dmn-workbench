@@ -17,8 +17,10 @@ line, the hosts, the Workbench and the docs take the names from it.
 | `apm` | the decisions of the model | a folder (APM package) | engine | [apm-package.md](apm-package.md) |
 | `js` (since 1.20) | the decisions of the model | a folder (npm package with TypeScript types) | engine | [js-package.md](js-package.md) |
 | `batch` (since 1.21) | the decisions of the model | a folder (a script that decides each case of a file and compares two versions) | engine | [batch.md](batch.md) |
+| `python` (since 1.22) | the decisions of the model | a folder (one Python module, standard library only) | translated | [python-excel.md](python-excel.md) |
+| `excel` (since 1.22) | the decisions of the model | one Excel workbook (`.xlsx`) with Python in Excel | translated | [python-excel.md](python-excel.md) |
 
-Planned: a Python module for Python in Excel (`=PY`, issue 214), and later a DMN file for Camunda (issue 216).
+Planned: a DMN file for Camunda (issue 216).
 
 There are two kinds of targets:
 
@@ -26,6 +28,9 @@ There are two kinds of targets:
   `standard`, `confluence`, `apm`, `js` and `batch` are of this kind.
 - **Translated targets** make a second evaluator from the model, for example Python code. The build then runs
   every test case through the artifact and compares each result with the engine. A difference stops the build.
+  `python` and `excel` are of this kind: their program is a port of the engine to Python. The check needs Python
+  3.9 or later on the computer of the build; without it the build gives a warning
+  ([python-excel.md](python-excel.md#a-translated-target-the-check-against-the-engine)).
 
 ## The unit of export: a decision service
 
@@ -34,7 +39,7 @@ order:
 
 1. `--service <name>` on the command line (or `--decision` for decisions and services by name);
 2. `service` of the service file `<name>.service.yaml` next to the model;
-3. the default of the target. For `apm`, `js` and `batch`: the decision services of the model, else its top decisions (the
+3. the default of the target. For `apm`, `js`, `batch`, `python` and `excel`: the decision services of the model, else its top decisions (the
    decisions that no other decision needs).
 
 A name that is a decision and not a decision service is refused, with the list of the decision services of the
@@ -96,14 +101,16 @@ Where it is: the record of `decide.mjs --record` has these keys at its top level
 ([apm-package.md](apm-package.md#the-record)), and `assets/manifest.json` of the skill has the model (with
 `version`), the imports, the service and `builtWith`. The JavaScript package exports it as `identity`
 ([js-package.md](js-package.md)). The batch runner has it in `model/manifest.json` and in each result of `run`
-([batch.md](batch.md)). The Submit message of a wizard has `modelSha256` and
+([batch.md](batch.md)). The Python module has it as `IDENTITY` and in `describe()`, and the Excel workbook on its
+sheet `About` ([python-excel.md](python-excel.md)). The Submit message of a wizard has `modelSha256` and
 `imports` in `about` ([wizard-sidecar.md](wizard-sidecar.md)). `identityOf` in
 `packages/wizard/src/decision/identity.ts` makes the block.
 
 ## One test runner
 
 The test cases run in one way everywhere: as the decision script runs them (`createDecider().check`). This is the
-rule of `dmn test`, of the gate of `dmn build --target apm`, `--target js` and `--target batch`, of `decide.mjs check`, of `check`
+rule of `dmn test`, of the gate of `dmn build --target apm`, `--target js`, `--target batch`, `--target python` and
+`--target excel`, of `decide.mjs check`, of `check`
 of the JavaScript package and of the test rail of the Workbench:
 
 - each expected value of a result of the selected service comes from a call of that service;

@@ -825,7 +825,14 @@ const B: Record<string, Builtin> = {
     params: [['number']],
     fn: typed('log', ['number'], (a, rt) => ((a[0] as number) <= 0 ? bad(rt, 'log', 'the number must be more than 0.') : roundNumber(Math.log(a[0] as number)))),
   },
-  exp: { params: [['number']], fn: typed('exp', ['number'], (a) => roundNumber(Math.exp(a[0] as number))) },
+  exp: {
+    params: [['number']],
+    // Math.exp gives Infinity beyond about exp(709.78): not a number of FEEL (and not of JSON), so no value
+    fn: typed('exp', ['number'], (a, rt) => {
+      const v = Math.exp(a[0] as number);
+      return Number.isFinite(v) ? roundNumber(v) : bad(rt, 'exp', 'the result is too large for a number.');
+    }),
+  },
   odd: { params: [['number']], fn: (a, rt) => parity('odd', a, rt, 1) },
   even: { params: [['number']], fn: (a, rt) => parity('even', a, rt, 0) },
 

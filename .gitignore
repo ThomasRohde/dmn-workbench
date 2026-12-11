@@ -14,3 +14,7 @@ packages/host-desktop/staged/
 packages/host-desktop/release/
 # made by the build of the desktop app (page-src/code.js)
 packages/host-desktop/pages/code.js
+
+# Python byte code (the runtime of --target python)
+__pycache__/
+*.pyc

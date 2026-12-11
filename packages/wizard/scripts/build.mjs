@@ -2,12 +2,14 @@
 //   dist/assets.json   the engine script and the wizard script that go into every HTML file
 //   dist/decide.mjs    the decision script that goes into the skill of an APM package
 //   dist/batch.mjs     the batch runner of a batch export (--target batch)
+//   dist/python-runtime.py  the FEEL runtime in Python of --target python and --target excel (a copy of
+//                      src/decision/python/runtime.py)
 //   dist/compile.mjs   the compiler (validateWizard, compileWizard, buildDecisionPackage) for Node
 //   dist/cli.mjs       the command dmn-wizard. It loads compile.mjs from its own folder
 //   dist/runtime.mjs   the public runtime of @trohde/dmn (createDecider), browser-safe
 //   dist/index.mjs     the browser-safe API (validator, runtime, renderer) as one ES module
 import { build } from 'esbuild';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,7 +22,7 @@ const alias = { '@dmn-workbench/engine': engineEntry };
  * The files of dist/ that the compiler needs next to it. The npm package and the extension copy all of them.
  * A new file of dist/ that a target needs goes here, and the copies follow.
  */
-export const COMPILER_FILES = ['compile.mjs', 'cli.mjs', 'assets.json', 'decide.mjs', 'runtime.mjs', 'batch.mjs'];
+export const COMPILER_FILES = ['compile.mjs', 'cli.mjs', 'assets.json', 'decide.mjs', 'runtime.mjs', 'batch.mjs', 'python-runtime.py'];
 /**
  * The files of dist/ in the npm package: the compiler, with the public runtime (`@trohde/dmn/runtime`, since 1.19),
  * which the JavaScript package of `--target js` holds too (since 1.20).
@@ -61,6 +63,7 @@ export async function buildWizardPackage({ quiet = false } = {}) {
   writeFileSync(resolve(dist, 'assets.json'), JSON.stringify(assets));
   writeFileSync(resolve(dist, 'decide.mjs'), decideJs);
   writeFileSync(resolve(dist, 'batch.mjs'), await bundleRuntime('batchJs'));
+  copyFileSync(resolve(root, 'src/decision/python/runtime.py'), resolve(dist, 'python-runtime.py'));
   // No spaces and line breaks of the sources: the file stays well below the 1 000 000 bytes that the Copilot app
   // takes for one file of an extension (see host-canvas/test/extension-files.test.ts). The names stay readable.
   await build({ entryPoints: [resolve(root, 'src/compile.ts')], outfile: resolve(dist, 'compile.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node18', minifyWhitespace: true, external: ['esbuild'], alias, banner: { js: "import { createRequire as __wzCreateRequire } from 'node:module'; const require = __wzCreateRequire(import.meta.url);" }, legalComments: 'none', logLevel: 'warning' });
@@ -72,7 +75,7 @@ export async function buildWizardPackage({ quiet = false } = {}) {
   await build({ entryPoints: [resolve(root, 'src/index.ts')], outfile: resolve(dist, 'index.mjs'), bundle: true, format: 'esm', target: 'es2020', alias, legalComments: 'none', logLevel: 'warning' });
   if (!quiet) {
     const kb = (s) => `${Math.round(s.length / 1024)} KB`;
-    console.log(`Built dist/: engine script ${kb(assets.engineIife)}, wizard script ${kb(assets.runtimeJs)}, decision script ${kb(decideJs)}, batch.mjs, compile.mjs, cli.mjs, runtime.mjs, index.mjs`);
+    console.log(`Built dist/: engine script ${kb(assets.engineIife)}, wizard script ${kb(assets.runtimeJs)}, decision script ${kb(decideJs)}, batch.mjs, python-runtime.py, compile.mjs, cli.mjs, runtime.mjs, index.mjs`);
   }
 }
 

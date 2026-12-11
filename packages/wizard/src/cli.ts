@@ -1,13 +1,15 @@
 /**
  * The command `dmn` of the npm package @trohde/dmn: builds or checks a wizard from a DMN file and its sidecar,
  * without the workbench. `dmn-wizard` is its old name (the npm package dmn-wizard until 1.17): the same command.
- * It also builds an APM package with a decision skill, a JavaScript package or a batch runner, and runs the test
- * cases of a model.
+ * It also builds an APM package with a decision skill, a JavaScript package, a batch runner, a Python module or an
+ * Excel workbook with Python in Excel, and runs the test cases of a model.
  *
  *   dmn build model.dmn [--sidecar x.yaml] [--out x.html]
  *   dmn build model.dmn --target apm [--out folder]
  *   dmn build model.dmn --target js [--out folder]
  *   dmn build model.dmn --target batch [--out folder]
+ *   dmn build model.dmn --target python [--out folder]
+ *   dmn build model.dmn --target excel [--out file.xlsx]
  *   dmn check model.dmn
  *   dmn test model.dmn [--reporter junit]
  *
@@ -15,7 +17,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { COMPILER_API_VERSION, buildBatchPackage, buildDecisionPackage, buildJsPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport, type CompileInput } from './compile';
+import { COMPILER_API_VERSION, buildBatchPackage, buildDecisionPackage, buildExcelWorkbook, buildJsPackage, buildPythonPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport, type CompileInput } from './compile';
 import { BUILD_OPTIONS, DEFAULT_TARGET, TARGETS, findOption, findTarget, listTargets, optionFitsTarget, quotedList, targetNames, whereAllowed } from './targets';
 import { WIZARD_VERSION } from './version';
 
@@ -37,6 +39,8 @@ export const USAGE = `Usage:
   dmn build <model.dmn> --target apm [options]     build an APM package: a skill whose script makes the decisions
   dmn build <model.dmn> --target js [options]      build a JavaScript package (with types) that makes the decisions
   dmn build <model.dmn> --target batch [options]   build a batch runner: decides each case of a file, compares versions
+  dmn build <model.dmn> --target python [options]  build a Python module (one .py file) that makes the decisions
+  dmn build <model.dmn> --target excel [options]   build an Excel workbook: a =PY cell decides each row of cases
   dmn test <model.dmn> [options]                   run the test cases of the model (<name>.tests.yaml)
   dmn targets [--json]                             list the targets of "build"
   dmn --version
@@ -65,23 +69,28 @@ ${TARGET_HELP}
   --overrides <value>    Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts
                          with "{". A map is merged key by key, null removes a key, every other value replaces.
   --json                 Print the result as JSON (for a script). A wizard: ok, mode, problems, outPath, bytes,
-                         scripts. --target apm, js and batch: ok, target, problems, outDir, name, packageVersion,
-                         decisions, files, tests. test: ok, model, tests, total, passed, failed, skipped, cases.
+                         scripts. --target apm, js, batch, python and excel: ok, target, problems, outDir, name,
+                         packageVersion, decisions, files, tests (python and excel: also checked, the check against
+                         the engine). test: ok, model, tests, total, passed, failed, skipped, cases.
 
-Options of --target apm, --target js and --target batch:
-  -o, --out <folder>     The package folder. Default: <name>-apm, <name>-js or <name>-batch next to the model.
+Options of --target apm, js, batch, python and excel:
+  -o, --out <folder>     The package folder. Default: <name>-apm, <name>-js, <name>-batch or <name>-python next to
+                         the model. excel: the workbook (.xlsx), default <name>.xlsx next to the model.
   --name <name>          The name of the package. apm: the name of the package and of the skill (small letters,
                          digits, hyphens). js: the npm name, also with a scope (@team/price-check). batch: small
-                         letters, digits and - . _. Default: from the service file, else from the file name.
-  --package-version <v>  The version in apm.yml, package.json or model/manifest.json. Default: "version" of the
-                         service file, else the version in the file that is there, else 1.0.0.
+                         letters, digits and - . _. python and excel: the name of the module (small letters, digits
+                         and _, for example price_check). Default: from the service file, else from the file name.
+  --package-version <v>  The version in apm.yml, package.json, model/manifest.json or the module. Default: "version"
+                         of the service file, else the version in the file that is there, else 1.0.0.
   --description <text>   The description in apm.yml or package.json. Default: from the service file, else from
                          the model.
   --service <name>       The decision service that the package offers (one). Default: "service" of the service file.
   --decision <name>      A decision or decision service that the package offers. Give it again for more. Default:
                          the decision services of the model, else its top decisions.
-  --tests <file>         The test cases. Default: <name>.tests.yaml next to the model. All must pass.
-  --no-tests             No test cases in the package.
+  --tests <file>         The test cases. Default: <name>.tests.yaml next to the model. All must pass. python and
+                         excel: the build also runs them in Python (python3, python or py; or DMN_PYTHON) and
+                         stops when a result is not the result of the engine.
+  --no-tests             No test cases in the package (python and excel: no check against the engine).
   --now <time>           The time for now() and today() in the test cases, as ISO text with a time zone offset
                          (2026-12-09T10:00:00Z or 2026-12-09T10:00:00+01:00; today() is the date at that offset).
                          Default: "now" in the test file, else the time of the build. The APM package keeps a given
@@ -95,6 +104,7 @@ The service file <name>.service.yaml next to the model (optional) keeps what a b
     apm: { name: <name>, description: <text> }
     js: { name: <npm name>, description: <text> }
     batch: { name: <name> }
+    python: { name: <name> }
   The options of the command line win over the file.
 
 Options of test:
@@ -295,10 +305,10 @@ async function runDecisionTarget(target: string, input: string, options: Record<
   if (typeof dmnPath !== 'string') return usage(dmnPath.error);
   if (!existsSync(dmnPath)) return usage(`The DMN file "${dmnPath}" does not exist.`);
   if (options['--tests'] !== undefined && !existsSync(options['--tests'])) return usage(`The test file "${options['--tests']}" does not exist.`);
-  const build = target === 'js' ? buildJsPackage : target === 'batch' ? buildBatchPackage : buildDecisionPackage;
-  const result = await build({
+  const build = (target === 'js' ? buildJsPackage : target === 'batch' ? buildBatchPackage : target === 'python' ? buildPythonPackage : target === 'excel' ? buildExcelWorkbook : buildDecisionPackage) as typeof buildDecisionPackage;
+  const result: Awaited<ReturnType<typeof buildPythonPackage>> = await build({
     dmnPath,
-    ...(options['--out'] !== undefined ? { outDir: options['--out'] } : {}),
+    ...(options['--out'] !== undefined ? (target === 'excel' ? { outFile: options['--out'] } : { outDir: options['--out'] }) : {}),
     ...(options['--name'] !== undefined ? { name: options['--name'] } : {}),
     ...(options['--package-version'] !== undefined ? { version: options['--package-version'] } : {}),
     ...(options['--description'] !== undefined ? { description: options['--description'] } : {}),
@@ -310,7 +320,7 @@ async function runDecisionTarget(target: string, input: string, options: Record<
   // a wrong option value (name, version, time, decision, a file as the folder) is a wrong command line
   const code = result.ok ? 0 : result.problems.some((p) => p.severity === 'error' && COMMAND_LINE.has(p.path)) ? 2 : 1;
   if (json) {
-    io.out(JSON.stringify({ ok: result.ok, apiVersion: COMPILER_API_VERSION, version: WIZARD_VERSION, target, problems: result.problems, ...(result.ok ? { outDir: result.outDir, name: result.name, packageVersion: result.version, decisions: result.decisions, files: result.files } : {}), ...(result.tests ? { tests: result.tests } : {}) }, null, 2));
+    io.out(JSON.stringify({ ok: result.ok, apiVersion: COMPILER_API_VERSION, version: WIZARD_VERSION, target, problems: result.problems, ...(result.ok ? { outDir: result.outDir, name: result.name, packageVersion: result.version, decisions: result.decisions, files: result.files } : {}), ...(result.tests ? { tests: result.tests } : {}), ...(result.checked ? { checked: result.checked } : {}) }, null, 2));
     return code;
   }
   if (result.problems.length) io.err(formatProblems(result.problems, basename(dmnPath)));
@@ -324,6 +334,17 @@ async function runDecisionTarget(target: string, input: string, options: Record<
   if (target === 'js') {
     io.out(`Wrote the JavaScript package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
     io.out(`It makes: ${made}. Try it: node "${resolve(result.outDir ?? '', 'examples', 'node.mjs')}"`);
+    return 0;
+  }
+  const checked = result.checked ? ` The build compared it with the engine: ${result.checked.calls} calls in Python ${result.checked.python}, all the same.` : '';
+  if (target === 'python') {
+    io.out(`Wrote the Python module ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).${checked}`);
+    io.out(`It makes: ${made}. Try it: python "${resolve(result.outDir ?? '', `${result.name}.py`)}" --help`);
+    return 0;
+  }
+  if (target === 'excel') {
+    io.out(`Wrote the Excel workbook ${resolve(result.outDir ?? '', result.files?.[0]?.path ?? '')} (${Math.round((result.files?.[0]?.bytes ?? 0) / 1024)} KB${tests}).${checked}`);
+    io.out(`It makes: ${made}. Open it in Excel with Python in Excel: a =PY cell in the column Status of each row makes the decision.`);
     return 0;
   }
   if (target === 'batch') {

@@ -155,6 +155,25 @@ comments, of `README.md` and of the examples.
 Not promised: the text output of `run` and `compare` (read `--format json` in a program), the text of the problems
 and of `README.md`, and the content of `batch.mjs` (it changes with each version of the engine).
 
+## The Python module and the Excel workbook (since version 1.22)
+
+[python-excel.md](python-excel.md) is the reference. The promise:
+
+- **The functions** `buildPythonPackage` and `buildExcelWorkbook` of `@trohde/dmn` and the commands
+  `dmn build --target python` and `--target excel`: the fields of the input and of the result (with `checked`), the
+  options, the exit codes and the fields of `--json`.
+- **The check**: a build with test cases and Python 3.9 or later compares the Python code with the engine, and
+  stops when a status, result, missing input or reason is not the same.
+- **The module**: the names `decide`, `describe`, `json_text`, `IDENTITY` and `PACKAGE`, the fields of the outcome
+  of `decide` (those of the JavaScript package), and the commands `decide` and `describe` with their exit codes.
+- **The workbook**: the sheets `Python` (first), one sheet of cases for each decision, and `About`; the columns of a
+  sheet of cases (an input or a field by its path, then `Status`, the results, `Message`, `Why`); the rules for a
+  cell (blank, `#null`, `TRUE`, `FALSE`, a list with `;`, JSON).
+- **The service file** key `targets.python.name`.
+
+Not promised: the text of the problems, of the messages in the workbook and of `README.md`, the lines of the
+program (they change with each version), the number of example rows, and the layout of a sheet beyond its columns.
+
 ## The runtime (since version 1.19)
 
 The entry `@trohde/dmn/runtime` of the npm package (`dist/runtime.mjs`, types in `runtime.d.ts`) runs in a

@@ -62,6 +62,20 @@ export const TARGETS: readonly TargetInfo[] = [
     evaluator: 'engine',
     summary: 'Not a wizard but a batch runner (a folder) for Node: it makes the decisions for each case of a file (JSON Lines, or CSV with a column map), and compares two versions of the model on the same cases.',
   },
+  {
+    name: 'python',
+    from: 'decisions',
+    output: 'folder',
+    evaluator: 'translated',
+    summary: 'Not a wizard but a Python module (a folder with one .py file, standard library only) that makes the decisions of the model. The build compares it with the engine on the test cases.',
+  },
+  {
+    name: 'excel',
+    from: 'decisions',
+    output: 'file',
+    evaluator: 'translated',
+    summary: 'Not a wizard but an Excel workbook (.xlsx) with Python in Excel: type the inputs of a case in a row, and a =PY cell gives the decision and the reason. No add-in. The build compares the Python code with the engine on the test cases.',
+  },
 ];
 
 /** The default target of `build` and `check`. */
