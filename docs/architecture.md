@@ -87,15 +87,23 @@ The engine is always passed in. The wizard code does not import it.
 | `src/render.ts`, `src/mount.ts`, `src/render-guided.ts`, `src/render-form.ts`, `src/styles.ts` | The renderer: `mountWizard` puts a wizard into an HTML element. |
 | `src/record.ts` | The record of a run, as Markdown. |
 | `src/compile.ts` | `compileWizard`: checks the files and makes one HTML file. Node only. |
+| `src/targets.ts` | The list of targets of a build (`standard`, `confluence`, `apm`) and the options of each. The command line, the hosts and the action `build_wizard` take the target names from here. No Node. |
+| `src/cli.ts` | The command `dmn-wizard` (`build`, `check`, `test`). It checks the options and writes its help from `src/targets.ts`. |
+| `src/decision/build-core.ts` | The parts that each target built from the decisions of a model shares: the decider, the test cases as a gate, and a folder that is written completely or not at all. |
+| `src/decision/package.ts` | `buildDecisionPackage`: the APM package (`--target apm`). |
 | `src/standalone.ts` | The script that starts the wizard inside the built HTML file. |
-| `scripts/build.mjs` | Builds `dist/`: `assets.json`, `compile.mjs` and `index.mjs`. |
-| `bin/build-wizard.mjs` | A command line tool that builds or checks a wizard. |
+| `scripts/build.mjs` | Builds `dist/`: `assets.json`, `decide.mjs`, `compile.mjs`, `cli.mjs` and `index.mjs`. |
+| `bin/build-wizard.mjs` | An older command line tool that builds or checks a wizard. It runs `dmn-wizard build` or `check` (a DMN file with no sidecar). |
 
-`scripts/build.mjs` makes three files with esbuild:
+`scripts/build.mjs` makes these files with esbuild:
 
 - `dist/assets.json` has two scripts as text: the engine (global name `DmnEngine`) and the wizard runtime (`src/standalone.ts`). They go into each built HTML file.
+- `dist/decide.mjs` is the decision script that goes into the skill of an APM package. Each runtime script is a file of its own, so that no file gets near the limit of 1 000 000 bytes of the Copilot app.
 - `dist/compile.mjs` is the compiler for plain Node.
+- `dist/cli.mjs` is the command `dmn-wizard`. It loads `compile.mjs` from its own folder.
 - `dist/index.mjs` is the browser-safe API as one module.
+
+`RUNTIMES` in `scripts/build.mjs` is the one place for the bundle options of the runtime scripts: the compiler uses it too when it runs from the sources (tests). `COMPILER_FILES` is the list of the files that the compiler needs next to it: the npm package and the extension copy that list.
 
 The sidecar format is in [wizard-sidecar.md](wizard-sidecar.md).
 
@@ -126,7 +134,7 @@ The views are `map`, `focus`, `split`, `wizard` and `help`. The start view is `s
 1. It bundles `src/main.tsx` to `ui/app.js` (ES module). The stylesheet goes to `ui/app.css`. The libraries and the decision engine go to files of their own, `ui/lib-<hash>.js`, which `app.js` imports. The reason: the Copilot app installs an extension from GitHub only when each file is not larger than 1 000 000 bytes. The files `src/lib-editor.ts`, `src/lib-engine.ts` and `src/lib-other.ts` say which libraries go there. A test (`packages/host-canvas/test/extension-files.test.ts`) fails when a file of the extension folder is larger than 900 000 bytes.
 2. It bundles `src/wizard-frame.ts` to `ui/wizard-frame.js` (one script). This file has the wizard renderer only. The page hands its engine to the frame.
 3. It copies `src/index.html` and `src/wizard-frame.html` to `ui/`.
-4. It runs the build of the wizard package and copies `compile.mjs` and `assets.json` to the `wizard/` folder of the extension.
+4. It runs the build of the wizard package and copies the compiler files (`compile.mjs`, `cli.mjs`, `assets.json`, `decide.mjs`) to the `wizard/` folder of the extension.
 
 The import `@dmn-workbench/engine` points to `packages/engine/src/index.ts`. With `--engine=stub` it points to `src/engine-stub.ts`.
 With `--watch` the bundles are built again on each change.
@@ -144,7 +152,7 @@ Interactive hosts provide one build-time descriptor for the assistant name, icon
 | `extension.mjs` | The program that Copilot loads. It runs in its own Node process. Built from `packages/host-canvas` and `packages/host-core`. Committed. |
 | `extension.json` | The declaration of the canvas (name, description, icon, input, actions). The Copilot app reads it before the program runs, and starts the program when the canvas or an action is used. Built from `packages/host-canvas/src/declaration.ts`, the same source that the program registers. Committed. |
 | `ui/` | The built workbench: `index.html`, `app.js`, `lib-<hash>.js` (the libraries and the engine), `app.css`, `wizard-frame.html`, `wizard-frame.js`. Committed. |
-| `wizard/` | The built wizard compiler: `compile.mjs` and `assets.json`. Committed. |
+| `wizard/` | The built wizard compiler: `compile.mjs`, `cli.mjs`, `assets.json` and `decide.mjs`. Committed. |
 
 The built files are committed. Thus the extension works when only this folder is present.
 

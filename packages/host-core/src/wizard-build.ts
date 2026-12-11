@@ -7,6 +7,7 @@ import { readFile, readdir, realpath } from 'node:fs/promises';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { WIZARD_TARGETS, quotedList } from '@dmn-workbench/wizard/targets';
 import { SKIP_DIRS, fail, insideRoot, isModelFile, isWizardHtml, walkFiles, writeReplacing } from './files';
 
 export interface WizardBuilder {
@@ -57,7 +58,7 @@ export function buildOptionsOf(input: { scripts?: unknown; scriptBaseUrl?: unkno
   if (sidecarOverrides !== undefined && (typeof sidecarOverrides !== 'object' || sidecarOverrides === null || Array.isArray(sidecarOverrides))) throw fail(400, '"sidecarOverrides" must be a map, for example { "export": { "submit": { "targetOrigin": "https://example.sharepoint.com" } } }.');
   if (scripts !== undefined && scripts !== 'inline' && scripts !== 'external') throw fail(400, '"scripts" must be "inline" or "external".');
   if (scriptBaseUrl !== undefined && (typeof scriptBaseUrl !== 'string' || scriptBaseUrl.length > 2000)) throw fail(400, '"scriptBaseUrl" must be a text of at most 2000 characters.');
-  if (target !== undefined && target !== 'standard' && target !== 'confluence') throw fail(400, '"target" must be "standard" or "confluence".');
+  if (target !== undefined && !(WIZARD_TARGETS as readonly unknown[]).includes(target)) throw fail(400, `"target" must be ${quotedList(WIZARD_TARGETS)}.`);
   if (target === 'confluence' && scripts === 'external') throw fail(400, 'A build for Confluence has its scripts inline: leave out "scripts": "external".');
   return { ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}), ...(sidecarOverrides !== undefined ? { sidecarOverrides } : {}), ...(target !== undefined ? { target } : {}) };
 }

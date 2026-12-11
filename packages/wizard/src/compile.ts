@@ -14,9 +14,11 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as engineModule from '@dmn-workbench/engine';
 import { readWizardImages } from './image-files';
+import { runtimeBundler } from './runtime-bundler';
 import { findImportedModels, readModelText } from './model-files';
 import { hasErrors, overridesProblem, parseSidecarYaml, validateWizard } from './sidecar';
 import { WIZARD_CSS } from './styles';
+import { WIZARD_TARGETS, quotedList, type WizardTarget } from './targets';
 import { pageCss } from './theme';
 import type { EngineApi, Problem, Sidecar, WizardBundle, WizardMode } from './types';
 
@@ -102,15 +104,15 @@ export interface CompileInput {
   target?: WizardTarget;
 }
 
-/** Where a built wizard will run. See `CompileInput.target`. */
-export type WizardTarget = 'standard' | 'confluence';
+/** Where a built wizard will run. See `CompileInput.target`. The list is in targets.ts. */
+export type { WizardTarget };
 
 export interface WizardAssets {
   /** The engine as one script that sets the global `DmnEngine`. */
   engineIife: string;
   /** The wizard runtime and renderer as one script (built from `src/standalone.ts`). */
   runtimeJs: string;
-  /** The decision script of an APM package (built from `src/decision/script-main.ts`). Only in dist/assets.json. */
+  /** The decision script of an APM package. A wizard does not use it. In dist/ it is a file of its own: decide.mjs. */
   decideJs?: string;
 }
 
@@ -152,17 +154,8 @@ export async function loadWizardAssets(): Promise<WizardAssets> {
   if (cachedAssets) return cachedAssets;
   const prebuilt = resolve(here, 'assets.json');
   if (existsSync(prebuilt)) return (cachedAssets = JSON.parse(readFileSync(prebuilt, 'utf8')) as WizardAssets);
-  const standalone = resolve(here, 'standalone.ts');
-  const engineEntry = resolve(here, '../../engine/src/index.ts');
-  if (!existsSync(standalone) || !existsSync(engineEntry)) {
-    throw new Error('The wizard scripts are not built. Run "npm run build -w @dmn-workbench/wizard" first.');
-  }
-  const { build } = await import('esbuild');
-  const bundle = async (entry: string, globalName?: string) => {
-    const out = await build({ entryPoints: [entry], bundle: true, format: 'iife', target: 'es2020', minify: true, write: false, legalComments: 'none', ...(globalName ? { globalName } : {}) });
-    return out.outputFiles[0].text;
-  };
-  cachedAssets = { engineIife: await bundle(engineEntry, 'DmnEngine'), runtimeJs: await bundle(standalone) };
+  const bundleRuntime = await runtimeBundler(resolve(here, '../scripts/build.mjs'), 'The wizard scripts are not built.');
+  cachedAssets = { engineIife: await bundleRuntime('engineIife'), runtimeJs: await bundleRuntime('runtimeJs') };
   return cachedAssets;
 }
 
@@ -310,7 +303,7 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
   if (input.scriptBaseUrl && !external) return fail('"scriptBaseUrl" is only for scripts: "external".', 'scriptBaseUrl');
   const baseProblem = scriptBaseProblem(input.scriptBaseUrl ?? '');
   if (baseProblem) return fail(baseProblem, 'scriptBaseUrl');
-  if (input.target !== undefined && input.target !== 'standard' && input.target !== 'confluence') return fail(`"target" must be "standard" or "confluence", but it is ${JSON.stringify(input.target)}.`, 'target');
+  if (input.target !== undefined && !(WIZARD_TARGETS as readonly unknown[]).includes(input.target)) return fail(`"target" must be ${quotedList(WIZARD_TARGETS)}, but it is ${JSON.stringify(input.target)}.`, 'target');
   const confluence = input.target === 'confluence';
   if (confluence && external) return fail('A build for Confluence has its scripts inline: the HTML macro takes one file. Leave out "scripts": "external".', 'scripts');
 

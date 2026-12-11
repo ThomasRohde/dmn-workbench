@@ -6,9 +6,10 @@
 // It also makes the extension folder self-contained for wizards:
 //   ui/wizard-frame.html + .js     the page inside the preview frame of the Wizard view (the wizard renderer)
 //   ui/preview.html + .js + .css   the preview of a built wizard in a stand-in host page (packages/preview)
-//   wizard/compile.mjs + assets.json   the wizard compiler that "Build HTML file" runs in the extension process.
-//                                  They are built by packages/wizard/scripts/build.mjs and copied here, so the
-//                                  extension works when only plugin/extensions/dmn-workbench is present.
+//   wizard/compile.mjs + cli.mjs + assets.json + decide.mjs   the wizard compiler that "Build HTML file" runs in
+//                                  the extension process (COMPILER_FILES of packages/wizard/scripts/build.mjs).
+//                                  They are built by that script and copied here, so the extension works when only
+//                                  plugin/extensions/dmn-workbench is present.
 import { build, context } from 'esbuild';
 import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -81,12 +82,12 @@ await copyFile(resolve(here, 'src/popout.html'), resolve(out, 'popout.html'));
 async function copyCompiler() {
   const script = resolve(here, '../wizard/scripts/build.mjs');
   if (!existsSync(script)) { console.warn('packages/wizard is not here: the wizard compiler in the extension folder stays as it is.'); return; }
-  const { buildWizardPackage } = await import(pathToFileURL(script).href);
+  const { COMPILER_FILES, buildWizardPackage } = await import(pathToFileURL(script).href);
   await buildWizardPackage({ quiet: true });
   const target = resolve(extension, 'wizard');
   await mkdir(target, { recursive: true });
   // cli.mjs is the command dmn-wizard: `node <this folder>/cli.mjs build model.dmn` works from the installed extension too.
-  for (const name of ['compile.mjs', 'cli.mjs', 'assets.json']) await copyFile(resolve(here, '../wizard/dist', name), resolve(target, name));
+  for (const name of COMPILER_FILES) await copyFile(resolve(here, '../wizard/dist', name), resolve(target, name));
 }
 
 if (watch) {
@@ -103,5 +104,5 @@ if (watch) {
   await copyCompiler();
   const kb = async name => Math.round((await stat(resolve(extension, name))).size / 1024) + ' KB';
   const libs = (await readdir(out)).filter(name => /^lib-.*\.js$/.test(name));
-  console.log(`Built with the ${engine} engine: app.js ${await kb('ui/app.js')}, ${(await Promise.all(libs.map(async name => `${name} ${await kb('ui/' + name)}`))).join(', ')}, app.css ${await kb('ui/app.css')}, wizard-frame.js ${await kb('ui/wizard-frame.js')}, wizard compiler ${await kb('wizard/compile.mjs')} + ${await kb('wizard/assets.json')}`);
+  console.log(`Built with the ${engine} engine: app.js ${await kb('ui/app.js')}, ${(await Promise.all(libs.map(async name => `${name} ${await kb('ui/' + name)}`))).join(', ')}, app.css ${await kb('ui/app.css')}, wizard-frame.js ${await kb('ui/wizard-frame.js')}, wizard compiler ${await kb('wizard/compile.mjs')} + ${await kb('wizard/assets.json')} + ${await kb('wizard/decide.mjs')}`);
 }

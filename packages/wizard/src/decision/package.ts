@@ -17,15 +17,17 @@
  * model and the same options give the same bytes, so the hashes in apm.lock.yaml change only when the model does.
  */
 import { createHash } from 'node:crypto';
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
-import { parseClock, parseDmn } from '@dmn-workbench/engine';
-import { findImportedFiles, readModelText } from '../model-files';
+import { parseDmn } from '@dmn-workbench/engine';
+import { readModelText } from '../model-files';
+import { runtimeBundler } from '../runtime-bundler';
 import type { Problem } from '../types';
 import { WIZARD_VERSION } from '../version';
-import { createDecider, type CheckOutcome, type Decider, type DecisionInfo, type TestCaseLike } from './decider';
+import { filesIn, prepareDecisions, writeOutputFolder } from './build-core';
+import type { CheckOutcome, Decider, DecisionInfo } from './decider';
 import type { SkillManifest } from './script';
 import type { JsonSchema } from './schema';
 
@@ -101,20 +103,21 @@ export function packageNameFor(file: string): string {
 }
 
 /**
- * The decision script. Next to the compiled code (dist/, the extension) it is in assets.json. From the sources
- * (tests, development) it is bundled with esbuild, so it is never out of date.
+ * The decision script. Next to the compiled code (dist/, the extension) it is the file decide.mjs (a build before
+ * 1.18 had it in assets.json). From the sources (tests, development) it is bundled with esbuild, so it is never out
+ * of date.
  */
 export async function loadDecisionScript(): Promise<string> {
+  const file = resolve(here, 'decide.mjs');
+  if (existsSync(file)) return readFileSync(file, 'utf8');
   const prebuilt = resolve(here, 'assets.json');
   if (existsSync(prebuilt)) {
     const assets = JSON.parse(readFileSync(prebuilt, 'utf8')) as { decideJs?: unknown };
     if (typeof assets.decideJs === 'string') return assets.decideJs;
-    throw new Error(`${prebuilt} has no decision script. Build dmn-wizard again ("npm run build -w @dmn-workbench/wizard").`);
+    throw new Error(`${here} has no decision script (decide.mjs). Build dmn-wizard again ("npm run build -w @dmn-workbench/wizard").`);
   }
-  const entry = resolve(here, 'script-main.ts');
-  if (!existsSync(entry)) throw new Error('The decision script is not built. Run "npm run build -w @dmn-workbench/wizard" first.');
-  const { bundleDecisionScript } = await import('./bundle-script');
-  return bundleDecisionScript(entry);
+  const bundleRuntime = await runtimeBundler(resolve(here, '../../scripts/build.mjs'), 'The decision script is not built.');
+  return bundleRuntime('decideJs');
 }
 
 /**
@@ -327,62 +330,10 @@ function readmeText(decider: Decider, name: string, version: string, skill: stri
   ].join('\n');
 }
 
-/**
- * A time as ISO text with a time zone offset, or a problem (since 1.17.5 also for a time with no offset, or a date
- * that does not exist). A YAML time without quotes can come as a Date.
- */
-export function testClock(value: unknown, where: string): { now?: string; error?: string } {
-  if (value === undefined || value === null) return {};
-  const text = value instanceof Date ? value.toISOString() : typeof value === 'string' ? value.trim() : JSON.stringify(value);
-  const clock = parseClock(text, where);
-  if (clock.error !== undefined) return { error: clock.error.replace(`not ${JSON.stringify(text)}`, `not ${JSON.stringify(value)}`) };
-  return { now: text };
-}
-
-/**
- * Reads a tests.yaml file into cases. A file that is not in the right form gives a problem. `now` at the top is
- * the time for `now()` and `today()` in all cases (the same in the workbench, `dmn-wizard test` and the package).
- */
-export function readTestCases(text: string): { cases: TestCaseLike[]; now?: string; error?: string } {
-  let raw: unknown;
-  try { raw = YAML.parse(text); } catch (e) { return { cases: [], error: `The test file is not valid YAML: ${String((e as Error).message).split('\n')[0]}` }; }
-  if (raw === null || raw === undefined) return { cases: [] };
-  const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-  // a list or a text at the top is a fault, as in the workbench: it must not pass the gate as "no cases"
-  if (!isMap(raw)) return { cases: [], error: 'The test file must start with "cases:".' };
-  const clock = testClock(raw.now, 'The test file is not in the right form: "now"');
-  if (clock.error) return { cases: [], error: clock.error };
-  const now = clock.now ? { now: clock.now } : {};
-  const cases = raw.cases;
-  if (cases === undefined || cases === null) return { cases: [], ...now };
-  if (!Array.isArray(cases)) return { cases: [], error: 'The test file is not in the right form: "cases:" must be a list.' };
-  // a case that is not a map is a fault of the file, as in the workbench: it must not pass the gate by going away
-  const wrong = cases.findIndex((c) => !isMap(c));
-  if (wrong >= 0) return { cases: [], error: `The test file is not in the right form: case ${wrong + 1} must have a name, inputs and expected values.` };
-  return {
-    ...now,
-    cases: (cases as Record<string, unknown>[]).map((c, i) => ({
-      name: String(c.name ?? `Case ${i + 1}`),
-      inputs: isMap(c.inputs) ? c.inputs : {},
-      expect: isMap(c.expect) ? c.expect : isMap(c.expected) ? c.expected : {},
-    })),
-  };
-}
+export { readTestCases, testClock } from './build-core';
 
 /** The files that a build writes in the skill folder: a file there that is not one of them is not of the build. */
 const isBuildFile = (path: string) => /^(SKILL\.md|scripts\/decide\.mjs|references\/decisions\.md|assets\/.+)$/.test(path);
-
-/** The files in a folder, by their path from that folder with "/". */
-function filesIn(dir: string, prefix = ''): string[] {
-  let entries: string[] = [];
-  try { entries = readdirSync(dir); } catch { return []; }
-  return entries.flatMap((n) => {
-    const full = resolve(dir, n);
-    let folder = false;
-    try { folder = statSync(full).isDirectory(); } catch { /* gone */ }
-    return folder ? filesIn(full, `${prefix}${n}/`) : [`${prefix}${n}`];
-  });
-}
 
 /** Builds the APM package. It does not throw for a problem in the model or the tests: read `ok` and `problems`. */
 export async function buildDecisionPackage(input: DecisionPackageInput): Promise<DecisionPackageResult> {
@@ -401,46 +352,10 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
   const outDir = resolve(input.outDir ?? resolve(dirname(dmnPath), `${basename(dmnPath).replace(/\.(dmn|xml)$/i, '')}-apm`));
   if (existsSync(outDir) && !statSync(outDir).isDirectory()) return fail(`The package folder "${outDir}" is a file. Give a folder with --out.`, 'out');
 
-  const imports = input.imports ?? findImportedFiles(dmnXml, dmnPath);
-  const made = createDecider({ dmnXml, imports: imports.map((i) => i.text), ...(input.decisions?.length ? { decisions: input.decisions } : {}) });
-  if (!made.decider) {
-    // a decision that the model does not have is a fault of the command line
-    const named = new Set((input.decisions ?? []).map((d) => `"${d}" is not a decision`));
-    return { ok: false, problems: made.problems.map((message) => ({ severity: 'error', path: [...named].some((n) => message.startsWith(n)) ? 'decision' : '', message })) };
-  }
-  const decider = made.decider;
-  for (const message of made.warnings ?? []) problems.push({ severity: 'warning', path: '', message });
-
-  // a model that reads the clock gives other results on another day
-  const usesClock = [dmnXml, ...imports.map((i) => i.text)].some((t) => /\b(now|today)\s*\(/.test(t));
-
-  // the test cases: all must pass, or there is no package
-  let cases: TestCaseLike[] = [];
-  let tests: DecisionPackageResult['tests'];
-  const given = testClock(input.now, '--now');
-  if (given.error) return fail(given.error, 'now');
-  let now = given.now;
-  const testsPath = input.tests === false ? undefined : input.tests !== undefined ? resolve(input.tests) : [`${dmnPath.replace(/\.(dmn|xml)$/i, '')}.tests.yaml`, `${dmnPath.replace(/\.(dmn|xml)$/i, '')}.tests.yml`].find((p) => existsSync(p));
-  if (testsPath) {
-    if (!existsSync(testsPath)) return fail(`The test file "${input.tests}" does not exist.`, 'tests');
-    const read = readTestCases(readFileSync(testsPath, 'utf8'));
-    if (read.error) return fail(read.error, 'tests');
-    cases = read.cases;
-    now ??= read.now;
-    // a model that reads the clock gives other results later: with no test time, `check` can fail one day
-    if (!now && cases.length && usesClock)
-      problems.push({ severity: 'warning', path: 'now', message: 'The model uses now() or today(), and the test file has no "now". The tests ran with the time of the build, and the package does not keep that time, so "decide.mjs check" can give another result later. Put "now: <time>" at the top of the test file, or build with --now.' });
-    const outcome = decider.check(cases, now);
-    tests = { total: outcome.total, passed: outcome.passed, failed: outcome.failed, ...(outcome.skipped ? { skipped: outcome.skipped } : {}) };
-    if (outcome.failed) {
-      const shown = outcome.cases.filter((c) => !c.pass).slice(0, 10).map((c) => {
-        const why = [...(c.mismatches ?? []).map((m) => `${m.decision}: expected ${JSON.stringify(m.expected)}, got ${JSON.stringify(m.actual)}`), ...(c.problems ?? []).slice(0, 2)];
-        return `"${c.name}"${why.length ? ` (${why.join('; ')})` : ''}`;
-      });
-      return { ok: false, tests, problems: [{ severity: 'error', path: 'tests', message: `${outcome.failed} of ${outcome.total} test cases fail: ${shown.join(', ')}${outcome.failed > 10 ? ', …' : ''}. The cases run as decide.mjs runs them. A package must not make decisions that its tests say are wrong. Correct the model or the test cases, or build with no tests.` }] };
-    }
-    if (outcome.skipped) problems.push({ severity: 'warning', path: 'tests', message: `${outcome.skipped} of ${outcome.total} test cases have no expected values: they do not test anything.` });
-  }
+  const ready = prepareDecisions({ dmnPath, dmnXml, ...(input.imports ? { imports: input.imports } : {}), ...(input.decisions ? { decisions: input.decisions } : {}), ...(input.tests !== undefined ? { tests: input.tests } : {}), ...(input.now !== undefined ? { now: input.now } : {}) });
+  if (!ready.prepared) return { ok: false, ...(ready.failed.tests ? { tests: ready.failed.tests } : {}), problems: ready.failed.problems };
+  const { decider, imports, usesClock, cases, now, tests } = ready.prepared;
+  problems.push(...ready.prepared.problems);
 
   const apmYml = resolve(outDir, 'apm.yml');
   let version = input.version;
@@ -564,34 +479,13 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
     renamed.push(other);
   }
 
-  // Before anything is written: every file and folder that the build writes to must be writable, so that a build
-  // that fails does not leave a package that is half new.
-  const targets = [...written.map((f) => resolve(skillDir, f.path)), ...others.map((f) => f.path)];
-  for (const path of [outDir, ...targets, ...renamed.map((o) => resolve(skillsDir, o))]) {
-    let at = path;
-    while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
-    try { accessSync(at, constants.W_OK); } catch { return fail(`The build cannot write to "${at}": it is read-only or not yours. Nothing was written.`, 'write'); }
-  }
-
-  const files: DecisionPackageFile[] = [];
-  try {
-    // write: the skill folder and the instructions file are of the build; apm.yml and README.md are kept
-    rmSync(skillDir, { recursive: true, force: true });
-    for (const other of renamed) {
-      rmSync(resolve(skillsDir, other), { recursive: true, force: true });
-      rmSync(resolve(outDir, '.apm', 'instructions', `${other}.instructions.md`), { force: true });
-      problems.push({ severity: 'warning', path: 'name', message: `The skill "${other}" of the same model and decisions was removed: the skill of this model is now "${skill}".` });
-    }
-    const write = (path: string, text: string) => {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, text, 'utf8');
-      files.push({ path: relative(outDir, path).split('\\').join('/'), bytes: Buffer.byteLength(text, 'utf8') });
-    };
-    for (const f of written) write(resolve(skillDir, f.path), f.text);
-    for (const f of others) write(f.path, f.text);
-  } catch (e) {
-    return fail(`The package was not written completely: ${(e as Error).message}. Correct the cause and build again.`, 'write');
-  }
+  // write: the skill folder and the instructions file are of the build; apm.yml and README.md are kept. Nothing is
+  // written when a place is read-only, so that a build that fails does not leave a package that is half new.
+  const remove = [skillDir, ...renamed.flatMap((o) => [resolve(skillsDir, o), resolve(outDir, '.apm', 'instructions', `${o}.instructions.md`)])];
+  const done = writeOutputFolder(outDir, [...written.map((f) => ({ path: resolve(skillDir, f.path), text: f.text })), ...others], remove);
+  if (!done.files) return { ok: false, problems: [done.problem] };
+  const files: DecisionPackageFile[] = done.files;
+  for (const other of renamed) problems.push({ severity: 'warning', path: 'name', message: `The skill "${other}" of the same model and decisions was removed: the skill of this model is now "${skill}".` });
 
   return { ok: true, problems, outDir, name, version, files, decisions: manifest.decisions, ...(tests ? { tests } : {}) };
 }

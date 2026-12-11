@@ -12,7 +12,20 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { COMPILER_API_VERSION, buildDecisionPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport, type CompileInput } from './compile';
+import { BUILD_OPTIONS, DEFAULT_TARGET, TARGETS, findOption, findTarget, optionFitsTarget, quotedList, targetNames, whereAllowed } from './targets';
 import { WIZARD_VERSION } from './version';
+
+/** Wraps a text into lines of at most `width` characters. */
+function wrap(text: string, width: number): string[] {
+  const lines: string[] = [];
+  for (const word of text.split(' ')) {
+    if (lines.length && lines[lines.length - 1].length + 1 + word.length <= width) lines[lines.length - 1] += ` ${word}`;
+    else lines.push(word);
+  }
+  return lines;
+}
+/** The help of --target, from the list of targets: a new target is in the help without a change here. */
+const TARGET_HELP = TARGETS.flatMap((t) => wrap(t.help, 92)).map((line, i) => `${i === 0 ? '  --target <where>       ' : ' '.repeat(25)}${line}`).join('\n');
 
 export const USAGE = `Usage:
   dmn-wizard build <model.dmn | sidecar.yaml> [options]   build the wizard: one HTML file
@@ -37,11 +50,7 @@ Options:
   --script-base <addr>   With --scripts external: the address of the folder that will hold the two .js files, for
                          example https://example.sharepoint.com/sites/team/SiteAssets/wizard/ , or a placeholder
                          such as __SCRIPT_BASE__.
-  --target <where>       "standard" (default): a browser, a file, Teams, a SharePoint page. "confluence": the HTML
-                         macro "HTML Just Add+" in a Confluence Cloud page (paste the whole file into the macro body).
-                         No Submit, no Print, but the button "Copy for Confluence".
-                         "apm": not a wizard but an APM package (a folder) with one skill. The skill has a script
-                         that makes the decisions of the model with the engine: the same inputs give the same result.
+${TARGET_HELP}
   --built-at <value>     The build time in the file. "inputs" (default): the newest change time of the model and
                          the sidecar, so the same files give the same bytes. "now", "none", or a text of your own.
   --overrides <value>    Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts
@@ -85,12 +94,9 @@ export interface CliIo {
   err: (text: string) => void;
 }
 
-const VALUE_OPTIONS = ['--sidecar', '--dmn', '-o', '--out', '--scripts', '--script-base', '--target', '--built-at', '--overrides', '--name', '--package-version', '--description', '--tests', '--reporter', '--now'];
-/** The options that only --target apm takes, and the options that it does not take. */
-const APM_ONLY = ['--name', '--package-version', '--description', '--no-tests', '--decision'];
-const WIZARD_ONLY = ['--sidecar', '--no-sidecar', '--scripts', '--script-base', '--built-at', '--overrides'];
-const TEST_OPTIONS = ['--tests', '--reporter', '--out', '--now', '--json'];
-const FLAGS = ['--no-sidecar', '--no-tests', '--json', '-h', '--help'];
+/** The options that take a value (also their short names), and the options that take none. The list is in targets.ts. */
+const VALUE_OPTIONS = BUILD_OPTIONS.filter((o) => o.value).flatMap((o) => (o.alias ? [o.name, o.alias] : [o.name]));
+const FLAGS = [...BUILD_OPTIONS.filter((o) => !o.value).map((o) => o.name), '-h', '--help'];
 /** The problems of a build that come from the command line: the exit code is 2. */
 const COMMAND_LINE = new Set(['name', 'version', 'now', 'decision', 'out']);
 
@@ -130,7 +136,7 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
   let noSidecar = false;
   let noTests = false;
   let json = false;
-  const isOption = (v: string) => VALUE_OPTIONS.includes(v) || FLAGS.includes(v) || v === '--decision' || /^--[a-z-]+=/.test(v);
+  const isOption = (v: string) => VALUE_OPTIONS.includes(v) || FLAGS.includes(v) || /^--[a-z-]+=/.test(v);
   let rest = false;
   for (let i = 1; i < argv.length; i++) {
     let a = argv[i];
@@ -139,7 +145,7 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
     const eq = !rest && /^(--[a-z-]+)=([\s\S]*)$/.exec(a);
     if (eq) { a = eq[1]; inline = eq[2]; }
     if (!rest && a === '--') { rest = true; continue; }
-    if (!rest && (VALUE_OPTIONS.includes(a) || a === '--decision')) {
+    if (!rest && VALUE_OPTIONS.includes(a)) {
       const value = inline ?? argv[++i];
       // another option is not a value: `--out --json` would write a file with the name --json; "-x stays" is a value
       if (value === undefined || (inline === undefined && isOption(value))) return usage(`The option ${a} needs a value.`);
@@ -160,30 +166,31 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
   if (!input) return usage(command === 'test' ? 'Give the DMN file.' : 'Give the DMN file or the sidecar file.');
   if (!existsSync(input)) return usage(`The file "${input}" does not exist.`);
   if (command === 'test') {
-    const wrong = given.find((o) => !TEST_OPTIONS.includes(o));
+    const wrong = given.find((o) => !findOption(o)?.test);
     if (wrong) return usage(`${wrong} is not an option of "test".`);
     if (json && options['--reporter'] !== undefined) return usage('Give --json or --reporter, not both: --json is --reporter json.');
     if (options['--out'] !== undefined && existsSync(options['--out']) && statSync(options['--out']).isDirectory()) return usage(`--out "${options['--out']}" is a folder. Give a file for the report.`);
     return runTests(input, options, json, io, usage);
   }
-  const apm = options['--target'] === 'apm';
-  if (apm) {
-    if (given.includes('--reporter')) return usage('--reporter is only for "test".');
-    const wrong = given.find((o) => WIZARD_ONLY.includes(o));
-    if (wrong) return usage(`${wrong} is not for --target apm: the package has no wizard.`);
-    if (command === 'check') return usage('"check" is for a wizard. For --target apm, use "build" (it checks the model and runs the tests) or "test".');
+  const target = findTarget(options['--target'] ?? DEFAULT_TARGET);
+  if (!target) return usage(`--target must be ${quotedList(targetNames())}, not "${options['--target']}".`);
+  const wrong = given.find((o) => !optionFitsTarget(findOption(o)!, target));
+  if (wrong) {
+    const option = findOption(wrong)!;
+    const forAWizard = target.from !== 'wizard' && option.targets.includes('wizard');
+    return usage(forAWizard ? `${wrong} is not for --target ${target.name}: the package has no wizard.` : `${wrong} is only for ${whereAllowed(option)}.`);
+  }
+  if (target.from === 'decisions') {
+    if (command === 'check') return usage(`"check" is for a wizard. For --target ${target.name}, use "build" (it checks the model and runs the tests) or "test".`);
     if (noTests && options['--tests'] !== undefined) return usage('Give --tests or --no-tests, not both.');
     return runApm(input, options, decisions, noTests, json, io, usage);
   }
-  const notHere = given.find((o) => APM_ONLY.includes(o) || o === '--tests' || o === '--reporter' || o === '--now');
-  if (notHere) return usage(`${notHere} is only for ${notHere === '--reporter' ? '"test"' : notHere === '--now' ? '"test" and --target apm' : '--target apm'}.`);
   const isModel = /\.(dmn|xml)$/i.test(input);
   if (!isModel && !/\.ya?ml$/i.test(input)) return usage(`"${input}" must be a DMN file (.dmn) or a sidecar (.yaml).`);
   if (!isModel && (options['--sidecar'] || noSidecar)) return usage('The input is a sidecar already: --sidecar and --no-sidecar are for a DMN file.');
   if (isModel && options['--dmn']) return usage('The input is a DMN file already: --dmn is for a sidecar.');
   if (noSidecar && options['--sidecar']) return usage('Give --sidecar or --no-sidecar, not both.');
   if (options['--script-base'] !== undefined && options['--scripts'] !== 'external') return usage('--script-base is only for --scripts external.');
-  if (options['--target'] !== undefined && options['--target'] !== 'standard' && options['--target'] !== 'confluence') return usage(`--target must be "standard", "confluence" or "apm", not "${options['--target']}".`);
   if (options['--target'] === 'confluence' && options['--scripts'] === 'external') return usage('--target confluence has its scripts inline: leave out --scripts external.');
 
   const base = input.replace(/(\.wizard)?\.(ya?ml|dmn|xml)$/i, '');

@@ -1,7 +1,7 @@
 // Builds dist/ so that plain Node (the CLI, the workbench extension) can use the wizard without TypeScript:
-//   dist/assets.json   the engine script and the wizard script that go into every HTML file, and the decision
-//                      script that goes into the skill of an APM package (decideJs)
-//   dist/compile.mjs   the compiler (validateWizard, compileWizard) for Node
+//   dist/assets.json   the engine script and the wizard script that go into every HTML file
+//   dist/decide.mjs    the decision script that goes into the skill of an APM package
+//   dist/compile.mjs   the compiler (validateWizard, compileWizard, buildDecisionPackage) for Node
 //   dist/cli.mjs       the command dmn-wizard. It loads compile.mjs from its own folder
 //   dist/index.mjs     the browser-safe API (validator, runtime, renderer) as one ES module
 import { build } from 'esbuild';
@@ -14,16 +14,40 @@ const dist = resolve(root, 'dist');
 const engineEntry = resolve(root, '../engine/src/index.ts');
 const alias = { '@dmn-workbench/engine': engineEntry };
 
+/**
+ * The files of dist/ that the compiler needs next to it. The npm package and the extension copy all of them.
+ * A new file of dist/ that a target needs goes here, and the copies follow.
+ */
+export const COMPILER_FILES = ['compile.mjs', 'cli.mjs', 'assets.json', 'decide.mjs'];
+
+/**
+ * The scripts that go into a built output (one per runtime) and their bundle options. This is the one place for
+ * these options: the build of dist/ uses them, and so does the compiler when it runs from the sources (tests).
+ * - `engineIife`, `runtimeJs`: the engine and the wizard, in every wizard. In dist/assets.json.
+ * - `decideJs`: the decision script of an APM package. In dist/decide.mjs.
+ */
+export const RUNTIMES = {
+  engineIife: { entry: engineEntry, options: { format: 'iife', target: 'es2020', globalName: 'DmnEngine' } },
+  runtimeJs: { entry: resolve(root, 'src/standalone.ts'), options: { format: 'iife', target: 'es2020' } },
+  decideJs: { entry: resolve(root, 'src/decision/script-main.ts'), options: { format: 'esm', platform: 'node', target: 'node18', alias } },
+};
+
+/** Bundles one script of `RUNTIMES` from the sources and gives its text. */
+export async function bundleRuntime(name) {
+  const runtime = RUNTIMES[name];
+  if (!runtime) throw new Error(`There is no runtime script "${name}".`);
+  const out = await build({ entryPoints: [runtime.entry], bundle: true, minify: true, write: false, legalComments: 'none', ...runtime.options });
+  return out.outputFiles[0].text;
+}
+
 export async function buildWizardPackage({ quiet = false } = {}) {
   mkdirSync(dist, { recursive: true });
-  const iife = async (entry, globalName) => {
-    const out = await build({ entryPoints: [entry], bundle: true, format: 'iife', target: 'es2020', minify: true, write: false, legalComments: 'none', ...(globalName ? { globalName } : {}) });
-    return out.outputFiles[0].text;
-  };
-  // the same options as src/decision/bundle-script.ts (DECISION_SCRIPT_OPTIONS)
-  const decide = await build({ entryPoints: [resolve(root, 'src/decision/script-main.ts')], bundle: true, format: 'esm', platform: 'node', target: 'node18', minify: true, write: false, legalComments: 'none', alias });
-  const assets = { engineIife: await iife(engineEntry, 'DmnEngine'), runtimeJs: await iife(resolve(root, 'src/standalone.ts')), decideJs: decide.outputFiles[0].text };
+  // One file per runtime: a file stays well below the 1 000 000 bytes that the Copilot app takes for one file of an
+  // extension (see host-canvas/test/extension-files.test.ts), also when a target adds a runtime.
+  const assets = { engineIife: await bundleRuntime('engineIife'), runtimeJs: await bundleRuntime('runtimeJs') };
+  const decideJs = await bundleRuntime('decideJs');
   writeFileSync(resolve(dist, 'assets.json'), JSON.stringify(assets));
+  writeFileSync(resolve(dist, 'decide.mjs'), decideJs);
   // No spaces and line breaks of the sources: the file stays well below the 1 000 000 bytes that the Copilot app
   // takes for one file of an extension (see host-canvas/test/extension-files.test.ts). The names stay readable.
   await build({ entryPoints: [resolve(root, 'src/compile.ts')], outfile: resolve(dist, 'compile.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node18', minifyWhitespace: true, external: ['esbuild'], alias, banner: { js: "import { createRequire as __wzCreateRequire } from 'node:module'; const require = __wzCreateRequire(import.meta.url);" }, legalComments: 'none', logLevel: 'warning' });
@@ -33,7 +57,7 @@ export async function buildWizardPackage({ quiet = false } = {}) {
   await build({ entryPoints: [resolve(root, 'src/index.ts')], outfile: resolve(dist, 'index.mjs'), bundle: true, format: 'esm', target: 'es2020', alias, legalComments: 'none', logLevel: 'warning' });
   if (!quiet) {
     const kb = (s) => `${Math.round(s.length / 1024)} KB`;
-    console.log(`Built dist/: engine script ${kb(assets.engineIife)}, wizard script ${kb(assets.runtimeJs)}, decision script ${kb(assets.decideJs)}, compile.mjs, cli.mjs, index.mjs`);
+    console.log(`Built dist/: engine script ${kb(assets.engineIife)}, wizard script ${kb(assets.runtimeJs)}, decision script ${kb(decideJs)}, compile.mjs, cli.mjs, index.mjs`);
   }
 }
 

@@ -7,7 +7,7 @@ import { basename, resolve } from 'node:path';
 import { findImportedFiles, readModelText } from '../model-files';
 import type { Problem } from '../types';
 import { createDecider, type CheckOutcome } from './decider';
-import { readTestCases, testClock } from './package';
+import { readTestCases, testClock } from './build-core';
 
 export interface ModelTestInput {
   dmnPath: string;
