@@ -243,9 +243,9 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
   try { issues = engine.validateModel(model); } catch (e: any) { issues = [{ severity: 'error', code: 'ENGINE', message: 'The engine could not check the model: ' + e.message }]; }
   let runner: ReturnType<typeof engine.createEngine> | null = null;
   let fatal: string | undefined;
-  // `now:` at the top of the test file: the time for now() and today() in every case, as in `dmn-wizard test`
-  // with its offset: today() is the date at that offset, and a date alone is 00:00 UTC, as in `dmn-wizard test` and
-  // the APM package (since 1.17.5). A text that `dmn-wizard` refuses (no offset) gives the time of the run.
+  // `now:` at the top of the test file: the time for now() and today() in every case, as in `dmn test`
+  // with its offset: today() is the date at that offset, and a date alone is 00:00 UTC, as in `dmn test` and
+  // the APM package (since 1.17.5). A text that `dmn` refuses (no offset) gives the time of the run.
   const text = typeof tests.extra?.now === 'string' ? tests.extra.now : undefined;
   const read = text !== undefined ? engine.parseClock(text) : undefined;
   const clock = read ? read.now : text !== undefined && !Number.isNaN(new Date(text).getTime()) ? new Date(text) : undefined;

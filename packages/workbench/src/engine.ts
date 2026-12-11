@@ -33,7 +33,7 @@ const pick = <T>(name: string): T | undefined => (typeof optional[name] === 'fun
 
 /**
  * Reads the `now` text of a test file into the clock of the engine (since 1.17.5), with the rule of
- * `dmn-wizard test`: a time zone offset is needed, a date alone is 00:00 UTC. `undefined` with the stub engine.
+ * `dmn test`: a time zone offset is needed, a date alone is 00:00 UTC. `undefined` with the stub engine.
  */
 export function parseClock(text: string): { now?: Date; nowOffset?: number; error?: string } | undefined {
   const read = pick<(t: string) => { now?: Date; nowOffset?: number; error?: string }>('parseClock');

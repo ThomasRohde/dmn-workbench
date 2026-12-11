@@ -5,7 +5,7 @@ SharePoint Online web part or a Microsoft Teams tab. It says what the wizard nee
 and how to build the files for it.
 
 The format of the sidecar is in [wizard-sidecar.md](wizard-sidecar.md). The compiler and the command
-`dmn-wizard` are in [wizard-compiler.md](wizard-compiler.md).
+`dmn` are in [wizard-compiler.md](wizard-compiler.md).
 
 For a Confluence Cloud page with the HTML macro "HTML Just Add+", read
 [wizard-confluence.md](wizard-confluence.md): it needs a build with `--target confluence`.
@@ -140,10 +140,10 @@ files are the same for every wizard that is built with the same version of DMN W
 | Where | How |
 |---|---|
 | The assistant (Copilot, the MCP server of the desktop app, the ChatGPT and Claude plugins) | `build_wizard` with `scripts: "external"`, and `scriptBaseUrl` when you know the address. |
-| The command line | `dmn-wizard build <model.dmn> --scripts external --script-base <address>` |
+| The command line | `dmn build <model.dmn> --scripts external --script-base <address>` |
 | `compileWizard` | `{ scripts: 'external', scriptBaseUrl }`. The result has `scripts`: the two files with `role`, `name`, `url`, `text` and `bytes`. With `outPath`, they are written next to the HTML file. |
 
-The command `dmn-wizard` and the function `compileWizard` are in [wizard-compiler.md](wizard-compiler.md).
+The command `dmn` and the function `compileWizard` are in [wizard-compiler.md](wizard-compiler.md).
 
 The button "Build HTML file" of the Wizard view always builds one file with inline scripts.
 

@@ -1,6 +1,6 @@
 # A DMN model as an APM package
 
-`dmn-wizard build <model.dmn> --target apm` makes an [APM](https://github.com/microsoft/apm) package (Agent
+`dmn build <model.dmn> --target apm` makes an [APM](https://github.com/microsoft/apm) package (Agent
 Package Manager) from a DMN model. The package has one skill. The skill has a script that makes the decisions of
 the model with the engine of DMN Workbench. An agent (GitHub Copilot, Claude Code, Codex, Cursor and others) that
 uses the skill does not decide by its own reading of the rules: it runs the script, and the script gives the
@@ -18,7 +18,7 @@ Since DMN Workbench 1.17. This document is the reference. [stability.md](stabili
 ## Build the package
 
 ```
-npx dmn-wizard build psd2-sca-exemptions.dmn --target apm
+npx @trohde/dmn build psd2-sca-exemptions.dmn --target apm
 ```
 
 The command checks the model, runs its test cases (`<name>.tests.yaml` next to the model) and writes the folder
@@ -49,7 +49,7 @@ The test cases run as `decide.mjs` runs them (since 1.17.5): see [The check of t
 A case with an empty `expect` is skipped (a warning). A type that the model names and does not define (for
 example `tPlace` with no item definition) gives a warning: the script does not check a value of such a type.
 
-The function is `buildDecisionPackage` of the npm package `dmn-wizard`, with the same choices
+The function is `buildDecisionPackage` of the npm package `@trohde/dmn`, with the same choices
 ([wizard-compiler.md](wizard-compiler.md)).
 
 ## What is in the package
@@ -258,7 +258,7 @@ has the `why` lines also with `--explain none`: the output then has none, the re
 
 ### The check of the test cases
 
-`decide.mjs check`, `dmn-wizard test` and the build gate run a test case as an agent runs `decide` (since 1.17.5;
+`decide.mjs check`, `dmn test` and the build gate run a test case as an agent runs `decide` (since 1.17.5;
 before, they evaluated the whole model at once, so a case could pass and `decide` give another result):
 
 - Each expected value of a result of an offered decision comes from `decide --decision "<that decision>"`.
@@ -283,11 +283,11 @@ the model and build the package again.
 
 ## Test cases in a pipeline
 
-`dmn-wizard test <model.dmn>` runs the test cases of a model as `decide.mjs check` runs them (see
+`dmn test <model.dmn>` runs the test cases of a model as `decide.mjs check` runs them (see
 [The check of the test cases](#the-check-of-the-test-cases)), without a package:
 
 ```
-npx dmn-wizard test psd2-sca-exemptions.dmn --reporter junit --out test-results/psd2.xml
+npx @trohde/dmn test psd2-sca-exemptions.dmn --reporter junit --out test-results/psd2.xml
 ```
 
 | Option | What it does | Default |

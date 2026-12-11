@@ -88,19 +88,19 @@ The engine is always passed in. The wizard code does not import it.
 | `src/record.ts` | The record of a run, as Markdown. |
 | `src/compile.ts` | `compileWizard`: checks the files and makes one HTML file. Node only. |
 | `src/targets.ts` | The list of targets of a build (`standard`, `confluence`, `apm`) and the options of each. The command line, the hosts and the action `build_wizard` take the target names from here. No Node. |
-| `src/cli.ts` | The command `dmn-wizard` (`build`, `check`, `test`). It checks the options and writes its help from `src/targets.ts`. |
+| `src/cli.ts` | The command `dmn` (`build`, `check`, `test`). It checks the options and writes its help from `src/targets.ts`. |
 | `src/decision/build-core.ts` | The parts that each target built from the decisions of a model shares: the decider, the test cases as a gate, and a folder that is written completely or not at all. |
 | `src/decision/package.ts` | `buildDecisionPackage`: the APM package (`--target apm`). |
 | `src/standalone.ts` | The script that starts the wizard inside the built HTML file. |
 | `scripts/build.mjs` | Builds `dist/`: `assets.json`, `decide.mjs`, `compile.mjs`, `cli.mjs` and `index.mjs`. |
-| `bin/build-wizard.mjs` | An older command line tool that builds or checks a wizard. It runs `dmn-wizard build` or `check` (a DMN file with no sidecar). |
+| `bin/build-wizard.mjs` | An older command line tool that builds or checks a wizard. It runs `dmn build` or `check` (a DMN file with no sidecar). |
 
 `scripts/build.mjs` makes these files with esbuild:
 
 - `dist/assets.json` has two scripts as text: the engine (global name `DmnEngine`) and the wizard runtime (`src/standalone.ts`). They go into each built HTML file.
 - `dist/decide.mjs` is the decision script that goes into the skill of an APM package. Each runtime script is a file of its own, so that no file gets near the limit of 1 000 000 bytes of the Copilot app.
 - `dist/compile.mjs` is the compiler for plain Node.
-- `dist/cli.mjs` is the command `dmn-wizard`. It loads `compile.mjs` from its own folder.
+- `dist/cli.mjs` is the command `dmn`. It loads `compile.mjs` from its own folder.
 - `dist/index.mjs` is the browser-safe API as one module.
 
 `RUNTIMES` in `scripts/build.mjs` is the one place for the bundle options of the runtime scripts: the compiler uses it too when it runs from the sources (tests). `COMPILER_FILES` is the list of the files that the compiler needs next to it: the npm package and the extension copy that list.

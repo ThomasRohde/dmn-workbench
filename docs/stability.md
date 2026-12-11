@@ -88,11 +88,13 @@ The compiler that makes a built wizard is a public interface, version 1 (`COMPIL
   result (`ok`, `mode`, `problems`, `html`, `outPath`, `bytes`, `scripts`) keep their names and their
   meaning. A new field is optional. It does not throw for a problem in the model or the sidecar.
 - **`formatProblems`, `COMPILER_API_VERSION` and `WIZARD_VERSION`** stay.
-- **The command `dmn-wizard`**: the commands `build` and `check`, the options of the reference, the exit
-  codes 0, 1 and 2, and the fields of the output of `--json`. A new option can come.
-- **Where it is**: the npm package `dmn-wizard` (its main entry and its command), the file
-  `dmn-wizard-<version>.tgz` of each release, and the files `wizard/compile.mjs` and `wizard/cli.mjs` in the
-  folder of the Copilot extension.
+- **The command `dmn`** (before 1.18 `dmn-wizard`; in 1.x the old name is the same command): the commands
+  `build` and `check`, the options of the reference, the exit codes 0, 1 and 2, and the fields of the output of
+  `--json`. A new option can come.
+- **Where it is**: the npm package `@trohde/dmn` (its main entry and its commands `dmn` and `dmn-wizard`), the
+  file `trohde-dmn-<version>.tgz` of each release, and the files `wizard/compile.mjs` and `wizard/cli.mjs` in
+  the folder of the Copilot extension. Since 1.18 the package has this name. In 1.x each version also goes to
+  npm as the package `dmn-wizard`, with the same files, and each release also has `dmn-wizard-<version>.tgz`.
 - **The names of the script files** of a build with external scripts: `dmn-wizard-engine.<hash>.js` and
   `dmn-wizard-runtime.<hash>.js`, with the hash of the content.
 - `COMPILER_API_VERSION` goes up only when a part of this changes its meaning or goes away. That needs
@@ -104,9 +106,9 @@ The other functions of `compile.mjs` are internal. The text of a problem is not 
 
 [apm-package.md](apm-package.md) is the reference. The promise:
 
-- **The functions** `buildDecisionPackage`, `testModel`, `junitReport` and `textReport` of `dmn-wizard`: the
+- **The functions** `buildDecisionPackage`, `testModel`, `junitReport` and `textReport` of `@trohde/dmn`: the
   fields of their input and of their result keep their names and their meaning. A new field is optional.
-- **The commands** `dmn-wizard build --target apm` and `dmn-wizard test`: the options of the reference, the exit
+- **The commands** `dmn build --target apm` and `dmn test`: the options of the reference, the exit
   codes, and the fields of the output of `--json`.
 - **The layout of the package**: `apm.yml`, `.apm/instructions/<skill>.instructions.md` and the skill folder
   `.apm/skills/<skill>/` with `SKILL.md`, `scripts/decide.mjs`, `assets/manifest.json` (`formatVersion: 1`) and
@@ -136,7 +138,7 @@ of `decide.mjs` (it changes with each version of the engine).
 - **The TypeScript functions of the packages** (`packages/engine`, `packages/wizard` and the others). They
   are internal. [engine-api.md](engine-api.md) describes them for people who work on the code, and they can
   change in any version. The one exception is the wizard compiler (see above), which is also the one
-  package on npm: `dmn-wizard`.
+  package on npm: `@trohde/dmn` (before 1.18: `dmn-wizard`).
 - **The look of the workbench**: the place of a button, a colour, a key, the text of a message.
 - **The text of the skills** for the assistant, and the text that the help shows.
 - **The exact bytes of a built wizard file or of an export.** Two versions can write different files from the

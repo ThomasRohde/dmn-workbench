@@ -1,5 +1,5 @@
 /**
- * Runs the test cases of a DMN model (Node only), for `dmn-wizard test`: the same rule as the workbench and as
+ * Runs the test cases of a DMN model (Node only), for `dmn test`: the same rule as the workbench and as
  * `decide.mjs check`. The report is text for a person, JSON for a script, or JUnit XML for a CI system.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -78,7 +78,7 @@ export function errorReport(reporter: 'text' | 'json' | 'junit', problems: Probl
   if (reporter === 'text') return `${lines.join('\n')}\n\nThe tests did not run.\n`;
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<testsuites name="dmn-wizard test" tests="1" failures="0" errors="1" time="0.000">',
+    '<testsuites name="dmn test" tests="1" failures="0" errors="1" time="0.000">',
     `  <testsuite name="${xml(fileName)}" tests="1" failures="0" errors="1" skipped="0" time="0.000">`,
     `    <testcase name="Read the model and the test cases" classname="${xml(fileName)}" time="0">`,
     `      <error message="${xml(lines[0] ?? 'The tests did not run.')}" type="error">${xml(lines.join('\n'))}</error>`,
@@ -95,7 +95,7 @@ export function junitReport(result: ModelTestResult, fileName: string): string {
   const seconds = ((result.ms ?? 0) / 1000).toFixed(3);
   const suite = xml(result.model ?? fileName);
   const skipped = o?.skipped ?? 0;
-  const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<testsuites name="dmn-wizard test" tests="${o?.total ?? 0}" failures="${o?.failed ?? 0}" errors="0" skipped="${skipped}" time="${seconds}">`, `  <testsuite name="${suite}" tests="${o?.total ?? 0}" failures="${o?.failed ?? 0}" errors="0" skipped="${skipped}" time="${seconds}">`];
+  const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<testsuites name="dmn test" tests="${o?.total ?? 0}" failures="${o?.failed ?? 0}" errors="0" skipped="${skipped}" time="${seconds}">`, `  <testsuite name="${suite}" tests="${o?.total ?? 0}" failures="${o?.failed ?? 0}" errors="0" skipped="${skipped}" time="${seconds}">`];
   for (const c of o?.cases ?? []) {
     const head = `    <testcase name="${xml(c.name)}" classname="${xml(fileName)}" time="0"`;
     if (c.skipped) { out.push(`${head}>`, '      <skipped message="The case has no expected values."/>', '    </testcase>'); continue; }

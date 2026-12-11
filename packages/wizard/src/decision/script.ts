@@ -24,7 +24,7 @@ export interface SkillManifest {
   formatVersion: 1;
   package: { name: string; version: string };
   skill: string;
-  /** The version of dmn-wizard that built the package. */
+  /** The version of @trohde/dmn (before 1.18: dmn-wizard) that built the package. */
   builtWith: string;
   model: { name: string; namespace: string; file: string; sha256: string };
   imports: { name?: string; namespace: string; file: string; sha256: string }[];
@@ -109,7 +109,7 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
     return 3;
   }
   if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
-    io.out(`${manifest.package.name} ${manifest.package.version}: model "${manifest.model.name}" (sha256 ${manifest.model.sha256.slice(0, 12)}), built with dmn-wizard ${manifest.builtWith}, engine ${ENGINE_VERSION}`);
+    io.out(`${manifest.package.name} ${manifest.package.version}: model "${manifest.model.name}" (sha256 ${manifest.model.sha256.slice(0, 12)}), built with @trohde/dmn ${manifest.builtWith}, engine ${ENGINE_VERSION}`);
     return 0;
   }
 
@@ -119,7 +119,7 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
     if (!existsSync(path)) { io.err(`The file assets/${file} is missing. Install the package again.`); return undefined; }
     const text = readFileSync(path, 'utf8');
     if (sha256(text) !== expected) {
-      io.err(`The file assets/${file} is not the file that was built: its SHA-256 is not the one in assets/manifest.json. ${refused} Build the package again with dmn-wizard, or install it again.`);
+      io.err(`The file assets/${file} is not the file that was built: its SHA-256 is not the one in assets/manifest.json. ${refused} Build the package again with @trohde/dmn, or install it again.`);
       return undefined;
     }
     return text;
@@ -145,7 +145,7 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
   }
   const decider = made.decider;
   const command = argv[0];
-  // "--now=<time>" is "--now <time>" (since 1.17.5), as in dmn-wizard
+  // "--now=<time>" is "--now <time>" (since 1.17.5), as in the command dmn
   const rest = argv.slice(1).flatMap((a) => {
     const m = /^(--(?:decision|explain|now|record))=([\s\S]*)$/.exec(a);
     return m ? [m[1], m[2]] : [a];

@@ -23,7 +23,7 @@ npm run build     -w @dmn-workbench/wizard   # dist/ for plain Node: compile.mjs
 npm run examples  -w @dmn-workbench/wizard   # writes examples/out/*.html
 npm run test:browser -w @dmn-workbench/wizard  # Playwright (global install) with Edge; screenshots in test/browser/out
 
-node packages/wizard/dist/cli.mjs build <model.dmn> [--sidecar x.yaml] [--out x.html]   # the public command dmn-wizard (docs/wizard-compiler.md)
+node packages/wizard/dist/cli.mjs build <model.dmn> [--sidecar x.yaml] [--out x.html]   # the public command dmn (docs/wizard-compiler.md)
 
 node packages/wizard/bin/build-wizard.mjs <sidecar.yaml> [-o out.html]   # the DMN file is model.file, next to the sidecar
 node packages/wizard/bin/build-wizard.mjs <model.dmn>    [-o out.html]   # form wizard without a sidecar

@@ -1,11 +1,12 @@
 /**
- * The command `dmn-wizard`: builds or checks a wizard from a DMN file and its sidecar, without the workbench.
+ * The command `dmn` of the npm package @trohde/dmn: builds or checks a wizard from a DMN file and its sidecar,
+ * without the workbench. `dmn-wizard` is its old name (the npm package dmn-wizard until 1.17): the same command.
  * It also builds an APM package with a decision skill, and runs the test cases of a model.
  *
- *   dmn-wizard build model.dmn [--sidecar x.yaml] [--out x.html]
- *   dmn-wizard build model.dmn --target apm [--out folder]
- *   dmn-wizard check model.dmn
- *   dmn-wizard test model.dmn [--reporter junit]
+ *   dmn build model.dmn [--sidecar x.yaml] [--out x.html]
+ *   dmn build model.dmn --target apm [--out folder]
+ *   dmn check model.dmn
+ *   dmn test model.dmn [--reporter junit]
  *
  * The command and its options are a public interface: see docs/wizard-compiler.md.
  */
@@ -28,12 +29,14 @@ function wrap(text: string, width: number): string[] {
 const TARGET_HELP = TARGETS.flatMap((t) => wrap(t.help, 92)).map((line, i) => `${i === 0 ? '  --target <where>       ' : ' '.repeat(25)}${line}`).join('\n');
 
 export const USAGE = `Usage:
-  dmn-wizard build <model.dmn | sidecar.yaml> [options]   build the wizard: one HTML file
-  dmn-wizard check <model.dmn | sidecar.yaml> [options]   only check the model and the sidecar; write nothing
-  dmn-wizard build <model.dmn> --target apm [options]     build an APM package: a skill whose script makes the decisions
-  dmn-wizard test <model.dmn> [options]                   run the test cases of the model (<name>.tests.yaml)
-  dmn-wizard --version
-  dmn-wizard --help
+  dmn build <model.dmn | sidecar.yaml> [options]   build the wizard: one HTML file
+  dmn check <model.dmn | sidecar.yaml> [options]   only check the model and the sidecar; write nothing
+  dmn build <model.dmn> --target apm [options]     build an APM package: a skill whose script makes the decisions
+  dmn test <model.dmn> [options]                   run the test cases of the model (<name>.tests.yaml)
+  dmn --version
+  dmn --help
+
+The command is in the npm package @trohde/dmn. Its old name dmn-wizard is the same command.
 
 The input:
   <model.dmn>      The DMN file. Its sidecar is <name>.wizard.yaml (or .yml) next to it, when that file exists.
@@ -108,7 +111,7 @@ export async function runCli(argv: string[], io: CliIo = { out: (t) => console.l
     // a fault of the file system (a folder where a file must be, no right to write): one line, no stack trace
     const message = `${(e as Error)?.message ?? String(e)}`.split('\n')[0];
     if (argv.includes('--json')) io.out(JSON.stringify({ ok: false, apiVersion: COMPILER_API_VERSION, version: WIZARD_VERSION, problems: [{ severity: 'error', path: '', message }] }, null, 2));
-    else io.err(`dmn-wizard stopped: ${message}`);
+    else io.err(`dmn stopped: ${message}`);
     return 1;
   }
 }
@@ -123,7 +126,7 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
     return 0;
   }
   if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
-    io.out(`dmn-wizard ${WIZARD_VERSION} (compiler API ${COMPILER_API_VERSION})`);
+    io.out(`dmn ${WIZARD_VERSION} (compiler API ${COMPILER_API_VERSION})`);
     return 0;
   }
   const command = argv[0];

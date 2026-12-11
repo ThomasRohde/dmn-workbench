@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json",
   "title": "DMN Workbench wizard sidecar (<name>.wizard.yaml)",
-  "description": "The wizard sidecar file: the wording, the look and the export of the wizard that is built from <name>.dmn. Form mode unless \"mode\" is guided, or \"model.intakeDecision\" is there and \"mode\" is not. This schema helps an editor. The check of the workbench (validate_wizard, the Wizard view, dmn-wizard check) is the full check.",
+  "description": "The wizard sidecar file: the wording, the look and the export of the wizard that is built from <name>.dmn. Form mode unless \"mode\" is guided, or \"model.intakeDecision\" is there and \"mode\" is not. This schema helps an editor. The check of the workbench (validate_wizard, the Wizard view, dmn check) is the full check.",
   "type": "object",
   "if": {
     "anyOf": [

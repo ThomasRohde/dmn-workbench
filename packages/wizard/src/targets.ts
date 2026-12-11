@@ -1,5 +1,5 @@
 /**
- * The targets of a build, in one list: what `dmn-wizard build --target <name>` makes. No files and no Node, so a
+ * The targets of a build, in one list: what `dmn build --target <name>` makes. No files and no Node, so a
  * host and the workbench can read the list too.
  *
  * Each place that names the targets takes them from here: the check and the help of the command line, the check

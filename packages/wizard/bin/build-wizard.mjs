@@ -29,8 +29,8 @@ const usage = `Usage: build-wizard <sidecar.yaml | model.dmn> [-o out.html] [--d
                    No security policy tag, no Submit and no Print, and a "Copy for Confluence" button. Not with --scripts external.
   --check          only check the sidecar and the model. Nothing is written.`;
 
-// One command line: this tool runs `dmn-wizard build` (or `check`) of dist/cli.mjs with the same options. A DMN
-// file is built without a sidecar here, as before (dmn-wizard takes the sidecar next to it).
+// One command line: this tool runs `dmn build` (or `check`) of dist/cli.mjs with the same options. A DMN
+// file is built without a sidecar here, as before (dmn takes the sidecar next to it).
 let input;
 let check = false;
 const passed = [];

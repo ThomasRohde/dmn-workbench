@@ -1,10 +1,10 @@
 {
-  "name": "dmn-wizard",
+  "name": "@trohde/dmn",
   "version": "1.17.5",
   "license": "MIT",
   "type": "module",
-  "description": "Builds a self-contained wizard (one HTML file) from a DMN model and a YAML sidecar: the wizard compiler of DMN Workbench as a command and as a function.",
-  "keywords": ["dmn", "feel", "decision-model", "wizard", "questionnaire", "sharepoint"],
+  "description": "Builds outputs from a DMN model: a self-contained wizard (one HTML file), an APM package with a decision skill, and test reports. The compiler of DMN Workbench as a command (dmn) and as a function. Formerly dmn-wizard.",
+  "keywords": ["dmn", "feel", "decision-model", "decision-service", "wizard", "questionnaire", "sharepoint", "apm", "agent-skill"],
   "homepage": "https://thomasrohde.github.io/dmn-workbench/",
   "bugs": "https://github.com/ThomasRohde/dmn-workbench/issues",
   "repository": {
@@ -13,6 +13,7 @@
     "directory": "packages/wizard-cli"
   },
   "bin": {
+    "dmn": "dist/cli.mjs",
     "dmn-wizard": "dist/cli.mjs"
   },
   "exports": {
