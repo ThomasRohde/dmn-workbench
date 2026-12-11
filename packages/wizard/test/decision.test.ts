@@ -829,8 +829,8 @@ describe('the command', () => {
     expect(JSON.parse(ok.out)).toMatchObject({ ok: true, target: 'apm', name: 'loan-check', packageVersion: '1.2.0', decisions: ['Pre-approval', 'Credit risk category'] });
     expect(script(dir, 'loan-check', ['describe']).json().decisions).toHaveLength(2);
     expect((await run('build', loanPath, '--target', 'apm', '--out', dir, '--scripts', 'external')).err).toMatch(/--scripts is not for --target apm/);
-    expect((await run('build', loanPath, '--name', 'x')).err).toMatch(/--name is only for --target apm/);
-    expect((await run('build', loanPath, '--now', '2026-01-01T00:00:00Z')).err).toMatch(/--now is only for "test" and --target apm/);
+    expect((await run('build', loanPath, '--name', 'x')).err).toMatch(/--name is only for --target apm and --target js/);
+    expect((await run('build', loanPath, '--now', '2026-01-01T00:00:00Z')).err).toMatch(/--now is only for "test", --target apm and --target js/);
     expect((await run('build', loanPath, '--target', 'apm', '--out', join(dir, '..', 'clock'), '--no-tests', '--now', '2026-01-01T00:00:00Z')).code).toBe(0);
     expect((await run('check', loanPath, '--target', 'apm')).code).toBe(2);
     expect((await run('build', loanPath, '--target', 'apm', '--tests', 'x.yaml', '--no-tests')).code).toBe(2);

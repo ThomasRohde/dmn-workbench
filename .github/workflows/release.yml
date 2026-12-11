@@ -174,9 +174,10 @@ jobs:
               echo "::error::npm asks for a one-time password, so the token cannot publish $name without a person. Publish this version by hand (npm publish with the .tgz of the release), then use trusted publishing (see TODO.md)."
               return 1
             fi
-            # A trusted publisher that allows only "npm stage publish": stage the version. Then a maintainer approves
-            # it on npmjs.com (the package, the tab Staged Packages) with 2FA, and only then is it on npm.
-            if grep -qi 'stage' npm-error.txt; then
+            # A trusted publisher that allows only "npm stage publish" refuses "npm publish" (the words of the refusal
+            # are not fixed): stage the version. Then a maintainer approves it on npmjs.com (the package, the tab
+            # Staged Packages) with 2FA, and only then is it on npm. When staging fails too, the job fails.
+            if [ -z "$NODE_AUTH_TOKEN" ]; then
               rm -rf staged && mkdir staged && tar -xzf "$file" -C staged
               # the function runs after "||", where bash does not stop at a failed command: check each one
               if ! (cd staged/package && npm stage publish --access public); then

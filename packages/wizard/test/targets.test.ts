@@ -25,7 +25,8 @@ describe('the list of targets', () => {
     const known = new Set(['all', 'wizard', 'decisions', ...TARGETS.map((t) => t.name)]);
     for (const option of BUILD_OPTIONS) for (const t of option.targets) expect(known.has(t), `${option.name}: ${t}`).toBe(true);
     expect(findOption('-o')?.name).toBe('--out');
-    expect(whereAllowed(findOption('--now')!)).toBe('"test" and --target apm');
+    expect(whereAllowed(findOption('--now')!)).toBe('"test", --target apm and --target js');
+    expect(whereAllowed(findOption('--no-tests')!)).toBe('--target apm and --target js');
     expect(whereAllowed(findOption('--reporter')!)).toBe('"test"');
     expect(optionFitsTarget(findOption('--sidecar')!, TARGETS.find((t) => t.name === 'confluence')!)).toBe(true);
     expect(optionFitsTarget(findOption('--sidecar')!, TARGETS.find((t) => t.name === 'apm')!)).toBe(false);

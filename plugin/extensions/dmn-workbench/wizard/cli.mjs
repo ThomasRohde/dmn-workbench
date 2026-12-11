@@ -3,7 +3,7 @@
 // ../wizard/src/cli.ts
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
-import { COMPILER_API_VERSION, buildDecisionPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport } from "./compile.mjs";
+import { COMPILER_API_VERSION, buildDecisionPackage, buildJsPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport } from "./compile.mjs";
 
 // ../wizard/src/targets.ts
 var TARGETS = [
@@ -21,6 +21,13 @@ var TARGETS = [
     output: "folder",
     evaluator: "engine",
     summary: "Not a wizard but an APM package (a folder) with one skill. The skill has a script that makes the decisions of the model with the engine: the same inputs give the same result."
+  },
+  {
+    name: "js",
+    from: "decisions",
+    output: "folder",
+    evaluator: "engine",
+    summary: "Not a wizard but a JavaScript package (a folder) for a program or a web page: the decisions of the model with the engine, with TypeScript types. No server and no network."
   }
 ];
 var DEFAULT_TARGET = "standard";
@@ -41,14 +48,14 @@ var BUILD_OPTIONS = [
   { name: "--script-base", value: "<addr>", targets: ["wizard"] },
   { name: "--built-at", value: "<value>", targets: ["wizard"] },
   { name: "--overrides", value: "<value>", targets: ["wizard"] },
-  { name: "--name", value: "<name>", targets: ["apm"] },
-  { name: "--package-version", value: "<v>", targets: ["apm"] },
-  { name: "--description", value: "<text>", targets: ["apm"] },
-  { name: "--service", value: "<name>", targets: ["apm"], test: true },
-  { name: "--decision", value: "<name>", repeat: true, targets: ["apm"], test: true },
-  { name: "--tests", value: "<file>", targets: ["apm"], test: true },
-  { name: "--no-tests", targets: ["apm"] },
-  { name: "--now", value: "<time>", targets: ["apm"], test: true },
+  { name: "--name", value: "<name>", targets: ["decisions"] },
+  { name: "--package-version", value: "<v>", targets: ["decisions"] },
+  { name: "--description", value: "<text>", targets: ["decisions"] },
+  { name: "--service", value: "<name>", targets: ["decisions"], test: true },
+  { name: "--decision", value: "<name>", repeat: true, targets: ["decisions"], test: true },
+  { name: "--tests", value: "<file>", targets: ["decisions"], test: true },
+  { name: "--no-tests", targets: ["decisions"] },
+  { name: "--now", value: "<time>", targets: ["decisions"], test: true },
   { name: "--reporter", value: "<form>", targets: [], test: true }
 ];
 var findOption = (name) => BUILD_OPTIONS.find((o) => o.name === name || o.alias === name);
@@ -68,11 +75,12 @@ function listTargets() {
 }
 function whereAllowed(option) {
   const targets = TARGETS.filter((t) => optionFitsTarget(option, t)).map((t) => `--target ${t.name}`);
-  return [...option.test ? ['"test"'] : [], ...targets].join(" and ");
+  const all = [...option.test ? ['"test"'] : [], ...targets];
+  return all.length <= 1 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}`;
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.19.0";
+var WIZARD_VERSION = "1.20.0";
 
 // ../wizard/src/cli.ts
 function wrap(text, width) {
@@ -88,6 +96,7 @@ var USAGE = `Usage:
   dmn build <model.dmn | sidecar.yaml> [options]   build the wizard: one HTML file
   dmn check <model.dmn | sidecar.yaml> [options]   only check the model and the sidecar; write nothing
   dmn build <model.dmn> --target apm [options]     build an APM package: a skill whose script makes the decisions
+  dmn build <model.dmn> --target js [options]      build a JavaScript package (with types) that makes the decisions
   dmn test <model.dmn> [options]                   run the test cases of the model (<name>.tests.yaml)
   dmn targets [--json]                             list the targets of "build"
   dmn --version
@@ -116,31 +125,35 @@ ${TARGET_HELP}
   --overrides <value>    Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts
                          with "{". A map is merged key by key, null removes a key, every other value replaces.
   --json                 Print the result as JSON (for a script). A wizard: ok, mode, problems, outPath, bytes,
-                         scripts. --target apm: ok, target, problems, outDir, name, packageVersion, decisions,
-                         files, tests. test: ok, model, tests, total, passed, failed, skipped, cases.
+                         scripts. --target apm and js: ok, target, problems, outDir, name, packageVersion,
+                         decisions, files, tests. test: ok, model, tests, total, passed, failed, skipped, cases.
 
-Options of --target apm:
-  -o, --out <folder>     The package folder. Default: <name>-apm next to the model.
-  --name <name>          The name of the package and of the skill (small letters, digits, hyphens). Default: from the
-                         file name.
-  --package-version <v>  The version in apm.yml. Default: "version" of the service file, else the version in the
-                         apm.yml that is there, else 1.0.0.
-  --description <text>   The description in apm.yml. Default: from the model.
-  --service <name>       The decision service that the skill offers (one). Default: "service" of the service file.
-  --decision <name>      A decision or decision service that the skill offers. Give it again for more. Default: the
-                         decision services of the model, else its top decisions.
+Options of --target apm and --target js:
+  -o, --out <folder>     The package folder. Default: <name>-apm or <name>-js next to the model.
+  --name <name>          The name of the package. apm: the name of the package and of the skill (small letters,
+                         digits, hyphens). js: the npm name, also with a scope (@team/price-check). Default: from the
+                         service file, else from the file name.
+  --package-version <v>  The version in apm.yml or package.json. Default: "version" of the service file, else the
+                         version in the file that is there, else 1.0.0.
+  --description <text>   The description in apm.yml or package.json. Default: from the service file, else from
+                         the model.
+  --service <name>       The decision service that the package offers (one). Default: "service" of the service file.
+  --decision <name>      A decision or decision service that the package offers. Give it again for more. Default:
+                         the decision services of the model, else its top decisions.
   --tests <file>         The test cases. Default: <name>.tests.yaml next to the model. All must pass.
   --no-tests             No test cases in the package.
   --now <time>           The time for now() and today() in the test cases, as ISO text with a time zone offset
                          (2026-12-09T10:00:00Z or 2026-12-09T10:00:00+01:00; today() is the date at that offset).
-                         Default: "now" in the test file, else the time of the build. The package keeps a given time
-                         for "decide.mjs check".
+                         Default: "now" in the test file, else the time of the build. The APM package keeps a given
+                         time for "decide.mjs check".
 
 The service file <name>.service.yaml next to the model (optional) keeps what a build exports:
   service: <name>                  the decision service to offer, as --service
-  version: <x.y.z>                 the version of the model: in the identity of each target and in apm.yml
+  version: <x.y.z>                 the version of the model: in the identity of each target, in apm.yml and
+                                   in package.json
   targets:
     apm: { name: <name>, description: <text> }
+    js: { name: <npm name>, description: <text> }
   The options of the command line win over the file.
 
 Options of test:
@@ -152,7 +165,7 @@ Options of test:
                          Default: "now" in the test file, else the time of the run.
   --service <name>       Run the cases as this decision service. Default: "service" of the service file.
   --decision <name>      Run the cases as these decisions. Give it again for more.
-  The cases run as the decision script of --target apm runs them, with the same service or decisions: a case
+  The cases run as the packages of --target apm and js run them, with the same service or decisions: a case
   where the script gives an error fails, and a case with no expected values is skipped.
 
 An option value can also be given as --option=value. After --, every argument is the input file.
@@ -256,7 +269,7 @@ ${USAGE}`);
     if (command === "check") return usage(`"check" is for a wizard. For --target ${target.name}, use "build" (it checks the model and runs the tests) or "test".`);
     if (noTests && options["--tests"] !== void 0) return usage("Give --tests or --no-tests, not both.");
     if (options["--service"] !== void 0 && decisions.length) return usage("Give --service or --decision, not both: --service is one decision service.");
-    return runApm(input, options, decisions, noTests, json, io, usage);
+    return runDecisionTarget(target.name, input, options, decisions, noTests, json, io, usage);
   }
   const isModel = /\.(dmn|xml)$/i.test(input);
   if (!isModel && !/\.ya?ml$/i.test(input)) return usage(`"${input}" must be a DMN file (.dmn) or a sidecar (.yaml).`);
@@ -327,7 +340,7 @@ function modelOfSidecar(sidecar, dmn) {
   if (!named) return { error: `The sidecar "${sidecar}" does not name its DMN file ("model.file"). Give the DMN file.` };
   return resolve(dirname(sidecar), basename(named.trim()));
 }
-async function runApm(input, options, decisions, noTests, json, io, usage) {
+async function runDecisionTarget(target, input, options, decisions, noTests, json, io, usage) {
   const isModel = /\.(dmn|xml)$/i.test(input);
   if (!isModel && !/\.ya?ml$/i.test(input)) return usage(`"${input}" must be a DMN file (.dmn) or a sidecar (.yaml).`);
   if (isModel && options["--dmn"]) return usage("The input is a DMN file already: --dmn is for a sidecar.");
@@ -335,7 +348,8 @@ async function runApm(input, options, decisions, noTests, json, io, usage) {
   if (typeof dmnPath !== "string") return usage(dmnPath.error);
   if (!existsSync(dmnPath)) return usage(`The DMN file "${dmnPath}" does not exist.`);
   if (options["--tests"] !== void 0 && !existsSync(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
-  const result = await buildDecisionPackage({
+  const build = target === "js" ? buildJsPackage : buildDecisionPackage;
+  const result = await build({
     dmnPath,
     ...options["--out"] !== void 0 ? { outDir: options["--out"] } : {},
     ...options["--name"] !== void 0 ? { name: options["--name"] } : {},
@@ -348,7 +362,7 @@ async function runApm(input, options, decisions, noTests, json, io, usage) {
   });
   const code = result.ok ? 0 : result.problems.some((p) => p.severity === "error" && COMMAND_LINE.has(p.path)) ? 2 : 1;
   if (json) {
-    io.out(JSON.stringify({ ok: result.ok, apiVersion: COMPILER_API_VERSION, version: WIZARD_VERSION, target: "apm", problems: result.problems, ...result.ok ? { outDir: result.outDir, name: result.name, packageVersion: result.version, decisions: result.decisions, files: result.files } : {}, ...result.tests ? { tests: result.tests } : {} }, null, 2));
+    io.out(JSON.stringify({ ok: result.ok, apiVersion: COMPILER_API_VERSION, version: WIZARD_VERSION, target, problems: result.problems, ...result.ok ? { outDir: result.outDir, name: result.name, packageVersion: result.version, decisions: result.decisions, files: result.files } : {}, ...result.tests ? { tests: result.tests } : {} }, null, 2));
     return code;
   }
   if (result.problems.length) io.err(formatProblems(result.problems, basename(dmnPath)));
@@ -358,8 +372,14 @@ async function runApm(input, options, decisions, noTests, json, io, usage) {
   }
   const skipped = result.tests?.skipped ? ` (${result.tests.skipped} with no expected values)` : "";
   const tests = result.tests ? `, ${result.tests.passed} of ${result.tests.total} test cases pass${skipped}` : ", no test cases";
+  const made = (result.decisions ?? []).map((d) => `"${d}"`).join(", ");
+  if (target === "js") {
+    io.out(`Wrote the JavaScript package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
+    io.out(`It makes: ${made}. Try it: node "${resolve(result.outDir ?? "", "examples", "node.mjs")}"`);
+    return 0;
+  }
   io.out(`Wrote the APM package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
-  io.out(`The skill makes: ${(result.decisions ?? []).map((d) => `"${d}"`).join(", ")}. Try it: node "${resolve(result.outDir ?? "", ".apm", "skills", result.name ?? "", "scripts", "decide.mjs")}" describe`);
+  io.out(`The skill makes: ${made}. Try it: node "${resolve(result.outDir ?? "", ".apm", "skills", result.name ?? "", "scripts", "decide.mjs")}" describe`);
   return 0;
 }
 function runTargets(args, io, usage) {

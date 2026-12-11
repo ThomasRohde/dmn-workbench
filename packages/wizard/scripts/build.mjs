@@ -19,20 +19,26 @@ const alias = { '@dmn-workbench/engine': engineEntry };
  * The files of dist/ that the compiler needs next to it. The npm package and the extension copy all of them.
  * A new file of dist/ that a target needs goes here, and the copies follow.
  */
-export const COMPILER_FILES = ['compile.mjs', 'cli.mjs', 'assets.json', 'decide.mjs'];
-/** The files of dist/ in the npm package: the compiler, and the public runtime (`@trohde/dmn/runtime`, since 1.19). */
-export const PACKAGE_FILES = [...COMPILER_FILES, 'runtime.mjs'];
+export const COMPILER_FILES = ['compile.mjs', 'cli.mjs', 'assets.json', 'decide.mjs', 'runtime.mjs'];
+/**
+ * The files of dist/ in the npm package: the compiler, with the public runtime (`@trohde/dmn/runtime`, since 1.19),
+ * which the JavaScript package of `--target js` holds too (since 1.20).
+ */
+export const PACKAGE_FILES = [...COMPILER_FILES];
 
 /**
  * The scripts that go into a built output (one per runtime) and their bundle options. This is the one place for
  * these options: the build of dist/ uses them, and so does the compiler when it runs from the sources (tests).
  * - `engineIife`, `runtimeJs`: the engine and the wizard, in every wizard. In dist/assets.json.
  * - `decideJs`: the decision script of an APM package. In dist/decide.mjs.
+ * - `moduleJs`: the public runtime (`createDecider`), browser-safe (no Node). In dist/runtime.mjs: `@trohde/dmn/runtime`
+ *   and the runtime of the JavaScript package of `--target js`. The names stay readable for a debugger.
  */
 export const RUNTIMES = {
   engineIife: { entry: engineEntry, options: { format: 'iife', target: 'es2020', globalName: 'DmnEngine' } },
   runtimeJs: { entry: resolve(root, 'src/standalone.ts'), options: { format: 'iife', target: 'es2020' } },
   decideJs: { entry: resolve(root, 'src/decision/script-main.ts'), options: { format: 'esm', platform: 'node', target: 'node18', alias } },
+  moduleJs: { entry: resolve(root, 'src/decision/public-runtime.ts'), options: { format: 'esm', platform: 'neutral', target: 'es2020', minify: false, minifyWhitespace: true, alias } },
 };
 
 /** Bundles one script of `RUNTIMES` from the sources and gives its text. */
@@ -57,8 +63,8 @@ export async function buildWizardPackage({ quiet = false } = {}) {
   // The command uses the compiler file next to it, so the compiler is on disk once.
   const compilerNextToIt = { name: 'compiler-next-to-it', setup(b) { b.onResolve({ filter: /^\.\/compile$/ }, () => ({ path: './compile.mjs', external: true })); } };
   await build({ entryPoints: [resolve(root, 'src/cli-main.ts')], outfile: resolve(dist, 'cli.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node18', plugins: [compilerNextToIt], banner: { js: '#!/usr/bin/env node' }, legalComments: 'none', logLevel: 'warning' });
-  // The public runtime: browser-safe (no Node), so the platform is neutral. Names stay readable for a debugger.
-  await build({ entryPoints: [resolve(root, 'src/decision/public-runtime.ts')], outfile: resolve(dist, 'runtime.mjs'), bundle: true, format: 'esm', platform: 'neutral', target: 'es2020', minifyWhitespace: true, alias, legalComments: 'none', logLevel: 'warning' });
+  // The public runtime: browser-safe (no Node), so the platform is neutral.
+  writeFileSync(resolve(dist, 'runtime.mjs'), await bundleRuntime('moduleJs'));
   await build({ entryPoints: [resolve(root, 'src/index.ts')], outfile: resolve(dist, 'index.mjs'), bundle: true, format: 'esm', target: 'es2020', alias, legalComments: 'none', logLevel: 'warning' });
   if (!quiet) {
     const kb = (s) => `${Math.round(s.length / 1024)} KB`;

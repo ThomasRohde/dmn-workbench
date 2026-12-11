@@ -6,6 +6,26 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-11
+
+### Added
+
+- **A DMN model as a JavaScript package** (issue 215). `dmn build <model.dmn> --target js` writes an npm package
+  (a folder) that makes the decisions of the model in a browser or in Node, with no server and no network:
+  `decide`, `decideJson`, `describe`, `inputSchema`, `check`, `decisions` and `identity` (the model, its version
+  and SHA-256, each import, the service, the engine). `index.d.mts` has TypeScript types made from the types of the
+  model: the inputs and the result of each decision, with the allowed values as union types and the descriptions
+  as comments. The package has two short examples (Node, and a page for a browser). It takes the options of
+  `--target apm` (`--service`, `--decision`, `--name` with an npm scope, `--package-version`, `--description`,
+  `--tests`, `--now`) and `targets.js` of the service file. The test cases must pass, and the build keeps the keys
+  of your own in `package.json`, a README of your own and other files in the folder. The function is
+  `buildJsPackage` (also `buildTarget({ target: 'js' })`). Guide: `docs/js-package.md`.
+
+### Changed
+
+- The release stages a version on npm when the trusted publisher of the package allows only "stage publish",
+  whatever the words of the refusal of npm.
+
 ## [1.19.0] - 2026-12-11
 
 ### Added

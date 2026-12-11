@@ -141,7 +141,7 @@ export const visibleScript = (js: string) =>
 const yamlText = (value: string) => (/^[\w .,()/-]*$/.test(value) && !/^[\d.-]|: |^\s|\s$/.test(value) && !/^(null|true|false|yes|no|on|off|y|n)$/i.test(value) && value !== '' ? value : JSON.stringify(value));
 const cut = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text);
 // a sentence ends before a capital letter: "Art. 10a" is not the end of one, and nor is "Dr. Smith" or "e.g. Ann"
-const firstSentence = (text: string) => (/^[\s\S]*?(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|St|No|Nr|Art|Sec|Fig|Vol|Inc|Ltd|Co|vs|etc|e\.g|i\.e|[A-Z]))[.!?](?=\s+[A-Z"]|\s*$)/.exec(text.trim())?.[0] ?? text.trim()).replace(/\s+/g, ' ');
+export const firstSentence = (text: string) => (/^[\s\S]*?(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|St|No|Nr|Art|Sec|Fig|Vol|Inc|Ltd|Co|vs|etc|e\.g|i\.e|[A-Z]))[.!?](?=\s+[A-Z"]|\s*$)/.exec(text.trim())?.[0] ?? text.trim()).replace(/\s+/g, ' ');
 /** A text as a sentence: one end mark, also after a question ("…?" stays, never "…?."). */
 const sentence = (text: string) => text.trim().replace(/[.]$/, '') + (/[?!]$/.test(text.trim()) ? '' : '.');
 const list = (names: string[], word = 'and') => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} ${word} ${names[names.length - 1]}`);

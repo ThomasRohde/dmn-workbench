@@ -122,6 +122,23 @@ The other functions of `compile.mjs` are internal. The text of a problem is not 
 - **The service file** `<name>.service.yaml` (since 1.19): its keys `service`, `version` and `targets.apm`
   (`name`, `description`), and the rule that the options of the command line win.
 
+## The JavaScript package (since version 1.20)
+
+[js-package.md](js-package.md) is the reference. The promise:
+
+- **The function** `buildJsPackage` of `@trohde/dmn` and the command `dmn build --target js`: the fields of the
+  input and of the result, the options, the exit codes and the fields of `--json`.
+- **The layout of the package**: `package.json` (with `"type": "module"` and the entry points), `index.mjs`,
+  `index.d.mts`, `runtime.mjs`, `README.md` and `examples/`. The keys of your own in `package.json` stay.
+- **The exports of `index.mjs`**: `decide`, `decideJson`, `describe`, `inputSchema`, `check`, `decisions`,
+  `identity`, `packageName` and `packageVersion`, with the fields of the outcome of the runtime (below), and the
+  names of the types in `index.d.mts` (`<Name>Inputs`, `<Name>Result`, `Inputs`, `Results`, `DecisionName`,
+  `Outcome`, `DecideOptions`). A new export or field can come.
+- **The service file** keys `targets.js` (`name`, `description`).
+
+Not promised: the content of `runtime.mjs` (it changes with each version of the engine), the text of the
+comments, of `README.md` and of the examples.
+
 ## The runtime (since version 1.19)
 
 The entry `@trohde/dmn/runtime` of the npm package (`dist/runtime.mjs`, types in `runtime.d.ts`) runs in a
