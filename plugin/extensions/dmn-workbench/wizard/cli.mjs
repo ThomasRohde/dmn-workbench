@@ -3,7 +3,7 @@
 // ../wizard/src/cli.ts
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
-import { COMPILER_API_VERSION, buildDecisionPackage, buildJsPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport } from "./compile.mjs";
+import { COMPILER_API_VERSION, buildBatchPackage, buildDecisionPackage, buildJsPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport } from "./compile.mjs";
 
 // ../wizard/src/targets.ts
 var TARGETS = [
@@ -28,6 +28,13 @@ var TARGETS = [
     output: "folder",
     evaluator: "engine",
     summary: "Not a wizard but a JavaScript package (a folder) for a program or a web page: the decisions of the model with the engine, with TypeScript types. No server and no network."
+  },
+  {
+    name: "batch",
+    from: "decisions",
+    output: "folder",
+    evaluator: "engine",
+    summary: "Not a wizard but a batch runner (a folder) for Node: it makes the decisions for each case of a file (JSON Lines, or CSV with a column map), and compares two versions of the model on the same cases."
   }
 ];
 var DEFAULT_TARGET = "standard";
@@ -50,7 +57,7 @@ var BUILD_OPTIONS = [
   { name: "--overrides", value: "<value>", targets: ["wizard"] },
   { name: "--name", value: "<name>", targets: ["decisions"] },
   { name: "--package-version", value: "<v>", targets: ["decisions"] },
-  { name: "--description", value: "<text>", targets: ["decisions"] },
+  { name: "--description", value: "<text>", targets: ["apm", "js"] },
   { name: "--service", value: "<name>", targets: ["decisions"], test: true },
   { name: "--decision", value: "<name>", repeat: true, targets: ["decisions"], test: true },
   { name: "--tests", value: "<file>", targets: ["decisions"], test: true },
@@ -80,7 +87,7 @@ function whereAllowed(option) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.20.0";
+var WIZARD_VERSION = "1.21.0";
 
 // ../wizard/src/cli.ts
 function wrap(text, width) {
@@ -97,6 +104,7 @@ var USAGE = `Usage:
   dmn check <model.dmn | sidecar.yaml> [options]   only check the model and the sidecar; write nothing
   dmn build <model.dmn> --target apm [options]     build an APM package: a skill whose script makes the decisions
   dmn build <model.dmn> --target js [options]      build a JavaScript package (with types) that makes the decisions
+  dmn build <model.dmn> --target batch [options]   build a batch runner: decides each case of a file, compares versions
   dmn test <model.dmn> [options]                   run the test cases of the model (<name>.tests.yaml)
   dmn targets [--json]                             list the targets of "build"
   dmn --version
@@ -125,16 +133,16 @@ ${TARGET_HELP}
   --overrides <value>    Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts
                          with "{". A map is merged key by key, null removes a key, every other value replaces.
   --json                 Print the result as JSON (for a script). A wizard: ok, mode, problems, outPath, bytes,
-                         scripts. --target apm and js: ok, target, problems, outDir, name, packageVersion,
+                         scripts. --target apm, js and batch: ok, target, problems, outDir, name, packageVersion,
                          decisions, files, tests. test: ok, model, tests, total, passed, failed, skipped, cases.
 
-Options of --target apm and --target js:
-  -o, --out <folder>     The package folder. Default: <name>-apm or <name>-js next to the model.
+Options of --target apm, --target js and --target batch:
+  -o, --out <folder>     The package folder. Default: <name>-apm, <name>-js or <name>-batch next to the model.
   --name <name>          The name of the package. apm: the name of the package and of the skill (small letters,
-                         digits, hyphens). js: the npm name, also with a scope (@team/price-check). Default: from the
-                         service file, else from the file name.
-  --package-version <v>  The version in apm.yml or package.json. Default: "version" of the service file, else the
-                         version in the file that is there, else 1.0.0.
+                         digits, hyphens). js: the npm name, also with a scope (@team/price-check). batch: small
+                         letters, digits and - . _. Default: from the service file, else from the file name.
+  --package-version <v>  The version in apm.yml, package.json or model/manifest.json. Default: "version" of the
+                         service file, else the version in the file that is there, else 1.0.0.
   --description <text>   The description in apm.yml or package.json. Default: from the service file, else from
                          the model.
   --service <name>       The decision service that the package offers (one). Default: "service" of the service file.
@@ -154,6 +162,7 @@ The service file <name>.service.yaml next to the model (optional) keeps what a b
   targets:
     apm: { name: <name>, description: <text> }
     js: { name: <npm name>, description: <text> }
+    batch: { name: <name> }
   The options of the command line win over the file.
 
 Options of test:
@@ -165,7 +174,7 @@ Options of test:
                          Default: "now" in the test file, else the time of the run.
   --service <name>       Run the cases as this decision service. Default: "service" of the service file.
   --decision <name>      Run the cases as these decisions. Give it again for more.
-  The cases run as the packages of --target apm and js run them, with the same service or decisions: a case
+  The cases run as the packages of --target apm, js and batch run them, with the same service or decisions: a case
   where the script gives an error fails, and a case with no expected values is skipped.
 
 An option value can also be given as --option=value. After --, every argument is the input file.
@@ -348,7 +357,7 @@ async function runDecisionTarget(target, input, options, decisions, noTests, jso
   if (typeof dmnPath !== "string") return usage(dmnPath.error);
   if (!existsSync(dmnPath)) return usage(`The DMN file "${dmnPath}" does not exist.`);
   if (options["--tests"] !== void 0 && !existsSync(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
-  const build = target === "js" ? buildJsPackage : buildDecisionPackage;
+  const build = target === "js" ? buildJsPackage : target === "batch" ? buildBatchPackage : buildDecisionPackage;
   const result = await build({
     dmnPath,
     ...options["--out"] !== void 0 ? { outDir: options["--out"] } : {},
@@ -376,6 +385,11 @@ async function runDecisionTarget(target, input, options, decisions, noTests, jso
   if (target === "js") {
     io.out(`Wrote the JavaScript package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
     io.out(`It makes: ${made}. Try it: node "${resolve(result.outDir ?? "", "examples", "node.mjs")}"`);
+    return 0;
+  }
+  if (target === "batch") {
+    io.out(`Wrote the batch runner ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
+    io.out(`It makes: ${made}. Try it: node "${resolve(result.outDir ?? "", "batch.mjs")}" --help`);
     return 0;
   }
   io.out(`Wrote the APM package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);

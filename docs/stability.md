@@ -139,6 +139,22 @@ The other functions of `compile.mjs` are internal. The text of a problem is not 
 Not promised: the content of `runtime.mjs` (it changes with each version of the engine), the text of the
 comments, of `README.md` and of the examples.
 
+## The batch runner (since version 1.21)
+
+[batch.md](batch.md) is the reference. The promise:
+
+- **The function** `buildBatchPackage` of `@trohde/dmn` and the command `dmn build --target batch`: the fields of
+  the input and of the result, the options, the exit codes and the fields of `--json`.
+- **The layout of the export**: `batch.mjs`, `model/manifest.json` (`format: "dmn-batch"`, `formatVersion: 1`),
+  the model files in `model/`, `README.md` and `examples/`.
+- **The commands of `batch.mjs`**: `describe`, `map`, `run` and `compare`, their options and exit codes, the
+  column map, the rules for a cell (empty, `#null`, `TRUE`, `FALSE`, a list, JSON), and the fields of the JSON
+  results (`dmn-batch-result` and `dmn-batch-compare`, `formatVersion: 1`). A new field can come.
+- **The service file** key `targets.batch.name`.
+
+Not promised: the text output of `run` and `compare` (read `--format json` in a program), the text of the problems
+and of `README.md`, and the content of `batch.mjs` (it changes with each version of the engine).
+
 ## The runtime (since version 1.19)
 
 The entry `@trohde/dmn/runtime` of the npm package (`dist/runtime.mjs`, types in `runtime.d.ts`) runs in a

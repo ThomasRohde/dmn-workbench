@@ -525,16 +525,18 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     const targets = targetsOf(ds);
     const result: Record<string, unknown> = {};
     // one output decision: the call gives its value; more: a context with a value for each one
-    // (the engine names each output by the name of the decision in its own model). A service whose type is a list
-    // gives that context as the one item of a list (a value becomes a list of one): the outputs are in that item.
+    // (the engine names each output by the name of the decision in its own model, and an output of an imported
+    // model with the name of another output by its name with the import name, since 1.21). A service whose type is
+    // a list gives that context as the one item of a list (a value becomes a list of one): the outputs are in that item.
     const one = (v: unknown): unknown => (targets.length > 1 && Array.isArray(v) && v.length === 1 ? v[0] : v);
     const json = one(called.json);
     const feel = one(called.value);
+    const keyOf = (n: Node) => (n.name !== n.d.name && targets.filter((t) => t.d.name === n.d.name).length > 1 ? n.name : n.d.name);
     if (targets.length === 1) result[targets[0].name] = called.json ?? null;
-    else for (const n of targets) result[n.name] = isRecord(json) ? json[n.d.name] ?? null : null;
+    else for (const n of targets) result[n.name] = isRecord(json) ? json[keyOf(n)] ?? null : null;
     // the FEEL values next to the JSON, for the compare of a test case
     const context = feel && typeof feel === 'object' && !Array.isArray(feel) ? (feel as Record<string, unknown>) : undefined;
-    feelOf.set(result, Object.fromEntries(targets.map((n) => [n.name, targets.length === 1 ? called.value : context?.[n.d.name]])));
+    feelOf.set(result, Object.fromEntries(targets.map((n) => [n.name, targets.length === 1 ? called.value : context?.[keyOf(n)]])));
     for (const text of [...wrong, ...called.issues.map(issueText)]) if (!problems.includes(text)) problems.push(text);
     const failed = wrong.length > 0 || called.issues.some(isFault);
     const out: DecisionOutcome = { decision: ds.name, status: 'decided', result };

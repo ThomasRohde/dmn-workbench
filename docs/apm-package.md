@@ -241,11 +241,14 @@ Since 1.17.5 the status is `error`, with no result, when:
 - a given value is wrong (a wrong type, a value that is not allowed, a list that does not meet its constraint) and
   no input is missing: the model does not run, because the engine would read the value as null and could give a
   result that looks right (before, "None from Article 19" for an amount given as `"EUR 10 000"`);
-- the model has a fault while it runs: no rule matched in a table with no default, a wrong operand, a compare of
-  values of other types, a function with a wrong argument, a result that does not meet its type;
+- the model has a fault while it runs: more than one rule matches in a UNIQUE table, the matching rules of an ANY
+  table give different outputs, a wrong operand, a compare of values of other types, a function with a wrong
+  argument, a result that does not meet its type;
 - a result is a number too large for JSON.
 
-A decision does not have an error for a note only, for example an input value that it does not use.
+A decision does not have an error for a note only, for example an input value that it does not use. A table with no
+rule for the inputs is not an error either: with a default output the result is the default; with no default the
+status is `decided`, the result of that decision is null, and `problems` says that no rule matched.
 
 The exit code:
 

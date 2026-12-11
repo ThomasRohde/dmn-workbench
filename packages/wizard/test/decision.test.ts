@@ -438,6 +438,39 @@ describe('the decider', () => {
     expect(asked.trace?.decisions.map((t) => t.decision)).toEqual(['other.Answer']);
   });
 
+  it('keeps both results of a service whose output decisions have the same name in two models', () => {
+    // Spot (#212): the imported decision is also named "Out". Both values came back null, in either order.
+    const other = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="o" name="Other" namespace="urn:other">
+      <inputData id="in_day" name="Day"><variable name="Day" typeRef="date"/></inputData>
+      <decision id="d_base" name="Base"><variable name="Base" typeRef="number"/></decision>
+      <decision id="d_answer" name="Out"><variable name="Out" typeRef="number"/><literalExpression><text>42</text></literalExpression></decision>
+    </definitions>`;
+    const mainWith = (outputs: string) => `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Main" namespace="urn:main">
+      <import name="other" namespace="urn:other" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="other.dmn"/>
+      <decision id="d_out" name="Out"><variable name="Out" typeRef="number"/>
+        <informationRequirement><requiredInput href="urn:other#in_day"/></informationRequirement>
+        <informationRequirement><requiredDecision href="urn:other#d_base"/></informationRequirement>
+        <literalExpression><text>other.Day.year + other.Base</text></literalExpression></decision>
+      <decision id="d_use" name="Use"><variable name="Use" typeRef="number"/>
+        <informationRequirement><requiredInput href="urn:other#in_day"/></informationRequirement>
+        <knowledgeRequirement><requiredKnowledge href="#ds"/></knowledgeRequirement>
+        <literalExpression><text>get value(Next(other.Day, 1), "other.Out")</text></literalExpression></decision>
+      <decisionService id="ds" name="Next"><variable name="Next"/>
+        ${outputs}<inputDecision href="urn:other#d_base"/><inputData href="urn:other#in_day"/></decisionService>
+    </definitions>`;
+    for (const outputs of ['<outputDecision href="#d_out"/><outputDecision href="urn:other#d_answer"/>', '<outputDecision href="urn:other#d_answer"/><outputDecision href="#d_out"/>']) {
+      const made = createDecider({ dmnXml: mainWith(outputs), imports: [other] });
+      expect(made.problems).toEqual([]);
+      const service = made.decider!;
+      expect(service.info('Next')!.results.map((r) => r.name).sort()).toEqual(['Out', 'other.Out']);
+      const out = service.decide({ 'other.Day': '2026-12-09', 'other.Base': 1 }, { decision: 'Next' });
+      expect(out).toMatchObject({ status: 'decided', result: { Out: 2027, 'other.Out': 42 } });
+      expect(service.check([{ name: 'both', inputs: { 'other.Day': '2026-12-09', 'other.Base': 1 }, expect: { Out: 2027, 'other.Out': 42 } }])).toMatchObject({ passed: 1, failed: 0 });
+      // in FEEL the value of the imported decision has the name with the import name
+      expect(service.decide({ 'other.Day': '2026-12-09' }, { decision: 'Use' })).toMatchObject({ status: 'decided', result: { Use: 42 } });
+    }
+  });
+
   it('gives the decisions of an imported model in the reasons', () => {
     const quote = createDecider({ dmnXml: example('quote-with-rates.dmn'), imports: [example('rates.dmn')] }).decider!;
     const inputs = { Order: { amount: 100, express: false }, 'rates.Customer': { name: 'Bo', region: 'North', 'loyalty years': 1 } };
@@ -829,8 +862,8 @@ describe('the command', () => {
     expect(JSON.parse(ok.out)).toMatchObject({ ok: true, target: 'apm', name: 'loan-check', packageVersion: '1.2.0', decisions: ['Pre-approval', 'Credit risk category'] });
     expect(script(dir, 'loan-check', ['describe']).json().decisions).toHaveLength(2);
     expect((await run('build', loanPath, '--target', 'apm', '--out', dir, '--scripts', 'external')).err).toMatch(/--scripts is not for --target apm/);
-    expect((await run('build', loanPath, '--name', 'x')).err).toMatch(/--name is only for --target apm and --target js/);
-    expect((await run('build', loanPath, '--now', '2026-01-01T00:00:00Z')).err).toMatch(/--now is only for "test", --target apm and --target js/);
+    expect((await run('build', loanPath, '--name', 'x')).err).toMatch(/--name is only for --target apm, --target js and --target batch/);
+    expect((await run('build', loanPath, '--now', '2026-01-01T00:00:00Z')).err).toMatch(/--now is only for "test", --target apm, --target js and --target batch/);
     expect((await run('build', loanPath, '--target', 'apm', '--out', join(dir, '..', 'clock'), '--no-tests', '--now', '2026-01-01T00:00:00Z')).code).toBe(0);
     expect((await run('check', loanPath, '--target', 'apm')).code).toBe(2);
     expect((await run('build', loanPath, '--target', 'apm', '--tests', 'x.yaml', '--no-tests')).code).toBe(2);

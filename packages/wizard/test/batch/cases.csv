@@ -1,0 +1,7 @@
+Case,Income,Score,Segment,Amount,Flags
+A-1,100000,630,Retail,20000,[]
+A-2,100000,700,Retail,20000,New customer
+A-3,80000,700,Business,lots,[]
+A-4,,700,Retail,10000,[]
+A-5,90000,640,Retail
+A-6,60000,700,Business,25000,Arrears;Fraud alert
