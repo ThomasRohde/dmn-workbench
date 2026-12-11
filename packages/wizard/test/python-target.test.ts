@@ -258,10 +258,12 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
 
     const bytes = readFileSync(file);
     const parts = unzip(bytes);
-    expect(Object.keys(parts)).toEqual(['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', ...Array.from({ length: 8 }, (_, i) => `xl/worksheets/sheet${i + 1}.xml`), 'xl/styles.xml', 'xl/metadata.xml', 'xl/python.xml']);
+    expect(Object.keys(parts)).toEqual(['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', ...Array.from({ length: 9 }, (_, i) => `xl/worksheets/sheet${i + 1}.xml`), 'xl/styles.xml', 'xl/metadata.xml', 'xl/python.xml']);
     const sheetNames = [...parts['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
-    expect(sheetNames).toEqual(['Python', ...built.decisions!, 'About']);
-    expect(parts['xl/workbook.xml']).toContain('<workbookView activeTab="1"/>');
+    expect(sheetNames).toEqual(['Python', ...built.decisions!, 'Test cases', 'About']);
+    // the program is on a hidden sheet (Thomas: the users need the cases, not the code)
+    expect(parts['xl/workbook.xml']).toContain('<sheet name="Python" sheetId="1" state="hidden" r:id="rId1"/>');
+    expect(parts['xl/workbook.xml']).toContain('<workbookView firstSheet="1" activeTab="1"/>');
     expect(parts['xl/workbook.xml']).toContain('<calcPr calcId="191029" fullCalcOnLoad="1"/>');
     expect(parts['xl/_rels/workbook.xml.rels']).toContain('Type="http://schemas.microsoft.com/office/2023/09/relationships/Python" Target="python.xml"');
     expect(parts['[Content_Types].xml']).toContain('<Override PartName="/xl/python.xml" ContentType="application/vnd.ms-excel.python+xml"/>');
@@ -281,7 +283,9 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
       const info = decider.info(decision)!;
       const sheet = parts[`xl/worksheets/sheet${s + 2}.xml`];
       const status = Object.entries(results[decision]);
-      const named = [...sheet.matchAll(/<c r="A(\d+)" t="inlineStr"><is><t xml:space="preserve">([^<]*)<\/t>/g)].filter((m) => m[1] !== '1');
+      const named = [...sheet.matchAll(/<c r="A(\d+)" s="\d+" t="inlineStr"><is><t xml:space="preserve">([^<]*)<\/t>/g)].filter((m) => m[1] !== '1');
+      // a row of a case has a fixed height: Excel makes a row with wrapped text very high when it saves
+      if (info.inputs.length) expect(sheet).toContain('<row r="2" ht="45" customHeight="1">');
       if (!info.inputs.length) {
         // a decision with no inputs: one row, decided at once
         expect(status).toHaveLength(1);
@@ -307,6 +311,12 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     });
     expect(rows).toBeGreaterThan(5);
 
+    // the sheet "Test cases": each test case with its expected results, and pass in Excel
+    const tests = parts['xl/worksheets/sheet8.xml'];
+    expect(tests).toContain('<t xml:space="preserve">Expected</t>');
+    expect(tests).toMatch(/<f>SUM\(COUNTIF\([A-Z]+\d+:[A-Z]+\d+,&quot;pass&quot;\)\)&amp;&quot; of 3 test cases pass in Excel\.&quot;<\/f>/);
+    expect(Object.values(results['Test cases']).map((v) => (v as unknown[][])[0][0])).toEqual(['pass', 'pass', 'pass']);
+
     // the same build gives the same bytes
     await buildExcelWorkbook({ dmnPath: dmn, outFile: file });
     expect(readFileSync(file).equals(bytes)).toBe(true);
@@ -327,6 +337,12 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     // "Note service": a date as text and a list with the separator
     expect(parts['xl/worksheets/sheet3.xml']).toContain('<t xml:space="preserve">a;b</t>');
     expect((results['Note service'].D2 as unknown[][])[0].slice(0, 2)).toEqual(['decided', '2026-03-01 2']);
+    // the sheet "Test cases": a section for each service, and the case with the facts of the input decision in the
+    // section of the decision "Price" inside the service (with its own inputs)
+    const tests = parts['xl/worksheets/sheet4.xml'];
+    expect([...tests.matchAll(/<c r="A\d+" s="1" t="inlineStr"><is><t xml:space="preserve">([^<]+)<\/t>/g)].map((m) => m[1])).toEqual(['Price service', 'Note service', 'Price']);
+    expect(tests).not.toContain('not on this sheet');
+    expect(Object.values(results['Test cases']).map((v) => (v as unknown[][])[0].slice(0, 3))).toEqual([['pass', 'decided', 90], ['pass', 'decided', '2026-03-01 2'], ['pass', 'decided', 30]]);
 
     // the module of the workbook with the cells as pandas gives them: a datetime, a float, NaN, a blank row
     mkdirSync(join(dir, 'py'));
@@ -342,16 +358,24 @@ rows = [
   book.assess([['Total', 'Tier']], [[50.0, None]], 'Price service'),
   book.assess([['Total', 'Tier']], [['#null', 'Gold']], 'Price service'),
   book.columns('Price service'),
+  book.test([['Total', 'Tier']], [[100.0, 'Gold']], [['Price']], [[91.0]], 'Price service'),
+  book.test([['Total', 'Tier']], [[100.0, 'Gold']], [['Price']], [[90.0]], 'Price service'),
+  [book._same({'a': 1, 'b': 2}, {'a': 1}), book._same(1100.2567, 1100.26), book._same('PT36H', 'P1DT12H'), book._same([1, 2], [1]), book._same('12:00:00+00:00', '12:00:00Z'), book._same(1100.2567, 1100.25)],
 ]
 print(book.json_text(rows))`;
     const run = py(join(dir, 'py'), ['-c', program]);
     expect(run.code, run.err).toBe(0);
-    const [note, silver, blank, missing, nul, columns] = JSON.parse(run.out);
+    const [note, silver, blank, missing, nul, columns, failed, passed, same] = JSON.parse(run.out);
     expect(note[0].slice(0, 2)).toEqual(['decided', '2026-03-01 3']);
     expect(silver[0].slice(0, 2)).toEqual(['decided', 200]);
     expect(blank).toEqual([['', '', '', '']]);
     expect(missing[0].slice(0, 3)).toEqual(['needs input', '', 'Give a value for: Tier.']);
     expect(nul[0][0]).toBe('decided');
     expect(columns).toEqual([['Status', 'Price', 'Message', 'Why']]);
+    // a test case of the sheet "Test cases": the rule of dmn test (a structure by its expected fields, a number at
+    // the precision of the expected number, a duration in another form)
+    expect(failed[0].slice(0, 4)).toEqual(['fail', 'decided', 90, 'Price: expected 91, got 90.']);
+    expect(passed[0].slice(0, 4)).toEqual(['pass', 'decided', 90, '']);
+    expect(same).toEqual([true, true, true, false, true, false]);
   }, 120_000);
 });

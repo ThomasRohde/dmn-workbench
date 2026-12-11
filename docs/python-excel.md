@@ -109,12 +109,31 @@ The workbook has these sheets:
 
 | Sheet | What it holds |
 |---|---|
-| `Python` | The program, one line in each cell, so that you can read it. Its first cell (`A1`) is the `=PY` cell that loads the program with `exec()`. The sheet is protected (with no password) and must stay the first sheet. |
-| `Cases` | One row for each case. A column for each input, or for each field of an input structure (`Request.amount`), then `Status`, a column for each result, `Message` and `Why`. With more than one decision, each decision has a sheet of its own, with the name of the decision. |
+| `Python` (hidden) | The program, one line in each cell, so that you can read it. Its first cell (`A1`) is the `=PY` cell that loads the program with `exec()`. The sheet is hidden (right-click a sheet tab, Unhide, to see it) and protected (with no password), and must stay the first sheet. |
+| `Cases` | One row for each case. A column for each input, or for each field of an input structure (`Request.amount`), in blue cells, then `Status`, a column for each result, `Message` and `Why`. With more than one decision, each decision has a sheet of its own, with the name of the decision. |
+| `Test cases` | Each test case of the model: its inputs (blue), the expected results (grey), and the results in Excel. `Check` is `pass` (green) or `fail` (red). The second row counts the test cases that pass, for example "139 of 139 test cases pass in Excel." |
 | `About` | How to use the workbook, where the data goes, and the identity of the model. |
 
 The first rows of a sheet of cases are test cases of the model (at most 25: those that a row can hold exactly),
-then 10 empty rows. For more rows, copy the last row down: the `=PY` cell goes with it.
+then 10 empty rows. For more rows, copy the last row down: the `=PY` cell goes with it. A row shows the first three
+lines of the reason: make the row higher to see all of it. (The rows have a fixed height, because Excel makes a row
+with wrapped text as high as all of its text when it saves the workbook.)
+
+### The sheet of test cases
+
+Each row runs a test case as `dmn test` runs it: a blank input is read as null, a structure is compared by the
+fields that the test case gives, and a number at the precision of the expected number. The sheet has a part for
+each decision of the workbook. A test case that expects only the result of a decision inside the service is in a
+part of that decision, with its own inputs. A test case is not on the sheet when a row cannot hold its inputs or its
+expected results exactly, or when it gives the facts of an input decision of the service in place of its value (at
+most 500 rows); the third row says how many are not on it. The build runs all test cases in Python and in the
+engine in any case.
+
+### A saved workbook
+
+Excel keeps the results when it saves the workbook, and a saved workbook opens with them: it does not calculate
+again when it opens. A result that uses the date of today is calculated again with Ctrl+Alt+F9 (calculate all), or
+when an input of its row changes. A new build is calculated when it opens.
 
 ### Type a case
 
@@ -138,7 +157,8 @@ is much longer (about 360 KB for the PSD2 example). A cell holds at most 32,767 
 the sheet `Python`, one line in each cell, and the first `=PY` cell joins the lines and runs them. All `=PY` cells
 of a workbook share one Python namespace, so each row then calls `assess()` of the program.
 
-Excel runs `=PY` cells row by row, sheet by sheet. That is why the sheet `Python` is the first sheet.
+Excel runs `=PY` cells row by row, sheet by sheet, also on a hidden sheet. That is why the sheet `Python` is the
+first sheet.
 
 ### Where the data goes, and labels
 

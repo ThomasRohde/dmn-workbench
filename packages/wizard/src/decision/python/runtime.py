@@ -584,6 +584,8 @@ class _JsonOut(_json.JSONEncoder):
 
 def json_text(v, indent=None):
     """JSON text with each number written as its exact decimal digits."""
+    if isinstance(v, Decimal):
+        return num_text(v)
     def walk(x):
         if isinstance(x, Decimal):
             return _RawNum(num_text(x))
@@ -3808,7 +3810,7 @@ def test(header, row, expect_header, expect_row, decision=None, now=None):
     else:
         for name, value in expected.items():
             if not _same(got.get(name), value):
-                wrong.append('%s: expected %s, got %s.' % (name, json_text(value), json_text(got.get(name))))
+                wrong.append('%s: expected %s, got %s.' % (name, json_text(from_json(value)), json_text(from_json(got.get(name)))))
     if not expected:
         wrong.append('The row has no expected value.')
     values_out = [_excel_value(got.get(r['name'])) if status == 'decided' else '' for r in results]
