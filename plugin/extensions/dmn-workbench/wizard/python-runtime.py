@@ -1524,14 +1524,80 @@ def _class_body(ranges, negated=False):
 # The classes \d, \w and \s as the patterns of JavaScript (the engine) know them: ASCII digits, ASCII
 # letters of words and the white space of JavaScript. In Python they take all of Unicode.
 _DIGITS = '0123456789'
+_HEX = '0123456789abcdefABCDEF'
 _SHORT = {
     'd': [[0x30, 0x39]],
     'w': [[0x30, 0x39], [0x41, 0x5A], [0x5F, 0x5F], [0x61, 0x7A]],
     's': [[0x09, 0x0D], [0x20, 0x20], [0xA0, 0xA0], [0x1680, 0x1680], [0x2000, 0x200A], [0x2028, 0x2029],
           [0x202F, 0x202F], [0x205F, 0x205F], [0x3000, 0x3000], [0xFEFF, 0xFEFF]],
 }
+# With the flags i and u, \w of JavaScript also takes the two letters that fold to a letter of \w: long s and Kelvin.
+_WORD_CI = [[0x30, 0x39], [0x41, 0x5A], [0x5F, 0x5F], [0x61, 0x7A], [0x17F, 0x17F], [0x212A, 0x212A]]
 # The ends of lines of JavaScript, for '.', '^' and '$'. In Python only '\n' ends a line.
 _LINE_END = '\\n\\r\\u2028\\u2029'
+# The characters that JavaScript takes after '\' with the flag u, as the character itself.
+_SYNTAX = '^$\\.*+?()[]{}|/'
+_QUANTIFIER = _re.compile(r'\{\d+(,\d*)?\}')
+
+# The flag i of JavaScript. With the flag u (the engine tries it first), two characters are the same when
+# their simple case foldings (CaseFolding.txt, status C and S) are the same. str.casefold() gives the full
+# folding; where that is more than one character, the simple folding is one of these, or the character itself.
+# Without the flag u (the engine's fallback for a pattern that is not valid with u), two characters of one
+# code unit are the same when their upper case letters are, and a letter above 127 does not become ASCII.
+_FOLD_SIMPLE = {0x1E9E: 0xDF, 0x1FBC: 0x1FB3, 0x1FCC: 0x1FC3, 0x1FFC: 0x1FF3, 0x1FD3: 0x390, 0x1FE3: 0x3B0, 0xFB05: 0xFB06}
+_FOLD_SIMPLE.update({b + k: b - 8 + k for b in (0x1F88, 0x1F98, 0x1FA8) for k in range(8)})
+_CASE_GROUPS = {}
+
+
+def _case_groups(unicode):
+    """The characters that are the same with the flag i, as a map from a character to all of its group."""
+    table = _CASE_GROUPS.get(unicode)
+    if table is None:
+        groups = {}
+        for cp in range(0x110000 if unicode else 0x10000):
+            if 0xD800 <= cp <= 0xDFFF:
+                continue
+            c = chr(cp)
+            if unicode:
+                f = c.casefold()
+                if len(f) != 1:
+                    f = chr(_FOLD_SIMPLE.get(cp, cp))
+            else:
+                f = c.upper()
+                if len(f) != 1 or (cp >= 128 and ord(f) < 128):
+                    f = c
+            groups.setdefault(f, []).append(c)
+        table = {}
+        for g in groups.values():
+            if len(g) > 1:
+                members = ''.join(sorted(g))
+                for c in members:
+                    table[c] = members
+        _CASE_GROUPS[unicode] = table
+    return table
+
+
+def _lit(ch, ci, unicode=True):
+    """One character as a pattern; with the flag i, a class of the characters that are the same."""
+    g = _case_groups(unicode).get(ch) if ci else None
+    if g:
+        return '[%s]' % ''.join('\\U%08x' % ord(c) for c in g)
+    return _re.escape(ch)
+
+
+def _ci_extra(body, unicode=True):
+    """With the flag i, the characters to add to a class: those that are the same as a character of the
+    class and are not in it. JavaScript matches a character when the class has one that is the same."""
+    try:
+        r = _re.compile('[%s]' % body)
+    except Exception:
+        return ''
+    extra = []
+    for g in set(_case_groups(unicode).values()):
+        inside = [r.match(c) is not None for c in g]
+        if any(inside) and not all(inside):
+            extra.extend('\\U%08x' % ord(c) for c, x in zip(g, inside) if not x)
+    return ''.join(sorted(extra))
 
 
 def _js_space(ch):
@@ -1540,13 +1606,39 @@ def _js_space(ch):
     return any(a <= cp <= b for a, b in _SHORT['s'])
 
 
-def _from_xpath(pattern, free, dotall=False, multiline=False):
+def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=True):
     """A pattern in the XPath dialect of FEEL as a Python pattern that matches as the pattern of the engine
-    (JavaScript) matches. None when the pattern is not valid."""
+    (JavaScript) matches, also with the flag i (ci). None when the pattern is not valid.
+
+    The engine gives JavaScript the pattern with the flag u. When JavaScript refuses it with u, the engine
+    takes it without u, where \\p{L} is the text p{L} and the flag i compares upper case letters (unicode False).
+    """
     s = list(pattern)
-    st = {'i': 0, 'groups': 0}
+    st = {'i': 0, 'groups': 0, 'assert': False, 'nonu': False, 'quant': False}
+    # 0: a group that does not capture, n: group n, '=': a lookahead, another text: a named group
     open_groups = []
     closed = set()
+    names = set(_re.findall(r'\(\?<([^=!>][^>]*)>', pattern))
+    closed_names = set()
+    word = '[%s]' % _class_body(_WORD_CI if ci and unicode else _SHORT['w'])
+
+    def not_unicode():
+        """A part that JavaScript refuses with the flag u."""
+        st['nonu'] = True
+
+    def make_class(body, negated):
+        if not body:
+            # [] matches nothing and [^] any character, as in JavaScript
+            return '(?s:.)' if negated else '(?!)'
+        extra = _ci_extra(body, unicode) if ci else ''
+        if not extra:
+            return '[%s%s]' % ('^' if negated else '', body)
+        if negated:
+            return '(?:(?![%s])[^%s])' % (extra, body)
+        return '(?:[%s]|[%s])' % (body, extra)
+
+    def quantifier_at(k):
+        return k < len(s) and (s[k] in '*+?' or (s[k] == '{' and _QUANTIFIER.match(''.join(s[k:k + 40])) is not None))
 
     def escape(in_class):
         i = st['i']
@@ -1565,7 +1657,9 @@ def _from_xpath(pattern, free, dotall=False, multiline=False):
                 n = n * 10 + int(s[i])
                 i += 1
             st['i'] = i
-            return '(?:\\%d)' % n if n in closed else None
+            if n not in closed:
+                return None
+            return '(?i:\\%d)' % n if ci else '(?:\\%d)' % n
         if c in ('p', 'P'):
             if i + 2 >= len(s) or s[i + 2] != '{':
                 return None
@@ -1585,48 +1679,87 @@ def _from_xpath(pattern, free, dotall=False, multiline=False):
                     return None
                 if in_class:
                     return block if c == 'p' else None
-                return '[%s%s]' % ('^' if c == 'P' else '', block)
-            ranges = _category_ranges(prop)
+                return make_class(block, c == 'P')
+            ranges = _category_ranges(prop) if unicode else None
             if ranges is None:
-                return _re.escape('%s{%s}' % (c, prop))
+                # JavaScript refuses an unknown name with the flag u, and without it \p{Xy} is the text p{Xy}
+                if unicode:
+                    not_unicode()
+                text = '%s{%s}' % (c, prop)
+                return _re.escape(text) if in_class else ''.join(_lit(ch, ci, unicode) for ch in text)
             body = _class_body(ranges, c == 'P')
-            return body if in_class else '[%s]' % body
+            return body if in_class else make_class(body, False)
         st['i'] = i + 2
         if c in ('i', 'c', 'I', 'C'):
-            letters = _class_body(_category_ranges('L'))
-            chars = letters + '_:' if c in ('i', 'I') else letters + _class_body(_category_ranges('N')) + '._:\\-'
+            if unicode:
+                letters = _class_body(_category_ranges('L'))
+                chars = letters + '_:' if c in ('i', 'I') else letters + _class_body(_category_ranges('N')) + '._:\\-'
+            else:
+                # the engine writes \p{L} and \p{N} in the class: without the flag u, the characters p { L N }
+                chars = _re.escape('p{L}_:' if c in ('i', 'I') else 'p{L}{N}._:-')
             if c in ('i', 'c'):
-                return chars if in_class else '[%s]' % chars
-            return None if in_class else '[^%s]' % chars
+                return chars if in_class else make_class(chars, False)
+            return None if in_class else make_class(chars, True)
         if c == '-':
             return '\\-' if in_class else '-'
         if c.lower() in _SHORT:
-            body = _class_body(_SHORT[c.lower()], c.isupper())
-            return body if in_class else '[%s]' % body
+            ranges = _WORD_CI if ci and unicode and c.lower() == 'w' else _SHORT[c.lower()]
+            body = _class_body(ranges, c.isupper())
+            return body if in_class else make_class(body, False)
         if c in ('b', 'B'):
             if in_class:
-                return '\\x08' if c == 'b' else 'B'
-            # a border of a word of ASCII letters, as in JavaScript
-            return '(?a:\\%s)' % c
+                if c == 'b':
+                    return '\\x08'
+                if unicode:
+                    not_unicode()
+                return 'B'
+            # a border of a word of ASCII letters (and long s and Kelvin with the flags i and u), as in JavaScript
+            st['assert'] = True
+            if c == 'b':
+                return '(?:(?<=%s)(?!%s)|(?<!%s)(?=%s))' % (word, word, word, word)
+            return '(?:(?<=%s)(?=%s)|(?<!%s)(?!%s))' % (word, word, word, word)
+        if c == 'u' and unicode and i + 2 < len(s) and s[i + 2] == '{':
+            # a code point, \u{1F600}
+            end = ''.join(s).find('}', i + 3)
+            digits = ''.join(s[i + 3:end]) if end > 0 else ''
+            if digits and all(ch in _HEX for ch in digits) and int(digits, 16) <= 0x10FFFF:
+                st['i'] = end + 1
+                cp = int(digits, 16)
+                return '\\U%08x' % cp if in_class else _lit(chr(cp), ci, unicode)
+        if c == 'k' and names and not in_class:
+            # a reference to a named group, \k<name>
+            end = ''.join(s).find('>', i + 3) if i + 2 < len(s) and s[i + 2] == '<' else -1
+            name = ''.join(s[i + 3:end]) if end > 0 else ''
+            if name not in names:
+                return None
+            st['i'] = end + 1
+            if name not in closed_names:
+                # a group that is not matched yet: JavaScript matches the empty text
+                return '(?:)'
+            ref = '(?P=%s)' % name
+            return '(?i:%s)' % ref if ci else ref
         if c in ('x', 'u'):
             n = 2 if c == 'x' else 4
             hexa = ''.join(s[i + 2:i + 2 + n])
-            if len(hexa) == n and all(ch in '0123456789abcdefABCDEF' for ch in hexa):
+            if len(hexa) == n and all(ch in _HEX for ch in hexa):
                 st['i'] = i + 2 + n
-                return '\\' + c + hexa
-            return c
+                return '\\' + c + hexa if in_class else _lit(chr(int(hexa, 16)), ci, unicode)
         if c in 'fnrtv':
             return '\\' + c
-        # JavaScript takes another escaped letter (\A, \Z, \a, \k) as the letter itself.
-        if c.isascii() and c.isalpha():
-            return c
-        return '\\' + c
+        if c in _SYNTAX:
+            return '\\' + c
+        # JavaScript refuses another escaped character with the flag u (\A, \k, \@), and without it takes the
+        # character itself.
+        if unicode:
+            not_unicode()
+        return _re.escape(c) if in_class else _lit(c, ci, unicode)
 
     def char_class():
         st['i'] += 1
         body = ''
+        negated = False
         if st['i'] < len(s) and s[st['i']] == '^':
-            body = '^'
+            negated = True
             st['i'] += 1
         while True:
             if st['i'] >= len(s):
@@ -1634,22 +1767,31 @@ def _from_xpath(pattern, free, dotall=False, multiline=False):
             c = s[st['i']]
             if c == ']':
                 st['i'] += 1
-                return '[%s]' % body
+                return make_class(body, negated)
             if c == '-' and st['i'] + 1 < len(s) and s[st['i'] + 1] == '[':
                 st['i'] += 1
                 away = char_class()
                 if away is None or st['i'] >= len(s) or s[st['i']] != ']':
                     return None
                 st['i'] += 1
-                return '(?:(?!%s)[%s])' % (away, body)
+                return '(?:(?!%s)%s)' % (away, make_class(body, negated))
+            if c == '-' and body and st['i'] + 2 < len(s) and s[st['i'] + 1] == '\\' and s[st['i'] + 2] in 'dDwWsS':
+                # a range to a class such as \d: JavaScript refuses it with the flag u; without it, '-' is the character
+                if unicode:
+                    not_unicode()
+                body += '\\-'
+                st['i'] += 1
+                continue
             if c == '\\':
                 short = st['i'] + 1 < len(s) and s[st['i'] + 1] in 'dDwWsS'
                 e = escape(True)
                 if e is None:
                     return None
                 body += e
-                # after a class such as \d, a '-' is the character '-' (JavaScript), not a range
+                # a range from a class such as \d: the same
                 if short and st['i'] + 1 < len(s) and s[st['i']] == '-' and s[st['i'] + 1] not in (']', '['):
+                    if unicode:
+                        not_unicode()
                     body += '\\-'
                     st['i'] += 1
             else:
@@ -1659,6 +1801,20 @@ def _from_xpath(pattern, free, dotall=False, multiline=False):
     out = ''
     while st['i'] < len(s):
         c = s[st['i']]
+        if free and _js_space(c):
+            st['i'] += 1
+            continue
+        if st['assert']:
+            # JavaScript does not repeat ^, $, \b and \B
+            st['assert'] = False
+            if quantifier_at(st['i']):
+                return None
+        quant, st['quant'] = st['quant'], False
+        if quantifier_at(st['i']):
+            # a repeat after a repeat: only '?' (as few as possible); Python takes a+ and a{2}+ too, JavaScript does not
+            if quant == 'lazy' or (quant and s[st['i']] != '?'):
+                return None
+            st['quant'] = 'lazy' if quant else True
         if c == '\\':
             e = escape(False)
             if e is None:
@@ -1675,12 +1831,47 @@ def _from_xpath(pattern, free, dotall=False, multiline=False):
         elif c == '^':
             out += '(?<![^%s])' % _LINE_END if multiline else '\\A'
             st['i'] += 1
+            st['assert'] = True
         elif c == '$':
             out += '(?![^%s])' % _LINE_END if multiline else '\\Z'
             st['i'] += 1
+            st['assert'] = True
+        elif c == '{':
+            m = _QUANTIFIER.match(''.join(s[st['i']:st['i'] + 40]))
+            if m is None:
+                # not a count: JavaScript refuses it with the flag u; without it, the character '{'
+                if unicode:
+                    not_unicode()
+                out += '\\{'
+                st['i'] += 1
+            else:
+                out += m.group(0)
+                st['i'] += len(m.group(0))
+        elif c in '}]':
+            if unicode:
+                not_unicode()
+            out += '\\' + c
+            st['i'] += 1
         elif c == '(':
             if st['i'] + 1 < len(s) and s[st['i'] + 1] == '?':
-                open_groups.append(0)
+                nxt = ''.join(s[st['i'] + 2:st['i'] + 4])
+                if nxt[:1] in ('=', '!'):
+                    open_groups.append('=')
+                elif nxt[:1] not in (':', '<') or nxt in ('<',):
+                    # JavaScript knows (?: (?= (?! (?<= (?<! and (?<name> only
+                    return None
+                elif nxt[:1] == '<' and nxt[1:2] not in ('=', '!', ''):
+                    # a named group of JavaScript, (?<name>...)
+                    end = ''.join(s).find('>', st['i'] + 3)
+                    if end < 0:
+                        return None
+                    name = ''.join(s[st['i'] + 3:end])
+                    open_groups.append(name)
+                    out += '(?P<%s>' % name
+                    st['i'] = end + 1
+                    continue
+                else:
+                    open_groups.append(0)
             else:
                 st['groups'] += 1
                 open_groups.append(st['groups'])
@@ -1688,25 +1879,48 @@ def _from_xpath(pattern, free, dotall=False, multiline=False):
             st['i'] += 1
         elif c == ')':
             g = open_groups.pop() if open_groups else 0
-            if g:
+            if g == '=':
+                # JavaScript repeats a lookahead only without the flag u
+                if unicode and quantifier_at(st['i'] + 1):
+                    not_unicode()
+            elif isinstance(g, str):
+                closed_names.add(g)
+            elif g:
                 closed.add(g)
             out += c
             st['i'] += 1
-        elif free and _js_space(c):
-            st['i'] += 1
         else:
-            out += c
+            # a letter with the flag i: all the letters that are the same
+            out += _lit(c, True, unicode) if ci and _case_groups(unicode).get(c) else c
             st['i'] += 1
+    if st['nonu']:
+        return _from_xpath(pattern, free, dotall, multiline, ci, False)
     return out
 
 
+_REGEXPS = {}
+
+
 def _regexp(rt, name, pattern, flags):
-    f = 0
-    free = dotall = multiline = False
+    # The flag i is not the flag of Python: the pattern itself takes the case folding of JavaScript.
+    key = (pattern, flags)
+    if key not in _REGEXPS:
+        if len(_REGEXPS) > 500:
+            _REGEXPS.clear()
+        _REGEXPS[key] = _compile_regexp(pattern, flags)
+    r = _REGEXPS[key]
+    if isinstance(r, str):
+        return _bad(rt, name, r)
+    return r
+
+
+def _compile_regexp(pattern, flags):
+    """The compiled pattern, or the text of the problem."""
+    free = dotall = multiline = ci = False
     if isinstance(flags, str):
         for c in flags:
             if c == 'i':
-                f |= _re.IGNORECASE
+                ci = True
             elif c == 's':
                 dotall = True
             elif c == 'm':
@@ -1714,14 +1928,17 @@ def _regexp(rt, name, pattern, flags):
             elif c == 'x':
                 free = True
             elif c != 'q':
-                return _bad(rt, name, 'the flag "%s" is not known. Use i, s, m or x.' % c)
-    p = _re.escape(pattern) if isinstance(flags, str) and 'q' in flags else _from_xpath(pattern, free, dotall, multiline)
-    if p is None:
-        return _bad(rt, name, 'the pattern "%s" is not a valid regular expression.' % pattern)
+                return 'the flag "%s" is not known. Use i, s, m or x.' % c
+    if isinstance(flags, str) and 'q' in flags:
+        p = ''.join(_lit(ch, ci) for ch in pattern)
+    else:
+        p = _from_xpath(pattern, free, dotall, multiline, ci)
     try:
-        return _re.compile(p, f)
+        if p is not None:
+            return _re.compile(p)
     except Exception:
-        return _bad(rt, name, 'the pattern "%s" is not a valid regular expression.' % pattern)
+        pass
+    return 'the pattern "%s" is not a valid regular expression.' % pattern
 
 
 def _to_date(v):
@@ -2013,9 +2230,25 @@ def _substring(a, rt):
 
 def _b_replace(a, rt):
     r = _regexp(rt, 'replace', a[1], a[3] if len(a) > 3 else None)
+    if r is None:
+        return None
     # XPath writes the whole match as $0, JavaScript as $&
     template = a[2].replace('$0', '$&')
-    return r.sub(lambda m: _substitute(template, m), a[0]) if r is not None else None
+    # As JavaScript replaces all: after an empty match the next search starts one character later.
+    # (Python's sub can also match a text that starts where an empty match was.)
+    text = a[0]
+    out = []
+    last = pos = 0
+    while pos <= len(text):
+        m = r.search(text, pos)
+        if m is None:
+            break
+        out.append(text[last:m.start()])
+        out.append(_substitute(template, m))
+        last = m.end()
+        pos = m.end() + 1 if m.end() == m.start() else m.end()
+    out.append(text[last:])
+    return ''.join(out)
 
 
 def _substitute(template, m):
@@ -2128,19 +2361,36 @@ def _b_stddev(a, rt, names=None):
         return None
     if len(n) < 2:
         return _bad(rt, 'stddev', 'needs two numbers or more.')
+    # The mean and the squared distances are calculated on the exact values. Only the square root at the end is binary.
     total = _fold(n, _D0, '+')
     mean = None if total is None else _num_op('/', total, Decimal(len(n)))
     if mean is None:
         return None
     squares = _D0
+    distances = []
     for x in n:
         d = _num_op('-', x, mean)
+        if d is not None:
+            distances.append(abs(float(d)))
         sq = None if d is None else _num_op('*', d, d)
         squares = None if squares is None or sq is None else _num_op('+', squares, sq)
     variance = None if squares is None else _num_op('/', squares, Decimal(len(n) - 1))
-    if variance is None:
-        return None
-    return _float15(_math.sqrt(float(variance)))
+    v = float('nan') if variance is None else float(variance)
+    if 1e-280 < v < 1e280:
+        return _float15(_math.sqrt(v))
+    # The squares do not fit a binary number, but the result may: calculate with the distances divided by the largest one.
+    largest = max(distances) if distances else float('-inf')
+    if len(distances) != len(n) or largest in (float('inf'), float('-inf')):
+        return _bad(rt, 'stddev', 'the numbers are too large or too small for this function.')
+    if largest == 0:
+        return _D0 if all(x == mean for x in n) else _bad(rt, 'stddev', 'the numbers are too large or too small for this function.')
+    scaled = 0.0
+    for d in distances:
+        scaled += (d / largest) * (d / largest)
+    result = largest * _math.sqrt(scaled / (len(n) - 1))
+    if result in (float('inf'), float('-inf')):
+        return _bad(rt, 'stddev', 'the result is too large for a number.')
+    return _float15(result)
 
 
 def _b_mode(a, rt, names=None):

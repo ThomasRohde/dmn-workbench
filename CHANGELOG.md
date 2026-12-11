@@ -30,6 +30,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that there was no check. `--json` gives the check as `checked`. The functions are `buildPythonPackage` and
   `buildExcelWorkbook` (also `buildTarget({ target: 'python' })` and `'excel'`); the service file takes
   `targets.python.name`. Guide: `docs/python-excel.md`. A model with DMN imports cannot be built for Python yet.
+  The patterns of `matches`, `replace` and `split` match as the JavaScript patterns of the engine (ASCII `\w`,
+  the line ends and the case folding of JavaScript); a test compares 2,000 random patterns with the engine.
 
 ## [1.21.0] - 2026-12-11
 

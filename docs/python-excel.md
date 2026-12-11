@@ -37,6 +37,10 @@ so. Build on a computer with Python, and with test cases, to have the check.
 - A function may call itself 150 levels deep, as in the engine. With Python 3.9 and 3.10 a deep call stops
   sooner (Python has fewer frames there), with another message; the result is null in both. Python 3.11 or later
   (Python in Excel has it) gives the message of the engine.
+- Patterns (`matches`, `replace`, `split`) match as in the engine, which uses the patterns of JavaScript: `\w` and
+  `\d` are ASCII, the flag `i` compares letters as JavaScript does (`ı` and `İ` are not `i`). One difference stays:
+  with the flag `i`, a back reference such as `\1` compares letters as Python does, so long s (`ſ`), final sigma
+  (`ς`) and a few Greek symbol forms can give another result. A test case that uses one finds it in the check.
 
 ## Build the Python module
 

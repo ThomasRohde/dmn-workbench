@@ -276,6 +276,29 @@ Decider.decide = _wrong
       'sqrt(1.00000000000000000001)',
       'log(1e300)',
       'for x in [1e-300..1] return x',
+      'matches("\u0131", "i", "i")',
+      'matches("\u0130", "i", "i")',
+      'matches("\u017f", "S", "i")',
+      'matches("\u212a", "[a-z]", "i")',
+      'matches("s", "\\W", "i")',
+      'matches("\u017f", "[^a-z]", "i")',
+      'matches("A", "^\\P{Lu}$", "i")',
+      'matches("\u212a", "^\\p{Ll}$", "i")',
+      'matches("\u00df", "\u1e9e", "i")',
+      'matches("ss", "^\u00df$", "i")',
+      'replace("Ii\u0130\u0131", "i", "x", "i")',
+      'matches("A.B", "a.b", "iq")',
+      'matches("AxB", "a.b", "iq")',
+      'matches("x\u017f", "x\\\\b", "i")',
+      'matches("x\u017f", "x\\\\b")',
+      'matches("K", "\\x6b", "i")',
+      'matches("a", "[]")',
+      'matches("a", "[^]")',
+      'stddev([0, 1e200])',
+      'stddev([0, 1e-200])',
+      'stddev([1e300, -1e300, 0])',
+      'stddev([5, 5, 5])',
+      'stddev([1, 2, 3, 4])',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
@@ -313,6 +336,53 @@ Decider.decide = _wrong
     expect(decider.decide({}, { decision: 'E46' }).result).toEqual({ E46: false });
     expect(decider.decide({}, { decision: 'E49' }).status).toBe('error');
     expect(decider.decide({}, { decision: 'E51' }).status).toBe('error');
+    // the flag i folds case as JavaScript does (dotless i and dotted I are other letters), and stddev of extreme numbers
+    expect(decider.decide({}, { decision: 'E55' }).result).toEqual({ E55: false });
+    expect(decider.decide({}, { decision: 'E57' }).result).toEqual({ E57: true });
+    expect(decider.decide({}, { decision: 'E65' }).result).toEqual({ E65: 'xx\u0130\u0131' });
+    expect(decider.decide({}, { decision: 'E73' }).result).toEqual({ E73: 7.07106781186548e199 });
+  }, 120_000);
+
+  it('matches, replaces and splits as the engine for 2,000 random patterns, texts and flags', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+    const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Patterns" namespace="urn:patterns">
+  <inputData id="s" name="s"><variable name="s" typeRef="string"/></inputData>
+  <inputData id="p" name="p"><variable name="p" typeRef="string"/></inputData>
+  <inputData id="f" name="f"><variable name="f" typeRef="string"/></inputData>
+  <decision id="m" name="M"><variable name="M"/><informationRequirement><requiredInput href="#s"/></informationRequirement><informationRequirement><requiredInput href="#p"/></informationRequirement><informationRequirement><requiredInput href="#f"/></informationRequirement><literalExpression><text>[matches(s, p, f), replace(s, p, "&lt;$0>", f), split(s, p)]</text></literalExpression></decision>
+</definitions>`;
+    writeFileSync(join(dir, 'patterns.dmn'), xmlText);
+    const built = await buildPythonPackage({ dmnPath: join(dir, 'patterns.dmn'), outDir: join(dir, 'out'), tests: false });
+    expect(built.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    const decider = createDecider({ dmnXml: xmlText }).decider!;
+    let seed = 7;
+    const pick = <T,>(list: T[]) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return list[seed % list.length];
+    };
+    // letters with special case foldings (dotless i, long s, Kelvin, sharp s), digits and spaces of other scripts, line ends
+    const chars = [...'aAiIsSkKxOZ1_-. ', 'ı', 'İ', 'ſ', 'K', 'ß', 'ẞ', 'é', 'É', '١', ' ', '\n', '\r', ' ', '\u0085', '﻿'];
+    const parts = ['a', 'i', 'I', 's', 'k', 'ß', 'é', 'x', '.', '\\.', '\\-', '\\$', '\\w', '\\W', '\\d', '\\D', '\\s', '\\S', '\\b', '\\B', '^', '$', '[a-z]', '[^a-z]', '[a-zA-Z]', '[\\w-]', '[\\W]', '[^\\s]', '[é]', '[ſ]', '[K]', '[.]', '[]', '[^]', '[\\d-z]', '[a-\\d]', '\\p{L}', '\\P{Lu}', '\\p{Ll}', '\\p{IsBasicLatin}', '\\P{IsBasicLatin}', '\\p{Xy}', '[\\p{Lu}-[A]]', '[A-Z-[OI]]', '\\i', '\\c', '\\I', '\\C', '[\\i]', '(a|s)', '(?:a)', '(?=a)', '(?!s)', '(?<g>s)', '\\k<g>', '+', '*', '?', '{2}', 'a{1,2}', '|', '\\x41', '[\\x41-\\x5a]', '\\u0041', '\\u{73}', '\\A', '\\k', '\\n', '[\\n]', '[\\b]'];
+    const flags = ['', 'i', 's', 'm', 'x', 'q', 'is', 'im', 'iq', 'ims'];
+    const calls = Array.from({ length: 2000 }, (_, k) => {
+      const s = Array.from({ length: 1 + (k % 7) }, () => pick(chars)).join('');
+      const p = Array.from({ length: 1 + (k % 4) }, () => pick(parts)).join('');
+      return { name: `c${k}`, inputs: { s, p, f: pick(flags) }, decision: 'M', now: NOW };
+    });
+    writeFileSync(join(dir, 'calls.json'), JSON.stringify(calls));
+    const run = spawnSync(python!.command, ['-I', '-X', 'utf8', join(dir, 'out', 'patterns.py'), 'cases', join(dir, 'calls.json')], { encoding: 'utf8', maxBuffer: 1 << 27 });
+    expect(run.status, run.stderr).toBe(0);
+    const outs = JSON.parse(run.stdout) as Record<string, unknown>[];
+    const diffs = calls.flatMap((c, i) => {
+      const engine = JSON.parse(JSON.stringify(decider.decide(c.inputs, { decision: 'M', now: NOW })));
+      const want = { status: engine.status, result: engine.result ?? null, problems: engine.problems ?? null };
+      const got = { status: outs[i].status, result: outs[i].result ?? null, problems: outs[i].problems ?? null };
+      return JSON.stringify(want) === JSON.stringify(got) ? [] : [{ inputs: c.inputs, engine: want, python: got }];
+    });
+    expect(diffs.slice(0, 5)).toEqual([]);
+    // the random cases reach the parts that matter: matches true and false, and patterns that are not valid
+    const states = new Set(outs.map((o) => (o.status === 'error' ? 'error' : JSON.stringify((o.result as { M: unknown[] }).M[0]))));
+    expect([...states].sort()).toEqual(['error', 'false', 'true']);
   }, 120_000);
 
   it('warns when there is no Python on the computer of the build', async () => {
