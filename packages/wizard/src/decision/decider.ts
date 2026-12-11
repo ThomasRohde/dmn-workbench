@@ -610,7 +610,13 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       else groups.set(by, [...(groups.get(by) ?? []), key]);
     }
     const opts: DecideOptions = { explain: 'none', allowMissing: true };
-    for (const [decision, wanted] of groups) {
+    /** A decision with no result: the case fails with its problems, as an agent would get no result. */
+    const failWith = (decision: string, out: DecisionOutcome, wanted: string[]) => {
+      problems.push(...(out.problems ?? []).map((p) => `${decision}: ${p}`));
+      if (!out.problems?.length) problems.push(`${decision}: decide gives the status "${out.status}".`);
+      for (const k of wanted) mismatches.push({ decision: k, expected: expect[k], actual: `no result (${decision}: ${out.status})` });
+    };
+    groups: for (const [decision, wanted] of groups) {
       const target = byName(decision);
       let given = inputs;
       if (target && asFunction(target)) {
@@ -618,19 +624,27 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
         for (const p of parametersOf(target)) {
           if (given[p.name] !== undefined || !p.fromDecision) continue;
           const made = decideWith(eng, inputs, { ...opts, decision: p.fromDecision.name });
-          if (made.status === 'decided' && made.result) given[p.name] = made.result[p.fromDecision.name] ?? null;
+          // an input decision with an error: the service must not run with that value missing (read as null)
+          if (made.status !== 'decided' || !made.result) {
+            failWith(p.fromDecision.name, made, wanted);
+            continue groups;
+          }
+          given[p.name] = made.result[p.fromDecision.name] ?? null;
           for (const k of p.fromDecision.inputs) if (!params(target).has(k)) delete given[k];
         }
       }
       const out = decideWith(eng, given, { ...opts, decision });
       if (out.status !== 'decided') {
-        problems.push(...(out.problems ?? []).map((p) => `${decision}: ${p}`));
-        if (!out.problems?.length) problems.push(`${decision}: decide gives the status "${out.status}".`);
-        for (const k of wanted) mismatches.push({ decision: k, expected: expect[k], actual: `no result (${out.status})` });
+        failWith(decision, out, wanted);
         continue;
       }
       const feel = out.result ? feelOf.get(out.result) : undefined;
-      for (const k of wanted) compare(k, out.result?.[k] ?? null, feel?.[k]);
+      const names = Object.keys(out.result ?? {});
+      for (const k of wanted) {
+        // the name of a decision service is not one of its results: the case must name an output decision
+        if (!names.includes(k)) mismatches.push({ decision: k, expected: expect[k], actual: `not a result of "${decision}": its results are ${names.map((n) => `"${n}"`).join(', ')}` });
+        else compare(k, out.result![k], feel?.[k]);
+      }
     }
     if (rest.length) {
       const evaluation = eng.evaluate(inputs);

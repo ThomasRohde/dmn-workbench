@@ -265,10 +265,12 @@ before, they evaluated the whole model at once, so a case could pass and `decide
   Another decision of the model comes from `decide` with its own name; a decision of an imported model from the
   whole model.
 - A decision service with input decisions gets the values of those decisions as an agent makes them: `decide`
-  of each input decision with the inputs of the case, unless the case gives the value.
+  of each input decision with the inputs of the case, unless the case gives the value. When such a decision has
+  an `error`, the case fails: the service does not run with that value missing.
 - Missing inputs are read as null (as `--allow-missing`), as in the workbench.
-- A case fails when it has an `error`, a name in `expect` that is not a result, an input value that no input
-  reads, or a field that the type does not have.
+- A case fails when it has an `error`, a name in `expect` that is not a result (the name of a decision service
+  is not a result: name its output decisions), an input value that no input reads, or a field that the type does
+  not have.
 - A case with an empty `expect` is skipped. The output counts it (`skipped`).
 
 ### The check of the files

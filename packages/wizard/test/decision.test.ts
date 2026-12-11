@@ -893,6 +893,30 @@ describe('the third black box test (1.17.5)', () => {
     expect(service.check([{ name: 'made', inputs: { Day: '2026-12-09' }, expect: { Year: 2125 } }]).passed).toBe(1);
     // Spot: a bad date with a missing value: both in one answer
     expect(service.decide({ Day: 'soon' })).toMatchObject({ status: 'needs-input', needs: [{ name: 'Base' }], problems: [expect.stringMatching(/"Day" must be of type date/)] });
+    // Codex: the name of the service is not one of its results, so an expected null must not pass
+    const named = service.check([{ name: 'service name', inputs: { Day: '2026-12-09', Base: 1 }, expect: { 'Next year': null } }]);
+    expect(named.failed).toBe(1);
+    expect(named.cases[0].mismatches?.[0].actual).toMatch(/not a result of "Next year": its results are "Year"/);
+  });
+
+  it('fails a case when an input decision of a service has an error (Codex review)', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="z" name="Zero" namespace="urn:zero">
+      <inputData id="in_x" name="X"><variable name="X" typeRef="number"/></inputData>
+      <decision id="d_base" name="Base"><variable name="Base" typeRef="number"/>
+        <informationRequirement><requiredInput href="#in_x"/></informationRequirement>
+        <literalExpression><text>10 / X</text></literalExpression></decision>
+      <decision id="d_out" name="Out"><variable name="Out" typeRef="number"/>
+        <informationRequirement><requiredDecision href="#d_base"/></informationRequirement>
+        <literalExpression><text>if Base = null then 42 else Base + 1</text></literalExpression></decision>
+      <decisionService id="ds" name="Svc"><variable name="Svc"/>
+        <outputDecision href="#d_out"/><inputDecision href="#d_base"/></decisionService>
+    </definitions>`;
+    const d = createDecider({ dmnXml: xml }).decider!;
+    const zero = d.check([{ name: 'zero', inputs: { X: 0 }, expect: { Out: 42 } }]);
+    expect(zero.failed).toBe(1);
+    expect(zero.cases[0].mismatches?.[0].actual).toBe('no result (Base: error)');
+    expect(zero.cases[0].problems?.join(' ')).toMatch(/^Base: .*[Dd]ivision by zero/);
+    expect(d.check([{ name: 'two', inputs: { X: 2 }, expect: { Out: 6 } }]).passed).toBe(1);
   });
 
   it('warns about a type that the model does not define, and reads the Camunda types as numbers', () => {
