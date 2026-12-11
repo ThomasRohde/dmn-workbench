@@ -150,6 +150,18 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('stddev(2, 4, 7, 5)').json).toBe(2.08166599946613);
   });
 
+  it('refuses a number literal beyond 1e6000 or 1e-6000, and number() of such a text gives null', () => {
+    for (const text of ['1e6001 + 1', '1e-6001', '-1e6001 > 1']) {
+      const r = evaluateFeel(text);
+      expect(r.value).toBe(null);
+      expect(r.issues[0]).toMatchObject({ code: 'FEEL_SYNTAX' });
+      expect(r.issues[0].message).toContain('too large or too small');
+    }
+    expect(evaluateFeel('1e6000 * 10').value).toBe(null);
+    expect(evaluateFeel('number("1e1000000")').value).toBe(null);
+    expect(evaluateFeel('number("1e1000000")').issues).toEqual([]);
+  });
+
   it('says when a number is too large or too small for a binary function', () => {
     const r = evaluateFeel('sqrt(1e400)');
     expect(r.value).toBe(null);

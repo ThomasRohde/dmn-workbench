@@ -179,8 +179,27 @@ def is_int(v):
     return isinstance(v, Decimal) and v.is_finite() and v == v.to_integral_value()
 
 
+_WIDE = _decimal.Context(prec=34, rounding=_decimal.ROUND_HALF_EVEN, Emax=_decimal.MAX_EMAX, Emin=_decimal.MIN_EMIN)
+
+
+def _bounded(d):
+    """A number as the engine keeps it: 34 significant digits, and None (no value) when its exponent, without the
+    zeros at the end, is beyond 6000 or -6000."""
+    if d is None or not d.is_finite():
+        return None
+    d = _WIDE.plus(d)
+    if d.is_zero():
+        return _D0
+    e = d.normalize(_WIDE).as_tuple().exponent
+    if e > 6000 or e < -6000:
+        return None
+    return _norm(d)
+
+
 def _norm(d):
     """Takes away the zeros at the end: 1.50 is 1.5, 100 stays 100."""
+    if not d.is_finite():
+        return d
     if d.is_zero():
         return _D0
     t = d.as_tuple()
@@ -194,6 +213,9 @@ def _norm(d):
 
 def num_text(n):
     """A number as FEEL text: 1100.26, 0.001, 1000000 (never with an exponent)."""
+    if not n.is_finite():
+        # a number literal beyond the bounds of the engine (1e6001) is Infinity there
+        return 'NaN' if n.is_nan() else '-Infinity' if n < 0 else 'Infinity'
     n = _norm(n)
     sign, digits, exp = n.as_tuple()
     s = ''.join(map(str, digits)) or '0'
@@ -221,9 +243,9 @@ def _float15(f):
 
 
 def num_parse(text):
-    if not _re.match(r'^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$', text):
+    if not _re.match(r'^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\Z', text):
         return None
-    return _norm(_CTX.plus(Decimal(text)))
+    return _bounded(Decimal(text))
 
 
 def _pad_year(y):
@@ -352,9 +374,9 @@ def time_from_seconds(total, offset, zone):
     return FTime(h, mi, _round15(s - mi * 60), offset, zone)
 
 
-_DATE_RE = _re.compile(r'^(-?(?:\d{4}|[1-9]\d{4,8}))-(\d{2})-(\d{2})$')
-_TIME_RE = _re.compile(r'^(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2}(?::\d{2})?|@[A-Za-z0-9_+\-/]+)?$')
-_DUR_RE = _re.compile(r'^(-)?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d*)?)S)?)?$')
+_DATE_RE = _re.compile(r'^(-?(?:[0-9]{4}|[1-9][0-9]{4,8}))-([0-9]{2})-([0-9]{2})\Z')
+_TIME_RE = _re.compile(r'^([0-9]{2}):([0-9]{2}):([0-9]{2})(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2}(?::[0-9]{2})?|@[A-Za-z0-9_+\-/]+)?\Z')
+_DUR_RE = _re.compile(r'^(-)?P(?:([0-9]+)Y)?(?:([0-9]+)M)?(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+(?:\.[0-9]*)?)S)?)?\Z')
 
 
 def parse_date(s):
@@ -494,6 +516,14 @@ def feel_equals(a, b):
     return None if c is None else c == 0
 
 
+def _text_less(a, b):
+    """a < b as JavaScript (the engine) compares texts: by UTF-16 code units, where a character above U+FFFF is
+    two units (D800-DFFF), so it comes before U+E000 to U+FFFF. Python compares code points."""
+    if (a and max(a) > '\uffff') or (b and max(b) > '\uffff'):
+        return a.encode('utf-16-be', 'surrogatepass') < b.encode('utf-16-be', 'surrogatepass')
+    return a < b
+
+
 def feel_compare(a, b):
     ta = type_of(a)
     if ta != type_of(b):
@@ -501,7 +531,7 @@ def feel_compare(a, b):
     if ta == 'number':
         return -1 if a < b else (1 if a > b else 0)
     if ta == 'string':
-        return 0 if a == b else (-1 if a < b else 1)
+        return 0 if a == b else (-1 if _text_less(a, b) else 1)
     if ta in ('date', 'date and time'):
         return epoch_seconds(a) - epoch_seconds(b)
     if ta == 'time':
@@ -969,9 +999,9 @@ def _num_op(op, a, b):
             r = _CTX.divide(a, b)
         else:
             return num_power(a, b)
-    except (_decimal.InvalidOperation, _decimal.Overflow, _decimal.DivisionByZero):
+    except (_decimal.InvalidOperation, _decimal.Overflow, _decimal.DivisionByZero, _decimal.Underflow):
         return None
-    return _norm(r) if r.is_finite() else None
+    return _bounded(r)
 
 
 def num_power(a, b):
@@ -983,9 +1013,9 @@ def num_power(a, b):
                 if result.is_zero():
                     return None
                 result = _CTX.divide(_D1, result)
-        except (_decimal.InvalidOperation, _decimal.Overflow, _decimal.DivisionByZero):
+        except (_decimal.InvalidOperation, _decimal.Overflow, _decimal.DivisionByZero, _decimal.Underflow):
             return None
-        return _norm(result) if result.is_finite() else None
+        return _bounded(result)
     try:
         v = _math.pow(float(a), float(b))
     except (ValueError, OverflowError):
@@ -1682,7 +1712,8 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
             st['i'] = i
             if n not in closed:
                 return None
-            return '(?i:\\%d)' % n if ci else '(?:\\%d)' % n
+            # JavaScript: a group that did not take part in the match gives the empty text (Python fails)
+            return '(?(%d)(?i:\\%d))' % (n, n) if ci else '(?(%d)\\%d)' % (n, n)
         if c in ('p', 'P'):
             if i + 2 >= len(s) or s[i + 2] != '{':
                 return None
@@ -1760,7 +1791,7 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
                 # a group that is not matched yet: JavaScript matches the empty text
                 return '(?:)'
             ref = '(?P=%s)' % name
-            return '(?i:%s)' % ref if ci else ref
+            return '(?(%s)%s)' % (name, '(?i:%s)' % ref if ci else ref)
         if c in ('x', 'u'):
             n = 2 if c == 'x' else 4
             hexa = ''.join(s[i + 2:i + 2 + n])
@@ -2216,13 +2247,28 @@ def _b_number(a, rt, names=None):
         return v
     if not isinstance(v, str):
         return _bad(rt, 'number', 'cannot make a number from %s.' % describe_value(v))
-    s = v.strip()
+    s = _js_trim(v)
     if isinstance(group, str) and group != '':
         s = s.replace(group, '')
     if isinstance(dec, str) and dec != '.':
         s = s.replace(dec, '.', 1)
-    n = num_parse(s)
-    return n if n is not None else _bad(rt, 'number', '"%s" is not a number.' % v)
+    if not _NUMBER_TEXT.match(s):
+        return _bad(rt, 'number', '"%s" is not a number.' % v)
+    # As the engine: a number out of range gives null with no problem.
+    return num_parse(s)
+
+
+_NUMBER_TEXT = _re.compile(r'[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\Z')
+
+
+def _js_trim(s):
+    """The text without white space at the start and end, as trim() of JavaScript."""
+    i, j = 0, len(s)
+    while i < j and _js_space(s[i]):
+        i += 1
+    while j > i and _js_space(s[j - 1]):
+        j -= 1
+    return s[i:j]
 
 
 def _b_context(a, rt, names=None):
@@ -2607,14 +2653,14 @@ _END_RE = r'\s*(-?\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*"|@"[^"]*"|(?:date|time|date and
 
 
 def _range_end(text):
-    t = text.strip()
+    t = _js_trim(text)
     if t == '' or t == 'null':
         return True, None
-    if _re.match(r'^-?\d+(\.\d+)?$', t):
+    if _re.match(r'^-?[0-9]+(\.[0-9]+)?\Z', t):
         return True, Decimal(t)
     if t.startswith('"') and t.endswith('"'):
         return True, _json.loads(t)
-    m = _re.match(r'^@"([^"]*)"$', t) or _re.match(r'^(?:date and time|date|time|duration)\(\s*"([^"]*)"\s*\)$', t)
+    m = _re.match(r'^@"([^"]*)"\Z', t) or _re.match(r'^(?:date and time|date|time|duration)\(\s*"([^"]*)"\s*\)\Z', t)
     if m:
         s = m.group(1)
         v = parse_date(s) or parse_datetime(s) or parse_time(s) or parse_duration(s)
@@ -2623,7 +2669,7 @@ def _range_end(text):
 
 
 def _parse_range(text):
-    t = text.strip()
+    t = _js_trim(text)
     if not t or t[0] not in '[(]':
         return None
     if t[-1] not in '])[':
@@ -2849,7 +2895,7 @@ _FAULTS = set([
     'NO_RESULT', 'BAD_OPERAND', 'BAD_COMPARE', 'BAD_ITERATION', 'BAD_ARGUMENT', 'BAD_TEST', 'BAD_RANGE', 'BAD_INDEX',
     'BAD_CONDITION', 'TYPE_MISMATCH', 'UNKNOWN_FIELD',
 ])
-_NUM_TEXT = _re.compile(r'^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$')
+_NUM_TEXT = _re.compile(r'^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\Z')
 _MISSING = object()
 
 
@@ -3049,7 +3095,7 @@ class Model(object):
         if type_of(value) == kind:
             return value
         if isinstance(value, str):
-            s = value.strip()
+            s = _js_trim(value)
             parsed = None
             if kind == 'number':
                 parsed = num_parse(s) if _NUM_TEXT.match(s) else None
@@ -3058,9 +3104,9 @@ class Model(object):
             elif kind == 'date':
                 parsed = parse_date(s)
             elif kind == 'time':
-                parsed = parse_time(s[:5] + ':00' + s[5:] if _re.match(r'^\d{2}:\d{2}(?![:\d])', s) else s)
+                parsed = parse_time(s[:5] + ':00' + s[5:] if _re.match(r'^[0-9]{2}:[0-9]{2}(?![:0-9])', s) else s)
             elif kind == 'date and time':
-                parsed = parse_datetime(_re.sub(r'(T\d{2}:\d{2})(?![:\d])', r'\1:00', s, count=1))
+                parsed = parse_datetime(_re.sub(r'(T[0-9]{2}:[0-9]{2})(?![:0-9])', r'\1:00', s, count=1))
             else:
                 d = parse_duration(s)
                 parsed = d if d is not None and type_of(d) == kind else None
@@ -3610,12 +3656,12 @@ class Run(object):
 
 # ---------------------------------------------------------------- the clock of now() and today()
 
-_CLOCK_RE = _re.compile(r'^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?)?$', _re.I)
+_CLOCK_RE = _re.compile(r'^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(\.[0-9]{1,9})?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?\Z', _re.I)
 
 
 def parse_clock(text, label='"now"'):
     """The text of a fixed clock: (seconds since 1970, offset in seconds), or a text that says what is wrong."""
-    t = str(text).strip()
+    t = _js_trim(str(text))
     example = 'for example 2026-12-09T10:00:00Z (UTC) or 2026-12-09T10:00:00+01:00'
     m = _CLOCK_RE.match(t)
     if not m:
@@ -4153,7 +4199,7 @@ def _cell_value(v, schema, separator=';'):
     if v is None:
         return _MISSING
     if isinstance(v, str):
-        t = v.strip()
+        t = _js_trim(v)
         if t == '':
             return _MISSING
         if t.lower() == '#null':
@@ -4301,8 +4347,8 @@ def assess(header, row, decision=None, now=None):
     return [[_STATUS_WORDS.get(status, status)] + values + [message[:30000], '\n'.join(out.get('why') or [])[:30000]]]
 
 
-_YM_TEXT = _re.compile(r'^(-?)P(?:(\d+)Y)?(?:(\d+)M)?$')
-_DT_TEXT = _re.compile(r'^(-?)P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$')
+_YM_TEXT = _re.compile(r'^(-?)P(?:([0-9]+)Y)?(?:([0-9]+)M)?\Z')
+_DT_TEXT = _re.compile(r'^(-?)P(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+(?:\.[0-9]+)?)S)?)?\Z')
 
 
 def _same_text(e, a):
@@ -4327,8 +4373,8 @@ def _same(a, e):
     if isinstance(e, bool) or isinstance(a, bool):
         return isinstance(a, bool) and isinstance(e, bool) and a == e
     if isinstance(e, (int, float, Decimal)):
-        if isinstance(a, str) and _NUM_TEXT.match(a.strip()):
-            a = Decimal(a.strip())
+        if isinstance(a, str) and _NUM_TEXT.match(_js_trim(a)):
+            a = Decimal(_js_trim(a))
         if not isinstance(a, (int, float, Decimal)):
             return False
         x, y = _num(a), _num(e)

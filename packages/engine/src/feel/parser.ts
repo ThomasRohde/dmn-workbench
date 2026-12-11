@@ -235,7 +235,10 @@ export class Parser {
     const c = src[p];
     if ((c >= '0' && c <= '9') || (c === '.' && src[p + 1] >= '0' && src[p + 1] <= '9')) {
       const m = /^(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(p, p + 400))!;
-      return { type: 'num', text: m[0], value: parseNum(m[0]) ?? Number(m[0]), start: p, end: p + m[0].length };
+      const value = parseNum(m[0]);
+      // A number beyond the range of the engine would turn into Infinity or 0 without a word.
+      if (value === null) this.fail(`The number ${m[0]} is too large or too small (the limits are about 1e6000 and 1e-6000)`, p, p + m[0].length);
+      return { type: 'num', text: m[0], value, start: p, end: p + m[0].length };
     }
     if (c === '"') return this.lexString(p, p);
     if (c === '@' && src[p + 1] === '"') {

@@ -33,6 +33,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The patterns of `matches`, `replace` and `split` match as the JavaScript patterns of the engine (ASCII `\w`,
   the line ends and the case folding of JavaScript); a test compares 2,000 random patterns with the engine.
 
+### Fixed
+
+- A number in FEEL text beyond about `1e6000` or `1e-6000` (for example `1e6001`) is now a syntax error
+  ("The number 1e6001 is too large or too small"). Before, it became Infinity or 0 with no word.
+
 ## [1.21.0] - 2026-12-11
 
 ### Added

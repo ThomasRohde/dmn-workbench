@@ -305,6 +305,17 @@ Decider.decide = _wrong
       'append()',
       '[1, 2].hour',
       '(1).hour = (1).hour',
+      'number("1e1000000")',
+      'number("-1e-1000000")',
+      'number("\\uFEFF12")',
+      'number("\\u001C12")',
+      '1e6000 * 10',
+      '1e-6000 / 10',
+      '"\\uD83D\\uDE00" < "\\uFF21"',
+      'sort(["\\uFF21", "\\uD83D\\uDE00", "b"])',
+      'matches("b", "(a)?b\\\\1")',
+      'replace("b", "(a)?b", "[$1]")',
+      'matches("b", "(?<g>a)?b\\\\k<g>")',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
@@ -347,6 +358,12 @@ Decider.decide = _wrong
     expect(decider.decide({}, { decision: 'E57' }).result).toEqual({ E57: true });
     expect(decider.decide({}, { decision: 'E65' }).result).toEqual({ E65: 'xx\u0130\u0131' });
     expect(decider.decide({}, { decision: 'E73' }).result).toEqual({ E73: 7.07106781186548e199 });
+    // a number out of range is null, text order is by UTF-16 units, and a back reference to a group with no match is empty
+    const at = (e: string) => decider.decide({}, { decision: `E${exprs.indexOf(e)}` });
+    expect(at('number("1e1000000")').result).toEqual({ [`E${exprs.indexOf('number("1e1000000")')}`]: null });
+    expect(Object.values(at('"\\uD83D\\uDE00" < "\\uFF21"').result!)).toEqual([true]);
+    expect(Object.values(at('matches("b", "(a)?b\\\\1")').result!)).toEqual([true]);
+    expect(Object.values(at('replace("b", "(a)?b", "[$1]")').result!)).toEqual(['[]']);
   }, 120_000);
 
   it('matches, replaces and splits as the engine for 2,000 random patterns, texts and flags', async () => {
