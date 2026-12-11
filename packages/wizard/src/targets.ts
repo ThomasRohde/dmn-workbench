@@ -1,0 +1,117 @@
+/**
+ * The targets of a build, in one list: what `dmn-wizard build --target <name>` makes. No files and no Node, so a
+ * host and the workbench can read the list too.
+ *
+ * Each place that names the targets takes them from here: the check and the help of the command line, the check
+ * of the build options of a host, the input schema of the action `build_wizard`, the check of `compileWizard`.
+ * A test compares the list with `index.d.ts` and with docs/wizard-compiler.md. A new target is a new entry here,
+ * its options in `BUILD_OPTIONS`, and its build function in the command line.
+ */
+
+/** The targets that make a wizard (one HTML file). `compileWizard` takes them as `target`. */
+export const WIZARD_TARGETS = ['standard', 'confluence'] as const;
+/** Where a built wizard will run. See `CompileInput.target`. */
+export type WizardTarget = (typeof WIZARD_TARGETS)[number];
+
+export interface TargetInfo {
+  name: string;
+  /**
+   * What the target is built from. `wizard`: the model and its sidecar, as a questionnaire for people.
+   * `decisions`: the decisions (or decision services) of the model, for a program or an agent.
+   */
+  from: 'wizard' | 'decisions';
+  /** What the build writes: one file, or a folder. */
+  output: 'file' | 'folder';
+  /**
+   * `engine`: the artifact carries the decision engine, so it gives the results of the engine by design.
+   * `translated`: the artifact has a second evaluator made from the model (for example code in another language);
+   * its build must then compare it with the engine on the test cases.
+   */
+  evaluator: 'engine' | 'translated';
+  /** The text of this target under `--target` in the help of the command line. The command line wraps it. */
+  help: string;
+}
+
+export const TARGETS: readonly TargetInfo[] = [
+  { name: 'standard', from: 'wizard', output: 'file', evaluator: 'engine', help: '"standard" (default): a wizard for a browser, a file, Teams, a SharePoint page.' },
+  {
+    name: 'confluence',
+    from: 'wizard',
+    output: 'file',
+    evaluator: 'engine',
+    help: '"confluence": a wizard for the HTML macro "HTML Just Add+" in a Confluence Cloud page (paste the whole file into the macro body). No Submit, no Print, but the button "Copy for Confluence".',
+  },
+  {
+    name: 'apm',
+    from: 'decisions',
+    output: 'folder',
+    evaluator: 'engine',
+    help: '"apm": not a wizard but an APM package (a folder) with one skill. The skill has a script that makes the decisions of the model with the engine: the same inputs give the same result.',
+  },
+];
+
+/** The default target of `build` and `check`. */
+export const DEFAULT_TARGET = 'standard';
+
+export const targetNames = (): string[] => TARGETS.map((t) => t.name);
+export const findTarget = (name: string): TargetInfo | undefined => TARGETS.find((t) => t.name === name);
+
+/** Names in a list for a message: `"a", "b" or "c"`. */
+export function quotedList(names: readonly string[], word = 'or'): string {
+  const q = names.map((n) => `"${n}"`);
+  return q.length <= 1 ? q.join('') : `${q.slice(0, -1).join(', ')} ${word} ${q[q.length - 1]}`;
+}
+
+/** An option of the command line, and where it is allowed. */
+export interface BuildOption {
+  /** The option, for example `--out`. */
+  name: string;
+  /** Another name, for example `-o`. */
+  alias?: string;
+  /** The name of the value in the help (`<file>`). Without it, the option is a flag. */
+  value?: string;
+  /** May be given more than one time (each value is kept). */
+  repeat?: boolean;
+  /**
+   * The targets of `build` that take it: target names, or `wizard` / `decisions` for every target built from that.
+   * `all`: every target. Empty: no target (an option of `test` only).
+   */
+  targets: readonly string[];
+  /** Taken by `test`. */
+  test?: boolean;
+}
+
+/** The options of `build`, `check` and `test`. The help text of each option stays in the usage of the command line. */
+export const BUILD_OPTIONS: readonly BuildOption[] = [
+  { name: '--out', alias: '-o', value: '<file>', targets: ['all'], test: true },
+  { name: '--json', targets: ['all'], test: true },
+  { name: '--target', value: '<where>', targets: ['all'] },
+  { name: '--dmn', value: '<file>', targets: ['all'] },
+  { name: '--sidecar', value: '<file>', targets: ['wizard'] },
+  { name: '--no-sidecar', targets: ['wizard'] },
+  { name: '--scripts', value: '<where>', targets: ['wizard'] },
+  { name: '--script-base', value: '<addr>', targets: ['wizard'] },
+  { name: '--built-at', value: '<value>', targets: ['wizard'] },
+  { name: '--overrides', value: '<value>', targets: ['wizard'] },
+  { name: '--name', value: '<name>', targets: ['apm'] },
+  { name: '--package-version', value: '<v>', targets: ['apm'] },
+  { name: '--description', value: '<text>', targets: ['apm'] },
+  { name: '--decision', value: '<name>', repeat: true, targets: ['apm'] },
+  { name: '--tests', value: '<file>', targets: ['apm'], test: true },
+  { name: '--no-tests', targets: ['apm'] },
+  { name: '--now', value: '<time>', targets: ['apm'], test: true },
+  { name: '--reporter', value: '<form>', targets: [], test: true },
+];
+
+export const findOption = (name: string): BuildOption | undefined => BUILD_OPTIONS.find((o) => o.name === name || o.alias === name);
+
+/** True when `build --target <target>` takes the option. */
+export function optionFitsTarget(option: BuildOption, target: TargetInfo): boolean {
+  return option.targets.some((t) => t === 'all' || t === target.name || t === target.from);
+}
+
+/** Where an option is allowed, in words: `"test" and --target apm`, `--target apm`, `"test"`. */
+export function whereAllowed(option: BuildOption): string {
+  const targets = TARGETS.filter((t) => optionFitsTarget(option, t)).map((t) => `--target ${t.name}`);
+  return [...(option.test ? ['"test"'] : []), ...targets].join(' and ');
+}

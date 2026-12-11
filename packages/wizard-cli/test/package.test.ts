@@ -21,7 +21,7 @@ const dataOf = (html: string) => JSON.parse(/id="wizard-data">([\s\S]*?)<\/scrip
 describe('the npm package dmn-wizard', () => {
   it('packs the compiler, the command, the scripts, the types, the readme and the licence, and nothing else', () => {
     const [packed] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' }));
-    expect(packed.files.map((f: { path: string }) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/assets.json', 'dist/cli.mjs', 'dist/compile.mjs', 'index.d.ts', 'package.json']);
+    expect(packed.files.map((f: { path: string }) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/assets.json', 'dist/cli.mjs', 'dist/compile.mjs', 'dist/decide.mjs', 'index.d.ts', 'package.json']);
     expect(pack.dependencies).toBeUndefined();
     expect(pack.private).toBeUndefined();
   });

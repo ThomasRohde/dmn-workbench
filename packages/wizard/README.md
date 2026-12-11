@@ -19,7 +19,7 @@ it comes from declared answers and is not an approval.
 ```
 npm test          -w @dmn-workbench/wizard   # unit tests (vitest)
 npm run typecheck -w @dmn-workbench/wizard
-npm run build     -w @dmn-workbench/wizard   # dist/ for plain Node: compile.mjs, index.mjs, assets.json
+npm run build     -w @dmn-workbench/wizard   # dist/ for plain Node: compile.mjs, cli.mjs, index.mjs, assets.json, decide.mjs
 npm run examples  -w @dmn-workbench/wizard   # writes examples/out/*.html
 npm run test:browser -w @dmn-workbench/wizard  # Playwright (global install) with Edge; screenshots in test/browser/out
 

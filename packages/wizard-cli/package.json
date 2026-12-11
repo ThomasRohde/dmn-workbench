@@ -27,6 +27,7 @@
     "dist/compile.mjs",
     "dist/cli.mjs",
     "dist/assets.json",
+    "dist/decide.mjs",
     "index.d.ts",
     "README.md",
     "LICENSE"

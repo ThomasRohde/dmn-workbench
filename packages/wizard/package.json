@@ -10,6 +10,7 @@
     "./render": "./src/render.ts",
     "./compile": "./src/compile.ts",
     "./marks": "./src/marks.ts",
+    "./targets": "./src/targets.ts",
     "./decision/*": "./src/decision/*.ts"
   },
   "types": "./src/index.ts",

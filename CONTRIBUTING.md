@@ -36,7 +36,7 @@ Then open http://127.0.0.1:5173/ . The [README](README.md) says more.
 
 ### The built extension bundle
 
-The folder `plugin/extensions/dmn-workbench` contains built files: `extension.mjs`, `extension.json`, `ui/` and `wizard/` (the wizard compiler: `compile.mjs`, `cli.mjs` and `assets.json`). They are
+The folder `plugin/extensions/dmn-workbench` contains built files: `extension.mjs`, `extension.json`, `ui/` and `wizard/` (the wizard compiler: `compile.mjs`, `cli.mjs`, `assets.json` and `decide.mjs`). They are
 in the repository, so that the extension works without a build. They must be the build of the
 source in the same commit.
 
