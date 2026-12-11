@@ -12,7 +12,7 @@
 import * as engineModule from '@dmn-workbench/engine';
 import type { Decision, DecisionService, DmnModel, Engine, EngineInput, EvaluationResult, InputData, Issue } from '@dmn-workbench/engine';
 import { feelValueOf, matchesExpected } from './compare';
-import { typeName, typeSchema, type JsonSchema } from './schema';
+import { itemSchema, typeName, typeSchema, type JsonSchema } from './schema';
 import { ruleNotes, shortNumber, whyText } from './why';
 
 export interface DecisionModelSource {
@@ -316,20 +316,26 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
         return { name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, typeRef), ...(fromDecision ? { fromDecision } : {}) };
       });
   /**
-   * The type of a result: the type of its decision. A decision service with a type gives its results in that type
-   * (since 1.19, as an engine call does): one result has the type of the service, more have the type of the
-   * component of the service type with the name of the decision.
+   * The type and the schema of a result of a decision service with a type (since 1.19): the service gives its
+   * results in that type, as an engine call does. One result has the type of the service; more have the component
+   * of the service type (or of its item, for a list) with the name of the decision, with its list flag and fields.
+   * Undefined: the result has the type of its decision.
    */
-  const resultTypeOf = (e: Decision | DecisionService, count: number, d: Decision, importName: string): string | undefined => {
-    const own = qualifiedType(d.variable.typeRef, importName);
+  const serviceResultOf = (e: Decision | DecisionService, count: number, d: Decision): { type?: string; schema: JsonSchema } | undefined => {
     const service = e.kind === 'decisionService' ? e.variable.typeRef?.trim() : undefined;
-    if (!service) return own;
-    if (count === 1) return service;
+    if (!service) return undefined;
+    if (count === 1) {
+      const type = typeName(engine, service);
+      return { ...(type ? { type } : {}), schema: typeSchema(engine, service) };
+    }
     let found = engine.findType(plain(service));
-    // a list of a structure type: the components of that type (each output is one field of the one item)
+    // a list of a structure type: the fields of that type (each output is one field of the one item)
     if (found && !found.type.components.length && found.type.typeRef?.trim()) found = engine.findType(plain(found.type.typeRef), found.importName) ?? found;
     const part = found?.type.components.find((c) => c.name === d.name);
-    return part?.typeRef?.trim() ? qualifiedType(part.typeRef, found!.importName) : own;
+    if (!found || !part) return undefined;
+    const base = part.typeRef?.trim() ? typeName(engine, qualifiedType(part.typeRef, found.importName)) : undefined;
+    const type = base && part.isCollection && !base.endsWith(' (a list)') ? `${base} (a list)` : base;
+    return { ...(type ? { type } : {}), schema: itemSchema(engine, part, found.importName) };
   };
   /**
    * The schema of the result of a decision: its type; for a decision table with no type, the types of its output
@@ -358,14 +364,15 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       ...(question ? { question } : {}),
       ...(description ? { description } : {}),
       results: targets.map(({ d, ns, name }) => {
-        const typeRef = resultTypeOf(e, targets.length, d, importNameOf(ns));
-        const type = typeName(engine, typeRef);
+        const typeRef = qualifiedType(d.variable.typeRef, importNameOf(ns));
+        const fromService = serviceResultOf(e, targets.length, d);
+        const type = fromService ? fromService.type : typeName(engine, typeRef);
         return {
           name,
           ...(type ? { type } : {}),
           ...(d.question?.trim() ? { question: d.question.trim() } : {}),
           ...(d.allowedAnswers?.trim() ? { allowedAnswers: d.allowedAnswers.trim() } : {}),
-          schema: resultSchema(d, typeRef, importNameOf(ns)),
+          schema: fromService?.schema ?? resultSchema(d, typeRef, importNameOf(ns)),
         };
       }),
       inputs: asFunction(e) ? parametersOf(e) : inputsOf(targets).map(inputInfo),

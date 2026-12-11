@@ -355,6 +355,21 @@ describe('the decider', () => {
     }
   });
 
+  it('gives a result of a decision service the list flag and the fields of its component (since 1.19)', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Parts" namespace="urn:parts">
+      <itemDefinition name="tBoth"><itemComponent name="A" isCollection="true"><typeRef>number</typeRef></itemComponent>
+        <itemComponent name="B"><itemComponent name="x"><typeRef>number</typeRef></itemComponent></itemComponent></itemDefinition>
+      <decision id="d_a" name="A"><variable name="A"/><literalExpression><text>[1, 2]</text></literalExpression></decision>
+      <decision id="d_b" name="B"><variable name="B"/><literalExpression><text>{ x: 2 }</text></literalExpression></decision>
+      <decisionService id="ds" name="Both"><variable name="Both" typeRef="tBoth"/><outputDecision href="#d_a"/><outputDecision href="#d_b"/></decisionService>
+    </definitions>`;
+    const decider = createDecider({ dmnXml: xml }).decider!;
+    expect(decider.decide({}, { decision: 'Both' })).toMatchObject({ status: 'decided', result: { A: [1, 2], B: { x: 2 } } });
+    const [a, b] = decider.info('Both')!.results;
+    expect([a.type, a.schema]).toEqual(['number (a list)', { type: 'array', items: { type: 'number' } }]);
+    expect(b.schema).toMatchObject({ type: 'object', properties: { x: { type: 'number' } } });
+  });
+
   it('reads typed values for a decision service, such as a date, from JSON', () => {
     const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Dates" namespace="urn:dates">
       <inputData id="in_day" name="Day"><variable name="Day" typeRef="date"/></inputData>
