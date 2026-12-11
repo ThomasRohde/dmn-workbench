@@ -34,6 +34,7 @@ dmn build <model.dmn | sidecar.yaml> [options]   build the wizard
 dmn check <model.dmn | sidecar.yaml> [options]   only check; write nothing
 dmn build <model.dmn> --target apm [options]     build an APM package with a decision skill (since 1.17)
 dmn test <model.dmn> [options]                   run the test cases of the model (since 1.17)
+dmn targets [--json]                             list the targets of "build" (since 1.19)
 dmn --version
 dmn --help
 ```
@@ -93,7 +94,12 @@ Without `--json`, the problems go to the error output, one on each line:
 
 `outPath` and `bytes` are there after a build. `scripts` is there after a build with `--scripts external`.
 
-The options of `--target apm` and of `test`, and their output, are in [apm-package.md](apm-package.md).
+The options of `--target apm` (also `--service` and the service file `<name>.service.yaml`, since 1.19) and of
+`test`, and their output, are in [apm-package.md](apm-package.md).
+
+`dmn targets` (since 1.19) lists the targets of `build`, with the options that each one takes. With `--json`, the
+output is `{ "ok": true, "apiVersion": 1, "version": "…", "targets": [ … ] }`, each target as `listTargets` gives
+it (below). The list, the contract of a target and the plan for more targets are in [targets.md](targets.md).
 
 ## The function `compileWizard`
 
@@ -150,6 +156,9 @@ Give at least a sidecar or a DMN file.
 | `testModel({ dmnPath, testsPath?, now? })` | Since 1.17. Runs the test cases of a model: the function of `dmn test`. |
 | `junitReport(result, fileName)`, `textReport(result)` | Since 1.17. The result of `testModel` as JUnit XML or as text. |
 | `errorReport(reporter, problems, fileName)` | Since 1.17.1. The report when the tests did not run: JUnit XML with one error, JSON or text. |
+| `listTargets()` | Since 1.19. The targets of `build`: `name`, `summary`, `from` (`wizard` or `decisions`), `output` (`file` or `folder`), `evaluator` (`engine` or `translated`), `default`, and `options` (the options of `dmn build` that the target takes). |
+| `buildTarget(input)` | Since 1.19. Builds any target by its name: `compileWizard(input)` for `standard` and `confluence`, `buildDecisionPackage(input)` for `target: 'apm'`. The result is that of the function, with `target`. |
+| `@trohde/dmn/runtime` | Since 1.19. A second entry of the package, for a browser and for Node: `createDecider` (the evaluator of the APM script and of the build gate), its types and `VERSION`. No file access. See [targets.md](targets.md#the-runtime). |
 
 The file `compile.mjs` has more functions than these. They are internal: the hosts of the workbench use
 them, and they can change in any version.

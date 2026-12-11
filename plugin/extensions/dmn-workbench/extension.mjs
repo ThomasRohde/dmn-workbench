@@ -41,7 +41,7 @@ async function askSession(session, prompt, timeout) {
 }
 
 // ../host-core/src/version.ts
-var HOST_VERSION = "1.18.0";
+var HOST_VERSION = "1.19.0";
 
 // ../wizard/src/targets.ts
 var WIZARD_TARGETS = ["standard", "confluence"];
@@ -258,10 +258,11 @@ var code = (error) => error?.code;
 var isModelFile = (p) => /\.dmn$/i.test(p);
 var isTestsFile = (p) => /\.tests\.ya?ml$/i.test(p);
 var isSidecarFile = (p) => /\.wizard\.ya?ml$/i.test(p);
+var isServiceFile = (p) => /\.service\.ya?ml$/i.test(p);
 var isWizardHtml = (p) => /\.wizard\.html$/i.test(p);
-var isTextFile = (p) => isModelFile(p) || isTestsFile(p) || isSidecarFile(p);
+var isTextFile = (p) => isModelFile(p) || isTestsFile(p) || isSidecarFile(p) || isServiceFile(p);
 var cleanRoot = (p) => resolve(String(p).replace(/^\\\\\?\\/, ""));
-async function insideRoot(root, relativePath, { mustExist = false, allow = isTextFile, kinds = ".dmn, .tests.yaml and .wizard.yaml" } = {}) {
+async function insideRoot(root, relativePath, { mustExist = false, allow = isTextFile, kinds = ".dmn, .tests.yaml, .wizard.yaml and .service.yaml" } = {}) {
   if (typeof relativePath !== "string" || !relativePath || relativePath.includes("\0")) throw fail(400, "The path is missing.");
   const full = resolve(root, relativePath);
   if (full === root || !full.startsWith(root + sep)) throw fail(400, "The path is outside the workspace.");
@@ -342,8 +343,17 @@ async function listModels(root, { shallow = false } = {}) {
   return all.filter((f) => isModelFile(f.path)).map((f) => {
     const base = f.path.replace(/\.dmn$/i, "");
     const yml = (kind) => !paths.has(`${base}.${kind}.yaml`) && paths.has(`${base}.${kind}.yml`) ? `${base}.${kind}.yml` : void 0;
-    const testsFile = yml("tests"), sidecarFile = yml("wizard");
-    return { path: f.path, hasTests: paths.has(base + ".tests.yaml") || !!testsFile, hasSidecar: paths.has(base + ".wizard.yaml") || !!sidecarFile, ...testsFile ? { testsFile } : {}, ...sidecarFile ? { sidecarFile } : {} };
+    const testsFile = yml("tests"), sidecarFile = yml("wizard"), serviceFile = yml("service");
+    return {
+      path: f.path,
+      hasTests: paths.has(base + ".tests.yaml") || !!testsFile,
+      hasSidecar: paths.has(base + ".wizard.yaml") || !!sidecarFile,
+      // only when there is one (since 1.19): the list of a model with no service file stays as it was
+      ...paths.has(base + ".service.yaml") || serviceFile ? { hasService: true } : {},
+      ...testsFile ? { testsFile } : {},
+      ...sidecarFile ? { sidecarFile } : {},
+      ...serviceFile ? { serviceFile } : {}
+    };
   }).sort((a, b) => a.path.localeCompare(b.path));
 }
 var unescapeXml = (t) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(x?)([0-9a-fA-F]+);/g, (_m, hex, n) => String.fromCodePoint(parseInt(n, hex ? 16 : 10))).replace(/&amp;/g, "&");

@@ -3,6 +3,7 @@
  * index.d.ts, and the command. Build first (npm run build): the test uses the built files.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, mkdtempSync, readFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -42,6 +43,18 @@ describe('the npm package @trohde/dmn', () => {
     expect(api.formatProblems(bad.problems, 'x.yaml')).toMatch(/^x\.yaml.*error.*model\.file/);
   });
 
+  it('lists its targets and builds by target name, in the API and in the command (since 1.19)', async () => {
+    const targets: Api.TargetDescription[] = api.listTargets();
+    expect(targets.map((t) => t.name)).toEqual(['standard', 'confluence', 'apm']);
+    const listed = cli('targets', '--json');
+    expect(listed.status, listed.stderr).toBe(0);
+    expect(JSON.parse(listed.stdout)).toMatchObject({ ok: true, apiVersion: 1, version: pack.version, targets: targets.map((t) => ({ name: t.name })) });
+    const built: Api.BuildTargetResult = await api.buildTarget({ target: 'standard', dmnPath: join(examples, 'loan-pre-approval.dmn'), builtAt: 'none' });
+    expect(built).toMatchObject({ ok: true, target: 'standard' });
+    const wrong = await api.buildTarget({ target: 'excel' as Api.BuildTargetInput['target'], dmnPath: join(examples, 'loan-pre-approval.dmn') });
+    expect(wrong.ok).toBe(false);
+  });
+
   it('has the public runtime of runtime.d.ts: createDecider, with no Node (since 1.19)', () => {
     expect(runtime.VERSION).toBe(pack.version);
     expect(readFileSync(resolve(root, pack.exports['./runtime'].default), 'utf8')).not.toMatch(/from\s*["']node:/);
@@ -65,7 +78,9 @@ describe('the npm package @trohde/dmn', () => {
     expect(first.status, first.stderr).toBe(0);
     expect(first.stdout).toMatch(/Wrote .*loan-pre-approval\.wizard\.html \(\d+ KB, form wizard\)/);
     const html = readFileSync(join(dir, 'loan-pre-approval.wizard.html'), 'utf8');
-    expect(dataOf(html).meta).toEqual({ modelFile: 'loan-pre-approval.dmn', sidecarFile: 'loan-pre-approval.wizard.yaml', builtAt: '2026-11-02T09:30:00.000Z' });
+    // since 1.19 the SHA-256 of the model text (LF line ends), as in the record of an APM package
+    const modelSha256 = createHash('sha256').update(readFileSync(join(dir, 'loan-pre-approval.dmn'), 'utf8').replace(/\r\n?/g, '\n'), 'utf8').digest('hex');
+    expect(dataOf(html).meta).toEqual({ modelFile: 'loan-pre-approval.dmn', sidecarFile: 'loan-pre-approval.wizard.yaml', builtAt: '2026-11-02T09:30:00.000Z', modelSha256 });
     expect(dataOf(html).sidecar.presentation.title).toBeTruthy();
     expect(cli('build', join(dir, 'loan-pre-approval.dmn'), '--out', join(dir, 'again.html')).status).toBe(0);
     expect(readFileSync(join(dir, 'again.html'), 'utf8')).toBe(html);

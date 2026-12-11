@@ -15,6 +15,7 @@ These documents describe the code as it is. They are written from the source.
 | [wizard-compiler.md](wizard-compiler.md) | The wizard compiler without the workbench: the command `dmn`, the function `compileWizard`, and the npm package. A public interface with a version. |
 | [apm-package.md](apm-package.md) | A DMN model as an APM package (Agent Package Manager): a skill whose script makes the decisions of the model for an agent, the record of a decision, the install with APM, and `dmn test` for a pipeline. |
 | [wizard-embedding.md](wizard-embedding.md) | How to put a built wizard into a page of another system (SharePoint, Teams): the sandbox flags, what is off in a sandboxed frame, Submit, a build without inline scripts, builds that give the same bytes, and sidecar values at build time. |
+| [targets.md](targets.md) | The build targets (`dmn targets`): the decision service as the unit of export, the service file `<name>.service.yaml`, the identity block, one test runner, the runtime `@trohde/dmn/runtime`, and how to add a target. |
 | [tests-file.md](tests-file.md) | The format of the tests file, `<model>.tests.yaml`, and how results are compared. |
 | [copilot-actions.md](copilot-actions.md) | What Copilot can do in the workbench: agent actions, change operations, proposals and ready-made requests. |
 | [desktop-app.md](desktop-app.md) | The desktop app for Windows and Linux: what the user sees, new versions, how it is built, its files and its security. |
