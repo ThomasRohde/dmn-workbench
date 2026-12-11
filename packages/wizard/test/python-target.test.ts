@@ -400,6 +400,11 @@ Decider.decide = _wrong
       'list replace([10, 20], 1e6000, 99)',
       'round up(1.23456, 2.9999999999999999)',
       'decimal(1.23456, 6176.00000000000000001)',
+      'round up(1, -6001) = null',
+      'round half up(5e6000, -6001) = null',
+      'ceiling(1, -6001) = null',
+      'round down(1, -6001)',
+      'round up(1, -5999) = 1e5999',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;

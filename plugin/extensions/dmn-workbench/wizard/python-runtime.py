@@ -1645,7 +1645,8 @@ def num_round(n, scale, mode):
     if n.as_tuple().exponent >= -scale:
         return n
     q = Decimal(1).scaleb(-scale)
-    return _norm(n.quantize(q, rounding=_MODES[mode], context=_decimal.Context(prec=max(34, n.adjusted() + scale + 3))))
+    # the result keeps the engine's bounds: round up(1, -6001) has an exponent beyond 6000, so no value
+    return _bounded(n.quantize(q, rounding=_MODES[mode], context=_decimal.Context(prec=max(34, n.adjusted() + scale + 3))))
 
 
 def _rounding(name, mode, optional):
