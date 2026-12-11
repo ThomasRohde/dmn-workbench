@@ -3621,22 +3621,32 @@ def _cell_value(v, schema, separator=';'):
     return v
 
 
-def _input_of(path, info):
-    """The input and the fields of a column name: "Request.amount" is the field amount of the input Request."""
-    best = None
-    for i in info['inputs']:
-        if (path == i['name'] or path.startswith(i['name'] + '.')) and (best is None or len(i['name']) > len(best['name'])):
-            best = i
-    if best is None:
+def _fields_of(rest, schema, depth=0):
+    """The fields of the rest of a column name, read against the field names of the type (the longest first)."""
+    if rest == '':
+        return [], schema
+    props = schema.get('properties') if isinstance(schema, dict) else None
+    if not isinstance(props, dict) or depth > 30:
         return None
-    fields = [] if path == best['name'] else [f.strip() for f in path[len(best['name']) + 1:].split('.')]
-    schema = best['schema']
-    for f in fields:
-        props = schema.get('properties') if isinstance(schema, dict) else None
-        if not isinstance(props, dict) or f not in props:
-            return None
-        schema = props[f]
-    return best['name'], fields, schema
+    for f in sorted(props, key=len, reverse=True):
+        if rest != f and not rest.startswith(f + '.'):
+            continue
+        below = _fields_of(rest[len(f) + 1:], props[f], depth + 1)
+        if below is not None:
+            return [f] + below[0], below[1]
+    return None
+
+
+def _input_of(path, info):
+    """The input and the fields of a column name: "Request.amount" is the field amount of the input Request. A name
+    of an input or a field can have a dot ("net.income"): the longest name that fits comes first."""
+    for i in sorted(info['inputs'], key=lambda x: len(x['name']), reverse=True):
+        if path != i['name'] and not path.startswith(i['name'] + '.'):
+            continue
+        found = _fields_of(path[len(i['name']) + 1:], i['schema'])
+        if found is not None:
+            return i['name'], found[0], found[1]
+    return None
 
 
 def case_inputs(header, row, decision=None):

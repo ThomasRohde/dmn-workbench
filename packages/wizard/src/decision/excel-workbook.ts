@@ -17,7 +17,7 @@
 import { accessSync, constants, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { WIZARD_VERSION } from '../version';
-import { columnMapFor } from './batch';
+import { cellValue, columnMapFor, resolvePath } from './batch';
 import type { DecisionInfo, TestCaseLike } from './decider';
 import { checkTranslated, moduleNameFor, prepareTranslated, PYTHON_NAME, pyString, pythonModuleText, loadPythonRuntime, rebuildCommand, type PythonPackageInput, type PythonPackageResult } from './python-package';
 import { zipFiles } from './zip';
@@ -70,6 +70,9 @@ function cellXml(ref: string, cell: Cell, style = 0): string {
 const pyCell = (ref: string, script: number, ranges: string[]) => `<c r="${ref}" cm="1"><f t="array" ref="${ref}">_xlfn._xlws.PY(${script},0,${ranges.join(',')})</f></c>`;
 
 type Schema = Record<string, unknown>;
+
+/** The same JSON text for the same value, whatever the order of the keys. */
+const canonical = (v: unknown): string => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : isMap(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v) ?? 'undefined');
 const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** The type of a JSON Schema as runtime.py reads it (`_schema_type`). */
@@ -110,19 +113,17 @@ function cellOf(value: unknown, schema: Schema | undefined, separator: string | 
   return false;
 }
 
-/** The value and the schema at a path of a column (`Request.amount`): the input with the longest name first. */
+/** The value and the schema at a path of a column (`Request.amount`), read as the runtime reads it (`resolvePath`). */
 function atPath(inputs: Record<string, unknown>, info: DecisionInfo, path: string): { value: unknown; schema?: Schema; underNull?: true } {
-  const input = [...info.inputs].sort((a, b) => b.name.length - a.name.length).find((i) => path === i.name || path.startsWith(`${i.name}.`));
-  if (!input) return { value: undefined };
-  let value: unknown = inputs[input.name];
-  let schema = input.schema as Schema | undefined;
-  for (const f of path === input.name ? [] : path.slice(input.name.length + 1).split('.')) {
+  const target = resolvePath(path, info);
+  if (!target) return { value: undefined };
+  let value: unknown = inputs[target.input];
+  for (const f of target.fields) {
     // a structure that is null or missing: its fields have no value of their own
     if (!isMap(value)) return value === null ? { value: undefined, underNull: true } : { value: undefined };
     value = value[f];
-    schema = isMap(schema?.properties) ? ((schema!.properties as Record<string, Schema>)[f] ?? undefined) : undefined;
   }
-  return { value, schema };
+  return { value, schema: target.schema as Schema };
 }
 
 interface CaseSheet {
@@ -153,7 +154,22 @@ function caseSheet(info: DecisionInfo, cases: TestCaseLike[], name: string): Cas
       if (cell === false) { fits = false; break; }
       cells.push(cell);
     }
-    if (fits && cells.some((x) => x !== undefined)) rows.push({ name: c.name, cells });
+    if (!fits || !cells.some((x) => x !== undefined)) continue;
+    // the row must give the inputs of the case back exactly (an empty structure, for example, has no cells)
+    const back: Record<string, unknown> = {};
+    columns.forEach((col, i) => {
+      const cell = cells[i];
+      const target = resolvePath(col.path, info);
+      if (!cell || !target) return;
+      const value = cell.kind === 's' ? cellValue(cell.value, target.schema, col.separator ?? ';') : cell.value;
+      if (value === undefined) return;
+      if (!target.fields.length) { back[target.input] = value; return; }
+      let node = (back[target.input] ??= {}) as Record<string, unknown>;
+      for (const f of target.fields.slice(0, -1)) node = (node[f] ??= {}) as Record<string, unknown>;
+      node[target.fields[target.fields.length - 1]] = value;
+    });
+    const given = Object.fromEntries(Object.entries(c.inputs).filter(([k]) => names.has(k)));
+    if (canonical(back) === canonical(given)) rows.push({ name: c.name, cells });
   }
   return { name, decision: info.name, info, columns, rows };
 }
