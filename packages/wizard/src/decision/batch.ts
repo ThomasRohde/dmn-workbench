@@ -400,8 +400,9 @@ export function runBatchCases(decider: Decider, decision: string, cases: BatchCa
     const used: string[] = [];
     for (const i of info.inputs) {
       if (!i.fromDecision || facts[i.name] !== undefined) continue;
-      // a decision that reads no input (a constant) is made too
-      if (i.fromDecision.inputs.length && !i.fromDecision.inputs.some((n) => facts[n] !== undefined)) continue;
+      // a decision that reads no input (a constant) is made too; with missing inputs allowed, also one whose facts
+      // are all missing (they are read as null, as for every other input)
+      if (i.fromDecision.inputs.length && !options.allowMissing && !i.fromDecision.inputs.some((n) => facts[n] !== undefined)) continue;
       const made = decider.decide(facts, { ...base, decision: i.fromDecision.name, explain: 'none' });
       if (made.status !== 'decided' || !made.result) {
         return { ...head, status: made.status, ...(made.needs ? { needs: made.needs.map((n) => n.name) } : {}), problems: (made.problems ?? [`decide gives the status "${made.status}".`]).map((p) => `${i.fromDecision!.name}: ${p}`) };

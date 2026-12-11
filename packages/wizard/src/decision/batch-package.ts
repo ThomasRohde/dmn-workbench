@@ -22,7 +22,7 @@ import { readModelText } from '../model-files';
 import { runtimeBundler } from '../runtime-bundler';
 import type { Problem } from '../types';
 import { WIZARD_VERSION } from '../version';
-import { cellValue, columnMapFor, resolvePath, type BatchManifest, type ColumnMap } from './batch';
+import { casesFromCsv, cellValue, columnMapFor, resolvePath, type BatchManifest, type ColumnMap } from './batch';
 import { prepareDecisions, readServiceFile, serviceFileOf, writeOutputFolder, type ServiceFile } from './build-core';
 import type { Decider, DecisionInfo, TestCaseLike } from './decider';
 import { packageNameFor, textHash, visibleScript, type DecisionPackageResult } from './package';
@@ -96,6 +96,12 @@ function cellText(inputs: Record<string, unknown>, info: DecisionInfo, path: str
   return texts.find(same);
 }
 
+/** The same JSON value, with the keys of each structure in any order. */
+function sameValue(a: unknown, b: unknown): boolean {
+  const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v);
+  return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+}
+
 const csvCell = (text: string) => (/[",\r\n]/.test(text) || /^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
 
 /** The cases that give the inputs of the decision: the test cases, with each input decision made from the case. */
@@ -116,10 +122,17 @@ function examples(decider: Decider, cases: TestCaseLike[]): { map: ColumnMap; js
   if (!rows.length) return { map, jsonl };
   const paths = Object.entries(map.inputs).map(([path, spec]) => ({ path, column: typeof spec === 'string' ? spec : spec.column, separator: typeof spec === 'string' ? undefined : spec.separator }));
   const lines = [[map.id ?? 'id', ...paths.map((p) => p.column)].map(csvCell).join(',')];
+  const header = lines[0];
+  const own = new Set(info.inputs.map((i) => i.name));
   for (const c of rows) {
     const cells = paths.map((p) => cellText(c.inputs, info, p.path, p.separator));
     // a value that no cell text gives back (such as the text "#null"): the case is in the JSON Lines only
-    if (cells.every((t) => t !== undefined)) lines.push([c.name, ...(cells as string[])].map(csvCell).join(','));
+    if (!cells.every((t) => t !== undefined)) continue;
+    const line = [c.name, ...(cells as string[])].map(csvCell).join(',');
+    // the row must give the inputs of the case back exactly (an empty structure, for example, has no cells)
+    const back = casesFromCsv(`${header}\n${line}\n`, map, info).cases[0]?.inputs;
+    const given = Object.fromEntries(Object.entries(c.inputs).filter(([k]) => own.has(k)));
+    if (back && sameValue(back, given)) lines.push(line);
   }
   if (lines.length === 1) return { map, jsonl };
   return { map, jsonl, csv: lines.join('\n') + '\n' };

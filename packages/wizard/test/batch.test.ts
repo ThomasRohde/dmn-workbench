@@ -290,13 +290,37 @@ cases:
   - name: a person
     inputs: { Person: { age: 30 }, Constant: 5 }
     expect: { Result: 10 }
+  - name: an empty person
+    inputs: { Person: {}, Constant: 5 }
+    expect: { Result: 10 }
 `);
     const out = await buildBatchPackage({ dmnPath: join(dir, 'const.dmn'), batchJs });
-    expect(out).toMatchObject({ ok: true, tests: { total: 2, passed: 2 } });
+    expect(out).toMatchObject({ ok: true, tests: { total: 3, passed: 3 } });
+    // an empty structure has no cells: the row would give no structure, so the case is in the JSON Lines only
     expect(readFileSync(join(dir, 'const-batch', 'examples', 'cases.csv'), 'utf8')).toBe('id,Person.age,Constant\na person,30,5\n');
+    expect(readFileSync(join(dir, 'const-batch', 'examples', 'cases.jsonl'), 'utf8')).toContain('"id":"an empty person"');
     writeFileSync(join(dir, 'cases.jsonl'), JSON.stringify({ id: 'facts', inputs: { Person: { age: 30 } } }));
     const result = JSON.parse(batch(dir, 'const-batch', ['run', 'cases.jsonl', '--now', NOW, '--format', 'json']).out) as BatchRunResult;
     expect(result.cases.map((c) => [c.id, c.status, c.result?.Result])).toEqual([['facts', 'decided', 10]]);
+  }, 60_000);
+
+  it('makes an input decision with its facts read as null when missing inputs are allowed', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-batch-'));
+    writeFileSync(join(dir, 'total.dmn'), `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Total" namespace="urn:total">
+  <inputData id="in_amount" name="Amount"><variable name="Amount" typeRef="number"/></inputData>
+  <decision id="d_total" name="Total"><variable name="Total" typeRef="number"/>
+    <informationRequirement><requiredInput href="#in_amount"/></informationRequirement>
+    <literalExpression><text>if Amount = null then 5 else Amount * 2</text></literalExpression></decision>
+  <decision id="d_result" name="Result"><variable name="Result" typeRef="number"/>
+    <informationRequirement><requiredDecision href="#d_total"/></informationRequirement>
+    <literalExpression><text>Total * 2</text></literalExpression></decision>
+  <decisionService id="ds" name="Result service"><variable name="Result service"/>
+    <outputDecision href="#d_result"/><inputDecision href="#d_total"/></decisionService>
+</definitions>`);
+    expect((await buildBatchPackage({ dmnPath: join(dir, 'total.dmn'), outDir: join(dir, 'out'), batchJs })).ok).toBe(true);
+    writeFileSync(join(dir, 'cases.jsonl'), [{ id: 'none', inputs: {} }, { id: 'null', inputs: { Amount: null } }, { id: 'three', inputs: { Amount: 3 } }].map((c) => JSON.stringify(c)).join('\n'));
+    const result = JSON.parse(batch(dir, 'out', ['run', 'cases.jsonl', '--now', NOW, '--allow-missing', '--format', 'json']).out) as BatchRunResult;
+    expect(result.cases.map((c) => [c.id, c.status, c.result?.Result])).toEqual([['none', 'decided', 10], ['null', 'decided', 10], ['three', 'decided', 12]]);
   }, 60_000);
 
   it('keeps a case that a CSV cell cannot hold exactly out of the CSV example', async () => {
