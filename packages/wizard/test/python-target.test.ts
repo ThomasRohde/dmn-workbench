@@ -218,6 +218,59 @@ Decider.decide = _wrong
     expect(got.trace.calls).toEqual([{ function: 'Half', calledBy: 'Negative', arguments: { v: -0.3333333333333333333333333333333333 }, result: -0.1666666666666666666666666666666666 }]);
   }, 120_000);
 
+  it('gives the patterns, the split and the loops over ranges of the engine, with the standard library only', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+    const exprs = [
+      'matches("abc", "^\\p{L}+$")',
+      'matches("a1", "^[\\p{L}\\p{Nd}]+$")',
+      'matches("\u00c9", "^\\p{Lu}$")',
+      'matches("1", "^\\P{L}$")',
+      'matches("x", "[\\P{N}]")',
+      'matches("x:y.1", "^\\i\\c*$")',
+      'matches("1x", "^\\i")',
+      'matches("a", "\\p{Xy}")',
+      'matches("a", "^\\p{Letter}$")',
+      'matches("Ab", "^\\p{LC}\\P{Lu}*$")',
+      'replace("a1b2", "\\p{N}", "#")',
+      'split("abc", "")',
+      'split("a,b,,c", ",")',
+      'split("", ",")',
+      'split("", "")',
+      'split("a1b22c", "\\d")',
+      'split("abc", "x*")',
+      'split("a1b", "(\\d)")',
+      'for x in [1..3] return x',
+      'for x in 3..1 return x',
+      'for x in [0.5..3] return x',
+      'for x in [1000000000000000000000000000000..1000000000000000000000000000000] return x',
+      'for x in 1000000000000000000000000000000..1000000000000000000000000000000 return x',
+      'for x in 9007199254740992..9007199254740993 return x',
+      'for x in [12345678901234567..12345678901234568] return x',
+    ];
+    const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
+    const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
+    writeFileSync(join(dir, 'texts.dmn'), xmlText);
+    const built = await buildPythonPackage({ dmnPath: join(dir, 'texts.dmn'), outDir: join(dir, 'out'), tests: false });
+    expect(built.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    const decider = createDecider({ dmnXml: xmlText }).decider!;
+    const calls = exprs.map((_, i) => ({ name: `E${i}`, inputs: {}, decision: `E${i}`, now: NOW, allowMissing: true, explain: 'full' }));
+    writeFileSync(join(dir, 'calls.json'), JSON.stringify(calls));
+    // no module "regex" on the path: Python with -I and the standard library only
+    const run = spawnSync(python!.command, ['-I', '-X', 'utf8', join(dir, 'out', 'texts.py'), 'cases', join(dir, 'calls.json')], { encoding: 'utf8', maxBuffer: 1 << 27 });
+    expect(run.status, run.stderr).toBe(0);
+    const outs = JSON.parse(run.stdout) as Record<string, unknown>[];
+    exprs.forEach((e, i) => {
+      const engine = JSON.parse(JSON.stringify(decider.decide({}, { decision: `E${i}`, now: NOW, allowMissing: true, explain: 'full' })));
+      const fromPython = outs[i];
+      expect({ status: fromPython.status, result: fromPython.result ?? null, problems: fromPython.problems ?? null, trace: fromPython.trace ?? null }, e).toEqual({ status: engine.status, result: engine.result ?? null, problems: engine.problems ?? null, trace: engine.trace ?? null });
+    });
+    // spot checks of the engine's answers
+    expect(decider.decide({}, { decision: 'E0' }).result).toEqual({ E0: true });
+    expect(decider.decide({}, { decision: 'E11' }).result).toEqual({ E11: ['a', 'b', 'c'] });
+    expect(decider.decide({}, { decision: 'E21' }).status).toBe('error');
+    expect(decider.decide({}, { decision: 'E9' }).result).toEqual({ E9: true });
+  }, 120_000);
+
   it('warns when there is no Python on the computer of the build', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
     writeFileSync(join(dir, 'price.dmn'), PRICE);

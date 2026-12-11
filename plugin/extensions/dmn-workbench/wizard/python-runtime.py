@@ -147,6 +147,19 @@ def is_num(v):
     return isinstance(v, Decimal)
 
 
+_SAFE = Decimal(9007199254740991)
+
+
+def _js_number(v):
+    """A number that the engine keeps as a number of JavaScript: 15 significant digits or fewer."""
+    return is_num(v) and v.is_finite() and len(v.normalize(_CTX).as_tuple().digits) <= 15
+
+
+def _countable(v):
+    """A whole number that the engine can count with in a loop (2^53 - 1 at most, as in JavaScript)."""
+    return _js_number(v) and is_int(v) and v.copy_abs() <= _SAFE
+
+
 def _neg(v):
     """-v with no rounding: the sign of a Decimal changes without the context of 28 digits (an int as it is)."""
     return v.copy_negate() if isinstance(v, Decimal) else -v
@@ -1168,7 +1181,7 @@ def _iterate(iterators, index, scope, rt, extra, body):
                     if state['stopped']:
                         return True
                 return True
-            if not is_int(first) or not is_int(last):
+            if not _countable(first) or not _countable(last):
                 rt.warn('BAD_ITERATION', 'A range in a loop needs two whole numbers, but got %s and %s.' % (describe_value(first), describe_value(last)))
                 return False
             if abs(last - first) > 1000000:
@@ -1178,7 +1191,10 @@ def _iterate(iterators, index, scope, rt, extra, body):
             values = [Decimal(n) for n in (range(a, b + 1) if a <= b else range(a, b - 1, -1))]
         elif isinstance(first, list):
             values = first
-        elif isinstance(first, FRange) and is_num(first.low) and is_num(first.high):
+        elif isinstance(first, FRange) and _js_number(first.low) and _js_number(first.high):
+            if first.low.to_integral_value(_decimal.ROUND_FLOOR).copy_abs() > _SAFE or first.high.to_integral_value(_decimal.ROUND_CEILING).copy_abs() > _SAFE:
+                rt.warn('BAD_ITERATION', 'A range in a loop needs numbers that are not larger than 9007199254740991, but got %s and %s.' % (describe_value(first.low), describe_value(first.high)))
+                return False
             if first.high - first.low > 1000000:
                 rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).')
                 return False
@@ -1189,7 +1205,7 @@ def _iterate(iterators, index, scope, rt, extra, body):
             n = first.low if first.li else first.low + 1
             while (n <= first.high) if first.hi else (n < first.high):
                 values.append(n)
-                n = n + 1
+                n = _CTX.add(n, _D1)
         elif isinstance(first, FRange):
             rt.warn('BAD_ITERATION', 'A loop can go through a range of whole numbers only, but the range is %s.' % first)
             return False
@@ -1446,10 +1462,66 @@ _BLOCKS = {
 }
 
 
+_CATEGORIES = {}
+_CATEGORY_NAME = _re.compile(r'^(?:L[ultmo]?|M[nce]?|N[dlo]?|P[cdseifo]?|Z[slp]?|S[mcko]?|C[cfson]?)$')
+# the long names of the categories, as the patterns of JavaScript (the engine) take them too
+_CATEGORY_LONG = dict(x.split('=') for x in (
+    'Letter=L Cased_Letter=LC Uppercase_Letter=Lu Lowercase_Letter=Ll Titlecase_Letter=Lt Modifier_Letter=Lm Other_Letter=Lo '
+    'Mark=M Combining_Mark=M Nonspacing_Mark=Mn Spacing_Mark=Mc Enclosing_Mark=Me Number=N Decimal_Number=Nd digit=Nd '
+    'Letter_Number=Nl Other_Number=No Punctuation=P punct=P Connector_Punctuation=Pc Dash_Punctuation=Pd '
+    'Open_Punctuation=Ps Close_Punctuation=Pe Initial_Punctuation=Pi Final_Punctuation=Pf Other_Punctuation=Po '
+    'Symbol=S Math_Symbol=Sm Currency_Symbol=Sc Modifier_Symbol=Sk Other_Symbol=So Separator=Z Space_Separator=Zs '
+    'Line_Separator=Zl Paragraph_Separator=Zp Other=C Control=Cc cntrl=Cc Format=Cf Surrogate=Cs Private_Use=Co '
+    'Unassigned=Cn').split())
+
+
+def _category_ranges(name):
+    """The code points of a Unicode general category (L, Lu, Nd, ...) as ranges, from unicodedata. None for another name."""
+    for head in ('General_Category=', 'gc='):
+        if name.startswith(head):
+            name = name[len(head):]
+    name = _CATEGORY_LONG.get(name, name)
+    if name != 'LC' and not _CATEGORY_NAME.match(name):
+        return None
+    if not _CATEGORIES:
+        import unicodedata
+        found = {}
+        last = None
+        for cp in range(0x110000):
+            cat = unicodedata.category(chr(cp))
+            if cat == last:
+                found[cat][-1][1] = cp
+            else:
+                found.setdefault(cat, []).append([cp, cp])
+                last = cat
+        for cat, ranges in found.items():
+            _CATEGORIES[cat] = ranges
+            _CATEGORIES.setdefault(cat[0], []).extend(ranges)
+        _CATEGORIES['LC'] = found.get('Lu', []) + found.get('Ll', []) + found.get('Lt', [])
+        for cat in list(_CATEGORIES):
+            _CATEGORIES[cat] = sorted(_CATEGORIES[cat])
+    return _CATEGORIES.get(name, [])
+
+
+def _class_body(ranges, negated=False):
+    """Ranges of code points as the body of a character class ([...] without the brackets)."""
+    if negated:
+        out = []
+        at = 0
+        for a, b in ranges:
+            if a > at:
+                out.append([at, a - 1])
+            at = max(at, b + 1)
+        if at <= 0x10FFFF:
+            out.append([at, 0x10FFFF])
+        ranges = out
+    return ''.join('\\U%08x' % a if a == b else '\\U%08x-\\U%08x' % (a, b) for a, b in ranges)
+
+
 def _from_xpath(pattern, free):
-    """A pattern in the XPath dialect of FEEL as a Python pattern (and whether it needs the module regex)."""
+    """A pattern in the XPath dialect of FEEL as a Python pattern."""
     s = list(pattern)
-    st = {'i': 0, 'groups': 0, 'needs': False}
+    st = {'i': 0, 'groups': 0}
     open_groups = []
     closed = set()
 
@@ -1489,16 +1561,17 @@ def _from_xpath(pattern, free):
                 if in_class:
                     return block if c == 'p' else None
                 return '[%s%s]' % ('^' if c == 'P' else '', block)
-            st['needs'] = True
-            return '\\%s{%s}' % (c, prop)
+            ranges = _category_ranges(prop)
+            if ranges is None:
+                return _re.escape('%s{%s}' % (c, prop))
+            body = _class_body(ranges, c == 'P')
+            return body if in_class else '[%s]' % body
         st['i'] = i + 2
-        if c in ('i', 'c'):
-            st['needs'] = True
-            chars = '\\p{L}_:' if c == 'i' else '\\p{L}\\p{N}._:\\-'
-            return chars if in_class else '[%s]' % chars
-        if c in ('I', 'C'):
-            st['needs'] = True
-            chars = '\\p{L}_:' if c == 'I' else '\\p{L}\\p{N}._:\\-'
+        if c in ('i', 'c', 'I', 'C'):
+            letters = _class_body(_category_ranges('L'))
+            chars = letters + '_:' if c in ('i', 'I') else letters + _class_body(_category_ranges('N')) + '._:\\-'
+            if c in ('i', 'c'):
+                return chars if in_class else '[%s]' % chars
             return None if in_class else '[^%s]' % chars
         if c == '-':
             return '\\-' if in_class else '-'
@@ -1565,7 +1638,7 @@ def _from_xpath(pattern, free):
         else:
             out += c
             st['i'] += 1
-    return out, st['needs']
+    return out
 
 
 def _regexp(rt, name, pattern, flags):
@@ -1583,20 +1656,11 @@ def _regexp(rt, name, pattern, flags):
                 free = True
             elif c != 'q':
                 return _bad(rt, name, 'the flag "%s" is not known. Use i, s, m or x.' % c)
-    if isinstance(flags, str) and 'q' in flags:
-        p, needs = _re.escape(pattern), False
-    else:
-        p, needs = _from_xpath(pattern, free)
+    p = _re.escape(pattern) if isinstance(flags, str) and 'q' in flags else _from_xpath(pattern, free)
     if p is None:
         return _bad(rt, name, 'the pattern "%s" is not a valid regular expression.' % pattern)
-    engine = _re
-    if needs:
-        try:
-            import regex as engine
-        except ImportError:
-            return rt.warn('UNSUPPORTED', '%s: the pattern "%s" needs the Python module "regex" (for \\p{...}, \\i or \\c).' % (name, pattern))
     try:
-        return engine.compile(p, f)
+        return _re.compile(p, f)
     except Exception:
         return _bad(rt, name, 'the pattern "%s" is not a valid regular expression.' % pattern)
 
@@ -1921,7 +1985,25 @@ def _b_matches(a, rt):
 
 def _b_split(a, rt):
     r = _regexp(rt, 'split', a[1], None)
-    return r.split(a[0]) if r is not None else None
+    return _split(r, a[0]) if r is not None else None
+
+
+def _split(r, s):
+    """Splits as String.prototype.split of JavaScript (the engine): split(\"abc\", \"\") is [\"a\", \"b\", \"c\"]."""
+    if not s:
+        return [] if r.match(s) is not None else ['']
+    out = []
+    p = q = 0
+    while q < len(s):
+        m = r.match(s, q)
+        if m is None or m.end() == p:
+            q += 1
+            continue
+        out.append(s[p:q])
+        out.extend(m.groups())
+        p = q = m.end()
+    out.append(s[p:])
+    return out
 
 
 def _string_join(a, rt):
