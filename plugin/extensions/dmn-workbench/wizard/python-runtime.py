@@ -177,8 +177,12 @@ def _norm(d):
     """Takes away the zeros at the end: 1.50 is 1.5, 100 stays 100."""
     if d.is_zero():
         return _D0
-    if d == d.to_integral_value() and d.as_tuple().exponent >= 0:
-        return d.quantize(_D1, context=_decimal.Context(prec=max(34, len(d.as_tuple().digits) + 1)))
+    t = d.as_tuple()
+    if d == d.to_integral_value() and t.exponent >= 0:
+        # 1E+40 is 1 and 40 zeros: the context needs a digit for each zero (a giant exponent stays as it is)
+        if t.exponent > 1000:
+            return d
+        return d.quantize(_D1, context=_decimal.Context(prec=max(34, len(t.digits) + t.exponent + 1), Emax=999999, Emin=-999999))
     return d.normalize(_CTX)
 
 
@@ -610,43 +614,29 @@ class _JsonOut(_json.JSONEncoder):
 
 
 def json_text(v, indent=None):
-    """JSON text with each number written as its exact decimal digits."""
-    if isinstance(v, Decimal):
-        return num_text(v)
-    def walk(x):
+    """JSON text with each number written as its exact decimal digits (as json.dumps lays it out)."""
+    def write(x, level):
         if isinstance(x, Decimal):
-            return _RawNum(num_text(x))
-        if isinstance(x, list):
-            return [walk(i) for i in x]
+            return num_text(x)
         if isinstance(x, dict):
-            return dict((k, walk(i)) for k, i in x.items())
-        return x
-    text = _json.dumps(walk(v), indent=indent, ensure_ascii=False, cls=_RawEncoder)
-    return _RAW_RE.sub(lambda m: m.group(1), text)
-
-
-class _RawNum(str):
-    pass
-
-
-class _RawEncoder(_json.JSONEncoder):
-    def encode(self, o):
-        return super(_RawEncoder, self).encode(o)
-
-    def iterencode(self, o, _one_shot=False):
-        return super(_RawEncoder, self).iterencode(self._mark(o), _one_shot)
-
-    def _mark(self, o):
-        if isinstance(o, _RawNum):
-            return '\u0000NUM' + str(o) + '\u0000'
-        if isinstance(o, list):
-            return [self._mark(i) for i in o]
-        if isinstance(o, dict):
-            return dict((k, self._mark(i)) for k, i in o.items())
-        return o
-
-
-_RAW_RE = _re.compile(r'"\\u0000NUM([^"\\]*)\\u0000"')
+            if not x:
+                return '{}'
+            parts = ['%s: %s' % (_json.dumps(k if isinstance(k, str) else str(k), ensure_ascii=False), write(i, level + 1)) for k, i in x.items()]
+            ends = '{}'
+        elif isinstance(x, (list, tuple)):
+            if not x:
+                return '[]'
+            parts = [write(i, level + 1) for i in x]
+            ends = '[]'
+        elif x is None or isinstance(x, (bool, int, float, str)):
+            return _json.dumps(x, ensure_ascii=False)
+        else:
+            return _json.dumps(str(x), ensure_ascii=False)
+        if indent is None:
+            return ends[0] + ', '.join(parts) + ends[1]
+        pad = '\n' + ' ' * (indent * (level + 1))
+        return ends[0] + pad + (',' + pad).join(parts) + '\n' + ' ' * (indent * level) + ends[1]
+    return write(v, 0)
 
 
 def describe_value(v):
@@ -1665,27 +1655,6 @@ def _regexp(rt, name, pattern, flags):
         return _bad(rt, name, 'the pattern "%s" is not a valid regular expression.' % pattern)
 
 
-def _replacement(text):
-    """An XPath replacement ($1, $0, \\$) as a Python one."""
-    out = ''
-    i = 0
-    while i < len(text):
-        c = text[i]
-        if c == '\\' and i + 1 < len(text):
-            out += text[i + 1].replace('\\', '\\\\')
-            i += 2
-        elif c == '$' and i + 1 < len(text) and text[i + 1].isdigit():
-            j = i + 1
-            while j < len(text) and text[j].isdigit():
-                j += 1
-            out += '\\g<%s>' % text[i + 1:j]
-            i = j
-        else:
-            out += '\\\\' if c == '\\' else c
-            i += 1
-    return out
-
-
 def _to_date(v):
     if isinstance(v, FDate):
         return v
@@ -1975,7 +1944,45 @@ def _substring(a, rt):
 
 def _b_replace(a, rt):
     r = _regexp(rt, 'replace', a[1], a[3] if len(a) > 3 else None)
-    return r.sub(_replacement(a[2]), a[0]) if r is not None else None
+    # XPath writes the whole match as $0, JavaScript as $&
+    template = a[2].replace('$0', '$&')
+    return r.sub(lambda m: _substitute(template, m), a[0]) if r is not None else None
+
+
+def _substitute(template, m):
+    """The text for one match, as String.prototype.replace of JavaScript makes it ($1, $12, $$, $&, $` and $')."""
+    out = []
+    groups = m.re.groups
+    i = 0
+    while i < len(template):
+        c = template[i]
+        d = template[i + 1] if i + 1 < len(template) else ''
+        if c != '$' or not d:
+            out.append(c)
+            i += 1
+        elif d == '$':
+            out.append('$')
+            i += 2
+        elif d == '&':
+            out.append(m.group(0))
+            i += 2
+        elif d == '`':
+            out.append(m.string[:m.start()])
+            i += 2
+        elif d == "'":
+            out.append(m.string[m.end():])
+            i += 2
+        elif d in '0123456789':
+            count = 2 if i + 2 < len(template) and template[i + 2] in '0123456789' else 1
+            index = int(template[i + 1:i + 1 + count])
+            if index > groups and count == 2:
+                count, index = 1, int(d)
+            out.append((m.group(index) or '') if 1 <= index <= groups else template[i:i + 1 + count])
+            i += 1 + count
+        else:
+            out.append('$')
+            i += 1
+    return ''.join(out)
 
 
 def _b_matches(a, rt):

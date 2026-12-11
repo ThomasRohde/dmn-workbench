@@ -246,6 +246,12 @@ Decider.decide = _wrong
       'for x in 1000000000000000000000000000000..1000000000000000000000000000000 return x',
       'for x in 9007199254740992..9007199254740993 return x',
       'for x in [12345678901234567..12345678901234568] return x',
+      '1e40 + 0',
+      'string(1e40 * 1) + " " + string(decimal(1e40, 0))',
+      'replace("a", "(a)", "$12")',
+      'replace("abc", "(b)", "<$1|$0|$$|$&|$2|$10|$x>")',
+      'replace("a-b-c", "-", "[$\']")',
+      'replace("aaa", "a*", "-")',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
@@ -264,6 +270,10 @@ Decider.decide = _wrong
       const fromPython = outs[i];
       expect({ status: fromPython.status, result: fromPython.result ?? null, problems: fromPython.problems ?? null, trace: fromPython.trace ?? null }, e).toEqual({ status: engine.status, result: engine.result ?? null, problems: engine.problems ?? null, trace: engine.trace ?? null });
     });
+    // JSON text keeps a text that looks like the marker of a number
+    const marker = py(join(dir, 'out'), ['-c', 'import texts; print(texts.json_text({"s": chr(0) + "NUM42" + chr(0), "n": texts.Decimal("1E+40")}))']);
+    expect(marker.code, marker.err).toBe(0);
+    expect(JSON.parse(marker.out)).toEqual({ s: '\u0000NUM42\u0000', n: 1e40 });
     // spot checks of the engine's answers
     expect(decider.decide({}, { decision: 'E0' }).result).toEqual({ E0: true });
     expect(decider.decide({}, { decision: 'E11' }).result).toEqual({ E11: ['a', 'b', 'c'] });
