@@ -476,6 +476,10 @@ Decider.decide = _wrong
       'string length(replace("\ud83d\ude00", "\\\\uDE00\\\\q?", ""))',
       'exp(1000) = null',
       'exp(709.79)',
+      // 15 digits as toPrecision(15) of JavaScript gives them: a value just between two goes away from zero
+      'sqrt(1.000061036087572574615478515625)',
+      'string(duration("PT1.000030517578125S"))',
+      'string(duration("-PT1.000030517578125S"))',
       // the categories of \\p{...} are those of the engine, also for a letter that Python's Unicode does not know yet
       'matches("\u088f", "^\\p{L}$")',
       'matches("\u088f\u0378", "^\\p{Assigned}\\P{Assigned}$")',
@@ -524,6 +528,10 @@ Decider.decide = _wrong
     expect(stale.code, stale.err).toBe(0);
     expect(stale.out.split('\n')[0]).toContain('None [a] None the pattern "(?:(a)|b)+\\1" has a back reference to a group');
     expect(stale.out).toContain('the replacement uses its text');
+    // the rounding to 15 digits takes the context of the module, not the one of the program that imports it
+    const ctx = py(join(dir, 'out'), ['-c', 'import decimal, math; c = decimal.getcontext(); c.prec = 10; c.traps[decimal.Inexact] = True; c.traps[decimal.FloatOperation] = True; import texts; print(texts._float15(math.sqrt(2)), texts._js_round(1.000030517578125))']);
+    expect(ctx.code, ctx.err).toBe(0);
+    expect(ctx.out.trim()).toBe('1.4142135623731 1.00003051757813');
     // JavaScript reads a look-behind from right to left: a repeated group inside it keeps the text of its first
     // repeat ("a" of "ab"), Python the text of the last; a use of that text gives no result
     const behind = py(join(dir, 'out'), ['-c', 'import texts; rt = texts.Rt(); print(texts._b_replace(["abc", "(?<=(a|b){2})c", "$1"], rt), texts._b_replace(["abc", "(?<=(a|b){2})c", "x"], rt), texts._b_matches(["abc", "(?<=(a|b){2})c"], rt), texts._b_split(["abcd", "(?<=(a|b){2})c"], rt), texts._b_replace(["abc", "(?<=(?:(a)|b){2})c", "$1"], rt), texts._b_replace(["abc", "(?<=(a)(b))c", "$2$1"], rt)); print(texts._compile_regexp("(?<=(a|b){2})c\\\\1", None)); print(rt.warnings[0][1]); print(rt.warnings[1][1])']);
