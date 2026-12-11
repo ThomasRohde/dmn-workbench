@@ -450,13 +450,26 @@ export const signatureOf = (info: DecisionInfo): BatchSignature => ({
   results: info.results.map((r) => ({ name: r.name, ...(r.type ? { type: r.type } : {}), schema: schemaHash(r.schema) })),
 });
 
-/** A JSON Schema without the words for people (description, title, examples): a new text is not a new type. */
+/** The notes of a description that are rules, not words: FEEL allowed values and constraints (see schema.ts). */
+const FEEL_RULE = /(?:Allowed values|Constraint): .*? \(FEEL unary tests\)\./g;
+
+/**
+ * A JSON Schema without the words for people (description, title, examples): a new text is not a new type. A FEEL
+ * rule that the schema keeps in its description stays, as the key `feel`. The lists `required` and `enum` are sets:
+ * their order does not count.
+ */
 function shapeOf(schema: unknown, depth = 0): unknown {
   if (depth > 30) return null;
   if (Array.isArray(schema)) return schema.map((x) => shapeOf(x, depth + 1));
   if (!isMap(schema)) return schema;
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(schema)) if (k !== 'description' && k !== 'title' && k !== 'examples' && k !== '$comment') out[k] = k === 'properties' && isMap(v) ? Object.fromEntries(Object.entries(v).map(([f, x]) => [f, shapeOf(x, depth + 1)])) : shapeOf(v, depth + 1);
+  for (const [k, v] of Object.entries(schema)) {
+    if (k === 'description') {
+      const rules = typeof v === 'string' ? (v.match(FEEL_RULE) ?? []) : [];
+      if (rules.length) out.feel = rules;
+    } else if (k === 'required' || k === 'enum') out[k] = Array.isArray(v) ? v.map((x) => canonical(x)).sort() : v;
+    else if (k !== 'title' && k !== 'examples' && k !== '$comment') out[k] = k === 'properties' && isMap(v) ? Object.fromEntries(Object.entries(v).map(([f, x]) => [f, shapeOf(x, depth + 1)])) : shapeOf(v, depth + 1);
+  }
   return out;
 }
 

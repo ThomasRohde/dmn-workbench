@@ -158,7 +158,7 @@ In a cell:
 | `identity` | The model (name, namespace, version, SHA-256), the imports, the service, the engine and `builtWith`, as in [targets.md](targets.md#the-identity). |
 | `decision`, `now` | The decision that was made, and the time for `now()`. |
 | `source` | The file of the cases, its format, and the map. |
-| `signature` | The inputs and the results of the decision, with their types and `schema`: the SHA-256 of the JSON Schema of the type, without its descriptions. |
+| `signature` | The inputs and the results of the decision, with their types and `schema`: the SHA-256 of the JSON Schema of the type, without its descriptions (but with the FEEL rules of allowed values and constraints), and with `required` and `enum` in any order. |
 | `counts` | `total`, `decided`, `needsInput`, `error`. |
 | `cases` | For each case: `line`, `id`, `status`, `result`, `why` (with `--explain`), `needs`, `problems`. |
 
@@ -194,7 +194,7 @@ the same options. A case changed when its status, a result or `needs` is not the
 
 The two versions can take other inputs or give other results. The compare says which inputs and results were
 added, removed or have another type. A type that keeps its name but gets other fields, another list form or other
-allowed values is a changed type too; a new description is not. A case is compared by its results with the same name; a result that is only
+allowed values (also a FEEL rule such as `not("Closed")`) is a changed type too; a new description, or the same fields in another order, is not. A case is compared by its results with the same name; a result that is only
 in one version is shown as missing in the other.
 
 `--format json` gives one document: `type` `"dmn-batch-compare"`, `before` and `after` (the export, the identity,

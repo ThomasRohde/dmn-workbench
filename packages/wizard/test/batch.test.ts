@@ -188,6 +188,32 @@ describe('the batch runner', () => {
     expect((JSON.parse(words.out) as BatchCompareResult).compatibility.same).toBe(true);
   }, 120_000);
 
+  it('sees a changed FEEL rule of a type, and not a new order of fields', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-batch-'));
+    const field = (name: string) => `<itemComponent name="${name}"><typeRef>number</typeRef></itemComponent>`;
+    const model = (fields: string[], rule: string) => `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="p" name="People" namespace="urn:people">
+  <itemDefinition name="tPerson">${fields.map(field).join('')}</itemDefinition>
+  <itemDefinition name="tStatus"><typeRef>string</typeRef><allowedValues><text>${rule}</text></allowedValues></itemDefinition>
+  <inputData id="in_person" name="Person"><variable name="Person" typeRef="tPerson"/></inputData>
+  <inputData id="in_status" name="Status"><variable name="Status" typeRef="tStatus"/></inputData>
+  <decision id="d_known" name="Known"><variable name="Known" typeRef="boolean"/>
+    <informationRequirement><requiredInput href="#in_person"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_status"/></informationRequirement>
+    <literalExpression><text>Person != null and Status != null</text></literalExpression></decision>
+</definitions>`;
+    for (const [v, fields, rule] of [['w1', ['age', 'score'], 'not("Closed")'], ['w2', ['score', 'age'], 'not("Closed")'], ['w3', ['age', 'score'], 'not("Open")']] as const) {
+      writeFileSync(join(dir, `${v}.dmn`), model([...fields], rule));
+      expect((await buildBatchPackage({ dmnPath: join(dir, `${v}.dmn`), outDir: join(dir, `${v}-batch`), batchJs })).ok).toBe(true);
+    }
+    writeFileSync(join(dir, 'cases.jsonl'), JSON.stringify({ id: 'other', inputs: { Person: { age: 30, score: 2 }, Status: 'Other' } }));
+    const order = batch(dir, 'w1-batch', ['compare', 'w2-batch', 'cases.jsonl', '--now', NOW, '--format', 'json']);
+    expect(order.code).toBe(0);
+    expect((JSON.parse(order.out) as BatchCompareResult).compatibility.same).toBe(true);
+    const rule = batch(dir, 'w1-batch', ['compare', 'w3-batch', 'cases.jsonl', '--now', NOW, '--format', 'json']);
+    expect(rule.code).toBe(1);
+    expect((JSON.parse(rule.out) as BatchCompareResult).compatibility).toMatchObject({ same: false, inputsChanged: [{ name: 'Status', before: 'tStatus', after: 'tStatus' }] });
+  }, 120_000);
+
   it('refuses a changed model file, and a wrong command line', async () => {
     const dir = await built();
     const bad = (args: string[]) => batch(dir, 'v1-batch', args);
