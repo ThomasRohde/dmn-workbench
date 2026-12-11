@@ -1304,16 +1304,17 @@ def _filter(node, scope, rt):
         index = evaluate(node[2], scope, rt)
     finally:
         rt.muted -= 1
-    if is_num(index):
+    # as the engine: only a number of JavaScript is a position; another number (1e6000) is a condition for each item
+    if _js_number(index):
         if not is_int(index) or index.is_zero():
-            return rt.warn('BAD_INDEX', 'A list position must be a whole number and not 0, but it is %s.' % num_text(index), node[2])
+            return rt.warn('BAD_INDEX', 'A list position must be a whole number and not 0, but it is %s.' % _js_str(float(index)), node[2])
         i = int(index) - 1 if index > 0 else len(items) + int(index)
         return items[i] if 0 <= i < len(items) else None
     out = []
     for item in items:
         vars = dict([('item', item)] + list(item.items())) if isinstance(item, dict) else {'item': item}
         r = evaluate(node[2], Scope(vars, scope), rt)
-        if is_num(r) and is_int(r) and not r.is_zero():
+        if _js_number(r) and is_int(r) and not r.is_zero():
             i = int(r) - 1 if r > 0 else len(items) + int(r)
             return items[i] if 0 <= i < len(items) else None
         if r is True:
@@ -2537,9 +2538,11 @@ def _b_replace(a, rt):
 
 
 def _substitute(template, m):
-    """The text for one match, as String.prototype.replace of JavaScript makes it ($1, $12, $$, $&, $` and $')."""
+    """The text for one match, as String.prototype.replace of JavaScript makes it ($1, $12, $$, $&, $`, $' and
+    $<name>)."""
     out = []
     groups = m.re.groups
+    names = m.re.groupindex
     i = 0
     while i < len(template):
         c = template[i]
@@ -2559,6 +2562,17 @@ def _substitute(template, m):
         elif d == "'":
             out.append(m.string[m.end():])
             i += 2
+        elif d == '<' and names:
+            # a named group: its text, or nothing for a group that did not match or a name that is not a group;
+            # with no '>' after it, the text $<
+            end = template.find('>', i + 2)
+            if end < 0:
+                out.append('$<')
+                i += 2
+            else:
+                index = names.get(template[i + 2:end])
+                out.append((m.group(index) or '') if index else '')
+                i = end + 1
         elif d in '0123456789':
             count = 2 if i + 2 < len(template) and template[i + 2] in '0123456789' else 1
             index = int(template[i + 1:i + 1 + count])

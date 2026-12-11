@@ -150,13 +150,22 @@ export interface PythonModule {
 }
 
 /**
+ * Lines of text as Python comments. A name in the model can hold a line break (&#10;): each line is a comment of
+ * its own, so no text of the model becomes code. Other control characters (a null byte stops Python) become spaces.
+ */
+export function commentLines(lines: string[]): string[] {
+  // eslint-disable-next-line no-control-regex
+  return lines.flatMap((l) => l.split(/\r\n|[\r\n\u0085\u2028\u2029]/)).map((l) => `# ${l.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ')}`.trimEnd());
+}
+
+/**
  * The text of the module: a header, the runtime, the name, version and identity, and the model as data in short
  * lines. `commandLine`: the lines that run `main()` when the file runs as a script (not in Excel).
  */
 export function pythonModuleText(data: Record<string, unknown>, parts: { name: string; version: string; identity: DecisionIdentity; runtimePy: string; commandLine: boolean; header: string[] }): string {
   const { name, version, identity } = parts;
   const lines = [
-    ...parts.header.map((l) => `# ${l}`.trimEnd()),
+    ...commentLines(parts.header),
     parts.runtimePy.replace(/\r\n?/g, '\n').trimEnd(),
     '',
     '',

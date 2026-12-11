@@ -14,7 +14,7 @@ import { buildTarget, listTargets } from '../src/compile';
 import { readTestCases } from '../src/decision/build-core';
 import { createDecider } from '../src/decision/decider';
 import { buildExcelWorkbook } from '../src/decision/excel-workbook';
-import { buildPythonPackage, findPython, loadPythonRuntime, moduleNameFor, pyString } from '../src/decision/python-package';
+import { buildPythonPackage, commentLines, findPython, loadPythonRuntime, moduleNameFor, pyString } from '../src/decision/python-package';
 import { crc32 } from '../src/decision/zip';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -188,6 +188,21 @@ Decider.decide = _wrong
     expect(stopped.ok).toBe(false);
     expect(stopped.problems.at(-1)!.message).toMatch(/^The Python module does not give the results of the engine in \d+ of \d+ calls: test case "gold", decision "Price service"/);
     expect(stopped.problems.at(-1)!.path).toBe('python');
+
+    // a name with a line break stays in the comments of the header: no text of the model becomes code
+    expect(commentLines(['a\nb', 'c\r\nd\re', 'f\u2028g', 'h\u0000i'])).toEqual(['# a', '# b', '# c', '# d', '# e', '# f', '# g', '# h i']);
+    writeFileSync(join(dir, 'evil.dmn'), '<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="e" name="Evil&#10;import sys; sys.exit(7)&#13;import sys; sys.exit(8)" namespace="urn:evil"><decision id="d" name="Out"><literalExpression><text>1</text></literalExpression></decision></definitions>');
+    writeFileSync(join(dir, 'evil.tests.yaml'), 'model: evil.dmn\ncases:\n  - name: one\n    inputs: {}\n    expect: { Out: 1 }\n');
+    const evil = await buildPythonPackage({ dmnPath: join(dir, 'evil.dmn'), outDir: join(dir, 'evil') });
+    expect(evil.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    expect(evil.checked?.calls).toBeGreaterThan(0);
+    const evilText = readFileSync(join(dir, 'evil', 'evil.py'), 'utf8');
+    const evilLines = evilText.split('\n');
+    const firstCode = evilLines.findIndex((l) => !l.startsWith('#'));
+    // the first line that is not a comment is the first line of the runtime
+    expect(evilLines[firstCode]).toBe(loadPythonRuntime().split(/\r?\n/).find((l) => !l.startsWith('#')));
+    expect(evilLines.slice(0, firstCode)).toContain('# import sys; sys.exit(7)');
+    expect(evilLines.slice(0, firstCode)).toContain('# import sys; sys.exit(8)" as a Python module.');
 
     // with no test cases there is no check, and a warning says so
     const untested = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out'), tests: false });
@@ -368,6 +383,16 @@ Decider.decide = _wrong
       'time("23:59:59.99999999999999999")',
       'time("12:00:00.10000000000000001").second',
       'time(12, 0, 1.0000000000000001)',
+      'replace("abc", "(?<word>[a-z]+)", "[$<word>]")',
+      'replace("abc", "(?<word>[a-z]+)", "[$<nope>]")',
+      'replace("abc", "(?<word>[a-z]+)", "[$<word]")',
+      'replace("abc", "([a-z]+)", "[$<word>]")',
+      'replace("abc", "(?<w>x)?abc", "[$<w>]")',
+      'replace("abc", "(?<w>a)", "$<w$<w>>")',
+      '[1, 2][0.1234567890123456]',
+      '[1, 2][1e6000]',
+      '[1, 2][1e-7]',
+      '[1, 2, 3][if item = 2 then 12345678901234567890 else false]',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
@@ -424,6 +449,9 @@ Decider.decide = _wrong
     // a duration and a time read their seconds in binary, as the engine does
     expect(Object.values(at('duration("PT1.0000000000000001S") = duration("PT1S")').result!)).toEqual([true]);
     expect(Object.values(at('duration("P1DT0.1S").seconds').result!)).toEqual([0.100000000005821]);
+    // a named group in the text of a replacement, and a number that is not a JavaScript number is not a position
+    expect(Object.values(at('replace("abc", "(?<word>[a-z]+)", "[$<word>]")').result!)).toEqual(['[abc]']);
+    expect(Object.values(at('[1, 2][1e6000]').result!)).toEqual([[]]);
 
     // a look-behind of a length that can vary, written as text in the model: Python cannot run it, so the build stops
     writeFileSync(join(dir, 'look.dmn'), `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="l" name="Look" namespace="urn:look">
