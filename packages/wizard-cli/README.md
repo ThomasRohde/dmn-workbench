@@ -1,4 +1,4 @@
-# dmn-wizard
+# @trohde/dmn
 
 Builds a wizard from a DMN decision model: one self-contained HTML file with a guided questionnaire, the
 decision engine and the result. A YAML file next to the model (the "sidecar") adds the wording.
@@ -6,34 +6,36 @@ decision engine and the result. A YAML file next to the model (the "sidecar") ad
 It also builds an APM package (Agent Package Manager) from a model: a skill whose script makes the decisions of
 the model for an agent, with the same result for the same inputs. And it runs the test cases of a model.
 
-This is the wizard compiler of [DMN Workbench](https://thomasrohde.github.io/dmn-workbench/), as a command
+This is the compiler of [DMN Workbench](https://thomasrohde.github.io/dmn-workbench/), as a command (`dmn`)
 and as a function. Use it in a build script or a release pipeline, without the workbench.
+
+Until version 1.17 the package was `dmn-wizard`. See [Move from dmn-wizard](#move-from-dmn-wizard).
 
 ## The command
 
 ```
-npm install --global dmn-wizard
+npm install --global @trohde/dmn
 
-dmn-wizard build model.dmn                         # writes model.wizard.html, with model.wizard.yaml when it is there
-dmn-wizard build model.dmn --sidecar other.yaml --out public/wizard.html
-dmn-wizard check model.dmn                         # only check; exit code 1 when there is an error
-dmn-wizard build model.dmn --scripts external --script-base https://example.sharepoint.com/sites/team/SiteAssets/wizard/
-dmn-wizard build model.dmn --overrides '{"export":{"explicitActions":["submit"],"submit":{"targetOrigin":"https://example.sharepoint.com"}}}'
-dmn-wizard build model.dmn --target confluence     # for the Confluence macro HTML Just Add+ (docs/wizard-confluence.md)
-dmn-wizard build model.dmn --json                  # the result as JSON, for a script
-dmn-wizard build model.dmn --target apm            # an APM package: a skill whose script makes the decisions
-dmn-wizard test model.dmn --reporter junit         # run model.tests.yaml; JUnit XML for a CI system
+dmn build model.dmn                         # writes model.wizard.html, with model.wizard.yaml when it is there
+dmn build model.dmn --sidecar other.yaml --out public/wizard.html
+dmn check model.dmn                         # only check; exit code 1 when there is an error
+dmn build model.dmn --scripts external --script-base https://example.sharepoint.com/sites/team/SiteAssets/wizard/
+dmn build model.dmn --overrides '{"export":{"explicitActions":["submit"],"submit":{"targetOrigin":"https://example.sharepoint.com"}}}'
+dmn build model.dmn --target confluence     # for the Confluence macro HTML Just Add+ (docs/wizard-confluence.md)
+dmn build model.dmn --json                  # the result as JSON, for a script
+dmn build model.dmn --target apm            # an APM package: a skill whose script makes the decisions
+dmn test model.dmn --reporter junit         # run model.tests.yaml; JUnit XML for a CI system
 ```
 
-`dmn-wizard --help` lists all options. The exit code is 0 when it worked, 1 when the model or the sidecar
+`dmn --help` lists all options. The exit code is 0 when it worked, 1 when the model or the sidecar
 has an error, and 2 for a wrong command line.
 
-Without an install: `npx dmn-wizard build model.dmn`.
+Without an install: `npx @trohde/dmn build model.dmn`.
 
 ## The function
 
 ```js
-import { compileWizard, formatProblems } from 'dmn-wizard';
+import { compileWizard, formatProblems } from '@trohde/dmn';
 
 const result = await compileWizard({
   dmnPath: 'model.dmn',
@@ -63,5 +65,21 @@ The full reference:
 - [Embed a built wizard in another page](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/wizard-embedding.md): SharePoint, Teams, the sandbox, the scripts.
 - [The sidecar format](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/wizard-sidecar.md), with the Submit message.
 - [A DMN model as an APM package](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/apm-package.md): the skill, its script, the record, the install with APM.
+
+## Move from dmn-wizard
+
+The package `dmn-wizard` is now `@trohde/dmn`. The commands, the options, the exit codes and the functions are the
+same. In 1.x each version also goes to npm as `dmn-wizard`, with the same files, so nothing stops working. Move
+when you can: `dmn-wizard` stops at version 2.0.
+
+| Before | Now |
+|---|---|
+| `npm install --global dmn-wizard` | `npm install --global @trohde/dmn` |
+| `npx dmn-wizard build model.dmn` | `npx @trohde/dmn build model.dmn` |
+| `dmn-wizard build model.dmn` | `dmn build model.dmn` (in 1.x, `dmn-wizard build model.dmn` works too) |
+| `import { compileWizard } from 'dmn-wizard'` | `import { compileWizard } from '@trohde/dmn'` |
+| `"dmn-wizard": "^1.17.0"` in package.json | `"@trohde/dmn": "^1.18.0"` |
+
+A README.md of an APM package that `dmn-wizard` wrote is written again by a new build, with the new command.
 
 The package has no dependencies. It needs Node.js 20 or newer. Licence: MIT.

@@ -3,7 +3,7 @@
  * YAML extension (for example VS Code with the YAML extension of Red Hat) uses it for completion, help on hover and
  * marks wrong values. The file is docs/schemas/wizard-sidecar.schema.json; a test checks that it is up to date.
  *
- * The schema is a help for writing. The check of the wizard (validate_wizard, the Wizard view, `dmn-wizard check`)
+ * The schema is a help for writing. The check of the wizard (validate_wizard, the Wizard view, `dmn check`)
  * is the full check: it also compares the sidecar with the model and walks the routes.
  */
 import { FORM_SCHEMA, GUIDED_SCHEMA, type KeyNode } from './schema';
@@ -63,7 +63,7 @@ export function sidecarJsonSchema(): Json {
     description:
       'The wizard sidecar file: the wording, the look and the export of the wizard that is built from <name>.dmn. ' +
       'Form mode unless "mode" is guided, or "model.intakeDecision" is there and "mode" is not. ' +
-      'This schema helps an editor. The check of the workbench (validate_wizard, the Wizard view, dmn-wizard check) is the full check.',
+      'This schema helps an editor. The check of the workbench (validate_wizard, the Wizard view, dmn check) is the full check.',
     type: 'object',
     if: {
       anyOf: [

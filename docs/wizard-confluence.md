@@ -21,7 +21,7 @@ Just Add+ is the way to run a wizard in a page.
 ## 1. Build the wizard for Confluence
 
 ```
-npx dmn-wizard build model.dmn --target confluence --out model.confluence.html
+npx @trohde/dmn build model.dmn --target confluence --out model.confluence.html
 ```
 
 In the workbench, ask the assistant to build the wizard with `"target": "confluence"`. The function

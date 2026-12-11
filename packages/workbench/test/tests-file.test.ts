@@ -226,7 +226,7 @@ describe('a tests file in the wrong form', () => {
 });
 
 describe('the test clock', () => {
-  it('runs every case with the time of "now:" at the top of the file, as dmn-wizard test does', async () => {
+  it('runs every case with the time of "now:" at the top of the file, as dmn test does', async () => {
     const engine = await import('../src/engine');
     const { evaluateAll } = await import('../src/store');
     const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="c" name="Clock" namespace="urn:clock">

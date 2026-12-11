@@ -422,9 +422,9 @@ const hitPolicies = [
               <li>The tab Look sets the layout, the navigation and the language without YAML. A form can show its steps as tabs, as columns or as a page of tiles. A guided wizard can show its route as a board or a band above the question</li>
               <li>Open the HTML file in a browser. It needs no server, so you can send it by e-mail</li>
               <li>A host page can also embed the wizard and get the answers. To save the answers is the work of that host page. <a href={`${repo}/blob/main/docs/wizard-embedding.md`}>What the host page must allow</a></li>
-              <li>For a host that forbids inline scripts, such as SharePoint, a build puts the scripts in two files of their own. The command <code>dmn-wizard</code> builds a wizard without the workbench</li>
+              <li>For a host that forbids inline scripts, such as SharePoint, a build puts the scripts in two files of their own. The command <code>dmn</code> builds a wizard without the workbench</li>
               <li>A build for Confluence Cloud runs in the HTML macro of Just Add+. “Copy for Confluence” copies the record as a table for the page properties. <a href={`${repo}/blob/main/docs/wizard-confluence.md`}>Put a wizard in a Confluence page</a></li>
-              <li>For an agent, <code>dmn-wizard build --target apm</code> makes an APM package: a skill whose script makes the decisions of the model. The agent gets the same result for the same inputs, with the rule that gave it. <a href={`${repo}/blob/main/docs/apm-package.md`}>A model as an APM package</a></li>
+              <li>For an agent, <code>dmn build --target apm</code> makes an APM package: a skill whose script makes the decisions of the model. The agent gets the same result for the same inputs, with the rule that gave it. <a href={`${repo}/blob/main/docs/apm-package.md`}>A model as an APM package</a></li>
               <li>The built-in words are in English, Danish, Swedish, Norwegian or German</li>
               <li>The user copies a decision record at the end. The sidecar can add the buttons Download and Print</li>
             </ul>

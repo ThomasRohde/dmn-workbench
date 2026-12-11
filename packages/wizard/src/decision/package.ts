@@ -4,7 +4,7 @@
  * uses the skill gets the same result for the same inputs, with the rule that gave it.
  *
  *   <out>/apm.yml                                   the package: name, version, description (kept when it exists)
- *   <out>/README.md                                 for people (kept when it exists and is not written by dmn-wizard)
+ *   <out>/README.md                                 for people (kept when it exists and is not written by @trohde/dmn)
  *   <out>/.apm/instructions/<skill>.instructions.md tells the agent to use the skill for these decisions
  *   <out>/.apm/skills/<skill>/SKILL.md              how to use the script
  *   <out>/.apm/skills/<skill>/scripts/decide.mjs    the script: engine, decider, command line (no npm packages)
@@ -56,7 +56,7 @@ export interface DecisionPackageInput {
   now?: string;
   /** The decisions that the skill offers, by name. Default: the decision services, else the top decisions. */
   decisions?: string[];
-  /** The script. Default: from the build of dmn-wizard. A test can give it. */
+  /** The script. Default: from the build of @trohde/dmn. A test can give it. */
   decideJs?: string;
 }
 
@@ -82,7 +82,9 @@ export interface DecisionPackageResult {
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
-const MARK = '<!-- Written by dmn-wizard. It is written again at each build, unless you remove this line. -->';
+const MARK = '<!-- Written by @trohde/dmn. It is written again at each build, unless you remove this line. -->';
+/** The first line of a README.md that a build before 1.18 wrote: such a file is written again too. */
+const OLD_MARK = '<!-- Written by dmn-wizard. It is written again at each build, unless you remove this line. -->';
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // SemVer 2.0: no leading zero in a number
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -114,7 +116,7 @@ export async function loadDecisionScript(): Promise<string> {
   if (existsSync(prebuilt)) {
     const assets = JSON.parse(readFileSync(prebuilt, 'utf8')) as { decideJs?: unknown };
     if (typeof assets.decideJs === 'string') return assets.decideJs;
-    throw new Error(`${here} has no decision script (decide.mjs). Build dmn-wizard again ("npm run build -w @dmn-workbench/wizard").`);
+    throw new Error(`${here} has no decision script (decide.mjs). Build the compiler again ("npm run build -w @dmn-workbench/wizard").`);
   }
   const bundleRuntime = await runtimeBundler(resolve(here, '../../scripts/build.mjs'), 'The decision script is not built.');
   return bundleRuntime('decideJs');
@@ -425,7 +427,7 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
     ...(testsJson ? { tests: { file: 'tests.json', sha256: textHash(testsJson), count: cases.length, ...(now ? { now } : {}) } } : {}),
   };
   put('assets/manifest.json', JSON.stringify(manifest, null, 2) + '\n');
-  const header = `#!/usr/bin/env node\n// The decision script of the skill "${skill}" (package ${name} ${version}), written by dmn-wizard ${WIZARD_VERSION}.\n// It holds the DMN engine of DMN Workbench (MIT licence, https://github.com/ThomasRohde/dmn-workbench). Do not change it: build the package again.\n`;
+  const header = `#!/usr/bin/env node\n// The decision script of the skill "${skill}" (package ${name} ${version}), written by @trohde/dmn ${WIZARD_VERSION}.\n// It holds the DMN engine of DMN Workbench (MIT licence, https://github.com/ThomasRohde/dmn-workbench). Do not change it: build the package again.\n`;
   put('scripts/decide.mjs', header + visibleScript(decideJs.replace(/^#!.*\n/, '')));
   const description = skillDescription(decider);
   put('SKILL.md', skillText(decider, skill, description, manifest, usesClock));
@@ -450,7 +452,7 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
   const rel = (path: string) => relative(outDir, path).split('\\').join('/') || basename(path);
   const arg = (text: string) => (/^[\w./@:-]+$/.test(text) ? text : `"${text}"`);
   const rebuild = [
-    'npx dmn-wizard build',
+    'npx @trohde/dmn build',
     arg(rel(dmnPath)),
     '--target apm --out .',
     ...(input.name !== undefined && input.name !== packageNameFor(dmnPath) ? [`--name ${name}`] : []),
@@ -458,8 +460,8 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
     ...(input.tests === false ? ['--no-tests'] : input.tests !== undefined ? [`--tests ${arg(rel(resolve(input.tests)))}`] : []),
     ...(input.now ? [`--now ${input.now}`] : []),
   ].join(' ');
-  if (!existsSync(readme) || readFileSync(readme, 'utf8').startsWith(MARK)) others.push({ path: readme, text: readmeText(decider, name, version, skill, rel(dmnPath), rebuild, !!testsJson) });
-  else problems.push({ severity: 'warning', path: 'README.md', message: 'README.md was kept: it was not written by dmn-wizard.' });
+  if (!existsSync(readme) || [MARK, OLD_MARK].some((mark) => readFileSync(readme, 'utf8').startsWith(mark))) others.push({ path: readme, text: readmeText(decider, name, version, skill, rel(dmnPath), rebuild, !!testsJson) });
+  else problems.push({ severity: 'warning', path: 'README.md', message: 'README.md was kept: it was not written by @trohde/dmn (or dmn-wizard).' });
 
   // A skill of the same model and the same decisions under another name: the package was built before with another
   // --name. It would stay as a second skill that makes the same decisions. A skill of another model, or of other

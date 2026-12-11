@@ -493,6 +493,10 @@ describe('the APM package', () => {
     expect(JSON.parse(readFileSync(join(dir, '.apm/skills/loan-pre-approval/assets/manifest.json'), 'utf8')).package.version).toBe('2.3.0');
     await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, decideJs, version: '2.4.0' });
     expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toMatch(/version: 2\.4\.0[\s\S]*author: Team/);
+    // a README.md that a build before 1.18 wrote (the package was dmn-wizard) is written again
+    writeFileSync(join(dir, 'README.md'), '<!-- Written by dmn-wizard. It is written again at each build, unless you remove this line. -->\n# Old\n');
+    expect((await build()).problems).toEqual([]);
+    expect(readFileSync(join(dir, 'README.md'), 'utf8')).toMatch(/^<!-- Written by @trohde\/dmn\. [^\n]*-->\n# loan-pre-approval\n/);
   }, 60_000);
 
   it('refuses failing test cases, a wrong name and a wrong version', async () => {
@@ -669,7 +673,7 @@ describe('the command', () => {
     expect(clocked.ok).toBe(true);
     expect(readFileSync(join(dir, 'clocked/.apm/skills/clock/SKILL.md'), 'utf8')).toMatch(/This model reads the clock: without `--now` it uses the time of the call/);
     const readme = readFileSync(join(fleet, 'README.md'), 'utf8');
-    expect(readme).toMatch(/in this folder, run `npx dmn-wizard build [^`]*fleet-insurance\.dmn --target apm --out \. --no-tests`/);
+    expect(readme).toMatch(/in this folder, run `npx @trohde\/dmn build [^`]*fleet-insurance\.dmn --target apm --out \. --no-tests`/);
     expect(readme).toMatch(/decide\.mjs decide inputs\.json --decision "Quote summary"/);
     // a package with one decision: "the decision"
     const loan = join(dir, 'loan');
@@ -767,7 +771,7 @@ describe('the command', () => {
     const junit = await run('test', psd2Path, '--reporter', 'junit', '--out', join(dir, 'report.xml'));
     expect(junit.code).toBe(0);
     const xml = readFileSync(join(dir, 'report.xml'), 'utf8');
-    expect(xml).toMatch(/^<\?xml version="1\.0" encoding="UTF-8"\?>\n<testsuites name="dmn-wizard test" tests="139" failures="0"/);
+    expect(xml).toMatch(/^<\?xml version="1\.0" encoding="UTF-8"\?>\n<testsuites name="dmn test" tests="139" failures="0"/);
     expect(xml.match(/<testcase /g)).toHaveLength(139);
     const json = await run('test', loanPath, '--json');
     expect(JSON.parse(json.out)).toMatchObject({ ok: false, total: 8, passed: 7, failed: 1 });
@@ -781,7 +785,7 @@ describe('the command', () => {
     expect(broken.code).toBe(1);
     expect(broken.err).toMatch(/not valid YAML[\s\S]*The tests did not run\. Wrote the error to /);
     const error = readFileSync(join(dir, 'report.xml'), 'utf8');
-    expect(error).toMatch(/<testsuites name="dmn-wizard test" tests="1" failures="0" errors="1"/);
+    expect(error).toMatch(/<testsuites name="dmn test" tests="1" failures="0" errors="1"/);
     expect(error).toMatch(/<error message="The test file is not valid YAML/);
     expect(JSON.parse((await run('test', join(dir, 'm.dmn'), '--json')).out)).toMatchObject({ ok: false, problems: [{ path: 'tests' }] });
     await run('test', join(dir, 'm.dmn'), '--reporter', 'json', '--out', join(dir, 'report.json'));

@@ -1,5 +1,5 @@
 /**
- * The npm package "dmn-wizard" as a user gets it: the files that `npm pack` takes, the public interface of
+ * The npm package "@trohde/dmn" as a user gets it: the files that `npm pack` takes, the public interface of
  * index.d.ts, and the command. Build first (npm run build): the test uses the built files.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -15,10 +15,10 @@ const root = resolve(here, '..');
 const examples = resolve(root, '../wizard/examples');
 const pack = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
 const api = (await import(pathToFileURL(resolve(root, pack.exports['.'].default)).href)) as typeof Api;
-const cli = (...args: string[]) => spawnSync(process.execPath, [resolve(root, pack.bin['dmn-wizard']), ...args], { encoding: 'utf8' });
+const cli = (...args: string[]) => spawnSync(process.execPath, [resolve(root, pack.bin.dmn), ...args], { encoding: 'utf8' });
 const dataOf = (html: string) => JSON.parse(/id="wizard-data">([\s\S]*?)<\/script>/.exec(html)![1]);
 
-describe('the npm package dmn-wizard', () => {
+describe('the npm package @trohde/dmn', () => {
   it('packs the compiler, the command, the scripts, the types, the readme and the licence, and nothing else', () => {
     const [packed] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' }));
     expect(packed.files.map((f: { path: string }) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/assets.json', 'dist/cli.mjs', 'dist/compile.mjs', 'dist/decide.mjs', 'index.d.ts', 'package.json']);
@@ -71,19 +71,22 @@ describe('the npm package dmn-wizard', () => {
     const check = spawnSync(process.execPath, [decide, 'check'], { encoding: 'utf8' });
     expect([check.status, JSON.parse(check.stdout).passed]).toEqual([0, 3]);
     const version = spawnSync(process.execPath, [decide, '--version'], { encoding: 'utf8' });
-    expect(version.stdout).toMatch(new RegExp(`built with dmn-wizard ${pack.version.replace(/\./g, '\\.')}, engine `));
+    expect(version.stdout).toMatch(new RegExp(`built with @trohde/dmn ${pack.version.replace(/\./g, '\\.')}, engine `));
     const result: Api.DecisionPackageResult = await api.buildDecisionPackage({ dmnPath: join(examples, 'loan-pre-approval.dmn'), outDir: join(dir, 'loan'), tests: false });
     expect(result).toMatchObject({ ok: true, name: 'loan-pre-approval', decisions: ['Pre-approval'] });
     const tested: Api.ModelTestResult = api.testModel({ dmnPath: join(examples, 'loan-pre-approval.dmn') });
     expect(tested.outcome).toMatchObject({ total: 8, passed: 7, failed: 1 });
-    expect(api.junitReport(tested, 'loan.dmn')).toMatch(/<testsuites name="dmn-wizard test" tests="8" failures="1"/);
+    expect(api.junitReport(tested, 'loan.dmn')).toMatch(/<testsuites name="dmn test" tests="8" failures="1"/);
     const report = cli('test', join(examples, 'fleet-insurance.dmn'), '--reporter', 'junit');
     expect([report.status, report.stdout]).toEqual([0, expect.stringMatching(/^<\?xml/)]);
   });
 
   it('the command checks, says its version, and ends with 1 for an error in the files and 2 for a wrong command line', () => {
-    expect(cli('--version').stdout.trim()).toBe(`dmn-wizard ${pack.version} (compiler API 1)`);
-    expect(cli('--help').stdout).toMatch(/dmn-wizard build <model\.dmn \| sidecar\.yaml>/);
+    expect(pack.name).toBe('@trohde/dmn');
+    // the old name of the command stays in 1.x: the same file
+    expect(pack.bin).toEqual({ dmn: 'dist/cli.mjs', 'dmn-wizard': 'dist/cli.mjs' });
+    expect(cli('--version').stdout.trim()).toBe(`dmn ${pack.version} (compiler API 1)`);
+    expect(cli('--help').stdout).toMatch(/dmn build <model\.dmn \| sidecar\.yaml>/);
     const ok = cli('check', join(examples, 'example-report-delivery.wizard.yaml'));
     expect([ok.status, ok.stdout.trim()]).toEqual([0, 'OK: example-report-delivery.wizard.yaml is a valid guided wizard.']);
     const bad = cli('check', join(examples, 'loan-pre-approval.dmn'), '--overrides', '{"export":{"explicitActions":["submit"]}}');

@@ -25,7 +25,7 @@ export function testClock(value: unknown, where: string): { now?: string; error?
 
 /**
  * Reads a tests.yaml file into cases. A file that is not in the right form gives a problem. `now` at the top is
- * the time for `now()` and `today()` in all cases (the same in the workbench, `dmn-wizard test` and the package).
+ * the time for `now()` and `today()` in all cases (the same in the workbench, `dmn test` and the package).
  */
 export function readTestCases(text: string): { cases: TestCaseLike[]; now?: string; error?: string } {
   let raw: unknown;

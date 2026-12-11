@@ -12,8 +12,8 @@ These documents describe the code as it is. They are written from the source.
 | [architecture.md](architecture.md) | The three packages and the extension, how they fit, and how data moves between them. |
 | [engine-api.md](engine-api.md) | The public functions and types of the decision engine, with examples. |
 | [wizard-sidecar.md](wizard-sidecar.md) | The format of the wizard sidecar file, `<model>.wizard.yaml`, and the Submit message of a built wizard. The JSON Schemas of the sidecar (for completion in an editor) and of the Submit message are in [schemas/](schemas/). |
-| [wizard-compiler.md](wizard-compiler.md) | The wizard compiler without the workbench: the command `dmn-wizard`, the function `compileWizard`, and the npm package. A public interface with a version. |
-| [apm-package.md](apm-package.md) | A DMN model as an APM package (Agent Package Manager): a skill whose script makes the decisions of the model for an agent, the record of a decision, the install with APM, and `dmn-wizard test` for a pipeline. |
+| [wizard-compiler.md](wizard-compiler.md) | The wizard compiler without the workbench: the command `dmn`, the function `compileWizard`, and the npm package. A public interface with a version. |
+| [apm-package.md](apm-package.md) | A DMN model as an APM package (Agent Package Manager): a skill whose script makes the decisions of the model for an agent, the record of a decision, the install with APM, and `dmn test` for a pipeline. |
 | [wizard-embedding.md](wizard-embedding.md) | How to put a built wizard into a page of another system (SharePoint, Teams): the sandbox flags, what is off in a sandboxed frame, Submit, a build without inline scripts, builds that give the same bytes, and sidecar values at build time. |
 | [tests-file.md](tests-file.md) | The format of the tests file, `<model>.tests.yaml`, and how results are compared. |
 | [copilot-actions.md](copilot-actions.md) | What Copilot can do in the workbench: agent actions, change operations, proposals and ready-made requests. |

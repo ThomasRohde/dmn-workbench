@@ -1,6 +1,6 @@
-// Makes the files of the npm package "dmn-wizard" from the build of packages/wizard:
+// Makes the files of the npm package "@trohde/dmn" (before 1.18: "dmn-wizard") from the build of packages/wizard:
 //   dist/compile.mjs   the compiler (compileWizard)
-//   dist/cli.mjs       the command dmn-wizard
+//   dist/cli.mjs       the command dmn (also under its old name dmn-wizard)
 //   dist/assets.json   the engine script and the wizard script that go into every built wizard
 //   dist/decide.mjs    the decision script that goes into the skill of an APM package
 //   LICENSE            a copy of the licence of the repository
@@ -18,4 +18,4 @@ mkdirSync(resolve(here, 'dist'), { recursive: true });
 for (const name of names) copyFileSync(resolve(wizard, 'dist', name), resolve(here, 'dist', name));
 chmodSync(resolve(here, 'dist/cli.mjs'), 0o755);
 copyFileSync(resolve(here, '../../LICENSE'), resolve(here, 'LICENSE'));
-console.log(`Built the npm package dmn-wizard: ${names.map((name) => `dist/${name}`).join(', ')}`);
+console.log(`Built the npm package @trohde/dmn: ${names.map((name) => `dist/${name}`).join(', ')}`);

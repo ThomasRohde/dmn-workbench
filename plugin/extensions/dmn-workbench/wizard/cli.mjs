@@ -60,7 +60,7 @@ function whereAllowed(option) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.17.5";
+var WIZARD_VERSION = "1.18.0";
 
 // ../wizard/src/cli.ts
 function wrap(text, width) {
@@ -73,12 +73,14 @@ function wrap(text, width) {
 }
 var TARGET_HELP = TARGETS.flatMap((t) => wrap(t.help, 92)).map((line, i) => `${i === 0 ? "  --target <where>       " : " ".repeat(25)}${line}`).join("\n");
 var USAGE = `Usage:
-  dmn-wizard build <model.dmn | sidecar.yaml> [options]   build the wizard: one HTML file
-  dmn-wizard check <model.dmn | sidecar.yaml> [options]   only check the model and the sidecar; write nothing
-  dmn-wizard build <model.dmn> --target apm [options]     build an APM package: a skill whose script makes the decisions
-  dmn-wizard test <model.dmn> [options]                   run the test cases of the model (<name>.tests.yaml)
-  dmn-wizard --version
-  dmn-wizard --help
+  dmn build <model.dmn | sidecar.yaml> [options]   build the wizard: one HTML file
+  dmn check <model.dmn | sidecar.yaml> [options]   only check the model and the sidecar; write nothing
+  dmn build <model.dmn> --target apm [options]     build an APM package: a skill whose script makes the decisions
+  dmn test <model.dmn> [options]                   run the test cases of the model (<name>.tests.yaml)
+  dmn --version
+  dmn --help
+
+The command is in the npm package @trohde/dmn. Its old name dmn-wizard is the same command.
 
 The input:
   <model.dmn>      The DMN file. Its sidecar is <name>.wizard.yaml (or .yml) next to it, when that file exists.
@@ -142,7 +144,7 @@ async function runCli(argv, io = { out: (t) => console.log(t), err: (t) => conso
   } catch (e) {
     const message = `${e?.message ?? String(e)}`.split("\n")[0];
     if (argv.includes("--json")) io.out(JSON.stringify({ ok: false, apiVersion: COMPILER_API_VERSION, version: WIZARD_VERSION, problems: [{ severity: "error", path: "", message }] }, null, 2));
-    else io.err(`dmn-wizard stopped: ${message}`);
+    else io.err(`dmn stopped: ${message}`);
     return 1;
   }
 }
@@ -158,7 +160,7 @@ ${USAGE}`);
     return 0;
   }
   if (argv[0] === "--version" || argv[0] === "-v" || argv[0] === "version") {
-    io.out(`dmn-wizard ${WIZARD_VERSION} (compiler API ${COMPILER_API_VERSION})`);
+    io.out(`dmn ${WIZARD_VERSION} (compiler API ${COMPILER_API_VERSION})`);
     return 0;
   }
   const command = argv[0];

@@ -6,6 +6,29 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-11
+
+### Changed
+
+- **The npm package is now `@trohde/dmn`, with the command `dmn`** (issue 217). `npx @trohde/dmn build model.dmn`,
+  `npm install --global @trohde/dmn` and `import { compileWizard } from '@trohde/dmn'`. The commands, the options,
+  the exit codes and the functions are the same. `dmn-wizard` stays a second name of the command. In 1.x each
+  version also goes to npm as the package `dmn-wizard`, with the same files, and each release also has
+  `dmn-wizard-<version>.tgz`. The move: "Move from dmn-wizard" in the README of the package.
+- The help, `--version` (`dmn 1.18.0 (compiler API 1)`), the message "dmn stopped: …" and the name of the JUnit
+  report (`dmn test`) use the new name. A new APM package names `npx @trohde/dmn build` as the command that builds
+  it again. A `README.md` of a package that `dmn-wizard` wrote is still written again by a new build.
+- The release packs `trohde-dmn-<version>.tgz` and `dmn-wizard-<version>.tgz`. A package that is not on npm yet is
+  skipped with a warning, and the release goes on.
+
+### Internal
+
+- One list of the build targets (`packages/wizard/src/targets.ts`): the command line, its help, the hosts and the
+  action `build_wizard` take the target names and the options from it. A shared build core
+  (`src/decision/build-core.ts`) for the targets built from the decisions of a model. The decision script of an
+  APM package is a file of its own in the build (`decide.mjs`), so `assets.json` is smaller. `build-wizard.mjs`
+  runs the same command line. Every built file is the same as in 1.17.5.
+
 ## [1.17.5] - 2026-12-11
 
 ### Fixed

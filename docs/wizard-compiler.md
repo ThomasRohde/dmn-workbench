@@ -17,22 +17,28 @@ This document is the reference of its public interface. The interface has a vers
 
 | Way | How | Good for |
 |---|---|---|
-| The npm package `dmn-wizard` | `npm install dmn-wizard`, or `npx dmn-wizard …` | A build script or a pipeline. |
-| The file of a release | Each release on GitHub has `dmn-wizard-<version>.tgz`. `npm install <address of the file>` installs it. | A network that cannot reach npm, or a fixed version without the npm registry. |
+| The npm package `@trohde/dmn` | `npm install @trohde/dmn`, or `npx @trohde/dmn …` | A build script or a pipeline. |
+| The file of a release | Each release on GitHub has `trohde-dmn-<version>.tgz` (before 1.18: `dmn-wizard-<version>.tgz`). `npm install <address of the file>` installs it. | A network that cannot reach npm, or a fixed version without the npm registry. |
 | The folder of the Copilot extension | `extensions/dmn-workbench/wizard/` has `cli.mjs` (the command) and `compile.mjs` (the function). | A computer that has the plugin already. The path of an installed plugin can change with the Copilot app. |
 
 All three are the same code. The package has no dependencies and needs Node.js 20 or newer.
 
-## The command `dmn-wizard`
+Until version 1.17 the npm package was `dmn-wizard` (since 1.18 it is `@trohde/dmn`). In 1.x each version also
+goes to npm as `dmn-wizard`, and each release also has `dmn-wizard-<version>.tgz`, with the same files. The move:
+[the package README](../packages/wizard-cli/README.md#move-from-dmn-wizard).
+
+## The command `dmn`
 
 ```
-dmn-wizard build <model.dmn | sidecar.yaml> [options]   build the wizard
-dmn-wizard check <model.dmn | sidecar.yaml> [options]   only check; write nothing
-dmn-wizard build <model.dmn> --target apm [options]     build an APM package with a decision skill (since 1.17)
-dmn-wizard test <model.dmn> [options]                   run the test cases of the model (since 1.17)
-dmn-wizard --version
-dmn-wizard --help
+dmn build <model.dmn | sidecar.yaml> [options]   build the wizard
+dmn check <model.dmn | sidecar.yaml> [options]   only check; write nothing
+dmn build <model.dmn> --target apm [options]     build an APM package with a decision skill (since 1.17)
+dmn test <model.dmn> [options]                   run the test cases of the model (since 1.17)
+dmn --version
+dmn --help
 ```
+
+`dmn-wizard` is the old name of the command. In 1.x it is the same command, with the same options and exit codes.
 
 From the folder of the extension, the same command is `node <folder>/wizard/cli.mjs build …`.
 
@@ -63,7 +69,7 @@ The exit code:
 | Code | Meaning |
 |---|---|
 | `0` | It worked. Warnings do not change the code. |
-| `1` | The model or the sidecar has an error, or (for `--target apm` and `test`) a test case fails. Nothing was written. Also a program fault: one line "dmn-wizard stopped: …" (since 1.17.5; with `--json`, a JSON value with `ok: false`). |
+| `1` | The model or the sidecar has an error, or (for `--target apm` and `test`) a test case fails. Nothing was written. Also a program fault: one line "dmn stopped: …" (since 1.17.5, before 1.18 "dmn-wizard stopped: …"; with `--json`, a JSON value with `ok: false`). |
 | `2` | The command line is wrong, or a file does not exist. Since 1.17.5 also: an option that takes no value given one (`--no-tests=yes`), `--out` that is a folder where a file is needed (or a file where `--target apm` needs a folder), a wrong `--name`, `--package-version` or `--now`, a `--decision` that the model does not have, and for `test` a missing test file or `--json` together with `--reporter`. |
 
 Without `--json`, the problems go to the error output, one on each line:
@@ -92,7 +98,7 @@ The options of `--target apm` and of `test`, and their output, are in [apm-packa
 ## The function `compileWizard`
 
 ```js
-import { compileWizard, formatProblems, COMPILER_API_VERSION, WIZARD_VERSION } from 'dmn-wizard';
+import { compileWizard, formatProblems, COMPILER_API_VERSION, WIZARD_VERSION } from '@trohde/dmn';
 // from the folder of the extension: import { compileWizard } from '<folder>/wizard/compile.mjs';
 
 const result = await compileWizard({ dmnPath: 'loan.dmn', sidecarPath: 'loan.wizard.yaml', outPath: 'dist/loan.wizard.html' });
@@ -141,7 +147,7 @@ Give at least a sidecar or a DMN file.
 | `COMPILER_API_VERSION` | `1`. It goes up only when a part of this interface changes its meaning or goes away. |
 | `WIZARD_VERSION` | The version of DMN Workbench that the compiler belongs to, for example `1.6.0`. |
 | `buildDecisionPackage(input)` | Since 1.17. Writes an APM package with a decision skill: the function of `--target apm`. See [apm-package.md](apm-package.md). |
-| `testModel({ dmnPath, testsPath?, now? })` | Since 1.17. Runs the test cases of a model: the function of `dmn-wizard test`. |
+| `testModel({ dmnPath, testsPath?, now? })` | Since 1.17. Runs the test cases of a model: the function of `dmn test`. |
 | `junitReport(result, fileName)`, `textReport(result)` | Since 1.17. The result of `testModel` as JUnit XML or as text. |
 | `errorReport(reporter, problems, fileName)` | Since 1.17.1. The report when the tests did not run: JUnit XML with one error, JSON or text. |
 
@@ -151,7 +157,7 @@ them, and they can change in any version.
 ## An example: a package for SharePoint
 
 ```js
-import { compileWizard, formatProblems } from 'dmn-wizard';
+import { compileWizard, formatProblems } from '@trohde/dmn';
 import { readFileSync, existsSync } from 'node:fs';
 
 const site = 'https://example.sharepoint.com';
