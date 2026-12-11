@@ -331,9 +331,14 @@ def _zone_text(offset, zone):
 
 
 def _js_str(f):
-    """String() of JavaScript for a binary number."""
+    """String() of JavaScript for a binary number: the shortest digits that give the number, so 1.2345678901234567e19
+    is 12345678901234567000 (not 12345678901234567168)."""
+    if f != f:
+        return 'NaN'
+    if f in (float('inf'), float('-inf')):
+        return 'Infinity' if f > 0 else '-Infinity'
     if f == int(f) and abs(f) < 1e21:
-        return str(int(f))
+        return '0' if f == 0 else format(Decimal(repr(f)).to_integral_value(), 'f')
     return _re.sub(r'e([+-])0*(?=[0-9])', lambda m: 'e' + m.group(1), repr(f))
 
 
@@ -1131,16 +1136,19 @@ def _num_op(op, a, b):
 
 def num_power(a, b):
     if is_int(b) and abs(b) <= 100000:
+        # Repeated squaring with a rounding after each multiplication, step by step as the engine does, so that
+        # the last digit is the same (1.01 ** 100).
         n = int(abs(b))
-        try:
-            result = _CTX.power(a, n) if n else _D1
-            if b < 0:
-                if result.is_zero():
-                    return None
-                result = _CTX.divide(_D1, result)
-        except (_decimal.InvalidOperation, _decimal.Overflow, _decimal.DivisionByZero, _decimal.Underflow):
+        result, base = _D1, a
+        while n > 0 and result is not None and base is not None:
+            if n % 2 == 1:
+                result = _num_op('*', result, base)
+            n //= 2
+            if n > 0:
+                base = _num_op('*', base, base)
+        if result is None or base is None:
             return None
-        return _bounded(result)
+        return _num_op('/', _D1, result) if b < 0 else result
     # A power that is not a whole number is calculated in binary, as in the engine. An exact number that a binary
     # number cannot hold (it would become 0 or Infinity) has no honest result this way.
     x, y = float(a), float(b)
@@ -1563,8 +1571,11 @@ def _typed(name, kinds, fn, mini=None):
             elif want == 'list' and t != 'list':
                 a[i] = [v]
                 t = 'list'
-            if want == 'integer' and t == 'number' and not is_int(a[i]):
-                a[i] = Decimal(int(a[i]))
+            # A position or a count with decimals loses the decimals. As in the engine, only a number of JavaScript
+            # counts as whole: any other number is first made binary (1e6000 becomes Infinity, which is not whole).
+            if want == 'integer' and t == 'number' and not (_js_number(a[i]) and is_int(a[i])):
+                f = float(a[i])
+                a[i] = Decimal(int(_math.trunc(f))) if _math.isfinite(f) else Decimal('NaN')
             x = a[i]
             if want == 'integer':
                 ok = is_int(x)
@@ -2071,7 +2082,8 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
                     st['i'] = end + 1
                     continue
                 else:
-                    open_groups.append(0)
+                    # a look-behind keeps where it starts in the Python pattern; other groups that do not capture: 0
+                    open_groups.append(('lb', len(out), nxt[1]) if nxt in ('<=', '<!') else 0)
             else:
                 st['groups'] += 1
                 open_groups.append(st['groups'])
@@ -2079,7 +2091,20 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
             st['i'] += 1
         elif c == ')':
             g = open_groups.pop() if open_groups else 0
-            if g == '=':
+            if isinstance(g, tuple):
+                # JavaScript never repeats a look-behind
+                st['assert'] = True
+                # JavaScript takes a look-behind whose choices have other lengths, (?<=ab|c); Python needs one length.
+                # One look-behind per choice is the same test.
+                choices = _top_choices(out[g[1] + 4:])
+                if len(choices) > 1:
+                    if g[2] == '=':
+                        out = out[:g[1]] + '(?:%s)' % '|'.join('(?<=%s)' % x for x in choices)
+                    else:
+                        out = out[:g[1]] + ''.join('(?<!%s)' % x for x in choices)
+                    st['i'] += 1
+                    continue
+            elif g == '=':
                 # JavaScript repeats a lookahead only without the flag u
                 if unicode and quantifier_at(st['i'] + 1):
                     not_unicode()
@@ -2096,6 +2121,30 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
     if st['nonu']:
         return _from_xpath(pattern, free, dotall, multiline, ci, False)
     return out
+
+
+def _top_choices(p):
+    """The choices (a|b) of a Python pattern that are not inside a group or a class."""
+    parts, depth, in_class, start, i = [], 0, False, 0, 0
+    while i < len(p):
+        c = p[i]
+        if c == '\\':
+            i += 2
+            continue
+        if in_class:
+            in_class = c != ']'
+        elif c == '[':
+            in_class = True
+        elif c == '(':
+            depth += 1
+        elif c == ')':
+            depth -= 1
+        elif c == '|' and depth == 0:
+            parts.append(p[start:i])
+            start = i + 1
+        i += 1
+    parts.append(p[start:])
+    return parts
 
 
 _REGEXPS = {}
@@ -2136,8 +2185,11 @@ def _compile_regexp(pattern, flags):
     try:
         if p is not None:
             return _re.compile(p)
-    except Exception:
-        pass
+    except Exception as e:
+        # JavaScript takes a look-behind of any length (?<=a+) and a back reference inside it; Python does not.
+        if 'look-behind' in str(e) or 'lookbehind' in str(e):
+            return ('the pattern "%s" has a look-behind that the Python target cannot run: its length can vary (such as '
+                    '(?<=a+)) or it has a back reference inside.' % pattern)
     return 'the pattern "%s" is not a valid regular expression.' % pattern
 
 
@@ -2649,7 +2701,7 @@ def _sublist(a, rt):
     items = a[0]
     start = int(a[1])
     if start == 0 or abs(start) > len(items):
-        return _bad(rt, 'sublist', 'the start position %d is outside the list (%d items).' % (start, len(items)))
+        return _bad(rt, 'sublist', 'the start position %s is outside the list (%d items).' % (_js_str(float(start)), len(items)))
     frm = start - 1 if start > 0 else len(items) + start
     ln = a[2] if len(a) > 2 else None
     return items[frm:] if ln is None else items[frm:frm + int(ln)]
@@ -2679,7 +2731,7 @@ def _b_concatenate(a, rt, names=None):
 def _insert_before(a, rt):
     items, pos = a[0], int(a[1])
     if pos == 0 or abs(pos) > len(items):
-        return _bad(rt, 'insert before', 'the position %d is outside the list (%d items).' % (pos, len(items)))
+        return _bad(rt, 'insert before', 'the position %s is outside the list (%d items).' % (_js_str(float(pos)), len(items)))
     i = pos - 1 if pos > 0 else len(items) + pos
     return items[:i] + [a[2] if len(a) > 2 else None] + items[i:]
 
@@ -2687,7 +2739,7 @@ def _insert_before(a, rt):
 def _remove(a, rt):
     items, pos = a[0], int(a[1])
     if pos == 0 or abs(pos) > len(items):
-        return _bad(rt, 'remove', 'the position %d is outside the list (%d items).' % (pos, len(items)))
+        return _bad(rt, 'remove', 'the position %s is outside the list (%d items).' % (_js_str(float(pos)), len(items)))
     i = pos - 1 if pos > 0 else len(items) + pos
     return items[:i] + items[i + 1:]
 

@@ -17,7 +17,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ENGINE_VERSION } from '@dmn-workbench/engine';
+import { ENGINE_VERSION, evaluateFeel } from '@dmn-workbench/engine';
 import { readModelText } from '../model-files';
 import type { Problem } from '../types';
 import { WIZARD_VERSION } from '../version';
@@ -239,6 +239,72 @@ export function checkPythonModule(moduleText: string, decider: Decider, cases: T
   }
 }
 
+/** Where matches, replace and split take the pattern and the flags: the name and the position of each. */
+const PATTERN_ARGS: Record<string, [string, number, string | null, number]> = { matches: ['pattern', 1, 'flags', 2], replace: ['pattern', 1, 'flags', 3], split: ['delimiter', 1, null, -1] };
+
+/** The patterns of matches, replace and split that the model data writes as text, with flags as text or none. */
+export function literalPatterns(data: unknown): { pattern: string; flags: string | null }[] {
+  const found = new Map<string, { pattern: string; flags: string | null }>();
+  const text = (x: unknown) => (Array.isArray(x) && x[0] === 's' && typeof x[1] === 'string' ? (x[1] as string) : undefined);
+  const walk = (n: unknown): void => {
+    if (!n || typeof n !== 'object') return;
+    if (!Array.isArray(n)) {
+      for (const v of Object.values(n)) walk(v);
+      return;
+    }
+    const fn = n[0] === '()' && Array.isArray(n[1]) && n[1][0] === 'v' && Array.isArray(n[2]) ? PATTERN_ARGS[String(n[1][1])] : undefined;
+    if (fn) {
+      const args = n[2] as unknown[];
+      const names = Array.isArray(n[3]) ? (n[3] as unknown[]) : null;
+      const arg = (name: string | null, at: number) => (name === null ? undefined : names ? args[names.indexOf(name)] : args[at]);
+      const pattern = text(arg(fn[0], fn[1]));
+      const f = arg(fn[2], fn[3]);
+      const flags = f === undefined || (Array.isArray(f) && f[0] === '0') ? null : text(f);
+      if (pattern !== undefined && flags !== undefined) found.set(JSON.stringify([pattern, flags]), { pattern, flags });
+    }
+    for (const v of n) walk(v);
+  };
+  walk(data);
+  return [...found.values()];
+}
+
+/**
+ * Compiles in Python each pattern that the model writes as text and that the engine takes. JavaScript takes a
+ * look-behind of any length, (?<=a+), and Python does not: such a pattern stops the build, also when no test case
+ * reaches it. Nothing to check, or no Python: undefined.
+ */
+export function checkPatterns(moduleText: string, data: unknown): Problem | undefined {
+  const patterns = literalPatterns(data).filter((p) => typeof evaluateFeel('matches("", p, f)', { p: p.pattern, f: p.flags }).value === 'boolean');
+  if (!patterns.length) return undefined;
+  const python = findPython();
+  if (!python) return undefined;
+  const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+  try {
+    writeFileSync(join(dir, 'checked_module.py'), moduleText, 'utf8');
+    writeFileSync(join(dir, 'patterns.json'), JSON.stringify(patterns.map((p) => [p.pattern, p.flags])), 'utf8');
+    const code = [
+      'import json, sys',
+      'sys.path.insert(0, sys.argv[1])',
+      'import checked_module as m',
+      "with open(sys.argv[2], encoding='utf-8') as f: ps = json.load(f)",
+      'out = [m._compile_regexp(p, fl) for p, fl in ps]',
+      'print(json.dumps([x if isinstance(x, str) else None for x in out]))',
+    ].join('\n');
+    const run = spawnSync(python.command, ['-I', '-X', 'utf8', '-c', code, dir, join(dir, 'patterns.json')], { encoding: 'utf8', maxBuffer: 1 << 24, timeout: 120_000, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+    let outs: (string | null)[] | undefined;
+    try { outs = run.status === 0 ? (JSON.parse(run.stdout) as (string | null)[]) : undefined; } catch { outs = undefined; }
+    if (!outs) {
+      const why = (run.stderr || String(run.error ?? '')).trim().split('\n').slice(-6).join('\n');
+      return { severity: 'error', path: 'python', message: `The Python module did not run the check of its patterns (Python ${python.version}, exit code ${run.status ?? 'none'}): ${why}` };
+    }
+    const refused = outs.filter((o): o is string => typeof o === 'string');
+    if (!refused.length) return undefined;
+    return { severity: 'error', path: 'python', message: `Python cannot run ${refused.length === 1 ? 'a pattern' : `${refused.length} patterns`} of the model that the engine runs: ${refused.slice(0, 3).join(' ')}${refused.length > 3 ? ' …' : ''} Change the pattern (for example a look-behind with one length, (?<=ab|c)), or use another target. Nothing was written.` };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** The parts of a build that the Python and Excel targets share: the model, its data, the identity, the check. */
 export interface TranslatedBuild {
   decider: Decider;
@@ -293,6 +359,8 @@ export function prepareTranslated(input: Pick<PythonPackageInput, 'dmnPath' | 'd
 /** The check of a translated target, as the result of the build gives it: a problem stops the build. */
 export function checkTranslated(build: TranslatedBuild, moduleText: string): { checked?: TranslationCheck; problem?: Problem } {
   const { prepared } = build;
+  const patterns = checkPatterns(moduleText, build.data);
+  if (patterns) return { problem: patterns };
   const used = prepared.cases.filter((c) => c.inputs);
   if (!used.length) {
     build.problems.push({ severity: 'warning', path: 'tests', message: 'The model has no test cases, so the build did not compare the Python code with the engine. Add test cases (<name>.tests.yaml) to have the check.' });

@@ -41,6 +41,9 @@ so. Build on a computer with Python, and with test cases, to have the check.
   `\d` are ASCII, the flag `i` compares letters as JavaScript does (`ı` and `İ` are not `i`). One difference stays:
   with the flag `i`, a back reference such as `\1` compares letters as Python does, so long s (`ſ`), final sigma
   (`ς`) and a few Greek symbol forms can give another result. A test case that uses one finds it in the check.
+- A look-behind in a pattern needs one length in Python. `(?<=ab|c)` works (the build writes one look-behind per
+  choice), but `(?<=a+)`, `(?<=(ab|c))` and a back reference inside a look-behind do not. The build stops when the
+  model writes such a pattern as text; a pattern that a case makes at run time gives null and a message.
 
 ## Build the Python module
 

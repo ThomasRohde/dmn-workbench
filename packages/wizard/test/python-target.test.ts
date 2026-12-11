@@ -346,6 +346,20 @@ Decider.decide = _wrong
       'range("[date(from: \\"2024-01-01\\")..date and time(\\"2024-12-31T10:00:00\\")]")',
       'range("[\\"..\\"..\\"z\\"]")',
       'range("[1..null]")',
+      'string(1.01 ** 100)',
+      '1.01 ** 100 = 2.704813829421526093267194710807532',
+      'string(1.0000001 ** 99999)',
+      'sublist([1, 2, 3], 1e6000)',
+      'sublist([1, 2, 3], 12345678901234567890)',
+      'insert before([1], 1e300, 2)',
+      'remove([1, 2, 3], 9007199254740993)',
+      'substring("abc", 1e6000)',
+      'substring("abcdef", 2.9, 12345678901234567890)',
+      'matches("xcd abd", "(?<=ab|c)d")',
+      'replace("xcd abd ad", "(?<!ab|c)d", "#")',
+      'replace("Aq Yzq", "(?<=a|[bc]|x|yz)q", "#", "i")',
+      'matches("b", "(?<=a)*b")',
+      'matches("ab", "(?<=a) *b", "x")',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
@@ -394,6 +408,23 @@ Decider.decide = _wrong
     expect(Object.values(at('"\\uD83D\\uDE00" < "\\uFF21"').result!)).toEqual([true]);
     expect(Object.values(at('matches("b", "(a)?b\\\\1")').result!)).toEqual([true]);
     expect(Object.values(at('replace("b", "(a)?b", "[$1]")').result!)).toEqual(['[]']);
+    // a power with a whole exponent rounds at each step, as the engine does; a look-behind with choices of other lengths
+    expect(Object.values(at('string(1.01 ** 100)').result!)).toEqual(['2.704813829421526093267194710807532']);
+    expect(Object.values(at('replace("xcd abd ad", "(?<!ab|c)d", "#")').result!)).toEqual(['xcd abd a#']);
+    expect(Object.values(at('replace("Aq Yzq", "(?<=a|[bc]|x|yz)q", "#", "i")').result!)).toEqual(['A# Yz#']);
+    expect(JSON.stringify(at('insert before([1], 1e300, 2)').problems)).toContain('the position 1e+300 is outside');
+
+    // a look-behind of a length that can vary, written as text in the model: Python cannot run it, so the build stops
+    writeFileSync(join(dir, 'look.dmn'), `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="l" name="Look" namespace="urn:look">
+  <decision id="d1" name="A"><literalExpression><text>matches("aab", "(?&lt;=a+)b")</text></literalExpression></decision>
+  <decision id="d2" name="B"><literalExpression><text>replace(flags: "i", input: "x", replacement: "", pattern: "(?&lt;=(ab|c))x")</text></literalExpression></decision>
+  <decision id="d3" name="C"><literalExpression><text>matches("abd", "(?&lt;=ab|c)d") and split("a1b", "(?&lt;=\\d)")[1] = "a1"</text></literalExpression></decision>
+</definitions>`);
+    const look = await buildPythonPackage({ dmnPath: join(dir, 'look.dmn'), outDir: join(dir, 'look'), tests: false });
+    expect(look.ok).toBe(false);
+    expect(look.problems.at(-1)!.path).toBe('python');
+    expect(look.problems.at(-1)!.message).toMatch(/^Python cannot run 2 patterns of the model that the engine runs: the pattern "\(\?<=a\+\)b" has a look-behind/);
+    expect(look.problems.at(-1)!.message).toContain('"(?<=(ab|c))x"');
   }, 120_000);
 
   it('matches, replaces and splits as the engine for 2,000 random patterns, texts and flags', async () => {
