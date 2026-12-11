@@ -704,6 +704,14 @@
                 "single"
               ]
             },
+            "buttons": {
+              "description": "Where the buttons of the result page are: Back, Copy, Download, Print, Submit and \"Copy for Confluence\". bar (default): in a bar at the bottom of the window, which stays in view when the user scrolls. top: under the result, above the reasons and the details, so that the user sees them at once. end: at the end of the page, after the details.",
+              "enum": [
+                "bar",
+                "top",
+                "end"
+              ]
+            },
             "theme": {
               "description": "The colours, the corners and the font. All keys are optional.",
               "type": "object",
@@ -1870,6 +1878,14 @@
               "enum": [
                 "comfortable",
                 "compact"
+              ]
+            },
+            "buttons": {
+              "description": "Where the buttons of the result page are: Back, Copy, Download, Print, Submit and \"Copy for Confluence\". bar (default): in a bar at the bottom of the window, which stays in view when the user scrolls. top: under the result, above the reasons and the details, so that the user sees them at once. end: at the end of the page, after the details.",
+              "enum": [
+                "bar",
+                "top",
+                "end"
               ]
             },
             "theme": {

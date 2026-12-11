@@ -12,6 +12,7 @@ import { diagramBox, dividerY, edgeGeometry, shapeOf } from '../diagram';
 import { nodeLabel, type AnyNode, type LinkKind, type NodeKind } from '../model-ops';
 import { importedInfo, importedOnDiagram } from '../imports/registry';
 import { isMarkdown, markdownLines, parseMarkdown } from '../markdown';
+import { LABEL_INSET, NODE_ICON_PATHS, nodeIcon, nodeIconPlace, nodeIconTransform } from '../node-icons';
 
 export interface DiagramSvg {
   svg: string;
@@ -150,9 +151,16 @@ function nodeSvg(model: DmnModel, n: AnyNode, b: Bounds, measure: (text: string,
     const label = imported ? `${imported.importName ? imported.importName + '.' : ''}${imported.localName}` : nodeLabel(n) || 'No name';
     // the wave at the bottom of a knowledge source takes a part of the height
     const room = n.kind === 'knowledgeSource' ? b.height - 8 : b.height;
-    const lines = wrapText(label, b.width - 24, Math.max(1, Math.floor((room - 4) / LINE)), font, measure);
+    // the icon of what is in the node, as on the Map: the label keeps room for it
+    const icon = n.kind === 'decisionService' ? null : nodeIcon(model, n);
+    const inset = icon ? LABEL_INSET : { left: 12, right: 12 };
+    const lines = wrapText(label, b.width - inset.left - inset.right, Math.max(1, Math.floor((room - 4) / LINE)), font, measure);
     const first = (room - lines.length * LINE) / 2 + LINE / 2 + font.size * 0.35;
-    parts.push(textLines(lines, b.width / 2, first, `${family} font-size="${font.size}" font-weight="${font.weight}" fill="${imported ? C.soft : C.text}" text-anchor="middle"`));
+    parts.push(textLines(lines, inset.left + (b.width - inset.left - inset.right) / 2, first, `${family} font-size="${font.size}" font-weight="${font.weight}" fill="${imported ? C.soft : C.text}" text-anchor="middle"`));
+    if (icon) {
+      const at = nodeIconPlace(n.kind, b.height, !!imported);
+      parts.push(`<g transform="${nodeIconTransform(at)}" fill="none" stroke="${imported ? C.faint : C.line}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><title>${esc(icon.title)}</title>${NODE_ICON_PATHS[icon.name].map(d => `<path d="${d}"/>`).join('')}</g>`);
+    }
   }
   if (imported) {
     const word = imported.missing ? 'not found' : 'imported', w = imported.missing ? 58 : 56;

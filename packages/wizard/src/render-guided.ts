@@ -4,7 +4,7 @@
  */
 import { append, disclosure, h, icon, selectionOf, setSelection, uid } from './dom';
 import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blocks';
-import { exportActions } from './export-ui';
+import { exportParts } from './export-ui';
 import { fillWords, formatDate, formatNumber, numberInputText, readNumberText, sentenceList } from './format';
 import { pageTexts } from './glossary';
 import { narrowButton, routeButton } from './layout';
@@ -14,7 +14,7 @@ import { guidedRecord, recordFileName } from './record';
 import { guidedRecordRows } from './record-table';
 import { checkTypedValue, isTypedAnswer, type GuidedWizard, type Option, type TypedProblem } from './runtime';
 import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
-import { layoutOf } from './theme';
+import { buttonsOf, layoutOf } from './theme';
 import { tip, tipWords } from './tip';
 import { MAX_TEXT_ANSWER, contractOf, labelsOf, presentationOf, type ChoiceDisplay, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
 import { answerTrail, designViews, gateStateLabel, questionView, resultView, type DesignView, type QuestionView, type TypedBox } from './view';
@@ -585,6 +585,20 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     const openItems = new Map<string, { text: string; designs: string[] }>();
     for (const d of r.designs) for (const o of d.openItems) openItems.set(o.code, { text: o.text, designs: [...(openItems.get(o.code)?.designs ?? []), d.label] });
 
+    // look.buttons: a bar at the bottom of the window (default), under the result, or at the end of the page
+    const place = buttonsOf(s.look);
+    const parts = exportParts({
+      labels: L,
+      record: () => guidedRecord(wizard, { meta: options.meta, date: options.now() }),
+      fileName: () => recordFileName(P.title, options.now()),
+      print: (s.export?.explicitActions ?? []).includes('print'),
+      ...(submitSetting ? { submit: { setting: submitSetting, content: () => guidedSubmitContent(wizard, { meta: options.meta, date: options.now(), engine: options.engine, model: options.model }), memory: submitMemory, now: options.now } } : {}),
+      ...((s.export?.explicitActions ?? []).includes('copy-confluence') ? { confluence: { rows: () => guidedRecordRows(wizard, { meta: options.meta, date: options.now() }) } } : {}),
+    });
+    const back = wizard.canGoBack ? h('button', { type: 'button', class: 'wz-btn', 'data-action': 'back', title: P.back, onClick: () => act(() => wizard.back()) }, icon('back'), h('span', { class: 'wz-btn-label' }, P.back)) : h('span');
+    const bar = h('div', { class: `wz-result-bar wz-buttons-${place}`, role: 'group', 'aria-label': L.recordActions, 'data-buttons': place }, back, parts.buttons);
+    const exportInfo = h('section', { class: 'wz-export', 'aria-label': L.record }, parts.note, parts.status, parts.panel);
+
     return h(
       'article',
       { class: 'wz-card wz-result', 'data-result': r.action },
@@ -593,6 +607,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         { class: 'wz-card-body' },
         h('p', { class: 'wz-kicker' }, h('span', { class: 'wz-proposed' }, L.proposed), ` ${L.result}`),
         titleWithTip(r.title, r.tip),
+        place === 'top' ? [bar, exportInfo] : null,
         h('p', { class: 'wz-callout' }, icon('info'), h('span', null, `${L.proposedNote} ${P.disclaimer}`.trim())),
 
         h('section', null, (L.nextStep ? h('h3', { class: 'wz-h3' }, L.nextStep) : null), T.block('p', { class: 'wz-next' }, r.next), r.routeActions.length ? h('ul', { class: 'wz-list' }, r.routeActions.map((a) => h('li', null, a))) : null),
@@ -647,17 +662,9 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
 
         r.lenses.length ? h('section', null, h('h3', { class: 'wz-h3' }, L.lenses), h('ul', { class: 'wz-list' }, r.lenses.map((l) => h('li', null, l)))) : null,
 
-        h('h3', { class: 'wz-h3' }, L.record),
-        exportActions({
-          labels: L,
-          record: () => guidedRecord(wizard, { meta: options.meta, date: options.now() }),
-          fileName: () => recordFileName(P.title, options.now()),
-          print: (s.export?.explicitActions ?? []).includes('print'),
-          ...(submitSetting ? { submit: { setting: submitSetting, content: () => guidedSubmitContent(wizard, { meta: options.meta, date: options.now(), engine: options.engine, model: options.model }), memory: submitMemory, now: options.now } } : {}),
-          ...((s.export?.explicitActions ?? []).includes('copy-confluence') ? { confluence: { rows: () => guidedRecordRows(wizard, { meta: options.meta, date: options.now() }) } } : {}),
-        }),
-        footer(),
+        place === 'top' ? null : exportInfo,
       ),
+      place === 'top' ? null : bar,
     );
   };
 

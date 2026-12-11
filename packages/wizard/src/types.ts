@@ -342,6 +342,9 @@ export type HelpPlace = 'inline' | 'tips' | 'panel';
 /** How the page is laid out: `card` (default), `focus`, `document` or `conversation` (guided wizards only; a form shows as `card`). */
 export type WizardLayout = 'card' | 'focus' | 'document' | 'conversation';
 
+/** Where the buttons of the result page are: `bar` (default), `top` or `end`. */
+export type ResultButtons = 'bar' | 'top' | 'end';
+
 export interface LookCopy {
   /**
    * `card` (default): a card, with the route at the side on a wide screen. `focus`: one question, large, in the
@@ -361,6 +364,12 @@ export interface LookCopy {
    * are two in a row when the card is wide enough. `single`: one field in each row.
    */
   fields?: 'columns' | 'single';
+  /**
+   * Where the buttons of the result page are: Back, Copy, Download, Print, Submit and "Copy for Confluence".
+   * `bar` (default): in a bar at the bottom of the window, which stays in view when the user scrolls. `top`: under
+   * the result, above the reasons and the details. `end`: at the end of the page, after the details.
+   */
+  buttons?: ResultButtons;
   /** The colours, the corners and the font. */
   theme?: ThemeCopy;
   /** A picture file next to the sidecar (PNG, SVG, JPEG, WebP or GIF) before the title, or a map with `file` and `alt`. */

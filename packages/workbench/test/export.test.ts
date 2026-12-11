@@ -67,7 +67,9 @@ describe('the diagram as SVG', () => {
     expect(picture.svg.endsWith('</svg>')).toBe(true);
     expect(picture.width).toBeGreaterThan(300);
     expect(picture.height).toBeGreaterThan(150);
-    for (const element of model.drgElements) expect(picture.svg, element.name).toContain(`>${esc(element.name)}</tspan>`);
+    // a name can take two lines: the room at the left of a name is for the icon of the node
+    const joined = picture.svg.replace(/<\/tspan><tspan[^>]*>/g, ' ');
+    for (const element of model.drgElements) expect(joined, element.name).toContain(`>${esc(element.name)}</tspan>`);
     // one path for each line: arrows for what a decision reads, an open arrow for a call, a dot for an authority
     expect(picture.svg.match(/marker-end="url\(#dmn-arrow\)"/g)!.length).toBeGreaterThanOrEqual(4);
     expect(picture.svg).toContain('marker-end="url(#dmn-open)"');
@@ -98,12 +100,21 @@ describe('the diagram as SVG', () => {
       expect(shape.bounds.y + shape.bounds.height).toBeLessThanOrEqual(y0 + height);
     }
   });
+  it('draws the icon of what is in each node, as the Map does', () => {
+    const { svg } = diagramSvg(loan(), { measure })!;
+    expect(svg).toContain('<title>Decision table, 4 rules</title>');
+    expect(svg).toContain('<title>FEEL expression</title>');
+    expect(svg).toContain('<title>Knowledge source</title>');
+    expect(svg).toContain('<title>Data type: tLoan (a structure)</title>');
+    // the input icon is smaller: the name keeps its room in the low, round shape
+    expect(svg).toMatch(/<g transform="translate\(10 \d+\) scale\(0\.875\)"/);
+  });
   it('writes a name with special characters as text', () => {
     const model = loan();
     model.name = 'A & B';
     model.drgElements[0].name = 'Rate < 5 & "ok"';
     const { svg } = diagramSvg(model, { measure })!;
-    expect(svg).toContain('Rate &lt; 5 &amp; &quot;ok&quot;');
+    expect(svg.replace(/<\/tspan><tspan[^>]*>/g, ' ')).toContain('Rate &lt; 5 &amp; &quot;ok&quot;');
     expect(svg).toContain('aria-label="Decision requirements diagram of A &amp; B"');
     expect(svg).not.toContain('Rate < 5');
   });

@@ -73,7 +73,7 @@ export async function importsChecks({ page, check, action, shot, ws, URL, count,
   check('the Map draws 4 nodes of the model and 3 imported nodes, with 6 lines of the model and the 1 line between two imported nodes', (await count('.map-svg .node')) === 7 && (await count('.map-svg .node.imported')) === 3 && (await count('.map-svg .node.imported .imp-mark')) === 3 && (await count('.map-svg .edge:not(.imported)')) === 6 && (await count('.map-svg .edge.imported')) === 1
     && /^Connection from rates\.Customer to rates\.Base rate, in the imported model$/.test(await page.getAttribute('.map-svg .edge.imported', 'aria-label')),
     `${await count('.map-svg .node')} ${await count('.map-svg .node.imported')} ${await count('.map-svg .edge')}`);
-  check('an imported node shows its qualified name and its value', /^Imported decision: rates\.Base rate, value 0\.05$/.test(await page.getAttribute(node(`${NS}#d_base_rate`), 'aria-label')), await page.getAttribute(node(`${NS}#d_base_rate`), 'aria-label'));
+  check('an imported node shows its qualified name and its value', /^Imported decision: rates\.Base rate, decision table, 3 rules, value 0\.05$/.test(await page.getAttribute(node(`${NS}#d_base_rate`), 'aria-label')), await page.getAttribute(node(`${NS}#d_base_rate`), 'aria-label'));
   check('the top bar shows that the model has an import', (await text('[data-imports-top]')).trim() === '1' && /imports rates/.test(await page.getAttribute('[data-imports-top]', 'title')));
   await page.click(node('d_price') + ' .shape');
   check('the breadcrumb of a decision shows its imported requirement', (await page.locator('.crumbs .crumb.imported').allTextContents()).join() === 'rates.Base rate', (await page.locator('.crumbs .crumb').allTextContents()).join());

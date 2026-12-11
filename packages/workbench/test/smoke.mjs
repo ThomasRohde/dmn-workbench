@@ -151,6 +151,32 @@ try {
   check('the sample loads with the real engine', s.engine === 'real' && s.elements === 7, JSON.stringify(s));
   check('7 cases pass and 1 fails', s.passed === 7 && s.failed === 1, JSON.stringify(s));
   check('the map draws 7 nodes and 7 lines', (await count('.node')) === 7 && (await count('.edge')) === 7);
+  // the icon of what is in each node: the logic, the data type, a document
+  const icons = await page.$$eval('.node[data-node]', els => Object.fromEntries(els.map(e => [e.getAttribute('data-node'), e.querySelector('.node-icon')?.getAttribute('data-node-icon') ?? null])));
+  check('each node has the icon of its logic, its data type or its document', icons.d_risk === 'table' && icons.d_pre_approval === 'feel' && Object.values(icons).filter(Boolean).length === 7 && (await count('.node-icon title')) === 7, JSON.stringify(icons));
+  check('a screen reader hears the logic of a decision', /^Decision: Credit risk category, decision table, \d+ rules/.test(await page.getAttribute('[data-node="d_risk"]', 'aria-label')), await page.getAttribute('[data-node="d_risk"]', 'aria-label'));
+  // the app does not select its own text: a drag, a double-click or Ctrl A selects no button, tab or label
+  const selectable = await page.evaluate(() => ['.topbar .brand-name', '.map-toolbar .btn', '.cases thead th', '.node-label'].map(sel => { const el = document.querySelector(sel); return el ? getComputedStyle(el).userSelect : 'missing'; }));
+  check('the text of buttons, tabs and labels cannot be selected', selectable.every(v => v === 'none'), JSON.stringify(selectable));
+  check('a field and the code editor keep the selection', await page.evaluate(() => { const i = document.createElement('input'); document.body.append(i); const v = getComputedStyle(i).userSelect; i.remove(); return v === 'text'; }) && (await page.evaluate(() => { const e = document.querySelector('.cm-editor'); return !e || getComputedStyle(e).userSelect === 'text'; })));
+  // Go to: the filters show one kind, Tab goes to the next one, and the name of the model opens the models
+  await page.keyboard.press('Control+k');
+  await page.waitForSelector('.goto .goto-filter');
+  const filters = await page.$$eval('.goto-filter', els => els.map(e => e.getAttribute('data-goto-filter')));
+  check('Go to has a filter for each kind that is there', ['all', 'decision', 'input', 'knowledge', 'type', 'case', 'file', 'command', 'help'].every(f => filters.includes(f)) && (await page.getAttribute('.goto-filter[data-goto-filter="all"]', 'aria-pressed')) === 'true', JSON.stringify(filters));
+  await page.keyboard.press('Tab');
+  const decisions = await page.$$eval('.goto-list li[data-kind]', els => els.map(e => e.getAttribute('data-kind')));
+  check('Tab shows the decisions only', (await page.getAttribute('.goto-filter[data-goto-filter="decision"]', 'aria-pressed')) === 'true' && decisions.length === 3 && decisions.every(k => k === 'decision'), JSON.stringify(decisions));
+  await page.keyboard.type('risk');
+  check('the filters count the items that match', (await text('.goto-filter[data-goto-filter="decision"] .goto-count')) === '1' && (await count('.goto-list li[data-kind]')) === 1);
+  await page.keyboard.press('Shift+Tab');
+  check('Shift Tab goes back to all kinds', (await page.getAttribute('.goto-filter[data-goto-filter="all"]', 'aria-pressed')) === 'true' && (await count('.goto-list li[data-kind]')) > 1);
+  await page.keyboard.press('Escape');
+  await page.click('.topbar button.file');
+  await page.waitForSelector('.goto');
+  check('the name of the model opens Go to with the models', (await page.getAttribute('.goto-filter[data-goto-filter="file"]', 'aria-pressed')) === 'true' && (await page.$$eval('.goto-list li[data-kind]', els => els.every(e => e.getAttribute('data-kind') === 'file' || e.textContent.includes('New model'))))
+    && (await page.getAttribute('.goto-input', 'placeholder')) === 'Open a model, or make a new one');
+  await page.keyboard.press('Escape');
 
   await page.click('[data-node="d_risk"] .shape');
   check('the why line names the matched rule', /Rule 2 matched/.test(await text('.why')));

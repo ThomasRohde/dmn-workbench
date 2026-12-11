@@ -86,7 +86,7 @@ function TopBar({ s, narrow, view, tiles }: { s: State; narrow: boolean; view: V
       <header class="topbar">
         <div class="brand">
           <span class="brand-name">DMN Workbench</span>
-          <button class="file" title={`${s.filePath ?? 'No model is open'}${dirty ? ' (changes not saved)' : ''}. Click to open another model.`} onClick={() => setState({ goTo: true })}>
+          <button class="file" title={`${s.filePath ?? 'No model is open'}${dirty ? ' (changes not saved)' : ''}. Click to open another model.`} onClick={() => setState({ goTo: 'file' })}>
             <span class="file-name">{file}</span>{dirty && <span class="dirty" aria-label="Changes not saved" />}
           </button>
           {s.model && (s.imports.length > 0 || !narrow) && (

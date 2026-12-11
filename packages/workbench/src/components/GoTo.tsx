@@ -1,10 +1,11 @@
 /**
- * Go to (Ctrl K): one search box for nodes, data types, test cases, files and commands.
+ * Go to (Ctrl K): one search box for nodes, data types, test cases, files and commands. The filters under the box
+ * show one kind of item only: a click, or Tab and Shift Tab in the box. Each filter shows how many items match.
  */
 import { chatName } from '../chat-name';
 import { askTile, setTiles, tilesOn } from '../tiles';
 import { useMemo, useRef, useState } from 'preact/hooks';
-import { useStore, setState, openFocus, openTypes, selectCase, save, undo, redo, layoutNow, setView, requestOpen, requestNew, toast, runNow, openAsk, buildWizardFile, createSidecar } from '../store';
+import { useStore, setState, type GoToGroup, openFocus, openTypes, selectCase, save, undo, redo, layoutNow, setView, requestOpen, requestNew, toast, runNow, openAsk, buildWizardFile, createSidecar } from '../store';
 import { KIND_LABEL } from '../model-ops';
 import { dmnImports, importedElements, importedTypeNames } from '../imports/registry';
 import { openImports } from '../imports/state';
@@ -16,11 +17,41 @@ import { helpSections } from '../help/sections';
 
 interface Item { key: string; kind: string; label: string; hint: string; run: () => void }
 
+/** The filter of an item. "New model…" is with the models, and the Help is a group of its own. */
+export function groupOf(it: Pick<Item, 'key' | 'kind'>): Exclude<GoToGroup, 'all'> {
+  if (it.key.startsWith('help:') || it.key === 'cmd:helpview') return 'help';
+  if (it.key === 'cmd:new') return 'file';
+  switch (it.kind) {
+    case 'decision': case 'decisionService': return 'decision';
+    case 'inputData': return 'input';
+    case 'bkm': case 'knowledgeSource': return 'knowledge';
+    case 'type': case 'case': case 'file': return it.kind;
+    case 'copilot': return 'assistant';
+    default: return 'command';
+  }
+}
+
+/** The filters in their order: the name on the button, the text in the empty box and a tip. */
+const GROUPS = (): { id: GoToGroup; label: string; placeholder: string; title: string }[] => [
+  { id: 'all', label: 'All', placeholder: 'Go to a decision, a type, a test case, a model or a command', title: 'Show all kinds' },
+  { id: 'decision', label: 'Decisions', placeholder: 'Go to a decision', title: 'Decisions and decision services' },
+  { id: 'input', label: 'Input data', placeholder: 'Go to an input', title: 'Input data' },
+  { id: 'knowledge', label: 'Knowledge', placeholder: 'Go to a business knowledge model or a knowledge source', title: 'Business knowledge models and knowledge sources' },
+  { id: 'type', label: 'Types', placeholder: 'Go to a data type', title: 'Data types' },
+  { id: 'case', label: 'Test cases', placeholder: 'Go to a test case', title: 'Test cases' },
+  { id: 'file', label: 'Models', placeholder: 'Open a model, or make a new one', title: 'The other models in this workspace' },
+  { id: 'assistant', label: chatName, placeholder: `Find an action of ${chatName}`, title: `The actions of ${chatName}` },
+  { id: 'command', label: 'Commands', placeholder: 'Run a command', title: 'Commands and views' },
+  { id: 'help', label: 'Help', placeholder: 'Open a part of the Help', title: 'The parts of the Help' },
+];
+
 export function GoTo({ narrow }: { narrow: boolean }) {
   const s = useStore();
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const [naming, setNaming] = useState(false);
+  // the name of the model in the top bar opens Go to with the models
+  const [group, setGroup] = useState<GoToGroup>(() => (typeof s.goTo === 'string' ? s.goTo : 'all'));
   const close = () => setState({ goTo: false });
 
   const items = useMemo<Item[]>(() => {
@@ -28,7 +59,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
     const m = s.model;
     if (m) {
       for (const e of m.drgElements) out.push({ key: e.id, kind: e.kind, label: e.name, hint: KIND_LABEL[e.kind], run: () => openFocus(e.id, narrow) });
-      out.push({ key: 'types', kind: 'type', label: 'Data types', hint: `${m.itemDefinitions.length} types`, run: () => openTypes(narrow) });
+      out.push({ key: 'types', kind: 'type', label: 'Data types', hint: `${m.itemDefinitions.length} ${m.itemDefinitions.length === 1 ? 'type' : 'types'}`, run: () => openTypes(narrow) });
       for (const d of m.itemDefinitions) out.push({ key: 'type:' + d.name, kind: 'type', label: d.name, hint: 'Data type', run: () => openTypes(narrow) });
       // the elements and types of imported models, by their qualified names
       for (const imp of dmnImports(m)) for (const e of importedElements(m, imp)) out.push({ key: e.id + '\u0001' + e.imported.importName, kind: e.kind, label: e.name, hint: 'Imported ' + KIND_LABEL[e.kind].toLowerCase(), run: () => openFocus(e.id, narrow) });
@@ -66,16 +97,32 @@ export function GoTo({ narrow }: { narrow: boolean }) {
   }, [s.model, s.importsRev, s.imports, s.tests, s.files, s.filePath, s.results, s.asks.length, s.sidecar === null, narrow, s.selectedId, s.selectedIds, s.selectedLink, s.caseIndex, s.view, s.showTypes]);
 
   const q = query.trim().toLowerCase();
-  const shown = useMemo(() => {
-    if (!q) return items.slice(0, 60);
+  // the items that match the text, in all groups: the filters count them
+  const matches = useMemo(() => {
+    if (!q) return items;
     const words = q.split(/\s+/);
     return items.map(it => {
       const text = (it.label + ' ' + it.hint).toLowerCase();
       if (!words.every(w => text.includes(w))) return null;
       const score = it.label.toLowerCase().startsWith(q) ? 0 : it.label.toLowerCase().includes(q) ? 1 : 2;
       return { it, score };
-    }).filter(Boolean).sort((a, b) => a!.score - b!.score).map(x => x!.it).slice(0, 60);
+    }).filter(Boolean).sort((a, b) => a!.score - b!.score).map(x => x!.it);
   }, [items, q]);
+  // a filter is there when its group has items; "All" is always there
+  const groups = useMemo(() => {
+    const total = new Map<GoToGroup, number>(), found = new Map<GoToGroup, number>();
+    for (const it of items) total.set(groupOf(it), (total.get(groupOf(it)) ?? 0) + 1);
+    for (const it of matches) found.set(groupOf(it), (found.get(groupOf(it)) ?? 0) + 1);
+    return GROUPS().filter(g => g.id === 'all' || total.get(g.id)).map(g => ({ ...g, count: g.id === 'all' ? matches.length : found.get(g.id) ?? 0 }));
+  }, [items, matches]);
+  const current = groups.find(g => g.id === group) ?? groups[0];
+  const shown = useMemo(() => {
+    const list = current.id === 'all' ? matches : matches.filter(it => groupOf(it) === current.id);
+    return list.slice(0, current.id === 'all' ? 60 : 300);
+  }, [matches, current.id]);
+  const pickGroup = (g: GoToGroup) => { setGroup(g); setIndex(0); };
+  /** Tab and Shift Tab in the box: the next or the previous filter. */
+  const stepGroup = (by: number) => { const at = groups.indexOf(current); pickGroup(groups[(at + by + groups.length) % groups.length].id); };
   const newPath = useRef<HTMLInputElement | null>(null);
   const cur = Math.min(index, shown.length - 1);
   const pick = (it: Item | undefined) => { if (!it) return; if (it.key !== 'cmd:new') close(); it.run(); };
@@ -105,7 +152,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
     <div class="overlay top" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
       <div class="dialog goto" role="dialog" aria-modal="true" aria-label="Go to">
         <input class="goto-input" type="text" role="combobox" aria-expanded="true" aria-controls="goto-list" aria-activedescendant={shown[cur] ? 'goto-' + cur : undefined} aria-label="Go to"
-          placeholder="Go to a decision, a type, a test case, a model or a command" value={query} autocomplete="off" spellcheck={false}
+          placeholder={current.placeholder} value={query} autocomplete="off" spellcheck={false}
           ref={el => { if (el && !(el as any)._f) { (el as any)._f = 1; el.focus(); } }}
           onInput={e => { setQuery((e.target as HTMLInputElement).value); setIndex(0); }}
           onKeyDown={e => {
@@ -113,7 +160,17 @@ export function GoTo({ narrow }: { narrow: boolean }) {
             else if (e.key === 'ArrowDown') { e.preventDefault(); setIndex(Math.min(cur + 1, shown.length - 1)); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setIndex(Math.max(cur - 1, 0)); }
             else if (e.key === 'Enter') { e.preventDefault(); pick(shown[cur]); }
+            else if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); stepGroup(e.shiftKey ? -1 : 1); }
           }} />
+        <div class="goto-filters" role="group" aria-label="Show">
+          {groups.map(g => (
+            <button key={g.id} type="button" tabIndex={-1} class="goto-filter" data-goto-filter={g.id} aria-pressed={g.id === current.id} title={g.title}
+              onMouseDown={e => e.preventDefault()} onClick={() => pickGroup(g.id)}>
+              {g.label}<span class="goto-count">{g.count}</span>
+            </button>
+          ))}
+        </div>
+        <span class="sr-only" aria-live="polite">{current.id === 'all' ? '' : `${current.label}: ${current.count} ${current.count === 1 ? 'item' : 'items'}`}</span>
         <ul class="goto-list" id="goto-list" role="listbox">
           {shown.map((it, i) => (
             <li key={it.key} id={'goto-' + i} data-kind={it.kind} role="option" aria-selected={i === cur} class={i === cur ? 'on' : ''} onMouseMove={() => { if (i !== cur) setIndex(i); }} onMouseDown={e => { e.preventDefault(); pick(it); }}
@@ -121,9 +178,9 @@ export function GoTo({ narrow }: { narrow: boolean }) {
               <KindGlyph kind={it.kind} /><span class="goto-label">{it.label}</span><span class="goto-hint">{it.hint}</span>
             </li>
           ))}
-          {!shown.length && <li class="goto-none">Nothing matches “{query}”.</li>}
+          {!shown.length && <li class="goto-none">{q ? <>Nothing matches “{query}”{current.id === 'all' ? '' : ` in ${current.label}`}.</> : `There are no ${current.label.toLowerCase()}.`}</li>}
         </ul>
-        <div class="goto-foot"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Esc</kbd> to close</span></div>
+        <div class="goto-foot"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Tab</kbd> next filter</span><span><kbd>Esc</kbd> to close</span></div>
       </div>
     </div>
   );

@@ -73,6 +73,7 @@ together: `examples/psd2-sca-exemptions` (guided), `examples/aws-disaster-recove
 | Short fields two in a row, or one field in each row | `look.fields` | Form | [The fields of a step](#the-fields-of-a-step-lookfields) |
 | A logo above the title, or picture files as icons | `look.logo`, `picture`, `icon` | Both | [Pictures and a logo](#pictures-and-a-logo-picture-looklogo-and-icon-files) |
 | One question at a time, all parts on one page, or a chat log | `look.layout` | Both (`conversation`: guided only) | [The layout](#the-layout-looklayout) |
+| The buttons of the result page in view without a scroll | `look.buttons` | Both | [The buttons of the result page](#the-buttons-of-the-result-page-lookbuttons) |
 | The built-in words in another language, or other words | `language`, `labels` | Both | [language](#language), [labels](#labels) |
 | The result sent to the page that embeds the wizard | `export.submit` | Both | [Submit](#submit-send-the-result-to-the-page-that-embeds-the-wizard) |
 | Completion and help in another editor | The `$schema` line at the top | Both | [The JSON Schema](#completion-in-another-editor-the-json-schema) |
@@ -1287,6 +1288,24 @@ look:
 
 In a guided wizard the check gives a warning: a guided wizard has one question on each page.
 
+## The buttons of the result page: `look.buttons`
+
+The key `look.buttons` sets where the buttons of the result page are: Back, Copy, Download, Print, Submit and
+"Copy for Confluence". The buttons are the same in each place. Only their place changes.
+
+```yaml
+look:
+  buttons: top   # bar (default) | top | end
+```
+
+| Value | What it does |
+|---|---|
+| `bar` (default) | The buttons are in a bar at the bottom of the window. The bar stays in view when the user scrolls the result page. |
+| `top` | The buttons are under the result: under the answer in a form, under the title in a guided wizard. The reasons, the details and the answers come after them. The user sees the buttons at once, also in a frame that is not high. |
+| `end` | The buttons are at the end of the page, after the reasons and the details. The user scrolls to them. |
+
+The message of Submit and of Copy ("Copied.") is next to the buttons in each place. A printed page has no buttons.
+
 ## Narrow wizards
 
 The wizard measures its own width, not the width of the screen. In a frame this is the width of the frame: a SharePoint column, the Teams meeting panel or the preview of the workbench. There are four width classes:
@@ -1328,6 +1347,6 @@ Rules:
 ## Sidecars in the workbench
 
 - The Wizard view can make a first sidecar from the model: a form sidecar, or a guided sidecar when the model has an intake decision.
-- Above the sidecar, `Look` shows the keys of `look` as buttons and fields: the layout, the help, the density, the fields (form), the theme and the logo. It also shows `language`, `navigation.style` and `navigation.progress` (the group Navigation: the choices fit the mode and the layout), and the Print button (`print` in `export.explicitActions`). A change goes into the sidecar text, and the preview shows it. A default value is not written.
+- Above the sidecar, `Look` shows the keys of `look` as buttons and fields: the layout, the help, the density, the fields (form), the theme, the logo and the place of the buttons of the result page (`look.buttons`). It also shows `language`, `navigation.style` and `navigation.progress` (the group Navigation: the choices fit the mode and the layout), and the Print button (`print` in `export.explicitActions`). A change goes into the sidecar text, and the preview shows it. A default value is not written.
 - When you rename an element in the model, the workbench also changes the name in the sidecar text.
 - Copilot changes the sidecar only through a proposal: the full text in `sidecar`, or the operations `set_sidecar` and `remove_sidecar`. See [copilot-actions.md](copilot-actions.md).

@@ -26,6 +26,7 @@ import { idSeenFrom, importedInfo, importedOnDiagram } from '../imports/registry
 import { homeOf, openImportedModel, openImports, placeImported } from '../imports/state';
 import { ImportedPalette, ImportedMark, ImportedFacts, IconImport, IMPORT_DRAG_TYPE } from '../imports/ImportsUI';
 import { placeToolbar, withDecorations } from '../toolbar-place';
+import { NODE_ICON_PATHS, nodeIcon, nodeIconPlace, nodeIconTransform } from '../node-icons';
 
 /** The names of the output decisions of an imported decision service, for its box on the Map. */
 function gives(model: DmnModel, n: AnyNode): string {
@@ -531,10 +532,15 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     // an imported decision service is a plain box: its decisions are not on this diagram
     const isService = n.kind === 'decisionService' && !imported;
     const shape = isService ? shapeOf(m, n.id) : undefined;
-    const cls = `node kind-${n.kind}${imported ? ' imported' : ''}${imported?.missing ? ' missing' : ''}${isSel ? ' selected' : ''}${isMain ? ' main' : ''}${isGhost ? ' ghost' : ''}${!isGhost && ghost?.changed.has(n.id) ? ' changed' : ''}${!isGhost && ghost?.gone.has(n.id) ? ' gone' : ''}${conn?.over === n.id ? ' drop' : ''}${drag?.ids.includes(n.id) ? ' dragging' : ''}`;
+    // the icon of what is in the node: the kind of logic, the kind of data, or a document (node-icons.ts)
+    const ico = n.kind === 'decisionService' ? null : nodeIcon(m, n);
+    const icoAt = ico ? nodeIconPlace(n.kind, b.height, !!imported) : null;
+    // for a screen reader: "Decision: Price, decision table, 3 rules". The shape already says "knowledge source".
+    const icoText = ico && n.kind !== 'knowledgeSource' ? ', ' + (/^[A-Z][a-z]/.test(ico.title) ? ico.title.charAt(0).toLowerCase() + ico.title.slice(1) : ico.title) : '';
+    const cls = `node kind-${n.kind}${ico ? ' has-icon' : ''}${imported ? ' imported' : ''}${imported?.missing ? ' missing' : ''}${isSel ? ' selected' : ''}${isMain ? ' main' : ''}${isGhost ? ' ghost' : ''}${!isGhost && ghost?.changed.has(n.id) ? ' changed' : ''}${!isGhost && ghost?.gone.has(n.id) ? ' gone' : ''}${conn?.over === n.id ? ' drop' : ''}${drag?.ids.includes(n.id) ? ' dragging' : ''}`;
     return (
       <g key={n.id} class={cls} transform={`translate(${b.x} ${b.y})`} data-nozoom data-node={n.id}
-        tabindex={isGhost ? -1 : 0} role="button" aria-label={`${imported ? 'Imported ' + KIND_LABEL[n.kind].toLowerCase() : KIND_LABEL[n.kind]}: ${label}${imported?.missing ? ', not found' : ''}${chip ? ', value ' + chip.text : ''}${ghost?.gone.has(n.id) ? ', the proposal removes it' : ''}`} aria-pressed={isSel}
+        tabindex={isGhost ? -1 : 0} role="button" aria-label={`${imported ? 'Imported ' + KIND_LABEL[n.kind].toLowerCase() : KIND_LABEL[n.kind]}: ${label}${imported?.missing ? ', not found' : icoText}${chip ? ', value ' + chip.text : ''}${ghost?.gone.has(n.id) ? ', the proposal removes it' : ''}`} aria-pressed={isSel}
         onPointerDown={isGhost ? undefined : (e: PointerEvent) => onNodeDown(e, n.id)} onPointerMove={onNodeMove} onPointerUp={onNodeUp} onPointerCancel={onNodeUp}
         onDblClick={isGhost ? undefined : () => openFocus(n.id, narrow)}
         onContextMenu={isGhost || renaming === n.id ? undefined : (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); nodeMenu(e, n, e.currentTarget as Element); }}
@@ -558,6 +564,13 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
                 </div>
               : <div class="node-label"><span>{label || 'No name'}</span>{isGhost && <small>{proposalFrom()}</small>}</div>}
         </foreignObject>
+        {ico && icoAt && (
+          <g class="node-icon" transform={nodeIconTransform(icoAt)} data-node-icon={ico.name}>
+            <title>{ico.title}</title>
+            <rect class="node-icon-hit" width="16" height="16" />
+            {NODE_ICON_PATHS[ico.name].map(d => <path d={d} />)}
+          </g>
+        )}
         {imported && <ImportedMark missing={!!imported.missing} />}
         {chip && (
           <g class={`chip ${chip.tone === 'bad' ? 'bad' : isMain || n.kind === 'inputData' ? 'on' : ''}`} transform={n.kind === 'inputData' ? `translate(${(b.width - cw) / 2} ${b.height - 7})` : `translate(${b.width - cw + 12} ${-11})`}>

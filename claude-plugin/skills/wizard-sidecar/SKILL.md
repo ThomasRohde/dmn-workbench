@@ -87,6 +87,7 @@ change with `validate_wizard`.
 | Short fields two in a row, or one field in each row (form) | `look.fields` | `fields: single` (default `columns`: short fields two in a row in a wide card) |
 | A logo above the title | `look.logo` | `logo: {file: logo.svg, alt: Example Bank}` |
 | One question at a time, all on one page, or a chat log | `look.layout` | `focus` (phones, kiosks), `document` (forms to print) or `conversation` (short guided routes, chat apps) |
+| The buttons of the result page (Copy, Download, Submit) in view without a scroll | `look.buttons` | `buttons: top` (under the result) or `end` (after the details); default `bar`: a bar at the bottom of the window |
 | Other words on the buttons and headings | `labels`, `presentation` | `labels: {restart: Start a new check}` |
 | The built-in words in another language | `language` | `en`, `da`, `sv`, `nb` or `de` |
 | The result sent to the page that embeds the wizard | `export.submit` | `submit: {targetOrigin: 'https://example.sharepoint.com', timeoutMs: 20000}` |
@@ -228,6 +229,10 @@ done folds to one line; for forms that people print) or `conversation` (guided o
 answers so far as a chat log, the question card after it; for short routes and chat apps). Use `focus`,
 `document` or `conversation` only when the user says where the wizard runs or how it is used. The help
 panel is only for `card`.
+
+`look.buttons` sets where the buttons of the result page are: `bar` (default: a bar at the bottom of the window
+that stays in view), `top` (under the result, above the reasons and the details) or `end` (at the end of the
+page). Use `top` when users must find Submit or Copy at once, for example in a frame that is not high.
 
 ## Form mode
 

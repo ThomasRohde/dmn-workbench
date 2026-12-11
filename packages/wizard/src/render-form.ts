@@ -14,7 +14,7 @@ import { narrowButton, routeButton } from './layout';
 import { formRecord, recordFileName } from './record';
 import { formRecordRows } from './record-table';
 import { formSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
-import { layoutOf } from './theme';
+import { buttonsOf, layoutOf } from './theme';
 import { tip, tipWords } from './tip';
 import { labelsOf, languageOf, type WizardMeta } from './types';
 import { isStructured, plainText, valueView, type ValueViewOptions } from './value-view';
@@ -1268,6 +1268,10 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       ...((s?.export?.explicitActions ?? []).includes('copy-confluence') ? { confluence: { rows: () => formRecordRows(wizard, { meta: options.meta, date: options.now() }) } } : {}),
     });
 
+    // look.buttons: a bar at the bottom of the window (default), under the result, or at the end of the page
+    const place = buttonsOf(s?.look);
+    const bar = h('div', { class: `wz-result-bar wz-buttons-${place}`, role: 'group', 'aria-label': L.recordActions, 'data-buttons': place }, backButton(), parts.buttons);
+    const exportInfo = h('section', { class: 'wz-export', 'aria-label': L.record }, parts.note, parts.status, parts.panel);
     return h(
       'article',
       { class: `wz-card wz-result wz-tone-${r.tone}`, 'data-result': none ? '' : r.copyKey || r.valueText },
@@ -1275,13 +1279,14 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         'div',
         { class: 'wz-card-body' },
         outcome,
+        place === 'top' ? [bar, exportInfo] : null,
         h('p', { class: 'wz-callout' }, icon('info'), h('span', null, disclaimer)),
         r.problems.length ? h('section', null, h('h3', { class: 'wz-h3' }, L.problems), h('ul', { class: 'wz-list wz-problems' }, r.problems.map((p) => h('li', null, p)))) : null,
         whyItems.length ? h('section', { class: 'wz-reasons' }, h('h3', { class: 'wz-h3' }, s?.results?.reasonsTitle ?? L.reasons), h('div', { class: 'wz-reason-list' }, whyItems)) : null,
         steps.length ? h('section', { class: 'wz-inputs' }, disclosure(h('span', { class: 'wz-inputs-title' }, L.inputs), inputs, { class: 'wz-inputs-disclosure' })) : null,
-        h('section', { class: 'wz-export', 'aria-label': L.record }, parts.note, parts.status, parts.panel),
+        place === 'top' ? null : exportInfo,
       ),
-      h('div', { class: 'wz-result-bar', role: 'group', 'aria-label': L.recordActions }, backButton(), parts.buttons),
+      place === 'top' ? null : bar,
     );
   };
 

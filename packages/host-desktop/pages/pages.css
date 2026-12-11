@@ -28,6 +28,10 @@ body { font-family: var(--font); font-size: 15px; line-height: 1.5; color: var(-
 /* The main window has no title bar of Windows. The top of the page is the bar: the page keeps its height free, and
    the user moves the window with it. In a window with a title bar (the dialog) the height is 0. */
 body { padding-top: env(titlebar-area-height, 0px); }
+/* The pages are part of an app: a drag or Ctrl A does not select the text of buttons and headings. The fields and
+   the settings for an assistant ("code") stay selectable, for a copy. */
+body { -webkit-user-select: none; user-select: none; }
+input, textarea, .code { -webkit-user-select: text; user-select: text; }
 body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(titlebar-area-height, 0px); background: var(--bar); box-shadow: inset 0 -1px 0 var(--line); -webkit-app-region: drag; app-region: drag; }
 h1, h2, p { margin: 0; }
 button { font: inherit; cursor: pointer; }
