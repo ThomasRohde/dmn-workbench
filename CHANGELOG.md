@@ -44,7 +44,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ("The number 1e6001 is too large or too small"). Before, it became Infinity or 0 with no word.
 - A duration of more than 2^53 - 1 months or seconds (for example `duration("P1Y") * 1e400`) is now null with a
   problem. Before, it was `PInfinityY` or lost digits. "Division by zero." is now only for a division by zero.
-  A date beyond the year 999,999,999 after a sum is null too.
+  A date beyond the year 999,999,999 after a sum is null too. `exp()` of more than about 709.78 is null with the
+  problem "the result is too large for a number" (before, it was Infinity, which no result can hold).
 - Fractions of a second stay exact in date and time sums: `date and time("2026-12-11T12:00:00.1") -
   date and time("2026-12-11T12:00:00")` is `PT0.1S` (before: `PT0.0999999046325684S`), and `+ duration("PT0.1S")`
   gives `12:00:00.1` (before: `12:00:00.099999905`). A duration such as `-P1DT23H59M59.85S` no longer shows

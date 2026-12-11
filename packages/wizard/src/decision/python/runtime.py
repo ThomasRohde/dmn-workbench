@@ -3457,7 +3457,7 @@ BUILTINS = {
     'modulo': ([['dividend', 'divisor']], _b_modulo),
     'sqrt': ([['number']], _typed('sqrt', ['number'], lambda a, rt: _bad(rt, 'sqrt', 'the number cannot be negative.') if a[0] < 0 else _float15(_math.sqrt(float(a[0]))))),
     'log': ([['number']], _typed('log', ['number'], lambda a, rt: _bad(rt, 'log', 'the number must be more than 0.') if a[0] <= 0 else _float15(_math.log(float(a[0]))))),
-    'exp': ([['number']], _typed('exp', ['number'], lambda a, rt: _float15(_safe_exp(float(a[0]))))),
+    'exp': ([['number']], _typed('exp', ['number'], lambda a, rt: _exp(float(a[0]), rt))),
     'odd': ([['number']], lambda a, rt, names=None: _parity('odd', a, rt, 1)),
     'even': ([['number']], lambda a, rt, names=None: _parity('even', a, rt, 0)),
     'now': ([[]], _b_now),
@@ -3489,11 +3489,13 @@ BUILTINS = {
 }
 
 
-def _safe_exp(x):
+def _exp(x, rt):
+    """exp() as the engine gives it: beyond about exp(709.78) the binary result is Infinity, so no value."""
     try:
-        return _math.exp(x)
+        v = _math.exp(x)
     except OverflowError:
-        return float('inf')
+        v = float('inf')
+    return _bad(rt, 'exp', 'the result is too large for a number.') if _math.isinf(v) else _float15(v)
 
 
 _BUILTIN_CACHE = {}

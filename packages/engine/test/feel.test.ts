@@ -194,6 +194,11 @@ describe('numbers have 34 digits', () => {
     expect(r.issues[0].message).toContain('too large or too small for this function');
     expect(evaluateFeel('log(1e400)').value).toBe(null);
     expect(evaluateFeel('exp(1e-400)').value).toBe(null);
+    // a result beyond the binary numbers (Infinity) is no value, with a message
+    const e = evaluateFeel('exp(1000)');
+    expect(e.value).toBe(null);
+    expect(e.issues[0]).toMatchObject({ code: 'BAD_ARGUMENT', message: 'exp: the result is too large for a number.' });
+    expect(evaluateFeel('exp(709)').json).toBe(8.21840746155497e307);
     expect(evaluateFeel('sqrt(0.25000000000000000000)').json).toBe(0.5);
     // the same for a power that is not a whole number
     const p = evaluateFeel('1e-400 ** 0.5');
