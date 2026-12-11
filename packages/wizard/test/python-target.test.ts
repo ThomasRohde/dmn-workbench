@@ -422,6 +422,10 @@ Decider.decide = _wrong
     const marker = py(join(dir, 'out'), ['-c', 'import texts; print(texts.json_text({"s": chr(0) + "NUM42" + chr(0), "n": texts.Decimal("1E+40")}))']);
     expect(marker.code, marker.err).toBe(0);
     expect(JSON.parse(marker.out)).toEqual({ s: '\u0000NUM42\u0000', n: 1e40 });
+    // a back reference with the flag i: no result (not another one) for letters that Python compares in another way
+    const ci = py(join(dir, 'out'), ['-c', 'import texts; rt = texts.Rt(); print(texts._b_matches(["i\u0130", "(i)\\\\1", "i"], rt), texts._b_matches(["iI", "(i)\\\\1", "i"], rt), rt.warnings[0][1])']);
+    expect(ci.code, ci.err).toBe(0);
+    expect(ci.out).toMatch(/^None True matches: the pattern "\(i\)\\1" has a back reference with the flag i, and the text has the letters "i" and "\u0130"/);
     // spot checks of the engine's answers
     expect(decider.decide({}, { decision: 'E0' }).result).toEqual({ E0: true });
     expect(decider.decide({}, { decision: 'E11' }).result).toEqual({ E11: ['a', 'b', 'c'] });

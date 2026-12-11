@@ -38,9 +38,11 @@ so. Build on a computer with Python, and with test cases, to have the check.
   sooner (Python has fewer frames there), with another message; the result is null in both. Python 3.11 or later
   (Python in Excel has it) gives the message of the engine.
 - Patterns (`matches`, `replace`, `split`) match as in the engine, which uses the patterns of JavaScript: `\w` and
-  `\d` are ASCII, the flag `i` compares letters as JavaScript does (`ı` and `İ` are not `i`). One difference stays:
-  with the flag `i`, a back reference such as `\1` compares letters as Python does, so long s (`ſ`), final sigma
-  (`ς`) and a few Greek symbol forms can give another result. A test case that uses one finds it in the check.
+  `\d` are ASCII, the flag `i` compares letters as JavaScript does (`ı` and `İ` are not `i`). One limit stays:
+  with the flag `i`, Python compares the letters of a back reference (`\1`, `\k<name>`) by their lower case and the
+  engine by case folding. For a few pairs of letters these differ (`i` and `İ`, `s` and `ſ`, `σ` and `ς`, some
+  Greek and Cyrillic forms). When the text has such a pair, the Python module gives null with a message that names
+  the letters, not a result that could differ.
 - A look-behind in a pattern needs one length in Python. `(?<=ab|c)` works (the build writes one look-behind per
   choice), but `(?<=a+)`, `(?<=(ab|c))` and a back reference inside a look-behind do not. The build stops when the
   model writes such a pattern as text; a pattern that a case makes at run time gives null and a message.

@@ -1837,7 +1837,7 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
     takes it without u, where \\p{L} is the text p{L} and the flag i compares upper case letters (unicode False).
     """
     s = list(pattern)
-    st = {'i': 0, 'groups': 0, 'assert': False, 'nonu': False, 'quant': False}
+    st = {'i': 0, 'groups': 0, 'assert': False, 'nonu': False, 'quant': False, 'cib': False}
     # 0: a group that does not capture, n: group n, '=': a lookahead, another text: a named group
     open_groups = []
     closed = set()
@@ -1883,6 +1883,7 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
             if n not in closed:
                 return None
             # JavaScript: a group that did not take part in the match gives the empty text (Python fails)
+            st['cib'] = st['cib'] or ci
             return '(?(%d)(?i:\\%d))' % (n, n) if ci else '(?(%d)\\%d)' % (n, n)
         if c in ('p', 'P'):
             if i + 2 >= len(s) or s[i + 2] != '{':
@@ -1961,6 +1962,7 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
                 # a group that is not matched yet: JavaScript matches the empty text
                 return '(?:)'
             ref = '(?P=%s)' % name
+            st['cib'] = st['cib'] or ci
             return '(?(%s)%s)' % (name, '(?i:%s)' % ref if ci else ref)
         if c in ('x', 'u'):
             n = 2 if c == 'x' else 4
@@ -2133,7 +2135,8 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
             st['i'] += 1
     if st['nonu']:
         return _from_xpath(pattern, free, dotall, multiline, ci, False)
-    return out
+    # a back reference with the flag i: a mark (a comment of the pattern) for _regexp, which checks the text
+    return out + ('(?#cib%s)' % ('u' if unicode else '') if st['cib'] else '')
 
 
 def _top_choices(p):
@@ -2163,7 +2166,7 @@ def _top_choices(p):
 _REGEXPS = {}
 
 
-def _regexp(rt, name, pattern, flags):
+def _regexp(rt, name, pattern, flags, text=None):
     # The flag i is not the flag of Python: the pattern itself takes the case folding of JavaScript.
     key = (pattern, flags)
     if key not in _REGEXPS:
@@ -2173,7 +2176,53 @@ def _regexp(rt, name, pattern, flags):
     r = _REGEXPS[key]
     if isinstance(r, str):
         return _bad(rt, name, r)
+    if text is not None and r.pattern.endswith(('(?#cib)', '(?#cibu)')):
+        # With the flag i, Python compares the letters of a back reference by their lower case, JavaScript by case
+        # folding. For a few letters (long s, dotted I, final sigma, ...) these differ: no result, not another one.
+        odd = _backref_odd(r.pattern.endswith('(?#cibu)'))
+        letters = set(text)
+        for ch in sorted(letters):
+            other = odd.get(ch)
+            if other and not other.isdisjoint(letters):
+                return _bad(rt, name, 'the pattern "%s" has a back reference with the flag i, and the text has the letters '
+                            '"%s" and "%s", which Python compares in another way than the engine; the Python target '
+                            'cannot run it.' % (pattern, ch, min(other & letters)))
     return r
+
+
+_BACKREF_ODD = {}
+
+
+def _backref_odd(unicode):
+    """For each letter, the letters that a back reference with the flag i takes as the same in Python (simple lower
+    case) but not in JavaScript (case folding with the flag u, upper case without it), or the other way round: dotted
+    I and i, long s and s, final sigma and sigma, ..."""
+    odd = _BACKREF_ODD.get(unicode)
+    if odd is None:
+        try:
+            from _sre import unicode_tolower as low
+        except ImportError:  # not CPython
+            def low(cp):
+                t = chr(cp).lower()
+                return ord(t) if len(t) == 1 else cp
+        lower = {}
+        for cp in range(0x110000):
+            if 0xD800 <= cp <= 0xDFFF:
+                continue
+            k = low(cp)
+            if k != cp:
+                lower.setdefault(k, set()).add(chr(cp))
+        for k, members in lower.items():
+            if low(k) == k:
+                members.add(chr(k))
+        groups = _case_groups(unicode)
+        odd = {}
+        for c in set(groups) | set(ch for m in lower.values() for ch in m):
+            differ = set(groups.get(c, c)) ^ (lower.get(low(ord(c)), set()) | set([c]))
+            if differ:
+                odd[c] = frozenset(differ)
+        _BACKREF_ODD[unicode] = odd
+    return odd
 
 
 def _compile_regexp(pattern, flags):
@@ -2530,7 +2579,7 @@ def _substring(a, rt):
 
 
 def _b_replace(a, rt):
-    r = _regexp(rt, 'replace', a[1], a[3] if len(a) > 3 else None)
+    r = _regexp(rt, 'replace', a[1], a[3] if len(a) > 3 else None, a[0])
     if r is None:
         return None
     # XPath writes the whole match as $0, JavaScript as $&
@@ -2602,7 +2651,7 @@ def _substitute(template, m):
 
 
 def _b_matches(a, rt):
-    r = _regexp(rt, 'matches', a[1], a[2] if len(a) > 2 else None)
+    r = _regexp(rt, 'matches', a[1], a[2] if len(a) > 2 else None, a[0])
     return (r.search(a[0]) is not None) if r is not None else None
 
 

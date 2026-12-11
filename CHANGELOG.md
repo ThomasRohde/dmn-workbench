@@ -33,7 +33,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The patterns of `matches`, `replace` and `split` match as the JavaScript patterns of the engine (ASCII `\w`,
   the line ends and the case folding of JavaScript); a test compares 2,000 random patterns with the engine.
   Python needs one length for a look-behind (`(?<=a+)` does not work): the build stops when the model writes such
-  a pattern as text.
+  a pattern as text. A back reference with the flag `i` on a text with a pair such as `i` and `İ` gives null with
+  a message in Python.
 
 ### Fixed
 
