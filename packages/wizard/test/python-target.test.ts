@@ -113,7 +113,9 @@ describe.skipIf(!python)('the Python module (--target python)', () => {
     const decider = createDecider({ dmnXml: readFileSync(dmn, 'utf8'), decisions: ['SCA check'] }).decider!;
     const engine = JSON.parse(JSON.stringify(decider.decide(inputs, { now: NOW, explain: 'full' })));
     const fromPython = JSON.parse(decided.out);
-    expect({ status: fromPython.status, result: fromPython.result, why: fromPython.why }).toEqual({ status: engine.status, result: engine.result, why: engine.why });
+    expect({ status: fromPython.status, result: fromPython.result, why: fromPython.why, trace: fromPython.trace }).toEqual({ status: engine.status, result: engine.result, why: engine.why, trace: engine.trace });
+    // explain full: each decision that ran and each call of a function, as in the engine
+    expect(fromPython.trace.decisions.length).toBeGreaterThan(3);
     // standard input, a missing input, a wrong command line
     const { Request: _r, ...fewer } = inputs;
     const needs = py(out, ['psd2_sca_exemptions.py', 'decide', '-', '--explain=none'], JSON.stringify(fewer));
@@ -158,14 +160,18 @@ print(json.dumps({'package': d['package'], 'identity': d['identity'], 'decisions
     const imports = await buildPythonPackage({ dmnPath: join(dir, 'main.dmn') });
     expect(imports.ok).toBe(false);
     expect(imports.problems[0].message).toContain('does not take DMN imports yet');
-    for (const name of ['class', 'Price', '1price', 'price-check']) {
+    for (const name of ['class', 'Price', '1price', 'price-check', 'json', 'decimal']) {
       const wrong = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), name });
       expect(wrong.ok, name).toBe(false);
       expect(wrong.problems[0].path).toBe('name');
     }
+    // a module named as a module of the standard library would hide it: python json.py imports itself for `import json`
+    expect((await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), name: 'json' })).problems[0].message).toContain('the name of a module of the Python standard library');
     expect(moduleNameFor('/x/Price check-2.dmn')).toBe('price_check_2');
     expect(moduleNameFor('/x/2026 rules.dmn')).toBe('m_2026_rules');
     expect(moduleNameFor('/x/class.dmn')).toBe('class_model');
+    expect(moduleNameFor('/x/json.dmn')).toBe('json_model');
+    expect(moduleNameFor('/x/Decimal.dmn')).toBe('decimal_model');
 
     // a runtime that gives another result: the build stops and names a case
     const wrong = `${loadPythonRuntime()}
@@ -187,6 +193,29 @@ Decider.decide = _wrong
     expect(untested.ok).toBe(true);
     expect(untested.checked).toBeUndefined();
     expect(untested.problems.map((p) => p.path)).toContain('tests');
+  }, 120_000);
+
+  it('changes the sign of a number with all 34 digits, and gives the full trace of the calls of a function', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+    const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="n" name="Signs" namespace="urn:signs">
+  <inputData id="i_x" name="X"><variable name="X" typeRef="number"/></inputData>
+  <businessKnowledgeModel id="b_half" name="Half"><variable name="Half"/><encapsulatedLogic><formalParameter name="v" typeRef="number"/><literalExpression><text>v / 2</text></literalExpression></encapsulatedLogic></businessKnowledgeModel>
+  <decision id="d_neg" name="Negative"><variable name="Negative" typeRef="string"/><informationRequirement><requiredInput href="#i_x"/></informationRequirement><knowledgeRequirement><requiredKnowledge href="#b_half"/></knowledgeRequirement><literalExpression><text>string(-(X / 3)) + " " + string(abs(-(2 / 3))) + " " + string(Half(-(X / 3)))</text></literalExpression></decision>
+</definitions>`;
+    writeFileSync(join(dir, 'signs.dmn'), xmlText);
+    const decider = createDecider({ dmnXml: xmlText }).decider!;
+    const engine = JSON.parse(JSON.stringify(decider.decide({ X: 1 }, { explain: 'full' })));
+    expect(engine.result.Negative).toBe('-0.3333333333333333333333333333333333 0.6666666666666666666666666666666667 -0.1666666666666666666666666666666666');
+    writeFileSync(join(dir, 'signs.tests.yaml'), `model: signs.dmn\ncases:\n  - name: one\n    inputs: { X: 1 }\n    expect:\n      Negative: ${JSON.stringify(engine.result.Negative)}\n`);
+    // the check of the build compares the results and the full trace of each case
+    const built = await buildPythonPackage({ dmnPath: join(dir, 'signs.dmn'), outDir: join(dir, 'out') });
+    expect(built.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    const decided = py(join(dir, 'out'), ['signs.py', 'decide', '-', '--explain', 'full'], '{"X": 1}');
+    expect(decided.code, decided.err).toBe(0);
+    const got = JSON.parse(decided.out);
+    expect(got.result).toEqual(engine.result);
+    expect(got.trace).toEqual(engine.trace);
+    expect(got.trace.calls).toEqual([{ function: 'Half', calledBy: 'Negative', arguments: { v: -0.3333333333333333333333333333333333 }, result: -0.1666666666666666666666666666666666 }]);
   }, 120_000);
 
   it('warns when there is no Python on the computer of the build', async () => {

@@ -25,7 +25,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   label does. Tested in Excel on Windows: the results stay the same after a save and a new open.
 - **A check against the engine.** The Python code is a port of the engine, so each build runs every test case in
   Python and in the engine (each decision, with and without missing inputs allowed) and stops when a status,
-  result, missing input or reason is not the same. With no Python on the computer of the build, a warning says
+  result, missing input, reason or step of the full trace (`--explain full`: each decision and each call of a
+  function) is not the same. With no Python on the computer of the build, a warning says
   that there was no check. `--json` gives the check as `checked`. The functions are `buildPythonPackage` and
   `buildExcelWorkbook` (also `buildTarget({ target: 'python' })` and `'excel'`); the service file takes
   `targets.python.name`. Guide: `docs/python-excel.md`. A model with DMN imports cannot be built for Python yet.

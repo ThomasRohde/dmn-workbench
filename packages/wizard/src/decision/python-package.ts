@@ -72,6 +72,33 @@ const MARK = '<!-- Written by @trohde/dmn. It is written again at each build, un
 export const PYTHON_NAME = /^[a-z_][a-z0-9_]*$/;
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const KEYWORDS = new Set('false none true and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case type'.split(' '));
+/**
+ * The modules of the Python standard library (`sys.stdlib_module_names` of Python 3.13, small letters only). A module
+ * with one of these names hides the module of the library: `python json.py` imports the file itself for `import json`.
+ */
+const STDLIB = new Set(
+  [
+  'abc antigravity argparse array ast asyncio atexit base64 bdb binascii bisect builtins bz2 calendar cmath',
+  'cmd code codecs codeop collections colorsys compileall concurrent configparser contextlib contextvars',
+  'copy copyreg csv ctypes curses dataclasses datetime dbm decimal difflib dis doctest email encodings',
+  'ensurepip enum errno faulthandler fcntl filecmp fileinput fnmatch fractions ftplib functools gc',
+  'genericpath getopt getpass gettext glob graphlib grp gzip hashlib heapq hmac html http idlelib imaplib',
+  'importlib inspect io ipaddress itertools json keyword linecache locale logging lzma mailbox marshal math',
+  'mimetypes mmap modulefinder msvcrt multiprocessing netrc nt ntpath nturl2path numbers opcode operator',
+  'optparse os pathlib pdb pickle pickletools pkgutil platform plistlib poplib posix posixpath pprint',
+  'profile pstats pty pwd py_compile pyclbr pydoc pydoc_data pyexpat queue quopri random re readline',
+  'reprlib resource rlcompleter runpy sched secrets select selectors shelve shlex shutil signal site',
+  'smtplib socket socketserver sqlite3 sre_compile sre_constants sre_parse ssl stat statistics string',
+  'stringprep struct subprocess symtable sys sysconfig syslog tabnanny tarfile tempfile termios textwrap',
+  'this threading time timeit tkinter token tokenize tomllib trace traceback tracemalloc tty turtle',
+  'turtledemo types typing unicodedata unittest urllib uuid venv warnings wave weakref webbrowser winreg',
+  'winsound wsgiref xml xmlrpc zipapp zipfile zipimport zlib zoneinfo',
+  ]
+    .join(' ')
+    .split(' '),
+);
+/** A name that a module cannot have: a word of Python, or the name of a module of the standard library. */
+const RESERVED = (name: string) => KEYWORDS.has(name) || STDLIB.has(name);
 /** The longest text in one string of the model data: a line of the module, and a cell of the Excel target. */
 const CHUNK = 4000;
 
@@ -85,7 +112,7 @@ export function loadPythonRuntime(): string {
 export function moduleNameFor(file: string): string {
   let name = packageNameFor(file).replace(/[-.]+/g, '_');
   if (!/^[a-z_]/.test(name)) name = `m_${name}`;
-  return KEYWORDS.has(name) ? `${name}_model` : name;
+  return RESERVED(name) ? `${name}_model` : name;
 }
 
 /** A Python string literal with ASCII only (a \u or \U escape for each other character). */
@@ -165,7 +192,8 @@ const short = (v: unknown, most = 300) => {
 };
 
 /**
- * Runs the test cases in the module and in the engine, and compares status, results, missing inputs and reasons.
+ * Runs the test cases in the module and in the engine, and compares status, results, missing inputs, reasons and
+ * the full trace (each decision and each call of a function).
  * Each case runs for each decision of the module and each other decision of the model, with and without missing
  * inputs allowed. Gives the counts, `missing` when there is no Python, or the problem.
  */
@@ -174,7 +202,7 @@ export function checkPythonModule(moduleText: string, decider: Decider, cases: T
   if (!python) return { missing: true };
   const decisions = [...decider.decisions.map((d) => d.name), ...decider.otherDecisions];
   const calls: { name: string; inputs: unknown; decision: string; now: string; allowMissing: boolean; explain: string }[] = [];
-  for (const c of cases) if (c.inputs) for (const decision of decisions) for (const allowMissing of [false, true]) calls.push({ name: c.name, inputs: c.inputs, decision, now, allowMissing, explain: 'brief' });
+  for (const c of cases) if (c.inputs) for (const decision of decisions) for (const allowMissing of [false, true]) calls.push({ name: c.name, inputs: c.inputs, decision, now, allowMissing, explain: 'full' });
   if (!calls.length) return { checked: { calls: 0, python: python.version } };
   const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
   try {
@@ -191,10 +219,10 @@ export function checkPythonModule(moduleText: string, decider: Decider, cases: T
     const diffs: string[] = [];
     let count = 0;
     calls.forEach((c, i) => {
-      const engine = decider.decide(c.inputs, { decision: c.decision, now: c.now, allowMissing: c.allowMissing, explain: 'brief' });
+      const engine = decider.decide(c.inputs, { decision: c.decision, now: c.now, allowMissing: c.allowMissing, explain: 'full' });
       const py = outs[i] ?? {};
-      const a = plain({ status: engine.status, result: engine.result ?? null, needs: engine.needs?.map((n) => n.name) ?? null, why: engine.why ?? null });
-      const b = plain({ status: py.status, result: py.result ?? null, needs: (py.needs as { name: string }[] | undefined)?.map((n) => n.name) ?? null, why: py.why ?? null });
+      const a = plain({ status: engine.status, result: engine.result ?? null, needs: engine.needs?.map((n) => n.name) ?? null, why: engine.why ?? null, trace: engine.trace ?? null });
+      const b = plain({ status: py.status, result: py.result ?? null, needs: (py.needs as { name: string }[] | undefined)?.map((n) => n.name) ?? null, why: py.why ?? null, trace: py.trace ?? null });
       if (JSON.stringify(a) === JSON.stringify(b)) return;
       count++;
       if (diffs.length < 3) {
@@ -368,6 +396,10 @@ export async function buildPythonPackage(input: PythonPackageInput): Promise<Pyt
   if (!PYTHON_NAME.test(name) || KEYWORDS.has(name) || name.length > 64) {
     const ofFile = input.name === undefined && fromFile.name !== undefined;
     return fail(`${ofFile ? `${servicePath}: "targets.python.name": ` : ''}The name "${name}" is not a valid name of a Python module: use small letters (a to z), digits and _, not a digit first and not a word of Python, at most 64 characters, for example "price_check".`, ofFile ? 'service.yaml/targets.python.name' : 'name');
+  }
+  if (STDLIB.has(name)) {
+    const ofFile = input.name === undefined && fromFile.name !== undefined;
+    return fail(`${ofFile ? `${servicePath}: "targets.python.name": ` : ''}The name "${name}" is the name of a module of the Python standard library. A module with this name hides that module, and the runtime cannot import it. Use another name, for example "${name}_model".`, ofFile ? 'service.yaml/targets.python.name' : 'name');
   }
   const outDir = resolve(input.outDir ?? resolve(dirname(dmnPath), `${basename(dmnPath).replace(/\.(dmn|xml)$/i, '')}-python`));
   if (existsSync(outDir) && !statSync(outDir).isDirectory()) return fail(`The folder "${outDir}" is a file. Give a folder with --out.`, 'out');

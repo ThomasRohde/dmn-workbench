@@ -9,12 +9,17 @@ import decimal as _decimal
 import json as _json
 import math as _math
 import re as _re
+import sys as _sys
 import time as _time
 from decimal import Decimal
 
 D = Decimal
 _CTX = _decimal.Context(prec=34, rounding=_decimal.ROUND_HALF_EVEN, Emax=999999, Emin=-999999)
 _D0 = Decimal(0)
+# A function may call itself 150 levels deep, as in the engine. In Python that takes about 13 frames a level, more
+# than the 1,000 that Python allows: decide allows more frames while it runs. Only from Python 3.11, where a call of
+# Python code takes no C stack (with Python 3.9 and 3.10 a deep call stops sooner, with another message).
+_FRAMES = 4000 if _sys.version_info >= (3, 11) else 0
 _D1 = Decimal(1)
 
 
@@ -140,6 +145,15 @@ def float_num(f):
 
 def is_num(v):
     return isinstance(v, Decimal)
+
+
+def _neg(v):
+    """-v with no rounding: the sign of a Decimal changes without the context of 28 digits (an int as it is)."""
+    return v.copy_negate() if isinstance(v, Decimal) else -v
+
+
+def _abs(v):
+    return v.copy_abs() if isinstance(v, Decimal) else abs(v)
 
 
 def is_int(v):
@@ -640,10 +654,12 @@ class Rt(object):
         self.depth = 0
         # the name of the element whose logic runs now: a warning belongs to it
         self.where = None
+        # the cell of a decision table whose text runs now ("Rule 3, input column 2: "), or '': a warning starts with it
+        self.cell = ''
 
     def warn(self, code, message):
         if self.muted == 0:
-            self.warnings.append((code, message, self.where))
+            self.warnings.append((code, self.cell + message, self.where))
         return None
 
 
@@ -716,11 +732,11 @@ def evaluate(node, scope, rt):
         if v is None:
             return None
         if is_num(v):
-            return -v
+            return v.copy_negate()
         if isinstance(v, FYM):
-            return FYM(-v.months)
+            return FYM(_neg(v.months))
         if isinstance(v, FDT):
-            return FDT(-v.seconds)
+            return FDT(_neg(v.seconds))
         return rt.warn('BAD_OPERAND', "'-' needs a number or a duration, but got %s." % describe_value(v))
     if k in _BINARY:
         return _binary(node, scope, rt)
@@ -1759,7 +1775,7 @@ def _parity(name, a, rt, want):
         return None
     if not is_num(v) or not is_int(v):
         return _bad(rt, name, 'needs a whole number, but got %s.' % describe_value(v))
-    return int(abs(v)) % 2 == want
+    return int(v.copy_abs()) % 2 == want
 
 
 def _b_date(a, rt, names=None):
@@ -2093,11 +2109,11 @@ def _b_abs(a, rt, names=None):
     if v is None:
         return None
     if is_num(v):
-        return abs(v)
+        return v.copy_abs()
     if isinstance(v, FYM):
-        return FYM(abs(v.months))
+        return FYM(_abs(v.months))
     if isinstance(v, FDT):
-        return FDT(abs(v.seconds))
+        return FDT(_abs(v.seconds))
     return _bad(rt, 'abs', 'needs a number or a duration, but got %s.' % describe_value(v))
 
 
@@ -2631,6 +2647,9 @@ class Run(object):
         self.graph_issues = {}
         self.depth = 0
         self.last_service = None
+        # each call of a BKM or a decision service (the first 500), with the decision whose logic made it
+        self.invocations = parent.invocations if parent is not None else []
+        self.caller = parent.caller if parent is not None else None
         if parent is None:
             types = model.types
             rt.resolve_type = lambda name: ((lambda v: model.mismatch(v, name, rt, 0, True) is None) if name in types else None)
@@ -2662,12 +2681,21 @@ class Run(object):
             issues.append(_issue('UNKNOWN_INPUT', 'The input value "%s" is not used: the model has no input data element with this name.' % key, None, 'warning'))
 
     def warn_at(self, where, code, message):
-        saved = self.rt.where
-        self.rt.where = where
+        saved = self.rt.where, self.rt.cell
+        self.rt.where, self.rt.cell = where, ''
         try:
             return self.rt.warn(code, message)
         finally:
-            self.rt.where = saved
+            self.rt.where, self.rt.cell = saved
+
+    def at_cell(self, label, fn):
+        """Runs fn with the cell of a decision table as the place of its warnings."""
+        saved = self.rt.cell
+        self.rt.cell = label
+        try:
+            return fn()
+        finally:
+            self.rt.cell = saved
 
     def expr(self, node, scope):
         """A FEEL text: null for no text, a warning for a syntax error."""
@@ -2704,6 +2732,8 @@ class Run(object):
         structural = []
         variables = {}
         saved = self.rt.where
+        saved_cell = self.rt.cell
+        self.rt.cell = ''
         try:
             for rid in d['req']:
                 target = self.m.el[rid]
@@ -2724,7 +2754,12 @@ class Run(object):
             else:
                 trace = {}
                 self.rt.where = d['name']
-                value = self.expression(d['x'], Scope(variables), d['name'], trace)
+                outer = self.caller
+                self.caller = did
+                try:
+                    value = self.expression(d['x'], Scope(variables), d['name'], trace)
+                finally:
+                    self.caller = outer
                 result['table'] = trace.get('table')
                 value = self.fit_type(value, d['t'] if 't' in d else d['x'].get('t'), 'The result of "%s"' % d['name'])
             result['value'] = value
@@ -2732,6 +2767,7 @@ class Run(object):
             self.structural.extend(structural)
         finally:
             self.rt.where = saved
+            self.rt.cell = saved_cell
             self.visiting.pop()
         self.results[did] = result
         return result['value']
@@ -2767,6 +2803,20 @@ class Run(object):
             return [value]
         return value
 
+    def recorded(self, e, params, invoke):
+        """Wraps the function of a BKM or a decision service so that each call is written to the list of calls."""
+        name = e['name']
+
+        def call(args, names=None):
+            value = invoke(args, names)
+            if len(self.invocations) < 500:
+                named = {}
+                for i, p in enumerate(params):
+                    named[p] = to_json(args[i] if i < len(args) else None)
+                self.invocations.append({'function': name, 'caller': self.caller, 'arguments': named, 'result': to_json(value)})
+            return value
+        return call
+
     def callable(self, e):
         eid = e['id']
         fn = self.functions.get(eid)
@@ -2776,10 +2826,11 @@ class Run(object):
         if e['k'] == 'b':
             logic = e.get('x')
             if logic is None or logic.get('body') is None:
-                fn = FFunc(name, [], lambda args, names=None: self.warn_at(name, 'NO_LOGIC', 'The BKM "%s" has no logic yet, so a call gives null.' % name))
+                fn = FFunc(name, [], self.recorded(e, [], lambda args, names=None: self.warn_at(name, 'NO_LOGIC', 'The BKM "%s" has no logic yet, so a call gives null.' % name)))
             else:
                 holder = {}
-                fn = FFunc(name, [p[0] for p in logic['params']], lambda args, names=None: holder['fn'].invoke(args, names))
+                params = [p[0] for p in logic['params']]
+                fn = FFunc(name, params, self.recorded(e, params, lambda args, names=None: holder['fn'].invoke(args, names)))
                 self.functions[eid] = fn
                 variables = {e['vn']: fn}
                 structural = []
@@ -2792,8 +2843,8 @@ class Run(object):
             params = [self.m.el[i]['vn'] for i in ids]
 
             def call(args, names=None):
-                saved = self.rt.where
-                self.rt.where = name
+                saved = self.rt.where, self.rt.cell
+                self.rt.where, self.rt.cell = name, ''
                 try:
                     inner = Run(self.m, self.rt, self)
                     inner.inputs = self.inputs
@@ -2819,8 +2870,8 @@ class Run(object):
                     keys = list(out)
                     return self.fit_type(out[keys[0]] if len(keys) == 1 else out, e.get('t'), 'The result of the decision service "%s"' % name)
                 finally:
-                    self.rt.where = saved
-            fn = FFunc(name, params, call)
+                    self.rt.where, self.rt.cell = saved
+            fn = FFunc(name, params, self.recorded(e, params, call))
         self.functions[eid] = fn
         return fn
 
@@ -2828,8 +2879,8 @@ class Run(object):
         params = [p[0] for p in fdef['params']]
 
         def call(args, names=None):
-            saved = self.rt.where
-            self.rt.where = where
+            saved = self.rt.where, self.rt.cell
+            self.rt.where, self.rt.cell = where, ''
             try:
                 if fdef.get('fk') and fdef['fk'] != 'FEEL':
                     return self.rt.warn('UNSUPPORTED', '"%s" is a %s function. Only FEEL functions can be evaluated.' % (name, fdef['fk']))
@@ -2855,7 +2906,7 @@ class Run(object):
                 finally:
                     self.depth -= 1
             finally:
-                self.rt.where = saved
+                self.rt.where, self.rt.cell = saved
         return FFunc(name, params, call)
 
     # ------------------------------------------------------------ boxed expressions
@@ -2973,13 +3024,13 @@ class Run(object):
 
     def table(self, t, scope, where, trace):
         rt = self.rt
-        input_values = [self.expr(n, scope) for n in t['in']]
+        input_values = [self.at_cell('Input column %d: ' % (c + 1), lambda n=n: self.expr(n, scope)) for c, n in enumerate(t['in'])]
         matched = []
         for r, rule in enumerate(t['rules']):
             every = True
             for column in range(len(t['in'])):
                 node = rule['in'][column] if column < len(rule['in']) else None
-                m = True if node is None else self.tests(node, input_values[column], scope)
+                m = True if node is None else self.at_cell('Rule %d, input column %d: ' % (r + 1, column + 1), lambda: self.tests(node, input_values[column], scope))
                 if m is not True:
                     every = False
             if every:
@@ -2989,8 +3040,8 @@ class Run(object):
             values = []
             for column, o in enumerate(t['out']):
                 outs = t['rules'][r]['out']
-                v = self.expr(outs[column] if column < len(outs) else None, scope)
-                values.append(self.fit_type(v, o.get('t'), 'The output'))
+                label = 'Rule %d, output column %d: ' % (r + 1, column + 1)
+                values.append(self.at_cell(label, lambda: self.fit_type(self.expr(outs[column] if column < len(outs) else None, scope), o.get('t'), 'The output')))
             return self.combine(t['out'], values)
         info = {'inputs': input_values, 'matched': matched, 'selected': matched, 'default': False}
         trace['table'] = info
@@ -3005,7 +3056,7 @@ class Run(object):
             info['default'] = True
             if hp == 'COLLECT' and agg == 'COUNT':
                 return _D0
-            defaults = [self.fit_type(self.expr(o['def'], scope), o.get('t'), 'The default output') if o.get('def') is not None else None for o in t['out']]
+            defaults = [self.at_cell('Output column %d: ' % (c + 1), lambda o=o: self.fit_type(self.expr(o['def'], scope), o.get('t'), 'The default output')) if o.get('def') is not None else None for c, o in enumerate(t['out'])]
             has_default = any(o.get('def') is not None for o in t['out'])
             if multi:
                 if agg:
@@ -3069,19 +3120,20 @@ class Run(object):
 
     def priority_order(self, t, matched, scope, output_of):
         lists = []
-        for o in t['out']:
+        for c, o in enumerate(t['out']):
             node = o.get('ov')
             if node is None:
                 lists.append(None)
                 continue
+            label = 'Output column %d: ' % (c + 1)
             if node[0] == '!':
-                self.rt.warn('FEEL_SYNTAX', node[1])
+                self.at_cell(label, lambda: self.rt.warn('FEEL_SYNTAX', node[1]))
                 lists.append(None)
                 continue
             if node[0] != 'ut':
                 lists.append(None)
                 continue
-            lists.append([evaluate(n, scope, self.rt) for n in node[1]])
+            lists.append(self.at_cell(label, lambda: [evaluate(n, scope, self.rt) for n in node[1]]))
         if not any(l is not None for l in lists):
             return None
         big = 2 ** 53 - 1
@@ -3290,6 +3342,16 @@ class Decider(object):
         return '"%s" is not a decision of this model. The decisions: %s.%s' % (name, ', '.join('"%s"' % n for n in offered), more)
 
     def decide(self, inputs, decision=None, explain='brief', allow_missing=False, now=None):
+        limit = _sys.getrecursionlimit()
+        if limit >= _FRAMES:
+            return self._decide(inputs, decision, explain, allow_missing, now)
+        _sys.setrecursionlimit(_FRAMES)
+        try:
+            return self._decide(inputs, decision, explain, allow_missing, now)
+        finally:
+            _sys.setrecursionlimit(limit)
+
+    def _decide(self, inputs, decision, explain, allow_missing, now):
         if now is not None:
             clock = parse_clock(now)
             if isinstance(clock, str):
@@ -3356,6 +3418,8 @@ class Decider(object):
         out = {'decision': name, 'status': 'decided', 'result': result}
         if explain != 'none':
             out['why'] = self._brief_why([t[0] for t in item['targets']], run.results)
+        if explain == 'full':
+            out['trace'] = self._trace([t[0] for t in item['targets']], run.results, run.invocations)
         return self._finish(out, failed, problems)
 
     @staticmethod
@@ -3439,7 +3503,58 @@ class Decider(object):
             reasons = self._brief_why([t[0] for t in targets], inside)
             head = '"%s" is a decision service: it ran as one call%s.' % (name, ', with the values given for %s' % ', '.join('"%s"' % n for n in given) if given else '')
             out['why'] = [head] + (reasons or ['%s is %s.' % (rname, show(from_json(result[rname]), 200)) for _, rname in targets])
+        if explain == 'full':
+            out['trace'] = self._trace([t[0] for t in targets], run.last_service or {}, run.invocations)
         return self._finish(out, failed, problems)
+
+    _LOGIC = {'table': 'decision table', 'lit': 'FEEL', 'fn': 'function', 'ctx': 'context', 'call': 'invocation', 'list': 'list', 'rel': 'relation', 'unsup': 'unsupported'}
+
+    def _step(self, did, results):
+        r = results.get(did)
+        if r is None:
+            return None
+        d = self.model.el[did]
+        x = d.get('x')
+        k = x.get('k') if x else None
+        logic = 'none' if x is None else (x.get('kind') if k == 'boxed' else self._LOGIC.get(k, k))
+        step = {'decision': d['name'], 'value': to_json(r['value']), 'logic': logic}
+        if k == 'table' and r.get('table'):
+            step['why'] = why_text(x, r['table'], r['value'])
+            rules = r['table']['selected'] or r['table']['matched']
+            if rules:
+                step['rules'] = [n + 1 for n in rules]
+            notes = rule_notes(x, r['table'])
+            if notes:
+                step['notes'] = notes
+        elif k == 'lit':
+            step['why'] = 'FEEL: %s' % (x.get('text') or '').strip()
+        if r['issues']:
+            step['problems'] = [issue_text(i) for i in r['issues']]
+        return step
+
+    def _trace(self, targets, results, invocations):
+        """explain full: each decision under the results that ran, the deepest first, and each call of a function."""
+        order = []
+        seen = set()
+        queue = list(targets)
+        while queue:
+            did = queue.pop(0)
+            if did in seen:
+                continue
+            seen.add(did)
+            order.append(did)
+            queue.extend(rid for rid in self.model.el[did]['req'] if self.model.el[rid]['k'] == 'd')
+        steps = [s for s in (self._step(did, results) for did in order) if s is not None]
+        steps.reverse()
+        calls = []
+        for c in invocations:
+            call = {'function': c['function']}
+            if c['caller'] is not None and c['caller'] in self.model.el:
+                call['calledBy'] = self.model.el[c['caller']]['name']
+            call['arguments'] = c['arguments']
+            call['result'] = c['result']
+            calls.append(call)
+        return {'decisions': steps, 'calls': calls}
 
     def _reason(self, did, results):
         r = results.get(did)

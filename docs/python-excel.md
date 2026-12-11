@@ -19,8 +19,9 @@ target). So each build checks the program against the engine:
 1. The build runs the test cases of `<name>.tests.yaml` in the engine, as for every target. All must pass.
 2. Then it runs each test case in Python and in the engine: for each decision that the program offers and each
    other decision of the model, with and without missing inputs allowed.
-3. The status, the results, the missing inputs and the reason lines must be the same. If one is not, the build
-   stops, names the first cases, and writes nothing.
+3. The status, the results, the missing inputs, the reason lines and the full trace (`--explain full`: each
+   decision and each call of a function) must be the same. If one is not, the build stops, names the first cases,
+   and writes nothing.
 
 The build looks for Python in this order: the environment variable `DMN_PYTHON` (a path or a command), then
 `python3`, `python` and `py`. It must be Python 3.9 or later. With no Python, the build writes the program and gives
@@ -33,6 +34,9 @@ so. Build on a computer with Python, and with test cases, to have the check.
 
 - A model that imports other models (DMN imports) cannot be built for Python yet. The build says so.
 - A boxed expression that the runtime does not know stops the build, with the name of the element.
+- A function may call itself 150 levels deep, as in the engine. With Python 3.9 and 3.10 a deep call stops
+  sooner (Python has fewer frames there), with another message; the result is null in both. Python 3.11 or later
+  (Python in Excel has it) gives the message of the engine.
 
 ## Build the Python module
 
@@ -53,7 +57,7 @@ The options are those of `--target batch` ([batch.md](batch.md#build-it)), with 
 | Option | What it does | Default |
 |---|---|---|
 | `-o`, `--out <folder>` | The folder of the module. | `<name>-python` next to the model |
-| `--name <name>` | The name of the module: small letters, digits and `_`, not a digit first, not a word of Python. | `targets.python.name` of the service file, else from the file name (`Price check.dmn` gives `price_check`) |
+| `--name <name>` | The name of the module: small letters, digits and `_`, not a digit first, not a word of Python, and not the name of a module of the Python standard library (such as `json` or `decimal`): that module would hide it. | `targets.python.name` of the service file, else from the file name (`Price check.dmn` gives `price_check`, `json.dmn` gives `json_model`) |
 | `--package-version <v>` | The version in `PACKAGE`. | `version` of the service file, else the version of the module that is there, else `1.0.0` |
 
 The function is `buildPythonPackage` of `@trohde/dmn`, or `buildTarget({ target: 'python', ... })`

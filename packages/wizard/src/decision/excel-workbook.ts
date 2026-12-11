@@ -303,7 +303,7 @@ function sheetXml(
 ): string {
   const f = options.freeze;
   const cols = f?.columns ?? 0;
-  const pane = f ? `<pane${cols ? ` xSplit="${cols}"` : ''} ySplit="${f.rows}" topLeftCell="${columnName(cols)}${f.rows + 1}" activePane="${cols ? 'bottomRight' : 'bottomLeft'}" state="frozen"/>` : '';
+  const pane = f ? `<pane${cols ? ` xSplit="${cols}"` : ''}${f.rows ? ` ySplit="${f.rows}"` : ''} topLeftCell="${columnName(cols)}${f.rows + 1}" activePane="${cols ? (f.rows ? 'bottomRight' : 'topRight') : 'bottomLeft'}" state="frozen"/>` : '';
   const view = `<sheetViews><sheetView workbookViewId="0"${options.selected ? ' tabSelected="1"' : ''}>${pane}</sheetView></sheetViews>`;
   const widths = options.widths?.length ? `<cols>${options.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}"${options.styles?.[i] ? ` style="${options.styles[i]}"` : ''} customWidth="1"/>`).join('')}</cols>` : '';
   let priority = 0;
@@ -319,6 +319,9 @@ const row = (r: number, cells: string[], height?: number) => `<row r="${r}"${hei
 const CASE_ROW = 45;
 /** The width of a column: at least the longest word of its header (bold, a little wider), so that no word breaks. */
 const fit = (header: string, base: number) => Math.max(base, Math.min(48, Math.ceil(Math.max(...header.split(/\s+/).map((w) => w.length)) * 1.15) + 2));
+/** The width for the values of a column: the longest text in three lines (a row is 45 points high), at most 48. */
+const fitValues = (cells: (Cell | undefined)[], base: number) =>
+  Math.max(base, Math.min(48, Math.ceil(Math.max(0, ...cells.map((c) => (c ? String(c.value).length : 0))) / 3) + 2));
 
 const LOADER = (name: string) =>
   [
@@ -490,7 +493,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
       scripts.push(call);
       rows.push(row(at, cells, CASE_ROW));
     });
-    const widths = [36, ...sheet.columns.map((c) => fit(c.path, 16)), 13, ...results.map((r) => fit(r, 24)), 32, 80];
+    const widths = [36, ...sheet.columns.map((c, i) => fitValues(sheet.rows.map((r) => r.cells[i]), fit(c.path, 16))), 13, ...results.map((r) => fit(r, 24)), 32, 80];
     const lastRow = all.length + 1;
     sheets.push({
       name: sheet.name,
@@ -565,11 +568,11 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
       heads[0] = 'Test case';
       sec.columns.forEach((c, i) => {
         heads[first + i] = c.path;
-        widen(first + i, fit(c.path, 16));
+        widen(first + i, fitValues(sec.rows.map((r) => r.cells[i]), fit(c.path, 16)));
       });
       sec.expected.forEach((r, i) => {
         heads[e0 + i] = r;
-        widen(e0 + i, fit(r, 24));
+        widen(e0 + i, fitValues(sec.rows.map((x) => x.expected[i]), fit(r, 24)));
       });
       heads[checkCol] = 'Check';
       heads[checkCol + 1] = 'Status';
@@ -615,7 +618,9 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     ];
     // one part: its header stays at the top, with a filter on each column
     const one = parts.length === 1;
-    return { name: sheetName, xml: sheetXml([...top, ...rows], { widths, ...(one ? { freeze: { rows: headRow }, filter: `A${headRow}:${columnName(whyCol)}${at - 2}` } : {}), merges, formats }) };
+    // a filter button takes the room of about two letters at the right of each header
+    const shown = one ? widths.map((w) => Math.min(50, w + 2)) : widths;
+    return { name: sheetName, xml: sheetXml([...top, ...rows], { widths: shown, ...(one ? { freeze: { rows: headRow, columns: 1 }, filter: `A${headRow}:${columnName(whyCol)}${at - 2}` } : { freeze: { rows: 0, columns: 1 } }), merges, formats }) };
   };
 
   const notOn = left > 0 ? ` ${left} test case${left === 1 ? ' is' : 's are'} not on a sheet: a row cannot hold its inputs or results exactly, it gives the facts of an input decision, or the sheets have their ${TEST_ROWS} rows.` : '';
