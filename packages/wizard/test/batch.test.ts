@@ -425,6 +425,11 @@ describe('the parts of the batch runner', () => {
       { line: 3, cells: ['two\nlines', '3'] },
     ]);
     expect(parseCsv('a;b\n1,5;2').rows[1].cells).toEqual(['1,5', '2']);
+    // a quoted empty cell is a row (a case with a missing value), an empty line or a line of spaces is not
+    expect(parseCsv('X\n""\n3\n  \n\n').rows).toEqual([{ line: 1, cells: ['X'] }, { line: 2, cells: [''] }, { line: 3, cells: ['3'] }]);
+    expect(parseCsv('X\n3\n""').rows.map((r) => r.cells)).toEqual([['X'], ['3'], ['']]);
+    // a quote that is not closed, with spaces only: the row stays, so that the run says so
+    expect(parseCsv('X\n3\n"  ').rows[2]).toEqual({ line: 3, cells: ['  '], open: true });
     expect(parseCsv('a\tb\n1\t2').delimiter).toBe('\t');
     expect(parseCsv('"Amount;in;USD",id\n5,a').rows[1].cells).toEqual(['5', 'a']);
     expect(parseCsv('"a\tb\nc",d\n1,2').delimiter).toBe(',');

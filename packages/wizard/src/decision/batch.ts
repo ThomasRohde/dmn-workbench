@@ -191,6 +191,9 @@ export function parseCsv(text: string, delimiter?: string): { delimiter: string;
   let cell = '';
   let quotedCell = false;
   let wasQuoted = false;
+  // a row with a quoted cell is a row, also when its one cell is empty ("")
+  let rowQuoted = false;
+  const blank = new Set<number>();
   let line = 1;
   let rowLine = 1;
   for (let i = 0; i < text.length; i++) {
@@ -204,24 +207,29 @@ export function parseCsv(text: string, delimiter?: string): { delimiter: string;
       }
       continue;
     }
-    if (c === '"' && cell === '' && !wasQuoted) { quotedCell = true; wasQuoted = true; continue; }
+    if (c === '"' && cell === '' && !wasQuoted) { quotedCell = true; wasQuoted = true; rowQuoted = true; continue; }
     if (c === d) { cells.push(cell); cell = ''; wasQuoted = false; continue; }
     if (c === '\r' && text[i + 1] === '\n') continue;
     if (c === '\n' || c === '\r') {
       cells.push(cell);
+      if (!rowQuoted && cells.length === 1 && cells[0].trim() === '') blank.add(rows.length);
       rows.push({ line: rowLine, cells });
       cells = [];
       cell = '';
       wasQuoted = false;
+      rowQuoted = false;
       line++;
       rowLine = line;
       continue;
     }
     cell += c;
   }
-  if (cell !== '' || cells.length || quotedCell) rows.push({ line: rowLine, cells: [...cells, cell], ...(quotedCell ? { open: true } : {}) });
-  // an empty line is not a row
-  return { delimiter: d, rows: rows.filter((r) => !(r.cells.length === 1 && r.cells[0].trim() === '')) };
+  if (cell !== '' || cells.length || rowQuoted) {
+    if (!rowQuoted && !cells.length && cell.trim() === '') blank.add(rows.length);
+    rows.push({ line: rowLine, cells: [...cells, cell], ...(quotedCell ? { open: true } : {}) });
+  }
+  // an empty line is not a row (a line with spaces only neither); a quoted empty cell is
+  return { delimiter: d, rows: rows.filter((_, n) => !blank.has(n)) };
 }
 
 /**
