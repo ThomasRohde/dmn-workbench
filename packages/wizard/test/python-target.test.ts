@@ -252,6 +252,30 @@ Decider.decide = _wrong
       'replace("abc", "(b)", "<$1|$0|$$|$&|$2|$10|$x>")',
       'replace("a-b-c", "-", "[$\']")',
       'replace("aaa", "a*", "-")',
+      'matches("\u00e9", "\\w+")',
+      'matches("\u0661\u0662", "\\d+")',
+      'replace("\u00e9clair", "\\w+", "X")',
+      'replace("a\u00a0b\u0085c\ufeffd", "\\s", "_")',
+      'replace("a\u00a0b\u0085c\ufeffd", "[\\S]", "_")',
+      'matches("\u00e9x", "\\\\bx")',
+      'matches("\u017f", "^\\w$", "i")',
+      'matches("-", "[\\d-z]")',
+      'matches("A", "\\A")',
+      'matches("ab", "a\\p{L }")',
+      'matches("x", "\\x78\\u0078?")',
+      'split("a1b\u0661c", "\\d")',
+      'matches("abc\\n", "^abc$")',
+      'matches("x\\ry", "^y$", "m")',
+      'matches("x\\ny", "^y$")',
+      'matches("a\\rb", "a.b")',
+      'matches("a\\rb", "a.b", "s")',
+      'matches("a\u2028b", "a.b")',
+      'log(1e-400)',
+      'sqrt(1e400)',
+      'exp(1e-400)',
+      'sqrt(1.00000000000000000001)',
+      'log(1e300)',
+      'for x in [1e-300..1] return x',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
@@ -279,6 +303,16 @@ Decider.decide = _wrong
     expect(decider.decide({}, { decision: 'E11' }).result).toEqual({ E11: ['a', 'b', 'c'] });
     expect(decider.decide({}, { decision: 'E21' }).status).toBe('error');
     expect(decider.decide({}, { decision: 'E9' }).result).toEqual({ E9: true });
+    // ASCII \\w, \\d and \\b, the white space and the ends of lines of JavaScript, and no binary number for 1e-400
+    expect(decider.decide({}, { decision: 'E31' }).result).toEqual({ E31: false });
+    expect(decider.decide({}, { decision: 'E33' }).result).toEqual({ E33: '\u00e9X' });
+    expect(decider.decide({}, { decision: 'E34' }).result).toEqual({ E34: 'a_b\u0085c_d' });
+    expect(decider.decide({}, { decision: 'E36' }).result).toEqual({ E36: true });
+    expect(decider.decide({}, { decision: 'E43' }).result).toEqual({ E43: false });
+    expect(decider.decide({}, { decision: 'E44' }).result).toEqual({ E44: true });
+    expect(decider.decide({}, { decision: 'E46' }).result).toEqual({ E46: false });
+    expect(decider.decide({}, { decision: 'E49' }).status).toBe('error');
+    expect(decider.decide({}, { decision: 'E51' }).status).toBe('error');
   }, 120_000);
 
   it('warns when there is no Python on the computer of the build', async () => {

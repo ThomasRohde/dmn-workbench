@@ -150,9 +150,15 @@ def is_num(v):
 _SAFE = Decimal(9007199254740991)
 
 
+_TINY = Decimal('1e-290')
+_HUGE = Decimal('1e290')
+
+
 def _js_number(v):
-    """A number that the engine keeps as a number of JavaScript: 15 significant digits or fewer."""
-    return is_num(v) and v.is_finite() and len(v.normalize(_CTX).as_tuple().digits) <= 15
+    """A number that the engine keeps as a number of JavaScript: 15 significant digits or fewer, and not
+    so small or so large that a binary number cannot hold it (the engine keeps those as exact decimals)."""
+    return (is_num(v) and v.is_finite() and len(v.normalize(_CTX).as_tuple().digits) <= 15
+            and (v.is_zero() or _TINY <= v.copy_abs() <= _HUGE))
 
 
 def _countable(v):
@@ -1371,6 +1377,13 @@ def _typed(name, kinds, fn, mini=None):
                 ok = t == want
             if not ok:
                 return _bad(rt, name, 'argument %d must be %s, but it is %s.' % (i + 1, 'a whole number' if want == 'integer' else 'of type ' + want, describe_value(v)))
+        # A function that works in binary (sqrt, log, exp) gets a binary number. An exact number can be
+        # larger or smaller than a binary number can hold: then there is no honest result, as in the engine.
+        for i, want in enumerate(kinds):
+            if want == 'number' and i < len(a) and is_num(a[i]) and not _js_number(a[i]):
+                f = float(a[i])
+                if f == 0 or f in (float('inf'), float('-inf')):
+                    return _bad(rt, name, 'argument %d (%s) is too large or too small for this function.' % (i + 1, describe_value(a[i])))
         return fn(a, rt)
     return run
 
@@ -1508,8 +1521,28 @@ def _class_body(ranges, negated=False):
     return ''.join('\\U%08x' % a if a == b else '\\U%08x-\\U%08x' % (a, b) for a, b in ranges)
 
 
-def _from_xpath(pattern, free):
-    """A pattern in the XPath dialect of FEEL as a Python pattern."""
+# The classes \d, \w and \s as the patterns of JavaScript (the engine) know them: ASCII digits, ASCII
+# letters of words and the white space of JavaScript. In Python they take all of Unicode.
+_DIGITS = '0123456789'
+_SHORT = {
+    'd': [[0x30, 0x39]],
+    'w': [[0x30, 0x39], [0x41, 0x5A], [0x5F, 0x5F], [0x61, 0x7A]],
+    's': [[0x09, 0x0D], [0x20, 0x20], [0xA0, 0xA0], [0x1680, 0x1680], [0x2000, 0x200A], [0x2028, 0x2029],
+          [0x202F, 0x202F], [0x205F, 0x205F], [0x3000, 0x3000], [0xFEFF, 0xFEFF]],
+}
+# The ends of lines of JavaScript, for '.', '^' and '$'. In Python only '\n' ends a line.
+_LINE_END = '\\n\\r\\u2028\\u2029'
+
+
+def _js_space(ch):
+    """True for a white space character of JavaScript (\\s in the engine)."""
+    cp = ord(ch)
+    return any(a <= cp <= b for a, b in _SHORT['s'])
+
+
+def _from_xpath(pattern, free, dotall=False, multiline=False):
+    """A pattern in the XPath dialect of FEEL as a Python pattern that matches as the pattern of the engine
+    (JavaScript) matches. None when the pattern is not valid."""
     s = list(pattern)
     st = {'i': 0, 'groups': 0}
     open_groups = []
@@ -1518,17 +1551,17 @@ def _from_xpath(pattern, free):
     def escape(in_class):
         i = st['i']
         if free and not in_class:
-            while i + 1 < len(s) and s[i + 1].isspace():
+            while i + 1 < len(s) and _js_space(s[i + 1]):
                 del s[i + 1]
         c = s[i + 1] if i + 1 < len(s) else None
         if c is None:
             return None
-        if c.isdigit():
+        if c in _DIGITS:
             if in_class or c == '0':
                 return None
             n = int(c)
             i += 2
-            while i < len(s) and s[i].isdigit() and (n * 10 + int(s[i])) in closed:
+            while i < len(s) and s[i] in _DIGITS and (n * 10 + int(s[i])) in closed:
                 n = n * 10 + int(s[i])
                 i += 1
             st['i'] = i
@@ -1542,7 +1575,9 @@ def _from_xpath(pattern, free):
                 return None
             prop = ''.join(s[i + 3:end])
             if free:
-                prop = _re.sub(r'\s+', '', prop)
+                prop = ''.join(ch for ch in prop if not _js_space(ch))
+            if any(_js_space(ch) for ch in prop):
+                return None
             st['i'] = end + 1
             if prop.startswith('Is'):
                 block = _BLOCKS.get(prop[2:])
@@ -1565,6 +1600,26 @@ def _from_xpath(pattern, free):
             return None if in_class else '[^%s]' % chars
         if c == '-':
             return '\\-' if in_class else '-'
+        if c.lower() in _SHORT:
+            body = _class_body(_SHORT[c.lower()], c.isupper())
+            return body if in_class else '[%s]' % body
+        if c in ('b', 'B'):
+            if in_class:
+                return '\\x08' if c == 'b' else 'B'
+            # a border of a word of ASCII letters, as in JavaScript
+            return '(?a:\\%s)' % c
+        if c in ('x', 'u'):
+            n = 2 if c == 'x' else 4
+            hexa = ''.join(s[i + 2:i + 2 + n])
+            if len(hexa) == n and all(ch in '0123456789abcdefABCDEF' for ch in hexa):
+                st['i'] = i + 2 + n
+                return '\\' + c + hexa
+            return c
+        if c in 'fnrtv':
+            return '\\' + c
+        # JavaScript takes another escaped letter (\A, \Z, \a, \k) as the letter itself.
+        if c.isascii() and c.isalpha():
+            return c
         return '\\' + c
 
     def char_class():
@@ -1588,12 +1643,17 @@ def _from_xpath(pattern, free):
                 st['i'] += 1
                 return '(?:(?!%s)[%s])' % (away, body)
             if c == '\\':
+                short = st['i'] + 1 < len(s) and s[st['i'] + 1] in 'dDwWsS'
                 e = escape(True)
                 if e is None:
                     return None
                 body += e
+                # after a class such as \d, a '-' is the character '-' (JavaScript), not a range
+                if short and st['i'] + 1 < len(s) and s[st['i']] == '-' and s[st['i'] + 1] not in (']', '['):
+                    body += '\\-'
+                    st['i'] += 1
             else:
-                body += '\\[' if c == '[' else c
+                body += '\\[' if c == '[' else '\\' + c if c in '&~|' else c
                 st['i'] += 1
 
     out = ''
@@ -1602,13 +1662,22 @@ def _from_xpath(pattern, free):
         if c == '\\':
             e = escape(False)
             if e is None:
-                return None, False
+                return None
             out += e
         elif c == '[':
             k = char_class()
             if k is None:
-                return None, False
+                return None
             out += k
+        elif c == '.':
+            out += '(?s:.)' if dotall else '[^%s]' % _LINE_END
+            st['i'] += 1
+        elif c == '^':
+            out += '(?<![^%s])' % _LINE_END if multiline else '\\A'
+            st['i'] += 1
+        elif c == '$':
+            out += '(?![^%s])' % _LINE_END if multiline else '\\Z'
+            st['i'] += 1
         elif c == '(':
             if st['i'] + 1 < len(s) and s[st['i'] + 1] == '?':
                 open_groups.append(0)
@@ -1623,7 +1692,7 @@ def _from_xpath(pattern, free):
                 closed.add(g)
             out += c
             st['i'] += 1
-        elif free and c.isspace():
+        elif free and _js_space(c):
             st['i'] += 1
         else:
             out += c
@@ -1633,20 +1702,20 @@ def _from_xpath(pattern, free):
 
 def _regexp(rt, name, pattern, flags):
     f = 0
-    free = False
+    free = dotall = multiline = False
     if isinstance(flags, str):
         for c in flags:
             if c == 'i':
                 f |= _re.IGNORECASE
             elif c == 's':
-                f |= _re.DOTALL
+                dotall = True
             elif c == 'm':
-                f |= _re.MULTILINE
+                multiline = True
             elif c == 'x':
                 free = True
             elif c != 'q':
                 return _bad(rt, name, 'the flag "%s" is not known. Use i, s, m or x.' % c)
-    p = _re.escape(pattern) if isinstance(flags, str) and 'q' in flags else _from_xpath(pattern, free)
+    p = _re.escape(pattern) if isinstance(flags, str) and 'q' in flags else _from_xpath(pattern, free, dotall, multiline)
     if p is None:
         return _bad(rt, name, 'the pattern "%s" is not a valid regular expression.' % pattern)
     try:
