@@ -573,6 +573,21 @@ def value_text(v):
     return fmt(v)
 
 
+def _infinite_paths(value, path, out, depth=0):
+    """The paths of the numbers in a result that are too large for a binary number (JSON shows them as null)."""
+    if depth > 20 or len(out) > 5:
+        return
+    if is_num(value):
+        if abs(float(value)) == float('inf'):
+            out.append(path)
+    elif isinstance(value, list):
+        for i, x in enumerate(value):
+            _infinite_paths(x, '%s[%d]' % (path, i + 1), out, depth + 1)
+    elif isinstance(value, dict):
+        for k, x in value.items():
+            _infinite_paths(x, '%s.%s' % (path, k), out, depth + 1)
+
+
 def to_json(v):
     """A FEEL value as plain JSON: numbers stay Decimal (json_text writes them), dates and durations are ISO text."""
     t = type_of(v)
@@ -623,7 +638,8 @@ def json_text(v, indent=None):
     """JSON text with each number written as its exact decimal digits (as json.dumps lays it out)."""
     def write(x, level):
         if isinstance(x, Decimal):
-            return num_text(x)
+            # a number that a binary number cannot hold is null, as JSON.stringify writes it
+            return 'null' if abs(float(x)) == float('inf') else num_text(x)
         if isinstance(x, dict):
             if not x:
                 return '{}'
@@ -665,10 +681,13 @@ class Rt(object):
         self.where = None
         # the cell of a decision table whose text runs now ("Rule 3, input column 2: "), or '': a warning starts with it
         self.cell = ''
+        # the call of a function that runs now: the place of a warning without a place of its own
+        self.span = None
 
-    def warn(self, code, message):
+    def warn(self, code, message, span=None):
+        # the place (a node of the FEEL text) tells two warnings with the same text apart, as in the engine
         if self.muted == 0:
-            self.warnings.append((code, self.cell + message, self.where))
+            self.warnings.append((code, self.cell + message, self.where, span if span is not None else self.span))
         return None
 
 
@@ -704,10 +723,10 @@ def evaluate(node, scope, rt):
     if k == '0':
         return None
     if k == 'v':
-        return _name(node[1], scope, rt)
+        return _name(node[1], scope, rt, node)
     if k == '@':
         v = parse_date(node[1]) or parse_datetime(node[1]) or parse_time(node[1]) or parse_duration(node[1])
-        return v if v is not None else rt.warn('BAD_LITERAL', '@"%s" is not a valid date, time or duration.' % node[1])
+        return v if v is not None else rt.warn('BAD_LITERAL', '@"%s" is not a valid date, time or duration.' % node[1], node)
     if k == 'l':
         return [evaluate(i, scope, rt) for i in node[1]]
     if k == 'c':
@@ -715,14 +734,14 @@ def evaluate(node, scope, rt):
         inner = Scope(ctx, scope)
         for key, value in node[1]:
             if key in ctx:
-                return rt.warn('DUPLICATE_KEY', 'The key "%s" is in the context two times.' % key)
+                return rt.warn('DUPLICATE_KEY', 'The key "%s" is in the context two times.' % key, node)
             ctx[key] = evaluate(value, inner, rt)
         return ctx
     if k == 'r':
         low = evaluate(node[1], scope, rt)
         high = evaluate(node[2], scope, rt)
         if low is not None and high is not None and feel_compare(low, high) is None:
-            return rt.warn('BAD_RANGE', 'The two ends of the range are of different kinds: %s and %s.' % (describe_value(low), describe_value(high)))
+            return rt.warn('BAD_RANGE', 'The two ends of the range are of different kinds: %s and %s.' % (describe_value(low), describe_value(high)), node)
         return FRange(low, node[3], high, node[4], 'null' if low is None or high is None else '')
     if k == 'u':
         v = evaluate(node[2], scope, rt)
@@ -746,7 +765,7 @@ def evaluate(node, scope, rt):
             return FYM(_neg(v.months))
         if isinstance(v, FDT):
             return FDT(_neg(v.seconds))
-        return rt.warn('BAD_OPERAND', "'-' needs a number or a duration, but got %s." % describe_value(v))
+        return rt.warn('BAD_OPERAND', "'-' needs a number or a duration, but got %s." % describe_value(v), node)
     if k in _BINARY:
         return _binary(node, scope, rt)
     if k == 'btw':
@@ -757,7 +776,7 @@ def evaluate(node, scope, rt):
             return None
         a, b = feel_compare(v, low), feel_compare(v, high)
         if a is None or b is None:
-            return rt.warn('BAD_OPERAND', "'between' cannot compare %s with %s and %s." % (describe_value(v), describe_value(low), describe_value(high)))
+            return rt.warn('BAD_OPERAND', "'between' cannot compare %s with %s and %s." % (describe_value(v), describe_value(low), describe_value(high)), node)
         return a >= 0 and b <= 0
     if k == 'in':
         return match_tests(node[2], evaluate(node[1], scope, rt), scope, rt)
@@ -765,10 +784,10 @@ def evaluate(node, scope, rt):
         r = conforms(evaluate(node[1], scope, rt), node[2], rt)
         if r is None:
             t = node[2]
-            return rt.warn('UNKNOWN_TYPE', 'The type "%s" is not known.' % (t[1] if t[0] == 'T' else t[0]))
+            return rt.warn('UNKNOWN_TYPE', 'The type "%s" is not known.' % (t[1] if t[0] == 'T' else t[0]), node)
         return r
     if k == '.':
-        return member(evaluate(node[1], scope, rt), node[2], rt)
+        return member(evaluate(node[1], scope, rt), node[2], rt, node)
     if k == '[]':
         return _filter(node, scope, rt)
     if k == '()':
@@ -776,7 +795,7 @@ def evaluate(node, scope, rt):
     if k == 'if':
         c = evaluate(node[1], scope, rt)
         if c is not None and not isinstance(c, bool):
-            rt.warn('BAD_CONDITION', "The condition of 'if' must be true or false, but it is %s." % describe_value(c))
+            rt.warn('BAD_CONDITION', "The condition of 'if' must be true or false, but it is %s." % describe_value(c), node[1])
         return evaluate(node[2] if c is True else node[3], scope, rt)
     if k == 'for':
         results = []
@@ -806,7 +825,7 @@ def evaluate(node, scope, rt):
         return None if state['null'] else every
     if k == 'fn':
         if node[3]:
-            return rt.warn('UNSUPPORTED', 'External functions (Java, PMML) are not supported.')
+            return rt.warn('UNSUPPORTED', 'External functions (Java, PMML) are not supported.', node)
         params = [p[0] for p in node[1]]
 
         def run(args, names=None):
@@ -820,16 +839,16 @@ def evaluate(node, scope, rt):
                     elif not isinstance(value, list) and t[0] == 'Tl' and conforms([value], t, rt) is True:
                         value = [value]
                     if conforms(value, t, rt) is False:
-                        return rt.warn('BAD_ARGUMENT', 'The function was called with %s for the parameter "%s", which does not fit its declared type. So the call gives null.' % (describe_value(value), name))
+                        return rt.warn('BAD_ARGUMENT', 'The function was called with %s for the parameter "%s", which does not fit its declared type. So the call gives null.' % (describe_value(value), name), node)
                 vars[name] = value
             return evaluate(node[2], Scope(vars, scope), rt)
         return FFunc('function', params, run)
     if k in ('ut', '-'):
-        return rt.warn('BAD_EXPRESSION', 'A test of an input value cannot be used as an expression.')
+        return rt.warn('BAD_EXPRESSION', 'A test of an input value cannot be used as an expression.', node)
     raise ValueError('unknown node ' + repr(k))
 
 
-def _name(name, scope, rt):
+def _name(name, scope, rt, node=None):
     found, v = scope.lookup(name)
     if found:
         return v
@@ -843,9 +862,9 @@ def _name(name, scope, rt):
             if not found:
                 continue
             for p in parts[k:]:
-                head = member(head, p, rt)
+                head = member(head, p, rt, node)
             return head
-    return rt.warn('UNKNOWN_NAME', "'?' can only be used in a test of an input value." if name == '?' else 'The name "%s" is not known here.' % name)
+    return rt.warn('UNKNOWN_NAME', "'?' can only be used in a test of an input value." if name == '?' else 'The name "%s" is not known here.' % name, node)
 
 
 _BINARY = set(['+', '-', '*', '/', '**', 'and', 'or', '=', '!=', '<', '<=', '>', '>='])
@@ -878,20 +897,20 @@ def _apply_binary(node, l, scope, rt):
     if op in ('=', '!='):
         eq = feel_equals(l, r)
         if eq is None:
-            return rt.warn('BAD_COMPARE', "'%s' cannot compare %s with %s: they are of different kinds." % (op, describe_value(l), describe_value(r)))
+            return rt.warn('BAD_COMPARE', "'%s' cannot compare %s with %s: they are of different kinds." % (op, describe_value(l), describe_value(r)), node)
         return eq if op == '=' else not eq
     if l is None or r is None:
         return None
     if op in ('<', '<=', '>', '>='):
         c = feel_compare(l, r)
         if c is None:
-            return rt.warn('BAD_COMPARE', "'%s' cannot compare %s with %s." % (op, describe_value(l), describe_value(r)))
+            return rt.warn('BAD_COMPARE', "'%s' cannot compare %s with %s." % (op, describe_value(l), describe_value(r)), node)
         return compare_result(op, c)
     v = arithmetic(op, l, r)
     if v is _NO_FIT:
-        return rt.warn('BAD_OPERAND', "'%s' cannot %s %s and %s." % (op, _WORDS[op], describe_value(l), describe_value(r)))
+        return rt.warn('BAD_OPERAND', "'%s' cannot %s %s and %s." % (op, _WORDS[op], describe_value(l), describe_value(r)), node)
     if v is None:
-        return rt.warn('NO_RESULT', 'Division by zero.' if op == '/' else "'%s' has no valid result for %s and %s." % (op, describe_value(l), describe_value(r)))
+        return rt.warn('NO_RESULT', 'Division by zero.' if op == '/' else "'%s' has no valid result for %s and %s." % (op, describe_value(l), describe_value(r)), node)
     return v
 
 
@@ -1038,15 +1057,15 @@ def arithmetic(op, l, r):
     return _NO_FIT
 
 
-def member(base, name, rt):
+def member(base, name, rt, span=None):
     if base is None:
         return None
     if isinstance(base, list):
-        return [member(i, name, rt) for i in base]
+        return [member(i, name, rt, span) for i in base]
     if isinstance(base, dict):
         if name in base:
             return base[name]
-        return rt.warn('UNKNOWN_FIELD', 'There is no field "%s" here. The fields are: %s.' % (name, ', '.join(base.keys()) or '(none)'))
+        return rt.warn('UNKNOWN_FIELD', 'There is no field "%s" here. The fields are: %s.' % (name, ', '.join(base.keys()) or '(none)'), span)
     if isinstance(base, (FDate, FDateTime)):
         if name == 'year':
             return Decimal(base.year)
@@ -1091,7 +1110,7 @@ def member(base, name, rt):
             return base.li
         if name == 'end included':
             return base.hi
-    return rt.warn('UNKNOWN_FIELD', 'A value of type %s has no field "%s".' % (type_of(base), name))
+    return rt.warn('UNKNOWN_FIELD', 'A value of type %s has no field "%s".' % (type_of(base), name), span)
 
 
 def _filter(node, scope, rt):
@@ -1106,7 +1125,7 @@ def _filter(node, scope, rt):
         rt.muted -= 1
     if is_num(index):
         if not is_int(index) or index.is_zero():
-            return rt.warn('BAD_INDEX', 'A list position must be a whole number and not 0, but it is %s.' % num_text(index))
+            return rt.warn('BAD_INDEX', 'A list position must be a whole number and not 0, but it is %s.' % num_text(index), node[2])
         i = int(index) - 1 if index > 0 else len(items) + int(index)
         return items[i] if 0 <= i < len(items) else None
     out = []
@@ -1127,10 +1146,10 @@ def _call(node, scope, rt):
     fn = evaluate(fn_node, scope, rt)
     if not isinstance(fn, FFunc) and fn is not None and fn_node[0] == 'v':
         fn = builtin(fn_node[1], rt) or fn
-    args = [evaluate(a, scope, rt) for a in node[2]]
+    args = positional_args = [evaluate(a, scope, rt) for a in node[2]]
     if not isinstance(fn, FFunc):
         if fn is not None:
-            rt.warn('NOT_A_FUNCTION', '"%s" is not a function, it is %s.' % (fn_name, describe_value(fn)))
+            rt.warn('NOT_A_FUNCTION', '"%s" is not a function, it is %s.' % (fn_name, describe_value(fn)), fn_node)
         return None
     names = node[3]
     if names:
@@ -1142,13 +1161,17 @@ def _call(node, scope, rt):
                 break
         if sig is None:
             known = ' or '.join('(%s)' % ', '.join(s) for s in sigs)
-            return rt.warn('BAD_ARGUMENT', '"%s" has no parameter with one of these names: %s. Its parameters are %s.' % (fn_name, ', '.join(names), known))
+            return rt.warn('BAD_ARGUMENT', '"%s" has no parameter with one of these names: %s. Its parameters are %s.' % (fn_name, ', '.join(names), known), node)
         places = [sig.index(n) if n in sig else sig.index(n + '...') for n in names]
-        positional = [None] * (max(places) + 1)
+        args = [None] * (max(places) + 1)
         for i, p in enumerate(places):
-            positional[p] = args[i]
-        return fn.invoke(positional, names)
-    return fn.invoke(args)
+            args[p] = positional_args[i]
+    before = rt.span
+    rt.span = node
+    try:
+        return fn.invoke(args, names) if names else fn.invoke(args)
+    finally:
+        rt.span = before
 
 
 def _iterate(iterators, index, scope, rt, extra, body):
@@ -1167,7 +1190,7 @@ def _iterate(iterators, index, scope, rt, extra, body):
                 a = days_from_civil(first.year, first.month, first.day)
                 b = days_from_civil(last.year, last.month, last.day)
                 if abs(b - a) > 1000000:
-                    rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).')
+                    rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).', src)
                     return False
                 stepv = 1 if a <= b else -1
                 for n in range(a, b + stepv, stepv):
@@ -1178,10 +1201,10 @@ def _iterate(iterators, index, scope, rt, extra, body):
                         return True
                 return True
             if not _countable(first) or not _countable(last):
-                rt.warn('BAD_ITERATION', 'A range in a loop needs two whole numbers, but got %s and %s.' % (describe_value(first), describe_value(last)))
+                rt.warn('BAD_ITERATION', 'A range in a loop needs two whole numbers, but got %s and %s.' % (describe_value(first), describe_value(last)), src)
                 return False
             if abs(last - first) > 1000000:
-                rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).')
+                rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).', src)
                 return False
             a, b = int(first), int(last)
             values = [Decimal(n) for n in (range(a, b + 1) if a <= b else range(a, b - 1, -1))]
@@ -1189,13 +1212,13 @@ def _iterate(iterators, index, scope, rt, extra, body):
             values = first
         elif isinstance(first, FRange) and _js_number(first.low) and _js_number(first.high):
             if first.low.to_integral_value(_decimal.ROUND_FLOOR).copy_abs() > _SAFE or first.high.to_integral_value(_decimal.ROUND_CEILING).copy_abs() > _SAFE:
-                rt.warn('BAD_ITERATION', 'A range in a loop needs numbers that are not larger than 9007199254740991, but got %s and %s.' % (describe_value(first.low), describe_value(first.high)))
+                rt.warn('BAD_ITERATION', 'A range in a loop needs numbers that are not larger than 9007199254740991, but got %s and %s.' % (describe_value(first.low), describe_value(first.high)), src)
                 return False
             if first.high - first.low > 1000000:
-                rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).')
+                rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).', src)
                 return False
             if first.low > first.high:
-                rt.warn('BAD_ITERATION', 'The range %s starts after its end, so a loop cannot go through it.' % first)
+                rt.warn('BAD_ITERATION', 'The range %s starts after its end, so a loop cannot go through it.' % first, src)
                 return False
             values = []
             n = first.low if first.li else first.low + 1
@@ -1203,10 +1226,10 @@ def _iterate(iterators, index, scope, rt, extra, body):
                 values.append(n)
                 n = _CTX.add(n, _D1)
         elif isinstance(first, FRange):
-            rt.warn('BAD_ITERATION', 'A loop can go through a range of whole numbers only, but the range is %s.' % first)
+            rt.warn('BAD_ITERATION', 'A loop can go through a range of whole numbers only, but the range is %s.' % first, src)
             return False
         elif first is None:
-            rt.warn('BAD_ITERATION', '"%s" cannot go through the list, because the list is null.' % name)
+            rt.warn('BAD_ITERATION', '"%s" cannot go through the list, because the list is null.' % name, src)
             return False
         else:
             values = [first]
@@ -1307,17 +1330,17 @@ def match_test(test, value, scope, rt):
             return None
         c = feel_compare(value, limit)
         if c is None:
-            return rt.warn('BAD_COMPARE', "The test '%s %s' cannot be used on %s." % (op, fmt(limit), describe_value(value)))
+            return rt.warn('BAD_COMPARE', "The test '%s %s' cannot be used on %s." % (op, fmt(limit), describe_value(value)), test)
         return compare_result(op, c)
     v = evaluate(test, Scope({'?': value}, scope), rt)
     if _uses_input(test):
         if v is None or isinstance(v, bool):
             return v
-        return rt.warn('BAD_TEST', "A test with '?' must give true or false, but it gives %s." % describe_value(v))
+        return rt.warn('BAD_TEST', "A test with '?' must give true or false, but it gives %s." % describe_value(v), test)
     if isinstance(v, FRange):
         r = range_includes(v, value)
         if r is None and value is not None and v.form != 'null':
-            rt.warn('BAD_COMPARE', 'The range %s cannot be used on %s.' % (v, describe_value(value)))
+            rt.warn('BAD_COMPARE', 'The range %s cannot be used on %s.' % (v, describe_value(value)), test)
         return r
     if isinstance(v, list):
         if isinstance(value, list) and feel_equals(value, v) is True:
@@ -1330,7 +1353,7 @@ def match_test(test, value, scope, rt):
         return v
     eq = feel_equals(value, v)
     if eq is None:
-        return rt.warn('BAD_COMPARE', 'The test value %s cannot be compared with the input %s.' % (describe_value(v), describe_value(value)))
+        return rt.warn('BAD_COMPARE', 'The test value %s cannot be compared with the input %s.' % (describe_value(v), describe_value(value)), test)
     return eq
 
 
@@ -2420,7 +2443,10 @@ def _sublist(a, rt):
 
 
 def _b_append(a, rt, names=None):
-    if not a or a[0] is None:
+    if not a:
+        # as the engine: no list is a list of one item that has no value
+        return [None]
+    if a[0] is None:
         return None
     return (list(a[0]) if isinstance(a[0], list) else [a[0]]) + list(a[1:])
 
@@ -2847,6 +2873,19 @@ def date_as_datetime(value, ref):
     return value
 
 
+def _issues_since(warnings, element):
+    """The issues of warnings: one of each code, text, element and place (the node that warned), as the engine."""
+    out = []
+    seen = set()
+    for w in warnings:
+        where = w[2] or element
+        key = (w[0], w[1], where, id(w[3]) if w[3] is not None else None)
+        if key not in seen:
+            seen.add(key)
+            out.append(_issue(w[0], w[1], where))
+    return out
+
+
 def _issue(code, message, where, severity=None, input_id=None):
     sev = severity or ('error' if code in _ERROR_CODES else 'warning')
     out = {'severity': sev, 'code': code, 'message': message}
@@ -3171,7 +3210,7 @@ class Run(object):
                 result['table'] = trace.get('table')
                 value = self.fit_type(value, d['t'] if 't' in d else d['x'].get('t'), 'The result of "%s"' % d['name'])
             result['value'] = value
-            result['issues'] = structural + [_issue(w[0], w[1], w[2] or d['name']) for w in self.rt.warnings[start:]]
+            result['issues'] = structural + _issues_since(self.rt.warnings[start:], d['name'])
             self.structural.extend(structural)
         finally:
             self.rt.where = saved
@@ -3838,7 +3877,13 @@ class Decider(object):
 
     @staticmethod
     def _finish(out, failed, problems):
-        if failed:
+        # a number that JSON cannot hold: the result would show null
+        huge = []
+        for k, v in (out.get('result') or {}).items():
+            _infinite_paths(v, k, huge)
+        if huge:
+            problems.append('The result %s is a number that is too large for JSON (more than about 1.8e308).' % ', '.join('"%s"' % h for h in huge))
+        if failed or huge:
             out['status'] = 'error'
             out.pop('result', None)
             out.pop('why', None)

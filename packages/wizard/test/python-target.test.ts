@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
@@ -299,6 +300,11 @@ Decider.decide = _wrong
       'stddev([1e300, -1e300, 0])',
       'stddev([5, 5, 5])',
       'stddev([1, 2, 3, 4])',
+      '1e400',
+      '{a: [1, 1e400]}',
+      'append()',
+      '[1, 2].hour',
+      '(1).hour = (1).hour',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
@@ -377,12 +383,61 @@ Decider.decide = _wrong
       const engine = JSON.parse(JSON.stringify(decider.decide(c.inputs, { decision: 'M', now: NOW })));
       const want = { status: engine.status, result: engine.result ?? null, problems: engine.problems ?? null };
       const got = { status: outs[i].status, result: outs[i].result ?? null, problems: outs[i].problems ?? null };
-      return JSON.stringify(want) === JSON.stringify(got) ? [] : [{ inputs: c.inputs, engine: want, python: got }];
+      return isDeepStrictEqual(want, got) ? [] : [{ inputs: c.inputs, engine: want, python: got }];
     });
     expect(diffs.slice(0, 5)).toEqual([]);
     // the random cases reach the parts that matter: matches true and false, and patterns that are not valid
     const states = new Set(outs.map((o) => (o.status === 'error' ? 'error' : JSON.stringify((o.result as { M: unknown[] }).M[0]))));
     expect([...states].sort()).toEqual(['error', 'false', 'true']);
+  }, 120_000);
+
+  it('gives the results, problems and full trace of the engine for 2,000 random calls and expressions', async () => {
+    let seed = 11;
+    const pick = <T,>(list: T[]) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return list[seed % list.length];
+    };
+    const functions = ['date', 'time', 'date and time', 'duration', 'years and months duration', 'number', 'string', 'context', 'not', 'substring', 'string length', 'upper case', 'lower case', 'substring before', 'substring after', 'replace', 'contains', 'starts with', 'ends with', 'matches', 'split', 'string join', 'list contains', 'count', 'min', 'max', 'sum', 'mean', 'product', 'median', 'stddev', 'mode', 'all', 'any', 'sublist', 'append', 'concatenate', 'insert before', 'remove', 'list replace', 'reverse', 'index of', 'union', 'distinct values', 'flatten', 'sort', 'decimal', 'floor', 'ceiling', 'round up', 'round down', 'round half up', 'round half down', 'abs', 'modulo', 'sqrt', 'log', 'exp', 'odd', 'even', 'day of week', 'day of year', 'week of year', 'month of year', 'is', 'range', 'get value', 'get entries', 'context put', 'context merge', 'before', 'after', 'meets', 'met by', 'overlaps', 'overlaps before', 'overlaps after', 'finishes', 'finished by', 'includes', 'during', 'starts', 'started by', 'coincides'];
+    const values = ['0', '1', '-1', '2.5', '-2.5', '0.1', '3', '1e20', '1.00000000000000000001', '123456789012345678', '1e-300', '1e400', 'null', 'true', 'false', '""', '"abc"', '"a,b,,c"', '"ÄÖß"', '"2024-02-29"', '"12:30:00"', '"P1D"', '"1,234.5"', 'date("2024-02-29")', 'date and time("2024-03-31T02:30:00@Europe/Copenhagen")', 'date and time("2024-06-15T12:00:00+02:00")', 'time("23:59:59Z")', 'duration("P1Y2M")', 'duration("PT36H")', 'duration("-P2D")', '[]', '[1, 2, 3]', '[1, "a"]', '[null]', '[[1], [2, [3]]]', '["b", "a"]', '[1..5]', '(1..5)', '>= 3', '{a: 1}', '{a: 1, b: "x"}', '[{key: "a", value: 1}]', '"a"', 'function(x, y) x < y'];
+    const operators = ['+', '-', '*', '/', '**', '=', '!=', '<', '<=', '>', '>=', 'and', 'or'];
+    const fields = ['year', 'month', 'hour', 'time offset', 'days', 'months', 'start', 'end included', 'a', 'value'];
+    const v = () => `(${pick(values)})`;
+    const forms = [
+      () => `${pick(functions)}(${Array.from({ length: seed % 4 }, () => pick(values)).join(', ')})`,
+      () => `${v()} ${pick(operators)} ${v()}`,
+      () => `${v()} ${pick(operators)} ${v()} ${pick(operators)} ${v()}`,
+      () => `${v()} in ${v()}`,
+      () => `${v()} between ${v()} and ${v()}`,
+      () => `${v()} instance of ${pick(['number', 'string', 'date', 'list<number>', 'context<a: number>', 'Any', 'range<number>'])}`,
+      () => `-${v()}`,
+      () => `if ${v()} then ${v()} else ${v()}`,
+      () => `for x in ${v()}, y in ${v()} return x + y`,
+      () => `some x in ${v()} satisfies x > 1`,
+      () => `${v()}[${pick(['1', '-1', '0', 'item > 1', 'a = 1', '1.5'])}]`,
+      () => `${v()}.${pick(fields)}`,
+    ];
+    const exprs = Array.from({ length: 2000 }, () => pick(forms)());
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+    const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Expressions" namespace="urn:expressions">\n${exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n')}\n</definitions>`;
+    writeFileSync(join(dir, 'expressions.dmn'), xmlText);
+    const built = await buildPythonPackage({ dmnPath: join(dir, 'expressions.dmn'), outDir: join(dir, 'out'), tests: false });
+    expect(built.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    const decider = createDecider({ dmnXml: xmlText }).decider!;
+    const calls = exprs.map((_, i) => ({ name: `E${i}`, inputs: {}, decision: `E${i}`, now: NOW, allowMissing: true, explain: 'full' }));
+    writeFileSync(join(dir, 'calls.json'), JSON.stringify(calls));
+    const run = spawnSync(python!.command, ['-I', '-X', 'utf8', join(dir, 'out', 'expressions.py'), 'cases', join(dir, 'calls.json')], { encoding: 'utf8', maxBuffer: 1 << 28 });
+    expect(run.status, run.stderr).toBe(0);
+    const outs = JSON.parse(run.stdout) as Record<string, unknown>[];
+    const pickOut = (o: Record<string, unknown>) => ({ status: o.status, result: o.result ?? null, problems: o.problems ?? null, why: o.why ?? null, trace: o.trace ?? null });
+    const diffs = exprs.flatMap((e, i) => {
+      const want = pickOut(JSON.parse(JSON.stringify(decider.decide({}, { decision: `E${i}`, now: NOW, allowMissing: true, explain: 'full' }))));
+      const got = pickOut(outs[i]);
+      return isDeepStrictEqual(want, got) ? [] : [{ expression: e, engine: want, python: got }];
+    });
+    expect(diffs.slice(0, 3)).toEqual([]);
+    const decided = outs.filter((o) => o.status === 'decided').length;
+    expect(decided).toBeGreaterThan(400);
+    expect(decided).toBeLessThan(1600);
   }, 120_000);
 
   it('warns when there is no Python on the computer of the build', async () => {
