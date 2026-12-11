@@ -746,7 +746,7 @@ results:
           <li><Ui>Service</Ui> chooses the decision service. The part shows its inputs, the input decisions that the caller gives, and its results.</li>
           <li><Ui>Save the choice</Ui> writes the service and the <Ui>Version of the model</Ui> into <File>name.service.yaml</File> next to the model. A build on the command line reads it, so it makes the same. The file is saved at once: it is not a part of Undo or Save.</li>
           <li>With a chosen service, the test rail runs each case as that service, as the build does. A case that the build would stop at fails, with the reason.</li>
-          <li><Ui>Copy command</Ui> puts the command that builds the <Ui>Target</Ui> on the clipboard. Run it in the folder of the model.</li>
+          <li><Ui>Copy command</Ui> puts the command that builds the <Ui>Target</Ui> on the clipboard. Run it in the folder of the model. Save a changed version first: a build reads it from the service file.</li>
           <li><Ui>Make a decision service</Ui> proposes a service with the top decisions as its results. Accept it or reject it.</li>
         </ul>
       </>

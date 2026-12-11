@@ -53,17 +53,17 @@ const arg = (text: string) => (/^[\w./@:+-]+$/.test(text) ? text : `"${text.repl
 
 /**
  * The command that builds the target from the folder of the model. The saved service file gives the service and the
- * version; a choice that is not saved yet goes on the command line. A choice that clears a value of the service file
- * has no option on the command line (the file wins over a missing option): then there is no command until the choice
- * is saved.
+ * version. A service that is not saved yet goes on the command line (`--service` does what the file does). The
+ * version of the model has no option: `--package-version` is only the version in apm.yml, and the identity of the
+ * model takes its version from the file. So a changed version, or a cleared service (a missing option lets the file
+ * win), gives no command until the choice is saved.
  */
 export function buildCommand(file: string, target: string, choice: { service?: string; version?: string }, saved: { service?: string; version?: string }): string | undefined {
-  if ((saved.service && !choice.service) || (saved.version && !choice.version)) return undefined;
+  if ((saved.service && !choice.service) || (choice.version ?? '') !== (saved.version ?? '')) return undefined;
   return [
     'npx @trohde/dmn build',
     arg(file),
     `--target ${target}`,
     ...(choice.service && choice.service !== saved.service ? [`--service ${arg(choice.service)}`] : []),
-    ...(choice.version && choice.version !== saved.version ? [`--package-version ${arg(choice.version)}`] : []),
   ].join(' ');
 }

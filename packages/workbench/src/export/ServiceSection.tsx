@@ -103,10 +103,10 @@ export function ServiceSection({ s, busy, run }: { s: State; busy: string; run: 
           {targetInfo && <p class="muted small">{targetInfo.summary}</p>}
           <div class="ex-actions">
             <button class="btn primary" data-export="save-service" disabled={!!busy || !file || !changed || versionWrong} title="Write the choice into the service file next to the model" onClick={save}><IconSave />Save the choice</button>
-            <button class="btn" data-export="copy-command" disabled={!!busy || !command || versionWrong} title={file && !command ? 'Save the choice first: the command line cannot clear a value of the service file' : 'Put the command that builds the target on the clipboard'} onClick={copy}><IconCopy />Copy command</button>
+            <button class="btn" data-export="copy-command" disabled={!!busy || !command || versionWrong} title={file && !command ? 'Save the choice first: a build reads the version and a cleared service from the service file only' : 'Put the command that builds the target on the clipboard'} onClick={copy}><IconCopy />Copy command</button>
             {!s.proposal && <button class="btn ghost" data-export="make-service" disabled={!!busy} title="Propose one more decision service, with the top decisions as its results" onClick={make}>Make a decision service</button>}
           </div>
-          {file && !command && <p class="muted small" data-service-unsaved>Save the choice first. The service file keeps {saved.service && !service ? `the service "${saved.service}"` : `the version ${saved.version}`}, and the command line cannot clear it.</p>}
+          {file && !command && <p class="muted small" data-service-unsaved>{saved.service && !service ? `Save the choice first. The service file keeps the service "${saved.service}", and the command line cannot clear it.` : 'Save the choice first. A build takes the version of the model from the service file only.'}</p>}
           {runOf?.error && <p class="ex-empty" role="alert" data-service-run>The test cases did not run as the service "{runOf.service}": {runOf.error}</p>}
           {counts && <p class={`small ${counts.fail ? 'bad-text' : 'muted'}`} data-service-run>As the service "{runOf!.service}" runs them (as a build does): {counts.pass} of {counts.pass + counts.fail} test cases pass.{counts.fail ? ' A build stops at a failing case: see the test rail.' : ''}</p>}
         </>

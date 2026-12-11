@@ -152,7 +152,8 @@ Export, part "Decision service":
 - **Version of the model** and **Save the choice**: write the service file next to the model.
 - **Target**: the targets built from the decisions, from the list of targets.
 - **Copy command**: the command that builds the target from the folder of the model, for example
-  `npx @trohde/dmn build psd2-sca-exemptions.dmn --target apm`.
+  `npx @trohde/dmn build psd2-sca-exemptions.dmn --target apm`. A changed version, or a service that was cleared,
+  must be saved first: a build reads them from the service file only.
 - **Make a decision service**: a proposal of a service with the top decisions as its results and the decisions
   that they need inside it. Accept it or reject it, as any proposal.
 - How many test cases pass as the chosen service runs them.

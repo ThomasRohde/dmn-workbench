@@ -128,7 +128,10 @@ describe('one test runner', () => {
     const tests = parseTests('cases:\n  - name: a\n    inputs: { Day: 2026-12-09 }\n    expect: { Year: 2125 }\n').doc;
     expect(runService(made.model, tests, 'Dates service').cases).toEqual([{ pass: true }]);
     expect(serviceFacts(engine.parseDmn(DATES).model!, servicesOf(engine.parseDmn(DATES).model!)[0])).toEqual({ inputs: ['Day'], given: ['Base'], outputs: ['Year'], inside: 0 });
-    expect(buildCommand('dates.dmn', 'apm', { service: 'Next year', version: '1.2.0' }, { service: 'Next year' })).toBe('npx @trohde/dmn build dates.dmn --target apm --package-version 1.2.0');
+    expect(buildCommand('dates.dmn', 'apm', { service: 'Next year', version: '1.2.0' }, { service: 'Next year', version: '1.2.0' })).toBe('npx @trohde/dmn build dates.dmn --target apm');
+    // the version of the model has no option (--package-version is only apm.yml): a changed version must be saved
+    expect(buildCommand('dates.dmn', 'apm', { service: 'Next year', version: '1.2.0' }, { service: 'Next year' })).toBeUndefined();
+    expect(buildCommand('dates.dmn', 'apm', { version: '2.0.0' }, { version: '1.0.0' })).toBeUndefined();
     expect(buildCommand('my dates.dmn', 'apm', { service: 'Next year' }, {})).toBe('npx @trohde/dmn build "my dates.dmn" --target apm --service "Next year"');
     // a cleared value of the service file has no option: the file would win, so there is no command until it is saved
     expect(buildCommand('dates.dmn', 'apm', {}, { service: 'Next year' })).toBeUndefined();
