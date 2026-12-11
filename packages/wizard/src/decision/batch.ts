@@ -374,7 +374,11 @@ export function columnMapFor(info: DecisionInfo): ColumnMap {
     inputs[path] = typeOf(schema) === 'array' && items && typeOf(items) !== 'object' && typeOf(items) !== 'array' ? { column: path, separator: ';' } : path;
   };
   for (const i of info.inputs) walk(i.name, i.schema, 0);
-  return { id: 'id', inputs };
+  // the column of the case id must not be the column of an input (an input named "id")
+  const columns = new Set(Object.values(inputs).map((spec) => (typeof spec === 'string' ? spec : spec.column).toLowerCase()));
+  let id = 'id';
+  for (let n = 2; columns.has(id.toLowerCase()); n++) id = n === 2 ? 'case id' : `case id ${n - 1}`;
+  return { id, inputs };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

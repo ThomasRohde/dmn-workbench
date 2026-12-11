@@ -391,6 +391,14 @@ describe('the parts of the batch runner', () => {
     ]);
     expect(columnMapFor(info)).toEqual({ id: 'id', inputs: { 'other.Customer.age': 'other.Customer.age', 'other.Customer.name': 'other.Customer.name' } });
   });
+
+  it('gives the case id another column when an input is named "id"', () => {
+    const info = { name: 'D', kind: 'decision' as const, results: [], inputs: [{ name: 'id', schema: { type: 'string' } }, { name: 'Case id', schema: { type: 'string' } }] };
+    const map = columnMapFor(info);
+    expect(map.id).toBe('case id 2');
+    const read = casesFromCsv(`${map.id},id,Case id\nexample,actual-value,x\n`, map, info);
+    expect(read.cases).toEqual([{ line: 2, id: 'example', inputs: { id: 'actual-value', 'Case id': 'x' } }]);
+  });
 });
 
 describe('the command and the API for --target batch', () => {
