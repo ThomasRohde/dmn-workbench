@@ -21,6 +21,10 @@
       "types": "./index.d.ts",
       "default": "./dist/compile.mjs"
     },
+    "./runtime": {
+      "types": "./runtime.d.ts",
+      "default": "./dist/runtime.mjs"
+    },
     "./package.json": "./package.json"
   },
   "types": "./index.d.ts",
@@ -29,7 +33,9 @@
     "dist/cli.mjs",
     "dist/assets.json",
     "dist/decide.mjs",
+    "dist/runtime.mjs",
     "index.d.ts",
+    "runtime.d.ts",
     "README.md",
     "LICENSE"
   ],

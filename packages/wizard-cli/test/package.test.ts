@@ -9,19 +9,21 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type * as Api from '../index.js';
+import type * as Runtime from '../runtime.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const examples = resolve(root, '../wizard/examples');
 const pack = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
 const api = (await import(pathToFileURL(resolve(root, pack.exports['.'].default)).href)) as typeof Api;
+const runtime = (await import(pathToFileURL(resolve(root, pack.exports['./runtime'].default)).href)) as typeof Runtime;
 const cli = (...args: string[]) => spawnSync(process.execPath, [resolve(root, pack.bin.dmn), ...args], { encoding: 'utf8' });
 const dataOf = (html: string) => JSON.parse(/id="wizard-data">([\s\S]*?)<\/script>/.exec(html)![1]);
 
 describe('the npm package @trohde/dmn', () => {
   it('packs the compiler, the command, the scripts, the types, the readme and the licence, and nothing else', () => {
     const [packed] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' }));
-    expect(packed.files.map((f: { path: string }) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/assets.json', 'dist/cli.mjs', 'dist/compile.mjs', 'dist/decide.mjs', 'index.d.ts', 'package.json']);
+    expect(packed.files.map((f: { path: string }) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/assets.json', 'dist/cli.mjs', 'dist/compile.mjs', 'dist/decide.mjs', 'dist/runtime.mjs', 'index.d.ts', 'package.json', 'runtime.d.ts']);
     expect(pack.dependencies).toBeUndefined();
     expect(pack.private).toBeUndefined();
   });
@@ -38,6 +40,19 @@ describe('the npm package @trohde/dmn', () => {
     const bad = await api.compileWizard({ sidecarText: 'schemaVersion: 1\n' });
     expect(bad.ok).toBe(false);
     expect(api.formatProblems(bad.problems, 'x.yaml')).toMatch(/^x\.yaml.*error.*model\.file/);
+  });
+
+  it('has the public runtime of runtime.d.ts: createDecider, with no Node (since 1.19)', () => {
+    expect(runtime.VERSION).toBe(pack.version);
+    expect(readFileSync(resolve(root, pack.exports['./runtime'].default), 'utf8')).not.toMatch(/from\s*["']node:/);
+    const made = runtime.createDecider({ dmnXml: readFileSync(join(examples, 'loan-pre-approval.dmn'), 'utf8') });
+    expect(made.problems).toEqual([]);
+    const decider: Runtime.Decider = made.decider!;
+    const name = decider.decisions[0].name;
+    const asked: Runtime.DecisionOutcome = decider.decide({}, { decision: name });
+    expect(asked.status).toBe('needs-input');
+    expect(asked.needs?.length).toBeGreaterThan(0);
+    expect(decider.check([{ name: 'empty', inputs: {}, expect: {} }])).toMatchObject({ total: 1, skipped: 1 });
   });
 
   it('the command builds from a DMN file with its sidecar, and the same files give the same bytes', () => {
