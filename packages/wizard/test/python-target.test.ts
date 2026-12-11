@@ -389,6 +389,22 @@ Decider.decide = _wrong
       'string(time(12, 0, 0, duration("PT1H0.1S")))',
       'date and time("2026-12-11T12:00:00.1") - date and time("2026-12-11T12:00:00") >= duration("PT0.1S")',
       'date and time("2026-12-11T23:59:59.9@Europe/Copenhagen") + duration("PT0.2S")',
+      // a zone name in any case of letters, as JavaScript finds it (the value keeps the name as written)
+      'string(date and time("2026-07-01T12:00:00@europe/copenhagen"))',
+      'date and time("2026-07-01T12:00:00@EUROPE/copenhagen") = date and time("2026-07-01T10:00:00Z")',
+      'time("12:00:00@america/new_york") = time("12:00:00-05:00")',
+      // files of Python's zone data that are no zones
+      'date and time("2026-07-01T12:00:00@Factory")',
+      'date and time("2026-07-01T12:00:00@posixrules")',
+      // offsets beyond the years 1 to 9999 of Python's datetime, and none beyond the range of a Date of JavaScript
+      'date and time("10000-01-01T12:00:00@Europe/Copenhagen") = date and time("10000-01-01T12:00:00Z")',
+      'date and time("12345-07-01T12:00:00@Europe/Berlin") - date and time("12345-07-01T12:00:00Z")',
+      'string(date and time("10000-03-26T02:30:00@Europe/Berlin") + duration("PT1H"))',
+      'date and time("10000-10-29T02:30:00@Europe/Berlin") - date and time("10000-10-29T00:00:00Z")',
+      'date and time("275000-07-01T12:00:00@America/New_York") - date and time("275000-07-01T12:00:00Z")',
+      'date and time("300000-07-01T12:00:00@America/New_York") - date and time("300000-07-01T12:00:00Z")',
+      'date and time(date(-500, 7, 1), time("12:00:00@Asia/Tokyo")) - date and time(date(-500, 7, 1), time("12:00:00Z"))',
+      'string(date and time("9999-12-31T23:30:00@Pacific/Kiritimati") + duration("PT1H"))',
       'time("23:59:59.9") + duration("PT0.2S")',
       'duration("PT0.15S") + duration("-P2D")',
       'date("2024-01-01") + duration("P750599937895082Y")',

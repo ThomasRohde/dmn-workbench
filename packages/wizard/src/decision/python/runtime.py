@@ -408,17 +408,66 @@ def valid_date(y, m, d):
     return 1 <= m <= 12 and 1 <= d <= days_in_month(y, m)
 
 
+_ZONES = {}
+_ZONE_NAMES = {}
+# files of the zone data of Python that are no zones (JavaScript does not take them)
+_NOT_ZONES = ('factory', 'posixrules', 'localtime')
+
+
+def _zone_info(zone):
+    """The zone data (ZoneInfo) of an IANA zone name, found as JavaScript (the engine) finds it: the case of the
+    letters does not count (europe/copenhagen is Europe/Copenhagen). None when Python does not know the zone."""
+    if zone in _ZONES:
+        return _ZONES[zone]
+    found = None
+    low = zone.lower()
+    if low not in _NOT_ZONES and not low.startswith(('posix/', 'right/')):
+        try:
+            from zoneinfo import ZoneInfo
+            try:
+                found = ZoneInfo(zone)
+            except Exception:
+                if not _ZONE_NAMES:
+                    from zoneinfo import available_timezones
+                    for name in sorted(available_timezones()):
+                        _ZONE_NAMES.setdefault(name.lower(), name)
+                name = _ZONE_NAMES.get(low)
+                found = ZoneInfo(name) if name else None
+        except Exception:
+            found = None
+    if len(_ZONES) > 1000:
+        _ZONES.clear()
+    _ZONES[zone] = found
+    return found
+
+
+# 400 years of the calendar in seconds: the days of the week and the leap years repeat after them
+_CYCLE = 146097 * 86400
+# the range of a Date of JavaScript (8.64e15 milliseconds), in seconds
+_DATE_RANGE = 8640000000000
+
+
 def zone_offset(zone, local_seconds, at_instant=False):
-    """The offset (seconds east of UTC) of an IANA zone at a wall-clock time. None when the zone is not known."""
-    try:
-        from zoneinfo import ZoneInfo
-        import datetime as _dt
-        z = ZoneInfo(zone)
-    except Exception:
+    """The offset (seconds east of UTC) of an IANA zone at a wall-clock time. None when the zone is not known.
+
+    The engine has offsets in all of the range of a Date of JavaScript (about the years -271821 to 275760), and none
+    beyond it. Python's datetime has the years 1 to 9999 only. Before the first change of a zone and after its last
+    rule, its offsets repeat every 400 years, so Python takes the same time 400 years (or a multiple) nearer."""
+    z = _zone_info(zone)
+    if z is None:
         return None
+    import datetime as _dt
 
     def offset_at(utc_seconds):
-        t = _dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc) + _dt.timedelta(seconds=int(utc_seconds))
+        u = int(utc_seconds)
+        if abs(u) > _DATE_RANGE:
+            raise ValueError('beyond the range of a Date of JavaScript')
+        year = civil_from_days(u // 86400)[0]
+        if year > 9998:
+            u -= -(-(year - 9998) // 400) * _CYCLE
+        elif year < 2:
+            u += -(-(2 - year) // 400) * _CYCLE
+        t = _dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc) + _dt.timedelta(seconds=u)
         return int(t.astimezone(z).utcoffset().total_seconds())
     try:
         if at_instant:

@@ -41,7 +41,9 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The module carries the Unicode data of the Node.js that built it (Python can know an older Unicode):
   `\p{...}` takes its categories, and `upper case`, `lower case` and the flag `i` give null with a message for a
   character whose case letters Python gives in another way. The first line of the module sets UTF-8, so a model
-  name with `coding: ascii` cannot choose the encoding of the file.
+  name with `coding: ascii` cannot choose the encoding of the file. Time zone names are found in any case of
+  letters, and offsets of zones beyond the years 1 to 9999 follow the rules of the zone, as in the engine; Python
+  reads the zone data of its own computer (see the limits in the guide).
 
 ### Fixed
 

@@ -56,6 +56,12 @@ so. Build on a computer with Python, and with test cases, to have the check.
   (`\p{IsBasicLatin}`) and `\p{ASCII}`, `\p{Any}`, `\p{Assigned}` work. Python has no data of the scripts
   (`\p{Script=Greek}`) and of the other binary properties (`\p{Alphabetic}`, `\p{Emoji}`): such a pattern stops the
   build, or gives null and a message when a case makes it.
+- Time zones (`@Europe/Copenhagen`): Python reads the offsets from its own zone data (of the system, or of the
+  package `tzdata`), Node.js from the data in it. A name is found in any case of letters, as in the engine, and
+  offsets before the year 1 and after 9999 follow the rules of the zone, as in the engine. Where the two zone data
+  differ, an offset can differ: an old alias that a small zone list does not have (`US/Eastern`, then not a valid
+  date and time in Python), a rule change that one of the two does not have yet, or an old date in a zone that
+  newer data joins with another one (`Europe/Copenhagen` before 1894). Offsets (`+01:00`) do not depend on this.
 - Python and Node.js can know other versions of Unicode (Python 3.12 knows Unicode 15.0, Node.js 22 can know 17.0).
   So the module carries the Unicode data of the Node.js that built it: `\p{...}` takes the categories of that
   data, also for a letter that is new in Unicode. `upper case`, `lower case` and the flag `i` use the case letters of
