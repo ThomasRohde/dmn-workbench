@@ -11,7 +11,7 @@ import { useEffect, useState } from 'preact/hooks';
 import * as api from './api';
 import * as engine from './engine';
 import type { DmnModel, Issue, EvaluationResult } from './engine';
-import { parseTests, sameTests, stringifyTests, testsPathFor, matchesExpected, detachCase, type TestsDoc, type TestCase } from './tests-file';
+import { parseTests, sameTests, stringifyTests, testsPathFor, matchesExpected, feelValueOf, detachCase, type TestsDoc, type TestCase } from './tests-file';
 import { syncDiagram, autoLayout, type SyncOptions } from './diagram';
 import { evaluateBatch } from './batch';
 import { boxedView, elementText, keptXml, show, whyText } from './describe';
@@ -244,10 +244,12 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
   let runner: ReturnType<typeof engine.createEngine> | null = null;
   let fatal: string | undefined;
   // `now:` at the top of the test file: the time for now() and today() in every case, as in `dmn-wizard test`
-  const clock = typeof tests.extra?.now === 'string' && !Number.isNaN(new Date(tests.extra.now).getTime()) ? new Date(tests.extra.now) : undefined;
-  // its offset: today() is the date at that offset, as in `dmn-wizard test` and the APM package (since 1.17.5)
-  const zone = typeof tests.extra?.now === 'string' ? /(Z|([+-])(\d{2}):(\d{2}))$/i.exec(tests.extra.now.trim()) : null;
-  const nowOffset = zone ? (zone[1].toUpperCase() === 'Z' ? 0 : (zone[2] === '-' ? -1 : 1) * (Number(zone[3]) * 3600 + Number(zone[4]) * 60)) : undefined;
+  // with its offset: today() is the date at that offset, and a date alone is 00:00 UTC, as in `dmn-wizard test` and
+  // the APM package (since 1.17.5). A text that `dmn-wizard` refuses (no offset) gives the time of the run.
+  const text = typeof tests.extra?.now === 'string' ? tests.extra.now : undefined;
+  const read = text !== undefined ? engine.parseClock(text) : undefined;
+  const clock = read ? read.now : text !== undefined && !Number.isNaN(new Date(text).getTime()) ? new Date(text) : undefined;
+  const nowOffset = read?.nowOffset;
   try { runner = engine.createEngine(model, clock ? { now: clock, ...(nowOffset !== undefined ? { nowOffset } : {}) } : undefined); } catch (e: any) { fatal = String(e.message ?? e); }
   const modelProblems = new Set(issues.map(i => i.message));
   const results = tests.cases.map((c): CaseResult => {
@@ -258,7 +260,7 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
       for (const [name, expected] of Object.entries(c.expect ?? {})) {
         const known = name in evaluation.values;
         const actual = known ? evaluation.values[name] : undefined;
-        checks[name] = { expected, actual, pass: known && matchesExpected(expected, actual) };
+        checks[name] = { expected, actual, pass: known && matchesExpected(expected, actual, feelValueOf(evaluation, name)) };
       }
       const list = Object.values(checks);
       return { evaluation, checks, pass: list.length ? list.every(k => k.pass) : null, notes: caseNotes(model, c.inputs, evaluation, modelProblems, runner as never) };

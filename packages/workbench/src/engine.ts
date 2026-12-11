@@ -31,6 +31,15 @@ export type FeelValue = unknown;
 const optional = real as unknown as Record<string, unknown>;
 const pick = <T>(name: string): T | undefined => (typeof optional[name] === 'function' ? (optional[name] as T) : undefined);
 
+/**
+ * Reads the `now` text of a test file into the clock of the engine (since 1.17.5), with the rule of
+ * `dmn-wizard test`: a time zone offset is needed, a date alone is 00:00 UTC. `undefined` with the stub engine.
+ */
+export function parseClock(text: string): { now?: Date; nowOffset?: number; error?: string } | undefined {
+  const read = pick<(t: string) => { now?: Date; nowOffset?: number; error?: string }>('parseClock');
+  return read ? read(text) : undefined;
+}
+
 /** The imported models go to every engine call that takes them. */
 const withImports = () => ({ imports: importedModels() });
 

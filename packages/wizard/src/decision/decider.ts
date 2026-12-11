@@ -11,7 +11,7 @@
  */
 import * as engineModule from '@dmn-workbench/engine';
 import type { Decision, DecisionService, DmnModel, Engine, EngineInput, EvaluationResult, InputData, Issue } from '@dmn-workbench/engine';
-import { matchesExpected } from './compare';
+import { feelValueOf, matchesExpected } from './compare';
 import { typeName, typeSchema, type JsonSchema } from './schema';
 import { ruleNotes, shortNumber, whyText } from './why';
 
@@ -445,6 +445,8 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
    * The end of a decision: an error has no `result` and no `why` (since 1.17.5): a result made with a wrong value,
    * or with a fault while the model ran, can look right and still be wrong. `--explain full` keeps the trace.
    */
+  /** The FEEL value of each result, by the result object of an outcome: the compare of a test case needs the type. */
+  const feelOf = new WeakMap<object, Record<string, unknown>>();
   const finish = (out: DecisionOutcome, failed: boolean, problems: string[]): DecisionOutcome => {
     // a number that JSON cannot hold: the result would show null
     const huge: string[] = [];
@@ -497,6 +499,9 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     // (the engine names each output by the name of the decision in its own model)
     if (targets.length === 1) result[targets[0].name] = called.json ?? null;
     else for (const n of targets) result[n.name] = isRecord(called.json) ? called.json[n.d.name] ?? null : null;
+    // the FEEL values next to the JSON, for the compare of a test case
+    const context = called.value && typeof called.value === 'object' && !Array.isArray(called.value) ? (called.value as Record<string, unknown>) : undefined;
+    feelOf.set(result, Object.fromEntries(targets.map((n) => [n.name, targets.length === 1 ? called.value : context?.[n.d.name]])));
     for (const text of [...wrong, ...called.issues.map(issueText)]) if (!problems.includes(text)) problems.push(text);
     const failed = wrong.length > 0 || called.issues.some(isFault);
     const out: DecisionOutcome = { decision: ds.name, status: 'decided', result };
@@ -558,6 +563,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     const evaluation = eng.evaluate(inputs, ids);
     const result: Record<string, unknown> = {};
     for (const n of targets) result[n.name] = evaluation.decisions[n.key]?.json ?? null;
+    feelOf.set(result, Object.fromEntries(targets.map((n) => [n.name, evaluation.decisions[n.key]?.value])));
     for (const issue of evaluation.issues) {
       const text = issueText(issue);
       if (!problems.includes(text)) problems.push(text);
@@ -588,8 +594,8 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     if (!keys.length) return { name: c.name, pass: true, skipped: true };
     const mismatches: { decision: string; expected: unknown; actual: unknown }[] = [];
     const problems: string[] = [];
-    const compare = (key: string, actual: unknown) => {
-      if (!matchesExpected(expect[key], actual)) mismatches.push({ decision: key, expected: expect[key], actual });
+    const compare = (key: string, actual: unknown, feel: unknown) => {
+      if (!matchesExpected(expect[key], actual, feel)) mismatches.push({ decision: key, expected: expect[key], actual });
     };
     // a value that no input reads, or a field with a typing fault: the case does not test what it says
     const read = eng.readInputs(inputs);
@@ -623,13 +629,14 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
         for (const k of wanted) mismatches.push({ decision: k, expected: expect[k], actual: `no result (${out.status})` });
         continue;
       }
-      for (const k of wanted) compare(k, out.result?.[k] ?? null);
+      const feel = out.result ? feelOf.get(out.result) : undefined;
+      for (const k of wanted) compare(k, out.result?.[k] ?? null, feel?.[k]);
     }
     if (rest.length) {
       const evaluation = eng.evaluate(inputs);
       for (const key of rest) {
         if (!(key in evaluation.values)) mismatches.push({ decision: key, expected: expect[key], actual: 'no such decision' });
-        else compare(key, evaluation.values[key]);
+        else compare(key, evaluation.values[key], feelValueOf(evaluation, key));
       }
       if (mismatches.length) problems.push(...evaluation.issues.filter((i) => i.severity === 'error').map(issueText));
     }

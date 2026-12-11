@@ -69,7 +69,9 @@ It found no wrong decision for right inputs, and these faults:
   checked). A list type with a constraint checks the whole list. A number larger than about 1.8e308 is an error,
   not `null`. The JSON Schema of `describe` has patterns for times, dates and times and durations, `required` for
   the fields of a structure, and the types of the output columns of a table with no type.
-- **Compare of test values.** A duration is compared by its value (`PT90M` is `PT1H30M`), and `+00:00` is `Z`.
+- **Compare of test values.** A result that is a duration is compared by its value (`PT90M` is `PT1H30M`), and
+  `+00:00` is `Z` for a time; a text result must still be equal. In the workbench, a `now:` with an offset or a date
+  alone gives `today()` the same date as `dmn-wizard test`, on each computer.
 - **The command lines.** `decide.mjs` gives exit code 2 for a decision name that the model does not have and for
   no `--decision` when the skill offers more than one, takes `--now=<time>` and the like, gives one line and the
   command for the help (not the whole help) for a wrong command line, has no stack trace for inputs nested very

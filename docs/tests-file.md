@@ -128,8 +128,9 @@ Keys that are only in the result are not checked. Thus you can expect a part of 
 ### Other values
 
 Text, `true` and `false` must be equal to the result. Text is compared with upper and lower case: `Approved` is not `approved`.
-Since 1.17.5 a duration is compared by its value: `PT90M` is `PT1H30M`, and `P12M` is `P1Y`. A time or a date and
-time with `+00:00` or `-00:00` is the same as with `Z`.
+Since 1.17.5 a result that is a duration is compared by its value: `PT90M` is `PT1H30M`, and `P12M` is `P1Y`. A
+result that is a time or a date and time with `+00:00` or `-00:00` is the same as with `Z`. A result that is text
+must be equal, also when it looks like a duration: the text `"P1Y"` is not `P12M`.
 An expected `null` passes when the result is `null`, and also when the result has no value for that key.
 
 ## Errors in the file

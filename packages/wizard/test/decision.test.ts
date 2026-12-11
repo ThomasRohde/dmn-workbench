@@ -941,17 +941,42 @@ describe('the third black box test (1.17.5)', () => {
 });
 
 describe('the compare rule of a test case (1.17.5)', () => {
-  it('compares durations and times by value, not by their text', async () => {
+  it('compares durations and times by value, not by their text, when the result is a duration or a time', async () => {
     const { matchesExpected } = await import('../src/decision/compare');
-    expect(matchesExpected('P1DT12H', 'PT36H')).toBe(true);
-    expect(matchesExpected('P1Y0M', 'P1Y')).toBe(true);
-    expect(matchesExpected('P1Y', 'P12M')).toBe(true);
-    expect(matchesExpected('-PT1H', 'PT1H')).toBe(false);
-    expect(matchesExpected('P1D', 'P1M')).toBe(false);
-    expect(matchesExpected('2026-12-09T10:00:00+00:00', '2026-12-09T10:00:00Z')).toBe(true);
-    expect(matchesExpected('10:00:00Z', '10:00:00-00:00')).toBe(true);
-    expect(matchesExpected('2026-12-09T10:00:00+01:00', '2026-12-09T10:00:00Z')).toBe(false);
-    expect(matchesExpected('Approved', 'Approved')).toBe(true);
+    const { FeelYMDuration, FeelDTDuration, FeelDateTime, FeelTime } = await import('@dmn-workbench/engine');
+    expect(matchesExpected('P1DT12H', 'PT36H', new FeelDTDuration(129600))).toBe(true);
+    expect(matchesExpected('P1Y0M', 'P1Y', new FeelYMDuration(12))).toBe(true);
+    expect(matchesExpected('P12M', 'P1Y', new FeelYMDuration(12))).toBe(true);
+    expect(matchesExpected('-PT1H', 'PT1H', new FeelDTDuration(3600))).toBe(false);
+    expect(matchesExpected('P1D', 'P1M', new FeelYMDuration(1))).toBe(false);
+    expect(matchesExpected('2026-12-09T10:00:00+00:00', '2026-12-09T10:00:00Z', new FeelDateTime(2026, 12, 9, 10, 0, 0, 0))).toBe(true);
+    expect(matchesExpected('10:00:00Z', '10:00:00-00:00', new FeelTime(10, 0, 0, 0))).toBe(true);
+    expect(matchesExpected('2026-12-09T10:00:00+01:00', '2026-12-09T10:00:00Z', new FeelDateTime(2026, 12, 9, 10, 0, 0, 0))).toBe(false);
+    expect(matchesExpected('Approved', 'Approved', 'Approved')).toBe(true);
+    // a text result must be equal, also when it looks like a duration or a time (Codex review)
+    expect(matchesExpected('P12M', 'P1Y', 'P1Y')).toBe(false);
+    expect(matchesExpected('P12M', 'P1Y')).toBe(false);
+    expect(matchesExpected('10:00:00Z', '10:00:00+00:00', '10:00:00+00:00')).toBe(false);
+    // in a list and in a context, by position and by key
+    expect(matchesExpected(['PT90M'], ['PT1H30M'], [new FeelDTDuration(5400)])).toBe(true);
+    expect(matchesExpected({ Wait: 'PT90M', Code: 'P1Y' }, { Wait: 'PT1H30M', Code: 'P1Y' }, { Wait: new FeelDTDuration(5400), Code: 'P1Y' })).toBe(true);
+    expect(matchesExpected({ Code: 'P12M' }, { Code: 'P1Y' }, { Code: 'P1Y' })).toBe(false);
+  });
+
+  it('uses the type of the result in check and dmn-wizard test', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Terms" namespace="urn:terms">
+      <inputData id="in_x" name="X"><variable name="X" typeRef="number"/></inputData>
+      <decision id="d_term" name="Term"><variable name="Term" typeRef="years and months duration"/>
+        <informationRequirement><requiredInput href="#in_x"/></informationRequirement>
+        <literalExpression><text>duration("P12M") * X</text></literalExpression></decision>
+      <decision id="d_code" name="Code"><variable name="Code" typeRef="string"/>
+        <informationRequirement><requiredInput href="#in_x"/></informationRequirement>
+        <literalExpression><text>if X = 1 then "P1Y" else "P2Y"</text></literalExpression></decision>
+    </definitions>`;
+    const d = createDecider({ dmnXml: xml }).decider!;
+    expect(d.check([{ name: 'term', inputs: { X: 1 }, expect: { Term: 'P12M' } }]).passed).toBe(1);
+    expect(d.check([{ name: 'code', inputs: { X: 1 }, expect: { Code: 'P12M' } }]).failed).toBe(1);
+    expect(d.check([{ name: 'code', inputs: { X: 1 }, expect: { Code: 'P1Y' } }]).passed).toBe(1);
   });
 });
 
