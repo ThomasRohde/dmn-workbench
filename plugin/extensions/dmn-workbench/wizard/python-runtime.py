@@ -4675,8 +4675,15 @@ def describe():
     return out
 
 
+def _no_constant(name):
+    raise ValueError('%s is not a JSON value.' % name)
+
+
 def _read_json(text):
-    return _json.loads(text, parse_float=Decimal)
+    """JSON as the engine reads it (JSON.parse of JavaScript): each number is a binary number, so 1e-400 is 0,
+    1e400 is too large, and 12345678901234567890 is 12345678901234567000. NaN and Infinity are not JSON. A number
+    in a JSON string ("1e-400") stays exact, as in the engine."""
+    return _json.loads(text, parse_float=float, parse_int=float, parse_constant=_no_constant)
 
 
 # ---------------------------------------------------------------- Excel: the helpers of =PY cells
@@ -4747,7 +4754,7 @@ def _cell_value(v, schema, separator=';'):
             return None
         if kind in ('array', 'object', None) and t[:1] in ('[', '{'):
             try:
-                return _json.loads(t, parse_float=Decimal)
+                return _read_json(t)
             except ValueError:
                 return t
         if kind in ('number', 'integer'):

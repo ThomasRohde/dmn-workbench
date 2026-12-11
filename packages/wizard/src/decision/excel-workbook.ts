@@ -584,7 +584,9 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
       heads[whyCol] = 'Why';
       rows.push(row(at++, heads.map((t, i) => (t ? cellXml(`${columnName(i)}${headRow}`, str(t), HEAD) : `<c r="${columnName(i)}${headRow}" s="${HEAD}"/>`))));
       const decision = decisions.length === 1 && sec.decision === decisions[0] ? 'None' : pyString(sec.decision);
-      const call = `test(xl(%P2%), xl(%P3%), xl(%P4%), xl(%P5%), ${decision}, ${slots})`;
+      // the test clock of the build (now of the test file, or --now): the sheet gives the results of the build's tests
+      const clock = prepared.now ? `, ${pyString(prepared.now)}` : '';
+      const call = `test(xl(%P2%), xl(%P3%), xl(%P4%), xl(%P5%), ${decision}, ${slots}${clock})`;
       const firstRow = at;
       for (const r of sec.rows) {
         const cells: string[] = [cellXml(`A${at}`, str(r.name), CELL)];
@@ -655,7 +657,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     ['For more rows, copy the last row down: the =PY cell in the column Status goes with it. A row shows the first lines of the reason: make the row higher to see all of it.'],
     ['A saved workbook opens with the results of its last calculation. A result that uses the date of today is calculated again with Ctrl+Alt+F9 (calculate all), or when you change an input of its row.'],
     [`The first rows are test cases of the model${prepared.cases.length > EXAMPLE_ROWS ? ` (the first ${EXAMPLE_ROWS} that a row can hold)` : ''}.`],
-    ...(sections.length ? ([[`The sheet "Test cases" runs each test case of the model in Excel and compares the results with the expected results (grey): Check is pass or fail. Its second row counts the test cases that pass.${inside ? ' The sheet "Test cases inside" does the same for the test cases of the decisions inside the service.' : ''}`]] as [string][]) : []),
+    ...(sections.length ? ([[`The sheet "Test cases" runs each test case of the model in Excel and compares the results with the expected results (grey): Check is pass or fail. Its second row counts the test cases that pass.${inside ? ' The sheet "Test cases inside" does the same for the test cases of the decisions inside the service.' : ''}${prepared.now ? ` The test cases use the time ${prepared.now} for now() and today(), as the build did.` : ''}`]] as [string][]) : []),
     [''],
     ['Where the data goes'],
     ['Python in Excel runs the Python code of this workbook in the Microsoft cloud. So the inputs of each case go to the Microsoft cloud to be calculated. Use it only for data that your organisation allows there.'],

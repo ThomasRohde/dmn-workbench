@@ -232,6 +232,14 @@ Decider.decide = _wrong
     expect(got.result).toEqual(engine.result);
     expect(got.trace).toEqual(engine.trace);
     expect(got.trace.calls).toEqual([{ function: 'Half', calledBy: 'Negative', arguments: { v: -0.3333333333333333333333333333333333 }, result: -0.1666666666666666666666666666666666 }]);
+    // a number in the JSON of the inputs is a binary number, as JSON.parse reads it: 1e-400 is 0, 1e400 is too large
+    for (const text of ['{"X": 1e-400}', '{"X": 1e400}', '{"X": 12345678901234567890}', '{"X": "12345678901234567890"}', '{"X": 5e-324}']) {
+      const want = decider.decide(JSON.parse(text), { explain: 'none' });
+      const run = py(join(dir, 'out'), ['signs.py', 'decide', '-', '--explain', 'none'], text);
+      const got = JSON.parse(run.out);
+      expect({ status: got.status, result: got.result ?? null, problems: got.problems ?? null }, text).toEqual({ status: want.status, result: want.result ?? null, problems: want.problems ?? null });
+    }
+    expect(py(join(dir, 'out'), ['signs.py', 'decide', '-'], '{"X": NaN}').code).toBe(2);
   }, 120_000);
 
   it('gives the patterns, the split and the loops over ranges of the engine, with the standard library only', async () => {
@@ -713,6 +721,28 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     await buildExcelWorkbook({ dmnPath: dmn, outFile: file });
     expect(readFileSync(file).equals(bytes)).toBe(true);
   }, 300_000);
+
+  it('runs the sheet "Test cases" with the time of the test file, and the case sheets with the time of today', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+    writeFileSync(join(dir, 'day.dmn'), `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Day" namespace="urn:day">
+  <inputData id="i" name="Name"><variable name="Name" typeRef="string"/></inputData>
+  <decision id="d" name="Day"><variable name="Day" typeRef="string"/><informationRequirement><requiredInput href="#i"/></informationRequirement><literalExpression><text>Name + " " + string(today())</text></literalExpression></decision>
+</definitions>`);
+    writeFileSync(join(dir, 'day.tests.yaml'), 'model: day.dmn\nnow: 2020-01-01T00:00:00Z\ncases:\n  - name: one\n    inputs: { Name: Ann }\n    expect: { Day: "Ann 2020-01-01" }\n');
+    const built = await buildExcelWorkbook({ dmnPath: join(dir, 'day.dmn') });
+    expect(built.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    expect(built.tests).toMatchObject({ passed: 1 });
+    const parts = unzip(readFileSync(join(dir, 'day.xlsx')));
+    expect(parts['xl/python.xml']).toContain(', None, 1, &quot;2020-01-01T00:00:00Z&quot;)');
+    expect(parts['xl/worksheets/sheet4.xml']).toContain('The test cases use the time 2020-01-01T00:00:00Z for now() and today(), as the build did.');
+    const results = inExcel(join(dir, 'day.xlsx'));
+    expect(Object.values(results['Test cases']).map((v) => (v as unknown[][])[0].slice(0, 3))).toEqual([['pass', 'decided', 'Ann 2020-01-01']]);
+    // the case sheet is for new cases: it uses the time of today
+    const today = (Object.values(results.Cases)[0] as unknown[][])[0];
+    expect(today[0]).toBe('decided');
+    expect(today[1]).toMatch(/^Ann \d{4}-\d\d-\d\d$/);
+    expect(today[1]).not.toBe('Ann 2020-01-01');
+  }, 120_000);
 
   it('reads cells as Excel gives them: a date, a number as a float, a list with ;, blank and #null, an input decision', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));

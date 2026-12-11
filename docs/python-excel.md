@@ -111,6 +111,10 @@ python psd2_sca_exemptions.py decide - --explain full --now 2026-12-11T10:00:00Z
 python psd2_sca_exemptions.py describe
 ```
 
+The command line reads a number in the JSON of the inputs as the JavaScript package reads it: as a binary number
+(`1e-400` is `0`, `1e400` is an error, `12345678901234567890` is `12345678901234567000`). To give a number exactly,
+give it as text (`"12345678901234567890"`).
+
 Exit code: `0` decided, `1` needs inputs or an error of the decision, `2` a wrong command line or file.
 
 ## Build the Excel workbook
@@ -128,7 +132,7 @@ The workbook has these sheets:
 |---|---|
 | `Python` (hidden) | The program, one line in each cell, so that you can read it. Its first cell (`A1`) is the `=PY` cell that loads the program with `exec()`. The sheet is hidden (right-click a sheet tab, Unhide, to see it) and protected (with no password), and must stay the first sheet. |
 | `Cases` | One row for each case. A column for each input, or for each field of an input structure (`Request.amount`), in blue cells, then `Status`, a column for each result, `Message` and `Why`. With more than one decision, each decision has a sheet of its own, with the name of the decision. |
-| `Test cases` | Each test case of the model: its inputs (blue), the expected results (grey), and the results in Excel. `Check` is `pass` (green) or `fail` (red). The second row counts the test cases that pass, for example "85 of 85 test cases pass in Excel." |
+| `Test cases` | Each test case of the model: its inputs (blue), the expected results (grey), and the results in Excel. `Check` is `pass` (green) or `fail` (red). The second row counts the test cases that pass, for example "85 of 85 test cases pass in Excel." When the test file has `now` (or the build has `--now`), the test cases use that time for `now()` and `today()`, as the build did. |
 | `Test cases inside` | Only when test cases expect only the results of a decision inside the service: those test cases, in a part for each such decision, with its own inputs. |
 | `About` | How to use the workbook, where the data goes, and the identity of the model. |
 
