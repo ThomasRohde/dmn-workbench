@@ -332,6 +332,9 @@ Decider.decide = _wrong
       'duration("P99999999999999999Y")',
       'duration("P1Y") * 2.9999999999999999',
       'duration("P1Y") / duration("P7M")',
+      'time(12, 0, 0, duration("PT0.5S")).time offset = duration("PT0.5S")',
+      'time(12, 0, 0, duration("PT0.5S")) = time(12, 0, 0, duration("PT0S"))',
+      'string(time(12, 0, 0, duration("PT1H0.1S")))',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;

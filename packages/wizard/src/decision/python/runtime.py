@@ -316,9 +316,18 @@ def _zone_text(offset, zone):
         return 'Z'
     a = abs(offset)
     text = '%s%02d:%02d' % ('-' if offset < 0 else '+', a // 3600, (a % 3600) // 60)
-    if a % 60:
-        text += ':%02d' % (a % 60)
+    # the seconds as the engine writes them: a binary number (a time offset can have a fraction of a second)
+    s = _math.fmod(float(a), 60)
+    if s:
+        text += ':' + ('0' if s < 10 else '') + _js_str(s)
     return text
+
+
+def _js_str(f):
+    """String() of JavaScript for a binary number."""
+    if f == int(f) and abs(f) < 1e21:
+        return str(int(f))
+    return _re.sub(r'e([+-])0*(?=[0-9])', lambda m: 'e' + m.group(1), repr(f))
 
 
 # ---------------------------------------------------------------- calendar
@@ -2247,7 +2256,7 @@ def _b_time(a, rt, names=None):
         off = a[3] if len(a) > 3 else None
         if not is_int(a[0]) or not is_int(a[1]) or not is_num(a[2]) or not (0 <= a[0] <= 23) or not (0 <= a[1] <= 59) or not (0 <= a[2] < 60) or (off is not None and not isinstance(off, FDT)):
             return _bad(rt, 'time', '%s is not a valid hour, minute, second and offset.' % ', '.join(fmt(x) for x in a))
-        return FTime(int(a[0]), int(a[1]), a[2], int(off.seconds) if off else None)
+        return FTime(int(a[0]), int(a[1]), a[2], off.seconds if off else None)
     v = a[0] if a else None
     if v is None:
         return None
