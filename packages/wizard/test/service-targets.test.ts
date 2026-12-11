@@ -122,7 +122,7 @@ describe('a build with a service file', () => {
     const both = await cli(['build', dmn, '--target', 'apm', '--service', 'SCA check', '--decision', 'SCA check']);
     expect(both.code).toBe(2);
     expect(both.err).toContain('Give --service or --decision, not both');
-    expect((await cli(['build', dmn, '--service', 'SCA check'])).err).toContain('--service is only for "test" and --target apm.');
+    expect((await cli(['build', dmn, '--service', 'SCA check'])).err).toContain('--service is only for "test", --target apm and --target js.');
     // the API can leave the file out
     const noFile = await buildDecisionPackage({ dmnPath: dmn, outDir: join(dir, 'e'), serviceFile: false, decideJs });
     expect(noFile.ok).toBe(true);
@@ -221,6 +221,6 @@ describe('the list of targets for a host', () => {
     expect(wizard).toMatchObject({ target: 'standard', ok: true, mode: 'form' });
     const wrong = await buildTarget({ dmnPath: loanPath, target: 'excel' as never });
     expect(wrong.ok).toBe(false);
-    expect(wrong.problems[0].message).toBe('"target" must be "standard", "confluence" or "apm", but it is "excel".');
+    expect(wrong.problems[0].message).toBe('"target" must be "standard", "confluence", "apm" or "js", but it is "excel".');
   }, 60_000);
 });

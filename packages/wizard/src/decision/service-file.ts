@@ -4,9 +4,10 @@
  * options of the command line win. No Node: the Workbench reads and writes the file too.
  *
  *   service: SCA check          # the decision service to offer
- *   version: 2.3.0              # the version of the model: in the identity of each target, and in apm.yml
+ *   version: 2.3.0              # the version of the model: in the identity of each target, apm.yml, package.json
  *   targets:
  *     apm: { name: psd2-sca, description: The SCA check of PSD2 }
+ *     js: { name: "@team/psd2-sca" }
  */
 import YAML from 'yaml';
 import type { Problem } from '../types';
@@ -16,14 +17,14 @@ export interface ServiceFile {
   path: string;
   /** The decision service to offer. */
   service?: string;
-  /** The version of the model: it goes into the identity of each target, and into apm.yml. */
+  /** The version of the model: it goes into the identity of each target, into apm.yml and into package.json. */
   version?: string;
-  /** The settings of each target, by target name: `apm: { name, description }`. */
+  /** The settings of each target, by target name: `apm: { name, description }`, `js: { name, description }`. */
   targets?: Record<string, Record<string, string>>;
 }
 
 /** The settings of each target in the service file. A target that is not here takes none. */
-export const SERVICE_TARGET_KEYS: Readonly<Record<string, readonly string[]>> = { apm: ['name', 'description'] };
+export const SERVICE_TARGET_KEYS: Readonly<Record<string, readonly string[]>> = { apm: ['name', 'description'], js: ['name', 'description'] };
 /** SemVer 2.0: three numbers with no leading zero, and an optional pre-release and build part. */
 export const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 

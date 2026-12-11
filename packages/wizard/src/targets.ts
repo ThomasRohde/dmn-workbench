@@ -48,6 +48,13 @@ export const TARGETS: readonly TargetInfo[] = [
     evaluator: 'engine',
     summary: 'Not a wizard but an APM package (a folder) with one skill. The skill has a script that makes the decisions of the model with the engine: the same inputs give the same result.',
   },
+  {
+    name: 'js',
+    from: 'decisions',
+    output: 'folder',
+    evaluator: 'engine',
+    summary: 'Not a wizard but a JavaScript package (a folder) for a program or a web page: the decisions of the model with the engine, with TypeScript types. No server and no network.',
+  },
 ];
 
 /** The default target of `build` and `check`. */
@@ -93,14 +100,14 @@ export const BUILD_OPTIONS: readonly BuildOption[] = [
   { name: '--script-base', value: '<addr>', targets: ['wizard'] },
   { name: '--built-at', value: '<value>', targets: ['wizard'] },
   { name: '--overrides', value: '<value>', targets: ['wizard'] },
-  { name: '--name', value: '<name>', targets: ['apm'] },
-  { name: '--package-version', value: '<v>', targets: ['apm'] },
-  { name: '--description', value: '<text>', targets: ['apm'] },
-  { name: '--service', value: '<name>', targets: ['apm'], test: true },
-  { name: '--decision', value: '<name>', repeat: true, targets: ['apm'], test: true },
-  { name: '--tests', value: '<file>', targets: ['apm'], test: true },
-  { name: '--no-tests', targets: ['apm'] },
-  { name: '--now', value: '<time>', targets: ['apm'], test: true },
+  { name: '--name', value: '<name>', targets: ['decisions'] },
+  { name: '--package-version', value: '<v>', targets: ['decisions'] },
+  { name: '--description', value: '<text>', targets: ['decisions'] },
+  { name: '--service', value: '<name>', targets: ['decisions'], test: true },
+  { name: '--decision', value: '<name>', repeat: true, targets: ['decisions'], test: true },
+  { name: '--tests', value: '<file>', targets: ['decisions'], test: true },
+  { name: '--no-tests', targets: ['decisions'] },
+  { name: '--now', value: '<time>', targets: ['decisions'], test: true },
   { name: '--reporter', value: '<form>', targets: [], test: true },
 ];
 
@@ -140,5 +147,6 @@ export function listTargets(): TargetDescription[] {
 /** Where an option is allowed, in words: `"test" and --target apm`, `--target apm`, `"test"`. */
 export function whereAllowed(option: BuildOption): string {
   const targets = TARGETS.filter((t) => optionFitsTarget(option, t)).map((t) => `--target ${t.name}`);
-  return [...(option.test ? ['"test"'] : []), ...targets].join(' and ');
+  const all = [...(option.test ? ['"test"'] : []), ...targets];
+  return all.length <= 1 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`;
 }

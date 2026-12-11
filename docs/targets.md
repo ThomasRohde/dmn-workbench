@@ -15,15 +15,15 @@ line, the hosts, the Workbench and the docs take the names from it.
 | `standard` (default) | the model and its sidecar | one HTML file | engine | [wizard-sidecar.md](wizard-sidecar.md), [wizard-embedding.md](wizard-embedding.md) |
 | `confluence` | the model and its sidecar | one HTML file | engine | [wizard-confluence.md](wizard-confluence.md) |
 | `apm` | the decisions of the model | a folder (APM package) | engine | [apm-package.md](apm-package.md) |
+| `js` (since 1.20) | the decisions of the model | a folder (npm package with TypeScript types) | engine | [js-package.md](js-package.md) |
 
-Planned: a JavaScript package with TypeScript types (issue 215), a batch runner that compares two versions of a
-model (issue 213), a Python module for Python in Excel (`=PY`, issue 214), and later a DMN file for Camunda
-(issue 216).
+Planned: a batch runner that compares two versions of a model (issue 213), a Python module for Python in Excel
+(`=PY`, issue 214), and later a DMN file for Camunda (issue 216).
 
 There are two kinds of targets:
 
 - **Engine targets** carry the decision engine of DMN Workbench. They give the results of the engine by design.
-  `standard`, `confluence`, `apm` and the planned JavaScript package and batch runner are of this kind.
+  `standard`, `confluence`, `apm`, `js` and the planned batch runner are of this kind.
 - **Translated targets** make a second evaluator from the model, for example Python code. The build then runs
   every test case through the artifact and compares each result with the engine. A difference stops the build.
 
@@ -34,7 +34,7 @@ order:
 
 1. `--service <name>` on the command line (or `--decision` for decisions and services by name);
 2. `service` of the service file `<name>.service.yaml` next to the model;
-3. the default of the target. For `apm`: the decision services of the model, else its top decisions (the
+3. the default of the target. For `apm` and `js`: the decision services of the model, else its top decisions (the
    decisions that no other decision needs).
 
 A name that is a decision and not a decision service is refused, with the list of the decision services of the
@@ -50,14 +50,17 @@ service: SCA check        # the decision service to offer
 version: 2.3.0            # the version of the model
 targets:
   apm: { name: psd2-sca, description: The SCA check of PSD2 }
+  js: { name: "@team/psd2-sca" }
 ```
 
 | Key | Value | Used by |
 |---|---|---|
-| `service` | The name of a decision service of the model. | `apm`, the test rail of the Workbench |
-| `version` | A semantic version, such as `2.3.0` (write `"1.0"` style values in quotes: YAML reads `1.0` as a number). | The identity of each target, and `apm.yml` of `apm` |
+| `service` | The name of a decision service of the model. | `apm`, `js`, `dmn test`, the test rail of the Workbench |
+| `version` | A semantic version, such as `2.3.0` (write `"1.0"` style values in quotes: YAML reads `1.0` as a number). | The identity of each target, `apm.yml` of `apm` and `package.json` of `js` |
 | `targets.apm.name` | The name of the package and of the skill. | `apm` (as `--name`) |
 | `targets.apm.description` | The description in `apm.yml`. | `apm` (as `--description`) |
+| `targets.js.name` | The npm name of the package, also with a scope (`@team/psd2-sca`). | `js` (as `--name`) |
+| `targets.js.description` | The description in `package.json`. | `js` (as `--description`) |
 
 A fault in the form stops a build from the decisions (exit 1): text that is not YAML, a version that is not a
 semantic version, a `service` that is not a decision service. A key that is not known is a warning. A wizard
@@ -89,15 +92,16 @@ Every target gives the same identity block, so that a record of a decision leads
 
 Where it is: the record of `decide.mjs --record` has these keys at its top level
 ([apm-package.md](apm-package.md#the-record)), and `assets/manifest.json` of the skill has the model (with
-`version`), the imports, the service and `builtWith`. The Submit message of a wizard has `modelSha256` and
+`version`), the imports, the service and `builtWith`. The JavaScript package exports it as `identity`
+([js-package.md](js-package.md)). The Submit message of a wizard has `modelSha256` and
 `imports` in `about` ([wizard-sidecar.md](wizard-sidecar.md)). `identityOf` in
 `packages/wizard/src/decision/identity.ts` makes the block.
 
 ## One test runner
 
 The test cases run in one way everywhere: as the decision script runs them (`createDecider().check`). This is the
-rule of `dmn test`, of the gate of `dmn build --target apm`, of `decide.mjs check` and of the test rail of the
-Workbench:
+rule of `dmn test`, of the gate of `dmn build --target apm` and `--target js`, of `decide.mjs check`, of `check`
+of the JavaScript package and of the test rail of the Workbench:
 
 - each expected value of a result of the selected service comes from a call of that service;
 - an input decision of the service comes from the case when the case gives it; else it is made first, as an agent

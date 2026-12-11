@@ -45,7 +45,7 @@ describe('the npm package @trohde/dmn', () => {
 
   it('lists its targets and builds by target name, in the API and in the command (since 1.19)', async () => {
     const targets: Api.TargetDescription[] = api.listTargets();
-    expect(targets.map((t) => t.name)).toEqual(['standard', 'confluence', 'apm']);
+    expect(targets.map((t) => t.name)).toEqual(['standard', 'confluence', 'apm', 'js']);
     const listed = cli('targets', '--json');
     expect(listed.status, listed.stderr).toBe(0);
     expect(JSON.parse(listed.stdout)).toMatchObject({ ok: true, apiVersion: 1, version: pack.version, targets: targets.map((t) => ({ name: t.name })) });

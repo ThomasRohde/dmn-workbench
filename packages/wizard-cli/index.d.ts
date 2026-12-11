@@ -167,6 +167,46 @@ export interface DecisionPackageResult {
  */
 export declare function buildDecisionPackage(input: DecisionPackageInput): Promise<DecisionPackageResult>;
 
+// ------------------------------------------------------------------ a JavaScript package (since 1.20)
+
+export interface JsPackageInput {
+  /** The DMN file. */
+  dmnPath: string;
+  /** The DMN XML text, when it must not be read from `dmnPath`. */
+  dmnText?: string;
+  /** The imported models. Default: the files next to the model. */
+  imports?: { path?: string; text: string }[];
+  /** The folder of the package. Default: `<name of the model file>-js` next to the model. */
+  outDir?: string;
+  /** The npm name of the package, also with a scope (`@team/price-check`). Default: `targets.js.name` of the service file, else from the file name. */
+  name?: string;
+  /** The version in package.json. Default: `version` of the service file, else the version in the package.json that is there, else 1.0.0. */
+  version?: string;
+  /** The description in package.json. Default: `targets.js.description` of the service file, else from the model. */
+  description?: string;
+  /** The test file. Default: `<name>.tests.yaml` next to the model, when it exists. All cases must pass. `false`: no test cases. */
+  tests?: string | false;
+  /** The time for `now()` and `today()` in the test cases, as ISO text with a time zone offset. Default: `now` of the test file, else the time of the build. */
+  now?: string;
+  /** The decisions or decision services that the package makes, by name. Default: the decision services of the model, else its top decisions. */
+  decisions?: string[];
+  /** The one decision service that the package makes, instead of `decisions`. Default: `service` of the service file. */
+  service?: string;
+  /** `false`: do not read the service file `<name>.service.yaml` next to the model. */
+  serviceFile?: false;
+}
+
+/** The result of `buildJsPackage`: the same fields as the result of `buildDecisionPackage`. */
+export type JsPackageResult = DecisionPackageResult;
+
+/**
+ * Writes a JavaScript package (an npm package folder) that makes the decisions of the model in a browser or in Node,
+ * with no server and no network: index.mjs, index.d.mts (TypeScript types from the types of the model), runtime.mjs,
+ * README.md and two examples. See docs/js-package.md. It does not throw for a problem in the model or the test
+ * cases: read `ok` and `problems`.
+ */
+export declare function buildJsPackage(input: JsPackageInput): Promise<JsPackageResult>;
+
 // ------------------------------------------------------------------ all targets (since 1.19)
 
 /** A target of `build`, as `listTargets` and `dmn targets --json` give it. */
@@ -190,10 +230,13 @@ export interface TargetDescription {
 /** The targets of `dmn build`, in the order of the help. */
 export declare function listTargets(): TargetDescription[];
 
-/** The input of `buildTarget`: the input of `compileWizard` for a wizard target, or of `buildDecisionPackage` with `target: 'apm'`. */
-export type BuildTargetInput = CompileInput | (DecisionPackageInput & { target: 'apm' });
-/** The result of `compileWizard` or of `buildDecisionPackage`, with the target. */
-export type BuildTargetResult = (CompileResult & { target: 'standard' | 'confluence' }) | (DecisionPackageResult & { target: 'apm' });
+/**
+ * The input of `buildTarget`: the input of `compileWizard` for a wizard target, of `buildDecisionPackage` with
+ * `target: 'apm'`, or of `buildJsPackage` with `target: 'js'` (since 1.20).
+ */
+export type BuildTargetInput = CompileInput | (DecisionPackageInput & { target: 'apm' }) | (JsPackageInput & { target: 'js' });
+/** The result of `compileWizard`, `buildDecisionPackage` or `buildJsPackage`, with the target. */
+export type BuildTargetResult = (CompileResult & { target: 'standard' | 'confluence' }) | (DecisionPackageResult & { target: 'apm' }) | (JsPackageResult & { target: 'js' });
 
 /** Builds any target of `listTargets` by its name. Default target: `standard`. It does not throw for a problem in the model: read `ok` and `problems`. */
 export declare function buildTarget(input: BuildTargetInput): Promise<BuildTargetResult>;

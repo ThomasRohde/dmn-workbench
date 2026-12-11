@@ -4,7 +4,8 @@ Builds a wizard from a DMN decision model: one self-contained HTML file with a g
 decision engine and the result. A YAML file next to the model (the "sidecar") adds the wording.
 
 It also builds an APM package (Agent Package Manager) from a model: a skill whose script makes the decisions of
-the model for an agent, with the same result for the same inputs. And it runs the test cases of a model.
+the model for an agent, with the same result for the same inputs. It builds a JavaScript package with TypeScript
+types that makes the decisions in a browser or in Node. And it runs the test cases of a model.
 
 This is the compiler of [DMN Workbench](https://thomasrohde.github.io/dmn-workbench/), as a command (`dmn`)
 and as a function. Use it in a build script or a release pipeline, without the workbench.
@@ -25,6 +26,7 @@ dmn build model.dmn --target confluence     # for the Confluence macro HTML Just
 dmn build model.dmn --json                  # the result as JSON, for a script
 dmn build model.dmn --target apm            # an APM package: a skill whose script makes the decisions
 dmn build model.dmn --target apm --service "SCA check"   # offer one decision service (or: model.service.yaml)
+dmn build model.dmn --target js             # a JavaScript package (npm) with TypeScript types
 dmn test model.dmn --reporter junit         # run model.tests.yaml; JUnit XML for a CI system
 dmn targets                                 # the targets of "build", with their options
 ```
@@ -82,6 +84,7 @@ The full reference:
 - [Embed a built wizard in another page](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/wizard-embedding.md): SharePoint, Teams, the sandbox, the scripts.
 - [The sidecar format](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/wizard-sidecar.md), with the Submit message.
 - [A DMN model as an APM package](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/apm-package.md): the skill, its script, the record, the install with APM.
+- [A DMN model as a JavaScript package](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/js-package.md): `decide`, `describe`, the types, a browser and Node.
 - [Build targets](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/targets.md): the decision service as the unit of export, the service file, the identity, the runtime.
 
 ## Move from dmn-wizard

@@ -128,7 +128,7 @@ describe('the command line with --target', () => {
     const ok = await run('build', loanPath, '--target', 'confluence', '--out', join(dir, 'loan.html'), '--json');
     expect(ok.code).toBe(0);
     expect(JSON.parse(ok.out)).toMatchObject({ ok: true, mode: 'form' });
-    expect((await run('build', loanPath, '--target', 'jira')).err).toMatch(/--target must be "standard", "confluence" or "apm"/);
+    expect((await run('build', loanPath, '--target', 'jira')).err).toMatch(/--target must be "standard", "confluence", "apm" or "js"/);
     expect((await run('build', loanPath, '--target', 'confluence', '--scripts', 'external')).code).toBe(2);
     expect((await run('--help')).out).toContain('--target <where>');
   }, 30_000);
