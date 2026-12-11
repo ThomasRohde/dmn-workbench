@@ -396,6 +396,10 @@ Decider.decide = _wrong
       'get entries({"2": "two", "1": "one", b: 3, "01": 4, "4294967295": 6, "4294967294": 7, "10": 8})',
       'string({"2": 1, "1": 2, a: 3})',
       'get entries(context merge([{b: 1, "7": 2}, {"3": 3, b: 4}]))',
+      'list replace([10, 20], 1.9999999999999999, 99)',
+      'list replace([10, 20], 1e6000, 99)',
+      'round up(1.23456, 2.9999999999999999)',
+      'decimal(1.23456, 6176.00000000000000001)',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
@@ -457,6 +461,7 @@ Decider.decide = _wrong
     expect(Object.values(at('[1, 2][1e6000]').result!)).toEqual([[]]);
     // the keys of a context come in the order of JavaScript: list positions first
     expect(Object.values(at('string({"2": 1, "1": 2, a: 3})').result!)).toEqual(['{"1": 2, "2": 1, a: 3}']);
+    expect(Object.values(at('list replace([10, 20], 1.9999999999999999, 99)').result!)).toEqual([[10, 99]]);
 
     // a look-behind of a length that can vary, written as text in the model: Python cannot run it, so the build stops
     writeFileSync(join(dir, 'look.dmn'), `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="l" name="Look" namespace="urn:look">

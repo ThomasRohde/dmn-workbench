@@ -1659,9 +1659,10 @@ def _rounding(name, mode, optional):
             return None
         if not is_num(n):
             return _bad(rt, name, 'argument 1 must be of type number, but it is %s.' % describe_value(n))
-        if scale is not None and (not is_num(scale) or scale < -6111 or scale > 6176):
+        # as the engine: the scale is compared and cut as a binary number (2.9999999999999999 is 3)
+        if scale is not None and (not is_num(scale) or float(scale) < -6111 or float(scale) > 6176):
             return _bad(rt, name, 'argument 2 must be a whole number between -6111 and 6176, but it is %s.' % describe_value(scale))
-        return num_round(n, 0 if scale is None else int(scale), mode)
+        return num_round(n, 0 if scale is None else int(_math.trunc(float(scale))), mode)
     return run
 
 
@@ -2788,8 +2789,10 @@ def _b_list_replace(a, rt, names=None):
         return out
     if not is_num(where):
         return _bad(rt, 'list replace', 'the position must be a number or a function, but it is %s.' % describe_value(where))
-    at = int(where)
-    if at == 0 or abs(at) > len(items):
+    # as the engine: Math.trunc of the binary number (1.9999999999999999 is 2, 1e6000 is outside)
+    f = float(where)
+    at = int(_math.trunc(f)) if _math.isfinite(f) else None
+    if at is None or at == 0 or abs(at) > len(items):
         return _bad(rt, 'list replace', 'the position %s is outside the list (%d items).' % (fmt(where), len(items)))
     i = at - 1 if at > 0 else len(items) + at
     return [new if n == i else item for n, item in enumerate(items)]
