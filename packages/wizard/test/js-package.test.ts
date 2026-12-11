@@ -216,6 +216,29 @@ console.log(JSON.stringify({ total, price: decide({ Total: total.result.Total, T
     expect(example.stdout).toContain('decided { Price: 180 }');
   }, 60_000);
 
+  it('builds a model with types named "constructor" and "toString", and the tests pass (1.23.1, found by Spot)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-js-'));
+    writeFileSync(join(dir, 'odd.dmn'), `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="odd" name="Odd" namespace="urn:odd">
+  <itemDefinition id="t1" name="constructor"><itemComponent id="t1a" name="a"><typeRef>number</typeRef></itemComponent></itemDefinition>
+  <itemDefinition id="t2" name="toString"><typeRef>string</typeRef></itemDefinition>
+  <inputData id="c" name="C"><variable name="C" typeRef="constructor"/></inputData>
+  <inputData id="s" name="S"><variable name="S" typeRef="toString"/></inputData>
+  <decision id="d" name="Out">
+    <variable name="Out" typeRef="toString"/>
+    <informationRequirement><requiredInput href="#c"/></informationRequirement>
+    <informationRequirement><requiredInput href="#s"/></informationRequirement>
+    <literalExpression><text>S + string(C.a)</text></literalExpression>
+  </decision>
+</definitions>`);
+    writeFileSync(join(dir, 'odd.tests.yaml'), 'cases:\n  - name: One\n    inputs: { C: { a: 2 }, S: x }\n    expect: { Out: x2 }\n');
+    const built = await buildJsPackage({ dmnPath: join(dir, 'odd.dmn'), runtimeJs });
+    expect(built).toMatchObject({ ok: true, decisions: ['Out'], tests: { total: 1, passed: 1 } });
+    const types = readFileSync(join(dir, 'odd-js', 'index.d.mts'), 'utf8');
+    expect(types).toMatch(/"C"\?: \{\n\s+"a": number \| null;\n\s+\} \| null;/);
+    expect(types).toContain('"S"?: string | null;');
+  }, 60_000);
+
   it('installs in a clean project, and TypeScript checks the inputs, the results and the decision names', async () => {
     const { dir, dmn } = psd2Copy('version: 2.1.0\ntargets:\n  js: { name: "@team/psd2-sca", description: The SCA check of PSD2 }\n');
     const built = await buildJsPackage({ dmnPath: dmn, outDir: join(dir, 'pkg'), service: 'SCA check', tests: false, runtimeJs });

@@ -114,6 +114,33 @@ describe('types', () => {
   });
 });
 
+describe('a type with the name of a key of every object (1.23.1, found by Spot)', () => {
+  const model = dmn(`
+  <itemDefinition id="t1" name="constructor"><itemComponent id="t1a" name="a"><typeRef>number</typeRef></itemComponent></itemDefinition>
+  <itemDefinition id="t2" name="toString"><typeRef>string</typeRef></itemDefinition>
+  <itemDefinition id="t3" name="hasOwnProperty"><typeRef>number</typeRef><typeConstraint><text>&gt; 0</text></typeConstraint></itemDefinition>
+  <inputData id="c" name="C"><variable name="C" typeRef="constructor"/></inputData>
+  <inputData id="s" name="S"><variable name="S" typeRef="toString"/></inputData>
+  <inputData id="h" name="H"><variable name="H" typeRef="hasOwnProperty"/></inputData>
+  <decision id="d" name="Out">
+    <variable name="Out" typeRef="toString"/>
+    <informationRequirement><requiredInput href="#c"/></informationRequirement>
+    <informationRequirement><requiredInput href="#s"/></informationRequirement>
+    <informationRequirement><requiredInput href="#h"/></informationRequirement>
+    <literalExpression><text>S + string(C.a + H) + string(C instance of constructor)</text></literalExpression>
+  </decision>`);
+
+  it('is a type of the model, not a built-in type', () => {
+    const engine = createEngine(model);
+    expect(engine.validate().filter((i) => i.severity === 'error' || i.code === 'UNKNOWN_TYPE' || i.code === 'DUPLICATE_NAME')).toEqual([]);
+    const r = engine.evaluate({ C: { a: 2 }, S: 'x', H: 3 }, ['d']);
+    expect(r.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    expect(r.values.Out).toBe('x5true');
+    // the constraint of the type holds
+    expect(engine.evaluate({ C: { a: 2 }, S: 'x', H: -1 }, ['d']).issues).toContainEqual(expect.objectContaining({ code: 'INPUT_NOT_ALLOWED' }));
+  });
+});
+
 describe('numbers that are too large', () => {
   it('an input of 1E400 (Infinity after JSON.parse) is refused with a clear problem', () => {
     const engine = createEngine(clockModel);

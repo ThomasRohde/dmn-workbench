@@ -356,6 +356,9 @@ const travelBoardUrl = await build({ sidecarPath: resolve(root, 'examples/travel
 const travelButtonsTopUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml'), sidecarOverrides: { look: { buttons: 'top' } } }, 'travel-claim-buttons-top.html');
 const fleetButtonsTopUrl = await build({ sidecarPath: resolve(root, 'examples/fleet-insurance.wizard.yaml'), sidecarOverrides: { look: { buttons: 'top' } } }, 'fleet-buttons-top.html');
 const fleetButtonsEndUrl = await build({ sidecarPath: resolve(root, 'examples/fleet-insurance.wizard.yaml'), sidecarOverrides: { look: { buttons: 'end' } } }, 'fleet-buttons-end.html');
+// Print and Submit on a phone: each action that the sidecar asks for stays in the bar (1.23.1, found by Spot)
+const travelPrintUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml'), sidecarOverrides: { export: { explicitActions: ['print', 'submit'], submit: { targetOrigin: '*', label: 'Submit claim' } } } }, 'travel-claim-print.html');
+const fleetPrintUrl = await build({ sidecarPath: resolve(root, 'examples/fleet-insurance.wizard.yaml'), sidecarOverrides: { export: { explicitActions: ['print', 'submit'], submit: { targetOrigin: '*', label: 'Submit claim' } } } }, 'fleet-print.html');
 const travelOnePartUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml'), sidecarOverrides: { navigation: { parts: [{ title: 'All', stages: ['The trip', 'Receipts', 'About the claim'] }] } } }, 'travel-claim-one-part.html');
 // the travel claim as a chat (the look of the example, with its logo, is replaced)
 writeFileSync(resolve(out, 'nav/travel-claim.dmn'), text('travel-claim.dmn'));
@@ -1327,6 +1330,28 @@ try {
       assert.ok(await top.locator('[data-action="copy"]').isVisible());
       assert.ok(await top.locator('[data-action="back"]').isVisible());
       await shot(q, 'travel-claim-buttons-top-1280', false);
+      await q.close();
+    });
+    await step('look.buttons on a phone: Print and Submit stay in the bar of a guided and of a form result page, with no sideways scroll', async () => {
+      const q = await ctx.newPage();
+      watch(q, 'print on a phone');
+      for (const width of [320, 390, 479]) {
+        await q.setViewportSize({ width, height: 700 });
+        await q.goto(travelPrintUrl);
+        for (const option of ['yes', 'international', 'yes', 'no', 'yes', 'yes']) await q.locator(`[data-option="${option}"]`).click();
+        for (const action of ['back', 'copy', 'download', 'print', 'submit']) assert.ok(await q.locator(`.wz-result-bar [data-action="${action}"]`).isVisible(), `guided, ${width}px: ${action}`);
+        await noOverflow(q, width);
+        const bar = await q.locator('.wz-result-bar').boundingBox();
+        assert.ok(bar.y + bar.height <= 700 + 1 && bar.height <= 132, `guided, ${width}px: the bar is ${bar.height}px high at ${bar.y}px`);
+        if (width === 320) await shot(q, 'travel-claim-print-320', false);
+        await q.goto(fleetPrintUrl);
+        await q.evaluate((c) => window.dmnWizard.setExample({ name: c.name, values: c.inputs }), fleetCases[0]);
+        await q.locator('.wz-start [data-action="example"]').click();
+        for (let i = 0; i < 3; i++) await q.locator('[data-action="next"]').click();
+        for (const action of ['back', 'copy', 'download', 'print', 'submit']) assert.ok(await q.locator(`.wz-result-bar [data-action="${action}"]`).isVisible(), `form, ${width}px: ${action}`);
+        await noOverflow(q, width);
+        if (width === 320) await shot(q, 'fleet-print-320', false);
+      }
       await q.close();
     });
     await step('typed answers: a date, a number with its unit and a text, each with its check', async () => {

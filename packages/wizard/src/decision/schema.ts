@@ -16,7 +16,8 @@ const TIME = `\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?${ZONE}`;
 const DATE_TIME: JsonSchema = { type: 'string', pattern: `^-?\\d{4,9}-\\d{2}-\\d{2}T${TIME}$` };
 const DAYS_TIME: JsonSchema = { type: 'string', pattern: '^-?P(?=\\d|T\\d)(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+(\\.\\d+)?S)?)?$' };
 const YEARS_MONTHS: JsonSchema = { type: 'string', pattern: '^-?P(?=\\d)(\\d+Y)?(\\d+M)?$' };
-const BUILT_IN: Record<string, JsonSchema> = {
+// no prototype: a type named `constructor` or `toString` is a type of the model
+const BUILT_IN: Record<string, JsonSchema> = Object.assign(Object.create(null) as Record<string, JsonSchema>, {
   string: { type: 'string' },
   number: { type: 'number' },
   boolean: { type: 'boolean' },
@@ -35,7 +36,7 @@ const BUILT_IN: Record<string, JsonSchema> = {
   long: { type: 'number' },
   double: { type: 'number' },
   Any: {},
-};
+});
 
 /** The name of a type without the `feel:` prefix that some tools write. */
 const plain = (typeRef: string) => typeRef.trim().replace(/^feel:/, '');

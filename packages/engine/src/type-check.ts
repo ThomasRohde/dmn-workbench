@@ -9,7 +9,8 @@ import type { FeelMode } from './feel/index';
 import { normalizeName } from './feel/parser';
 import { ANY, checkTypes, fieldsOfType, isSimple, misfit, typeText, unify, type StaticType, type TypeResult } from './feel/types';
 
-const SIMPLE: Record<string, string> = {
+// no prototype: a type named `constructor` is a type of the model
+const SIMPLE: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, {
   number: 'number',
   string: 'string',
   boolean: 'boolean',
@@ -21,7 +22,7 @@ const SIMPLE: Record<string, string> = {
   dayTimeDuration: 'days and time duration',
   'years and months duration': 'years and months duration',
   yearMonthDuration: 'years and months duration',
-};
+});
 
 const BOOLEAN: StaticType = { kind: 'boolean' };
 const NUMBER: StaticType = { kind: 'number' };

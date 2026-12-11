@@ -6,6 +6,17 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.23.1] - 2026-12-11
+
+### Fixed
+
+- **Print on a phone.** On a result page less than 480 pixels wide, the bar left out Print, also when the sidecar
+  asked for it. Since 1.23.0 a guided wizard uses the same bar, so its Print was gone too (found by Spot). Now each
+  action of the sidecar stays: the actions flow after Back and go on in a second line when they do not fit in one.
+- **A type named `constructor`, `toString` or `hasOwnProperty`** was taken as a built-in type of FEEL. The model check
+  said "is a built-in type", so `dmn test` and the builds of the packages stopped (found by Spot). Now such a name is
+  a type of the model, in the check, in the evaluation and in `instance of`.
+
 ## [1.23.0] - 2026-12-11
 
 ### Added

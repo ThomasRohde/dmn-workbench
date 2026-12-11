@@ -1,6 +1,6 @@
 {
   "name": "@trohde/dmn",
-  "version": "1.23.0",
+  "version": "1.23.1",
   "license": "MIT",
   "type": "module",
   "description": "Builds outputs from a DMN model: a self-contained wizard (one HTML file), an APM package with a decision skill, and test reports. The compiler of DMN Workbench as a command (dmn) and as a function. Formerly dmn-wizard.",
