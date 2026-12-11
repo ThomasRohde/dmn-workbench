@@ -13,7 +13,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { COMPILER_API_VERSION, buildDecisionPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport, type CompileInput } from './compile';
-import { BUILD_OPTIONS, DEFAULT_TARGET, TARGETS, findOption, findTarget, optionFitsTarget, quotedList, targetNames, whereAllowed } from './targets';
+import { BUILD_OPTIONS, DEFAULT_TARGET, TARGETS, findOption, findTarget, listTargets, optionFitsTarget, quotedList, targetNames, whereAllowed } from './targets';
 import { WIZARD_VERSION } from './version';
 
 /** Wraps a text into lines of at most `width` characters. */
@@ -26,13 +26,14 @@ function wrap(text: string, width: number): string[] {
   return lines;
 }
 /** The help of --target, from the list of targets: a new target is in the help without a change here. */
-const TARGET_HELP = TARGETS.flatMap((t) => wrap(t.help, 92)).map((line, i) => `${i === 0 ? '  --target <where>       ' : ' '.repeat(25)}${line}`).join('\n');
+const TARGET_HELP = TARGETS.flatMap((t) => wrap(`"${t.name}"${t.name === DEFAULT_TARGET ? ' (default)' : ''}: ${t.summary.charAt(0).toLowerCase()}${t.summary.slice(1)}`, 92)).map((line, i) => `${i === 0 ? '  --target <where>       ' : ' '.repeat(25)}${line}`).join('\n');
 
 export const USAGE = `Usage:
   dmn build <model.dmn | sidecar.yaml> [options]   build the wizard: one HTML file
   dmn check <model.dmn | sidecar.yaml> [options]   only check the model and the sidecar; write nothing
   dmn build <model.dmn> --target apm [options]     build an APM package: a skill whose script makes the decisions
   dmn test <model.dmn> [options]                   run the test cases of the model (<name>.tests.yaml)
+  dmn targets [--json]                             list the targets of "build"
   dmn --version
   dmn --help
 
@@ -66,8 +67,10 @@ Options of --target apm:
   -o, --out <folder>     The package folder. Default: <name>-apm next to the model.
   --name <name>          The name of the package and of the skill (small letters, digits, hyphens). Default: from the
                          file name.
-  --package-version <v>  The version in apm.yml. Default: the version in the apm.yml that is there, else 1.0.0.
+  --package-version <v>  The version in apm.yml. Default: "version" of the service file, else the version in the
+                         apm.yml that is there, else 1.0.0.
   --description <text>   The description in apm.yml. Default: from the model.
+  --service <name>       The decision service that the skill offers (one). Default: "service" of the service file.
   --decision <name>      A decision or decision service that the skill offers. Give it again for more. Default: the
                          decision services of the model, else its top decisions.
   --tests <file>         The test cases. Default: <name>.tests.yaml next to the model. All must pass.
@@ -76,6 +79,13 @@ Options of --target apm:
                          (2026-12-09T10:00:00Z or 2026-12-09T10:00:00+01:00; today() is the date at that offset).
                          Default: "now" in the test file, else the time of the build. The package keeps a given time
                          for "decide.mjs check".
+
+The service file <name>.service.yaml next to the model (optional) keeps what a build exports:
+  service: <name>                  the decision service to offer, as --service
+  version: <x.y.z>                 the version of the model: in the identity of each target and in apm.yml
+  targets:
+    apm: { name: <name>, description: <text> }
+  The options of the command line win over the file.
 
 Options of test:
   --tests <file>         The test cases. Default: <name>.tests.yaml next to the model.
@@ -101,7 +111,7 @@ export interface CliIo {
 const VALUE_OPTIONS = BUILD_OPTIONS.filter((o) => o.value).flatMap((o) => (o.alias ? [o.name, o.alias] : [o.name]));
 const FLAGS = [...BUILD_OPTIONS.filter((o) => !o.value).map((o) => o.name), '-h', '--help'];
 /** The problems of a build that come from the command line: the exit code is 2. */
-const COMMAND_LINE = new Set(['name', 'version', 'now', 'decision', 'out']);
+const COMMAND_LINE = new Set(['name', 'version', 'now', 'decision', 'service', 'out']);
 
 /** Runs the command with the arguments after the program name. Gives the exit code. Never throws for a wrong input. */
 export async function runCli(argv: string[], io: CliIo = { out: (t) => console.log(t), err: (t) => console.error(t) }): Promise<number> {
@@ -130,7 +140,8 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
     return 0;
   }
   const command = argv[0];
-  if (command !== 'build' && command !== 'check' && command !== 'test') return usage(command ? `Unknown command "${command}".` : 'Give a command: build, check or test.');
+  if (command === 'targets') return runTargets(argv.slice(1), io, usage);
+  if (command !== 'build' && command !== 'check' && command !== 'test') return usage(command ? `Unknown command "${command}".` : 'Give a command: build, check, test or targets.');
 
   let input: string | undefined;
   const options: Record<string, string> = {};
@@ -186,6 +197,7 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
   if (target.from === 'decisions') {
     if (command === 'check') return usage(`"check" is for a wizard. For --target ${target.name}, use "build" (it checks the model and runs the tests) or "test".`);
     if (noTests && options['--tests'] !== undefined) return usage('Give --tests or --no-tests, not both.');
+    if (options['--service'] !== undefined && decisions.length) return usage('Give --service or --decision, not both: --service is one decision service.');
     return runApm(input, options, decisions, noTests, json, io, usage);
   }
   const isModel = /\.(dmn|xml)$/i.test(input);
@@ -279,6 +291,7 @@ async function runApm(input: string, options: Record<string, string>, decisions:
     ...(noTests ? { tests: false as const } : options['--tests'] !== undefined ? { tests: options['--tests'] } : {}),
     ...(options['--now'] !== undefined ? { now: options['--now'] } : {}),
     ...(decisions.length ? { decisions } : {}),
+    ...(options['--service'] !== undefined ? { service: options['--service'] } : {}),
   });
   // a wrong option value (name, version, time, decision, a file as the folder) is a wrong command line
   const code = result.ok ? 0 : result.problems.some((p) => p.severity === 'error' && COMMAND_LINE.has(p.path)) ? 2 : 1;
@@ -295,6 +308,24 @@ async function runApm(input: string, options: Record<string, string>, decisions:
   const tests = result.tests ? `, ${result.tests.passed} of ${result.tests.total} test cases pass${skipped}` : ', no test cases';
   io.out(`Wrote the APM package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
   io.out(`The skill makes: ${(result.decisions ?? []).map((d) => `"${d}"`).join(', ')}. Try it: node "${resolve(result.outDir ?? '', '.apm', 'skills', result.name ?? '', 'scripts', 'decide.mjs')}" describe`);
+  return 0;
+}
+
+/** `dmn targets`: the targets of `build`, from the registry, as text or as JSON. */
+function runTargets(args: string[], io: CliIo, usage: (m: string) => number): number {
+  const wrong = args.find((a) => a !== '--json');
+  if (wrong) return usage(`"targets" takes only --json, not "${wrong}".`);
+  const list = listTargets();
+  if (args.includes('--json')) {
+    io.out(JSON.stringify({ ok: true, apiVersion: COMPILER_API_VERSION, version: WIZARD_VERSION, targets: list }, null, 2));
+    return 0;
+  }
+  const lines = list.flatMap((t) => [
+    `${t.name}${t.name === DEFAULT_TARGET ? ' (default)' : ''}: from the ${t.from === 'wizard' ? 'model and its sidecar' : 'decisions of the model'}, writes a ${t.output}`,
+    ...wrap(t.summary, 100).map((l) => `  ${l}`),
+    ...(t.options.length ? wrap(`Options: ${t.options.join(', ')}`, 100).map((l) => `  ${l}`) : []),
+  ]);
+  io.out(lines.join('\n'));
   return 0;
 }
 

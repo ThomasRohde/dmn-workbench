@@ -126,9 +126,9 @@ export interface DecisionPackageInput {
   outDir?: string;
   /** The name of the package and of the skill: small letters, digits and hyphens, at most 64. Default: from the file name. */
   name?: string;
-  /** The version in apm.yml. Default: the version in the apm.yml that is there, else 1.0.0. */
+  /** The version in apm.yml. Default: `version` of the service file, else the version in the apm.yml that is there, else 1.0.0. */
   version?: string;
-  /** The description in apm.yml. Default: the first sentence of the description of the model. */
+  /** The description in apm.yml. Default: `targets.apm.description` of the service file, else the first sentence of the description of the model. */
   description?: string;
   /** The test file. Default: `<name>.tests.yaml` next to the model, when it exists. All cases must pass. `false`: no test cases. */
   tests?: string | false;
@@ -136,6 +136,13 @@ export interface DecisionPackageInput {
   now?: string;
   /** The decisions or decision services that the skill offers, by name. Default: the decision services of the model, else its top decisions. */
   decisions?: string[];
+  /** The one decision service that the skill offers, instead of `decisions` (since 1.19). Default: `service` of the service file. */
+  service?: string;
+  /**
+   * `false`: do not read the service file `<name>.service.yaml` next to the model (since 1.19). By default the build
+   * reads it: `service`, `version` and `targets.apm` (`name`, `description`) are used where the input gives none.
+   */
+  serviceFile?: false;
 }
 
 export interface DecisionPackageResult {
@@ -159,6 +166,56 @@ export interface DecisionPackageResult {
  * It does not throw for a problem in the model or the test cases: read `ok` and `problems`.
  */
 export declare function buildDecisionPackage(input: DecisionPackageInput): Promise<DecisionPackageResult>;
+
+// ------------------------------------------------------------------ all targets (since 1.19)
+
+/** A target of `build`, as `listTargets` and `dmn targets --json` give it. */
+export interface TargetDescription {
+  /** The name for `--target` and `buildTarget`. */
+  name: string;
+  /** What the target makes, in one or two sentences. */
+  summary: string;
+  /** `wizard`: built from the model and its sidecar. `decisions`: built from the decisions (or a decision service) of the model. */
+  from: 'wizard' | 'decisions';
+  /** What the build writes. */
+  output: 'file' | 'folder';
+  /** `engine`: the artifact carries the decision engine. `translated`: it has a second evaluator, checked against the engine at each build. */
+  evaluator: 'engine' | 'translated';
+  /** True for the target of a build that names none. */
+  default: boolean;
+  /** The options of `dmn build` that the target takes. */
+  options: string[];
+}
+
+/** The targets of `dmn build`, in the order of the help. */
+export declare function listTargets(): TargetDescription[];
+
+/** The input of `buildTarget`: the input of `compileWizard` for a wizard target, or of `buildDecisionPackage` with `target: 'apm'`. */
+export type BuildTargetInput = CompileInput | (DecisionPackageInput & { target: 'apm' });
+/** The result of `compileWizard` or of `buildDecisionPackage`, with the target. */
+export type BuildTargetResult = (CompileResult & { target: 'standard' | 'confluence' }) | (DecisionPackageResult & { target: 'apm' });
+
+/** Builds any target of `listTargets` by its name. Default target: `standard`. It does not throw for a problem in the model: read `ok` and `problems`. */
+export declare function buildTarget(input: BuildTargetInput): Promise<BuildTargetResult>;
+
+/**
+ * The identity of a built artifact: the model (name, namespace, version, SHA-256 of the text with LF line ends), each
+ * model that it imports, the decision service, and the versions of the engine and of the builder. The record of
+ * `decide.mjs` has these keys at its top level; the Submit message of a wizard has the hashes in `about`.
+ */
+export interface DecisionIdentity {
+  model: {
+    name: string;
+    namespace: string;
+    /** `version` of the service file. */
+    version?: string;
+    sha256: string;
+    imports?: { name?: string; namespace: string; sha256: string }[];
+  };
+  service?: string;
+  engine: string;
+  builtWith: string;
+}
 
 export interface ModelTestResult {
   /** True when every test case passes. */

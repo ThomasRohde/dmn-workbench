@@ -347,6 +347,16 @@ describe('the decider', () => {
     expect(out.why?.[0]).toMatch(/"other\.Base"/);
     expect(out.why?.some((line) => line.startsWith('other.Answer is 42.'))).toBe(true);
     expect(service.decide({ 'other.Day': '2026-12-09' }, { decision: 'Next' })).toMatchObject({ status: 'needs-input', needs: [{ name: 'other.Base' }] });
+    // Spot (#212): the fixture has the import and a decision that the caller gives; an explicit null is a value
+    const parsedMain = engine.parseDmn(main).model!;
+    expect(parsedMain.imports?.map((i) => i.namespace)).toEqual(['urn:other']);
+    expect(parsedMain.drgElements.find((e) => e.name === 'Next')).toMatchObject({ kind: 'decisionService', inputDecisions: ['urn:other#d_base'] });
+    expect(service.decide({ 'other.Day': '2026-12-09', 'other.Base': null }, { decision: 'Next' })).toMatchObject({ status: 'decided', result: { Out: null, 'other.Answer': 42 } });
+    const gate = service.check([
+      { name: 'given', inputs: { 'other.Day': '2026-12-09', 'other.Base': 1 }, expect: { Out: 2027, 'other.Answer': 42 } },
+      { name: 'null', inputs: { 'other.Day': '2026-12-09', 'other.Base': null }, expect: { Out: null } },
+    ]);
+    expect(gate).toMatchObject({ passed: 2, failed: 0 });
     // a service whose output decision is one of the imported model
     expect(service.info('Ask')?.results).toEqual([{ name: 'other.Answer', type: 'other.tAmount', schema: { type: 'number', minimum: 0 } }]);
     const asked = service.decide({}, { decision: 'Ask', explain: 'full' });

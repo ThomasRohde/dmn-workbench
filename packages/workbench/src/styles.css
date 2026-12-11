@@ -1004,6 +1004,9 @@ a.clause:hover { background: var(--color-sky-100); }
 .ex-select { display: inline-flex; align-items: center; gap: 8px; } .ex-select select.input { width: auto; }
 .ex-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ex-empty { padding: 16px; border: 1px dashed var(--border-2); border-radius: var(--radius-sm); color: var(--fg-2); }
+.ex-select input.input { width: auto; } .ex-select input.input.bad { border-color: var(--color-danger); }
+.ex-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 13px; } .ex-facts dt { color: var(--fg-2); } .ex-facts dd { margin: 0; overflow-wrap: anywhere; }
+.ex-actions .ex-empty { flex: 1 1 100%; }
 .ex-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--color-success-bg, var(--bg-subtle)); }
 .ex-saved-text { display: flex; flex-direction: column; min-width: 0; } .ex-path { color: var(--fg-2); overflow-wrap: anywhere; }
 

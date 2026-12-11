@@ -16,9 +16,11 @@ const code = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 export const isModelFile = (p: string) => /\.dmn$/i.test(p);
 export const isTestsFile = (p: string) => /\.tests\.ya?ml$/i.test(p);
 export const isSidecarFile = (p: string) => /\.wizard\.ya?ml$/i.test(p);
+/** `<name>.service.yaml`: what a build exports from the model (since 1.19). */
+export const isServiceFile = (p: string) => /\.service\.ya?ml$/i.test(p);
 export const isWizardHtml = (p: string) => /\.wizard\.html$/i.test(p);
 /** The files that the page can read and write. */
-export const isTextFile = (p: string) => isModelFile(p) || isTestsFile(p) || isSidecarFile(p);
+export const isTextFile = (p: string) => isModelFile(p) || isTestsFile(p) || isSidecarFile(p) || isServiceFile(p);
 /** The full path of a workspace folder. Windows can give it with the prefix `\\?\`. */
 export const cleanRoot = (p: string) => resolve(String(p).replace(/^\\\\\?\\/, ''));
 
@@ -31,7 +33,7 @@ export interface InsideRootOptions {
 }
 
 /** Turn a workspace-relative path into a full path. Refuses anything outside the workspace or of another file type. */
-export async function insideRoot(root: string, relativePath: unknown, { mustExist = false, allow = isTextFile, kinds = '.dmn, .tests.yaml and .wizard.yaml' }: InsideRootOptions = {}): Promise<string> {
+export async function insideRoot(root: string, relativePath: unknown, { mustExist = false, allow = isTextFile, kinds = '.dmn, .tests.yaml, .wizard.yaml and .service.yaml' }: InsideRootOptions = {}): Promise<string> {
   if (typeof relativePath !== 'string' || !relativePath || relativePath.includes('\0')) throw fail(400, 'The path is missing.');
   const full = resolve(root, relativePath);
   if (full === root || !full.startsWith(root + sep)) throw fail(400, 'The path is outside the workspace.');
@@ -93,7 +95,7 @@ export async function writeNew(full: string, content: string): Promise<void> {
 
 export interface FoundFile { /** From the workspace root, with `/`. */ path: string; mtime: number }
 
-/** Every .dmn, .tests.yaml and .wizard.yaml file of the workspace, with its change time. `deepest` 0: the files of the root folder only. */
+/** Every .dmn, .tests.yaml, .wizard.yaml and .service.yaml file of the workspace, with its change time. `deepest` 0: the files of the root folder only. */
 export async function walkFiles(root: string, dir = root, found: FoundFile[] = [], depth = 0, deepest = 8): Promise<FoundFile[]> {
   if (depth > deepest) return found;
   let entries = [];
@@ -111,9 +113,10 @@ export async function walkFiles(root: string, dir = root, found: FoundFile[] = [
 }
 
 /**
- * The models of the workspace. The tests file of a model is <name>.tests.yaml, and its sidecar is
- * <name>.wizard.yaml. A file that ends in .yml is taken too, when the .yaml file is not there: `testsFile` and
- * `sidecarFile` then give its path, and the page reads and writes that file. `shallow`: the root folder only.
+ * The models of the workspace. The tests file of a model is <name>.tests.yaml, its sidecar is <name>.wizard.yaml,
+ * and its service file (since 1.19) is <name>.service.yaml. A file that ends in .yml is taken too, when the .yaml
+ * file is not there: `testsFile`, `sidecarFile` and `serviceFile` then give its path, and the page reads and writes
+ * that file. `shallow`: the root folder only.
  */
 export async function listModels(root: string, { shallow = false } = {}) {
   const all = await walkFiles(root, root, [], 0, shallow ? 0 : 8);
@@ -122,8 +125,13 @@ export async function listModels(root: string, { shallow = false } = {}) {
     .map(f => {
       const base = f.path.replace(/\.dmn$/i, '');
       const yml = (kind: string) => (!paths.has(`${base}.${kind}.yaml`) && paths.has(`${base}.${kind}.yml`) ? `${base}.${kind}.yml` : undefined);
-      const testsFile = yml('tests'), sidecarFile = yml('wizard');
-      return { path: f.path, hasTests: paths.has(base + '.tests.yaml') || !!testsFile, hasSidecar: paths.has(base + '.wizard.yaml') || !!sidecarFile, ...(testsFile ? { testsFile } : {}), ...(sidecarFile ? { sidecarFile } : {}) };
+      const testsFile = yml('tests'), sidecarFile = yml('wizard'), serviceFile = yml('service');
+      return {
+        path: f.path, hasTests: paths.has(base + '.tests.yaml') || !!testsFile, hasSidecar: paths.has(base + '.wizard.yaml') || !!sidecarFile,
+        // only when there is one (since 1.19): the list of a model with no service file stays as it was
+        ...(paths.has(base + '.service.yaml') || serviceFile ? { hasService: true } : {}),
+        ...(testsFile ? { testsFile } : {}), ...(sidecarFile ? { sidecarFile } : {}), ...(serviceFile ? { serviceFile } : {}),
+      };
     })
     .sort((a, b) => a.path.localeCompare(b.path));
 }

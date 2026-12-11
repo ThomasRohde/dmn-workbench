@@ -72,6 +72,10 @@ export interface SubmitAbout {
   engineVersion: string | null;
   /** The build time of the file (`meta.builtAt`). */
   builtAt: string | null;
+  /** The SHA-256 of the DMN text with LF line ends, as in the record of an APM package. Since version 1.19; left out by a build that has none. */
+  modelSha256?: string;
+  /** The name, namespace and SHA-256 of each imported model. Since version 1.19; left out when there are none. */
+  imports?: { name?: string; namespace: string; sha256: string }[];
 }
 
 /** What the wizard sends to the parent page. */
@@ -226,10 +230,12 @@ function aboutOf(model: EngineModel | undefined, engine: EngineApi | undefined, 
   return {
     modelName: text(model?.name),
     modelNamespace: text((model as { namespace?: unknown } | undefined)?.namespace),
-    modelVersion: text((sidecar?.model as { version?: unknown } | undefined)?.version),
+    modelVersion: text((sidecar?.model as { version?: unknown } | undefined)?.version) ?? text(meta?.modelVersion),
     workbenchVersion: WIZARD_VERSION,
     engineVersion: text((engine as { ENGINE_VERSION?: unknown } | undefined)?.ENGINE_VERSION),
     builtAt: text(meta?.builtAt),
+    ...(text(meta?.modelSha256) ? { modelSha256: meta!.modelSha256 } : {}),
+    ...(Array.isArray(meta?.imports) && meta!.imports.length ? { imports: meta!.imports.map((i) => ({ ...(i.name ? { name: i.name } : {}), namespace: i.namespace, sha256: i.sha256 })) } : {}),
   };
 }
 

@@ -21,6 +21,9 @@ import { findNode, decisionsOf, exprOf, neighbours, describeLogic, attachedTo, n
 import { applyOperations, describeChanges, type Change, type Operation } from './proposals';
 import { loadSidecar, validateWizard, type Problem, type Sidecar } from '@dmn-workbench/wizard';
 import { baseName, normalizeText, sidecarPathFor } from './wizard/files';
+import { servicePathFor } from './companions';
+import { runService, type ServiceRun } from './service-run';
+import { parseServiceFile, serviceFileText, type ServiceFile } from '@dmn-workbench/wizard/decision/service-file';
 import { keyLines, keyMap, numberedLines } from './wizard/key-lines';
 import { applySidecarOperations, diffCounts, isSidecarOperation, lineDiff, nameChanges, renameInSidecar } from './wizard/sidecar-edit';
 import { formStarter, guidedStarter } from './wizard/starter';
@@ -47,6 +50,11 @@ export interface CaseResult {
   checks: Record<string, Check>;
   /** null when the case expects nothing. */
   pass: boolean | null;
+  /**
+   * Why the case fails as the chosen decision service runs it (since 1.19): the build of a package would stop at
+   * this case. See service-run.ts. With a chosen service, `pass` is the verdict of the service run.
+   */
+  serviceFail?: string;
   /** What is wrong with the input values, and the problems of the evaluation. A warning does not make a case fail. */
   notes?: CaseNotes;
 }
@@ -115,6 +123,13 @@ export interface State {
   sidecar: string | null;
   /** The sidecar text that is on disk. */
   sidecarSaved: string | null;
+  /**
+   * The text of the service file (<name>.service.yaml) as it is on disk, since 1.19: what a build exports from the
+   * model. Null when the model has none. The Export dialog writes it at once: it is not part of Undo or of Save.
+   */
+  serviceText: string | null;
+  /** The test cases as the chosen decision service runs them, when the service file chooses one. */
+  serviceRun: ServiceRun | null;
   /** The result of the last "Build HTML file". */
   wizardBuild: (api.WizardBuild & { at: number }) | { error: string; at: number } | null;
   building: boolean;
@@ -177,7 +192,7 @@ export interface State {
 
 let state: State = {
   ready: false, info: null, files: [], filePath: null, loadError: null, model: null, tests: { cases: [] }, testsError: null,
-  sidecar: null, sidecarSaved: null, wizardBuild: null, building: false, sidecarJump: null,
+  sidecar: null, sidecarSaved: null, serviceText: null, serviceRun: null, wizardBuild: null, building: false, sidecarJump: null,
   undo: [], redo: [], rev: 0, savedRev: 0, saving: false, diskChanged: false,
   view: 'split', selectedId: null, selectedIds: [], selectedLink: null, showTypes: false, caseIndex: 0, results: [], issues: [],
   proposal: null, acceptedNote: null, proposalOptions: [], decided: [], goTo: false, exportOpen: false, coverageOpen: false, sourcesEdit: null, editCase: null, railOpen: true, toast: null,
@@ -237,8 +252,15 @@ export function toast(text: string, kind: 'info' | 'error' = 'info') {
 
 const issueKey = (i: Issue) => [i.modelNamespace ?? '', i.code, i.elementId ?? '', i.message].join('\u0001');
 
+/** The service file of the open model, read (the same text gives the same object). */
+let serviceRead: { text: string | null; file?: ServiceFile; problems: Problem[] } = { text: null, problems: [] };
+export function serviceChoice(s: State = state): { file?: ServiceFile; problems: Problem[] } {
+  if (serviceRead.text !== s.serviceText) serviceRead = { text: s.serviceText, ...(s.serviceText === null ? { problems: [] } : parseServiceFile(s.serviceText, s.filePath ? servicePathFor(s.filePath) : 'service.yaml')) };
+  return serviceRead;
+}
+
 /** Run every test case on the engine. All results in the workbench come from here. */
-export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseResult[]; issues: Issue[] } {
+export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseResult[]; issues: Issue[]; serviceRun: ServiceRun | null } {
   let issues: Issue[] = [];
   try { issues = engine.validateModel(model); } catch (e: any) { issues = [{ severity: 'error', code: 'ENGINE', message: 'The engine could not check the model: ' + e.message }]; }
   let runner: ReturnType<typeof engine.createEngine> | null = null;
@@ -274,7 +296,21 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
   const own = mergeImportIssues(state.importIssues, issues);
   const said = new Set(own.map(issueKey));
   const imported = engine.importedModelIssues(model).filter(i => !said.has(issueKey(i)));
-  return { results, issues: [...own, ...imported.filter(i => i.code !== 'TYPE'), ...engine.typeWarnings(model), ...imported.filter(i => i.code === 'TYPE')] };
+  // The chosen decision service runs the cases as a build does, and its verdict is the verdict of the rail: a case
+  // that the build stops at fails here, and a case that the build accepts passes. The values in the rail stay those
+  // of the whole model, which works out the input decisions of the service itself; a remark says so where they differ.
+  const service = serviceChoice().file?.service;
+  const serviceRun = service && tests.cases.length && !fatal ? runService(model, tests, service) : null;
+  serviceRun?.cases?.forEach((c, i) => {
+    const r = results[i];
+    if (!r || c.pass === null) return;
+    if (c.pass === false) Object.assign(r, { pass: false, serviceFail: c.text });
+    else if (c.pass === true && r.pass === false && !r.error) {
+      const remark = `The case passes as the decision service "${service}" runs it (as a build does). The values here come from the whole model, which works out the input decisions of the service itself.`;
+      Object.assign(r, { pass: true, notes: { inputWarnings: [], problems: [], ...r.notes, remarks: [...(r.notes?.remarks ?? []), remark] } });
+    }
+  });
+  return { results, issues: [...own, ...imported.filter(i => i.code !== 'TYPE'), ...engine.typeWarnings(model), ...imported.filter(i => i.code === 'TYPE')], serviceRun };
 }
 
 let evalTimer: ReturnType<typeof setTimeout> | undefined;
@@ -438,6 +474,8 @@ export async function openFile(path: string, stillWanted?: () => boolean): Promi
     const { doc, error } = parseTests(testsFile?.content ?? '');
     const sidecarFile = entry?.hasSidecar === false ? null : await api.readFileOrNull(sidecarPathFor(path));
     const sidecar = sidecarFile ? normalizeText(sidecarFile.content) : null;
+    // the list has `hasService` only when the model has a service file (since 1.19)
+    const serviceFile = entry?.hasService ? await api.readFileOrNull(servicePathFor(path)) : null;
     const model = parsed.model;
     // the models that this model imports are read before the model shows, so that the first check knows them
     const loaded = await loadImportsOf(model, path);
@@ -450,7 +488,7 @@ export async function openFile(path: string, stillWanted?: () => boolean): Promi
     nextRev = 1;
     openSession++;
     setState({
-      ready: true, files, filePath: path, loadError: null, model, tests: doc, testsError: error ?? null, sidecar, sidecarSaved: sidecar, wizardBuild: state.filePath === path ? state.wizardBuild : null, sidecarJump: null,
+      ready: true, files, filePath: path, loadError: null, model, tests: doc, testsError: error ?? null, sidecar, sidecarSaved: sidecar, serviceText: serviceFile ? normalizeText(serviceFile.content) : null, wizardBuild: state.filePath === path ? state.wizardBuild : null, sidecarJump: null,
       undo: [], redo: [], rev: 0, savedRev: 0, diskChanged: false,
       selectedId: first?.id ?? null, selectedIds: first ? [first.id] : [], selectedLink: null, showTypes: false, caseIndex: 0, proposal: null, acceptedNote: null, results: [], issues: [], editCase: null, flagged: null,
       ...importsPatch,
@@ -566,6 +604,8 @@ export const requestNew = (path: string) => leaveModel('make a new model', () =>
 
 function onFileChanged(path: string, mtime: number) {
   if (!state.filePath) return;
+  // the service file is not part of Undo or Save: read it again, and run the cases again
+  if (path === servicePathFor(state.filePath)) { if (!api.hasVersion(path, mtime)) void reloadServiceFile(state.filePath); return; }
   if (path !== state.filePath && path !== testsPathFor(state.filePath) && path !== sidecarPathFor(state.filePath)) { refreshFiles(); onImportFileChanged(path); return; }
   // the page opened the model after this change: it has this version, and a reload would drop an open proposal
   if (api.hasVersion(path, mtime)) return;
@@ -583,6 +623,29 @@ function onFileChanged(path: string, mtime: number) {
     });
   }
 }
+async function reloadServiceFile(filePath: string) {
+  const file = await api.readFileOrNull(servicePathFor(filePath)).catch(() => null);
+  if (state.filePath !== filePath) return;
+  setState({ serviceText: file ? normalizeText(file.content) : null });
+  runNow();
+}
+
+/**
+ * Writes the service file of the open model with these values (since 1.19), and keeps its comments and other keys.
+ * An empty value removes its key. The cases run again: a chosen service runs them as a build does.
+ */
+export async function saveServiceChoice(values: { service?: string; version?: string }): Promise<string> {
+  const filePath = state.filePath;
+  if (!filePath) throw new Error('No model is open.');
+  const text = serviceFileText(values, state.serviceText);
+  const written = await api.writeFile(servicePathFor(filePath), text);
+  if (state.filePath !== filePath) return written.path;
+  setState({ serviceText: normalizeText(text) });
+  void refreshFiles();
+  runNow();
+  return written.path;
+}
+
 export async function openFileKeepingPlace(path: string, stillWanted?: () => boolean) {
   const keep = { selectedId: state.selectedId, caseIndex: state.caseIndex, showTypes: state.showTypes };
   const session = openSession;

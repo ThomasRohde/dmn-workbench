@@ -5,3 +5,5 @@
  */
 export * as wizard from '@dmn-workbench/wizard';
 export * as wizardRender from '@dmn-workbench/wizard/render';
+export * as decider from '@dmn-workbench/wizard/decision/decider';
+export * as serviceFile from '@dmn-workbench/wizard/decision/service-file';

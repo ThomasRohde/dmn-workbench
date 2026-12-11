@@ -5,8 +5,11 @@
  */
 import { setCompanions } from './companions';
 
-/** `testsFile` and `sidecarFile` are there only when the file has another name than <name>.tests.yaml and <name>.wizard.yaml (it ends in .yml). */
-export interface FileEntry { path: string; hasTests: boolean; hasSidecar?: boolean; testsFile?: string; sidecarFile?: string }
+/**
+ * `testsFile`, `sidecarFile` and `serviceFile` are there only when the file has another name than <name>.tests.yaml,
+ * <name>.wizard.yaml and <name>.service.yaml (it ends in .yml). `hasService` is there only when the model has one.
+ */
+export interface FileEntry { path: string; hasTests: boolean; hasSidecar?: boolean; hasService?: boolean; testsFile?: string; sidecarFile?: string; serviceFile?: string }
 export interface ServerInfo { /** True: the host has its own setting for the theme, and the page follows the system. */ hostTheme?: boolean; workspace: string; dev: boolean; version: string; copilot?: boolean; /** `copilot`, `mcp` or `none`. Without it: `copilot`. */ assistant?: string; watching?: string; wizardCompiler?: boolean }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {

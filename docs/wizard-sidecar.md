@@ -429,10 +429,14 @@ The wizard sends this message:
   about: {                            // since 1.6: the model and the versions
     modelName: 'Loan pre-approval',
     modelNamespace: 'https://example.org/dmn/loan-pre-approval',
-    modelVersion: null,               // model.version of the sidecar, or null
+    modelVersion: null,               // model.version of the sidecar, else version of <name>.service.yaml, or null
     workbenchVersion: '1.6.0',        // the DMN Workbench version that built the wizard
     engineVersion: '1.6.0',           // the decision engine in the wizard
-    builtAt: '2026-12-01T09:30:00.000Z'   // the build time of the file, or null
+    builtAt: '2026-12-01T09:30:00.000Z',  // the build time of the file, or null
+    modelSha256: '3f2a…',             // since 1.19: SHA-256 of the DMN text with LF line ends
+    imports: [                        // since 1.19, when the model imports models: the same for each one
+      { name: 'rates', namespace: 'https://example.org/dmn/rates', sha256: '9c1b…' }
+    ]
   },
   completedAt: '2026-12-04T10:00:00.000Z'
 }
