@@ -1906,7 +1906,8 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
     The engine gives JavaScript the pattern with the flag u. When JavaScript refuses it with u, the engine
     takes it without u, where \\p{L} is the text p{L} and the flag i compares upper case letters (unicode False).
     """
-    s = list(pattern)
+    # without the flag u, JavaScript matches the UTF-16 units of the text: an emoji is two characters (see _units)
+    s = list(pattern if unicode else _units(pattern))
     st = {'i': 0, 'groups': 0, 'assert': False, 'nonu': False, 'quant': False, 'cib': False,
           'all': 0, 'inner': None, 'stale': set(), 'refs': set(), 'nums': {}, 'props': []}
     # 0: a group that does not capture, n: group n, '=': a lookahead, another text: a named group
@@ -2257,8 +2258,9 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
         raise _RegexLimit('the pattern "%s" has a back reference to a group inside a repeated group: JavaScript forgets '
                           'the text of such a group at each repeat and Python does not, so the Python target cannot run '
                           'it.' % pattern)
-    # marks (comments of the pattern) for _regexp and replace: the stale groups, a back reference with the flag i
-    return (out + ('(?#st:%s)' % ','.join(str(n) for n in sorted(st['stale'])) if st['stale'] else '')
+    # marks (comments of the pattern) for _regexp and replace: no flag u (match the UTF-16 units), the stale groups,
+    # a back reference with the flag i
+    return (('' if unicode else '(?#nu)') + out + ('(?#st:%s)' % ','.join(str(n) for n in sorted(st['stale'])) if st['stale'] else '')
             + ('(?#cib%s)' % ('u' if unicode else '') if st['cib'] else ''))
 
 
@@ -2726,7 +2728,7 @@ def _b_replace(a, rt):
     template = a[2].replace('$0', '$&')
     # As JavaScript replaces all: after an empty match the next search starts one character later.
     # (Python's sub can also match a text that starts where an empty match was.)
-    text = a[0]
+    text = _units(a[0]) if _no_u(r) else a[0]
     out = []
     last = pos = 0
     stale = _stale_groups(r)
@@ -2800,18 +2802,25 @@ def _substitute(template, m, stale=()):
     return ''.join(out)
 
 
+def _no_u(r):
+    """A pattern that JavaScript runs without the flag u: it matches the UTF-16 units of the text."""
+    return r.pattern.startswith('(?#nu)')
+
+
 def _b_matches(a, rt):
     r = _regexp(rt, 'matches', a[1], a[2] if len(a) > 2 else None, a[0])
-    return (r.search(a[0]) is not None) if r is not None else None
+    return (r.search(_units(a[0]) if _no_u(r) else a[0]) is not None) if r is not None else None
 
 
 def _b_split(a, rt):
     r = _regexp(rt, 'split', a[1], None)
     if r is None:
         return None
-    if _stale_groups(r) and r.search(a[0]) is not None:
+    if _stale_groups(r) and r.search(_units(a[0]) if _no_u(r) else a[0]) is not None:
         return _bad(rt, 'split', 'the pattern "%s" has a group inside a repeated group: JavaScript forgets its text at '
                     'each repeat and Python does not, so the Python target cannot give the parts of split.' % a[1])
+    if _no_u(r):
+        return [_utf16(x) if isinstance(x, str) else x for x in _split(r, _units(a[0]))]
     return _split(r, a[0])
 
 

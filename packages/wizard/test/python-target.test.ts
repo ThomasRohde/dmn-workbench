@@ -446,6 +446,10 @@ Decider.decide = _wrong
       'matches("\u0378", "^\\P{Assigned}$")',
       'replace("a\ud83d\ude00b", "[\\\\uD83D\\\\uDE00]", "-")',
       'split("a\ud83d\ude00b", "\\\\uD83D\\\\uDE00")',
+      'matches("\ud83d\ude00", "^..\\\\q?$")',
+      'replace("a\ud83d\ude00b", ".\\\\q?", "x")',
+      'split("a\ud83d\ude00b", "\\\\q?")',
+      'string length(replace("\ud83d\ude00", "\\\\uDE00\\\\q?", ""))',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
