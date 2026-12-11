@@ -98,7 +98,7 @@ when you can: `dmn-wizard` stops at version 2.0.
 
 | Before | Now |
 |---|---|
-| `npm install --global dmn-wizard` | `npm install --global @trohde/dmn` |
+| `npm install --global dmn-wizard` | `npm uninstall --global dmn-wizard`, then `npm install --global @trohde/dmn` (both packages have the command `dmn-wizard`: with the old one still installed, npm stops with `EEXIST`) |
 | `npx dmn-wizard build model.dmn` | `npx @trohde/dmn build model.dmn` |
 | `dmn-wizard build model.dmn` | `dmn build model.dmn` (in 1.x, `dmn-wizard build model.dmn` works too) |
 | `import { compileWizard } from 'dmn-wizard'` | `import { compileWizard } from '@trohde/dmn'` |

@@ -45,6 +45,9 @@ dmn --help
 ```
 
 `dmn-wizard` is the old name of the command. In 1.x it is the same command, with the same options and exit codes.
+To move a global install, remove the old package first (`npm uninstall --global dmn-wizard`, then
+`npm install --global @trohde/dmn`): both packages have the command `dmn-wizard`, so npm stops with `EEXIST` while
+the old one is installed.
 
 From the folder of the extension, the same command is `node <folder>/wizard/cli.mjs build …`.
 

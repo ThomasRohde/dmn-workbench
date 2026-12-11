@@ -31,6 +31,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   outputs of the same name gives its result as before.
 - The APM guide said that a table with no matching rule and no default is an error. It is not: the status is
   `decided`, the result is null, and `problems` says that no rule matched (found by Spot).
+- The guide to move from `dmn-wizard` to `@trohde/dmn` now says to remove a global install of `dmn-wizard` first:
+  both packages have the command `dmn-wizard`, so npm stops with `EEXIST` (found by Spot).
 
 ## [1.20.0] - 2026-12-11
 
