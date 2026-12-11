@@ -7,20 +7,33 @@ import type { Engine, ItemDefinition } from '@dmn-workbench/engine';
 
 export type JsonSchema = Record<string, unknown>;
 
+/**
+ * The forms of FEEL values as JSON text (since 1.17.5 as patterns, not as `format`: the formats of JSON Schema
+ * need a time zone offset, and FEEL also takes a local time and a zone such as `@Europe/Paris`).
+ */
+const ZONE = '(Z|[+-]\\d{2}:\\d{2}|@[A-Za-z][A-Za-z0-9_+/-]*)?';
+const TIME = `\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?${ZONE}`;
+const DATE_TIME: JsonSchema = { type: 'string', pattern: `^-?\\d{4,9}-\\d{2}-\\d{2}T${TIME}$` };
+const DAYS_TIME: JsonSchema = { type: 'string', pattern: '^-?P(?=\\d|T\\d)(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+(\\.\\d+)?S)?)?$' };
+const YEARS_MONTHS: JsonSchema = { type: 'string', pattern: '^-?P(?=\\d)(\\d+Y)?(\\d+M)?$' };
 const BUILT_IN: Record<string, JsonSchema> = {
   string: { type: 'string' },
   number: { type: 'number' },
   boolean: { type: 'boolean' },
   date: { type: 'string', format: 'date' },
-  time: { type: 'string', format: 'time' },
-  'date and time': { type: 'string', format: 'date-time' },
-  dateTime: { type: 'string', format: 'date-time' },
-  'days and time duration': { type: 'string', format: 'duration' },
-  dayTimeDuration: { type: 'string', format: 'duration' },
-  'years and months duration': { type: 'string', format: 'duration' },
-  yearMonthDuration: { type: 'string', format: 'duration' },
+  time: { type: 'string', pattern: `^${TIME}$` },
+  'date and time': DATE_TIME,
+  dateTime: DATE_TIME,
+  'days and time duration': DAYS_TIME,
+  dayTimeDuration: DAYS_TIME,
+  'years and months duration': YEARS_MONTHS,
+  yearMonthDuration: YEARS_MONTHS,
   context: { type: 'object' },
   list: { type: 'array' },
+  // the column types of Camunda Modeler: the engine reads them as number
+  integer: { type: 'number' },
+  long: { type: 'number' },
+  double: { type: 'number' },
   Any: {},
 };
 
@@ -104,7 +117,8 @@ export function itemSchema(engine: Pick<Engine, 'findType'>, item: ItemDefinitio
   if (item.components.length) {
     const properties: Record<string, JsonSchema> = {};
     for (const field of item.components) properties[field.name] = depth > 8 ? {} : itemSchema(engine, field, importName, depth + 1);
-    one = { type: 'object', properties };
+    // each field is needed, as for decide: a field that is left out is missing (null says "does not apply")
+    one = { type: 'object', properties, required: Object.keys(properties) };
   } else one = typeSchema(engine, item.typeRef, importName, depth);
   // the description of a field wins over the description of its type
   if (item.description?.trim()) one = { ...one, description: item.description.trim() };

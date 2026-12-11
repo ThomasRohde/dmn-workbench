@@ -97,6 +97,12 @@ export interface EvaluateOptions {
   /** Fixed "now" for `now()` and `today()`, so that tests give the same result each time. */
   now?: Date;
   /**
+   * The time zone offset of `now()` and `today()`, in seconds east of UTC (since 1.17.5): `now()` has this offset,
+   * and `today()` is the date at this offset. Without it, `now()` is in UTC and `today()` is the date in the time
+   * zone of the computer. `parseClock` gives both from a text such as "2026-12-09T23:30:00+01:00".
+   */
+  nowOffset?: number;
+  /**
    * More names that the text can use, in addition to the names in the context. A name with spaces (`credit score`)
    * is read as one name only when the engine knows it: give the fields of a value that is null or an empty list now.
    */

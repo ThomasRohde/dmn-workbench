@@ -9,6 +9,19 @@ import type { EngineApi } from './types';
 
 const engine = engineModule as unknown as EngineApi;
 
+/**
+ * The text of a model file (since 1.17.5): UTF-8 with or without a byte order mark, or UTF-16 with a byte order
+ * mark, which XML allows. The declaration of a UTF-16 file then says UTF-8, as the text is kept as UTF-8.
+ */
+export function readModelText(path: string): string {
+  const bytes = readFileSync(path);
+  let text: string;
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) text = new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  else if (bytes[0] === 0xfe && bytes[1] === 0xff) text = new TextDecoder('utf-16be').decode(bytes.subarray(2));
+  else return new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '');
+  return text.replace(/^(<\?xml[^>]*?encoding\s*=\s*["'])UTF-16(?:LE|BE)?(["'])/i, '$1UTF-8$2');
+}
+
 interface ImportLike { name?: string; namespace?: string; locationURI?: string; importType?: string }
 interface ModelLike { namespace?: string; imports?: ImportLike[] }
 
@@ -38,7 +51,7 @@ export function findImportedFiles(dmnText: string, dmnPath: string, otherFiles: 
     let names: string[] = [];
     try { names = readdirSync(folder).filter((n) => /\.dmn$/i.test(n)).sort(); } catch { /* only the other files */ }
     for (const path of [...names.map((n) => resolve(folder, n)), ...otherFiles.map((f) => resolve(f))]) {
-      try { if (!allow(path)) continue; const text = readFileSync(path, 'utf8'); if (parse(text)?.namespace === namespace) return { path, text }; } catch { /* next file */ }
+      try { if (!allow(path)) continue; const text = readModelText(path); if (parse(text)?.namespace === namespace) return { path, text }; } catch { /* next file */ }
     }
     return undefined;
   };
@@ -52,7 +65,7 @@ export function findImportedFiles(dmnText: string, dmnPath: string, otherFiles: 
       const uri = (imp.locationURI ?? '').trim();
       if (uri && !/^[a-z][a-z0-9+.-]*:/i.test(uri)) {
         const path = resolve(folder, uri);
-        try { if (allow(path) && existsSync(path)) { const text = readFileSync(path, 'utf8'); if (parse(text)?.namespace === ns) found = { path, text }; } } catch { /* look by namespace */ }
+        try { if (allow(path) && existsSync(path)) { const text = readModelText(path); if (parse(text)?.namespace === ns) found = { path, text }; } } catch { /* look by namespace */ }
       }
       found ??= byNamespace(folder, ns);
       if (!found) continue;

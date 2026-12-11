@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
-import { findImportedFiles } from '../model-files';
+import { findImportedFiles, readModelText } from '../model-files';
 import type { Problem } from '../types';
 import { createDecider, type CheckOutcome } from './decider';
 import { readTestCases, testClock } from './package';
@@ -37,7 +37,7 @@ export function testModel(input: ModelTestInput): ModelTestResult {
   const testsPath = input.testsPath ? resolve(input.testsPath) : [`${base}.tests.yaml`, `${base}.tests.yml`].find((p) => existsSync(p));
   if (!testsPath) return fail(`There is no test file: ${basename(base)}.tests.yaml is not next to the model. Give the file with --tests.`, 'tests');
   if (!existsSync(testsPath)) return fail(`The test file "${input.testsPath}" does not exist.`, 'tests');
-  const dmnXml = readFileSync(dmnPath, 'utf8');
+  const dmnXml = readModelText(dmnPath);
   const made = createDecider({ dmnXml, imports: findImportedFiles(dmnXml, dmnPath).map((f) => f.text) });
   if (!made.decider) return { ok: false, problems: made.problems.map((message) => ({ severity: 'error', path: '', message })) };
   const read = readTestCases(readFileSync(testsPath, 'utf8'));
@@ -57,11 +57,12 @@ export function textReport(result: ModelTestResult): string {
   const o = result.outcome;
   if (!o) return '';
   const lines = o.cases.map((c) => {
+    if (c.skipped) return `SKIP  ${c.name} (no expected values)`;
     if (c.pass) return `PASS  ${c.name}`;
     const why = (c.mismatches ?? []).map((m) => `\n      ${m.decision}: expected ${show(m.expected)}, got ${show(m.actual)}`).join('') + (c.problems ?? []).map((p) => `\n      ${p}`).join('');
     return `FAIL  ${c.name}${why}`;
   });
-  lines.push('', `${o.passed} of ${o.total} test cases pass${o.failed ? `, ${o.failed} fail` : ''}.`);
+  lines.push('', `${o.passed} of ${o.total} test cases pass${o.failed ? `, ${o.failed} fail` : ''}${o.skipped ? `, ${o.skipped} ${o.skipped === 1 ? 'has' : 'have'} no expected values` : ''}.`);
   return lines.join('\n');
 }
 
@@ -93,9 +94,11 @@ export function junitReport(result: ModelTestResult, fileName: string): string {
   const o = result.outcome;
   const seconds = ((result.ms ?? 0) / 1000).toFixed(3);
   const suite = xml(result.model ?? fileName);
-  const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<testsuites name="dmn-wizard test" tests="${o?.total ?? 0}" failures="${o?.failed ?? 0}" errors="0" time="${seconds}">`, `  <testsuite name="${suite}" tests="${o?.total ?? 0}" failures="${o?.failed ?? 0}" errors="0" skipped="0" time="${seconds}">`];
+  const skipped = o?.skipped ?? 0;
+  const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<testsuites name="dmn-wizard test" tests="${o?.total ?? 0}" failures="${o?.failed ?? 0}" errors="0" skipped="${skipped}" time="${seconds}">`, `  <testsuite name="${suite}" tests="${o?.total ?? 0}" failures="${o?.failed ?? 0}" errors="0" skipped="${skipped}" time="${seconds}">`];
   for (const c of o?.cases ?? []) {
     const head = `    <testcase name="${xml(c.name)}" classname="${xml(fileName)}" time="0"`;
+    if (c.skipped) { out.push(`${head}>`, '      <skipped message="The case has no expected values."/>', '    </testcase>'); continue; }
     if (c.pass) { out.push(`${head}/>`); continue; }
     const details = [...(c.mismatches ?? []).map((m) => `${m.decision}: expected ${show(m.expected)}, got ${show(m.actual)}`), ...(c.problems ?? [])];
     out.push(`${head}>`, `      <failure message="${xml(details[0] ?? 'The case fails.')}" type="mismatch">${xml(details.join('\n'))}</failure>`, '    </testcase>');

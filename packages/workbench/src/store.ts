@@ -245,7 +245,10 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
   let fatal: string | undefined;
   // `now:` at the top of the test file: the time for now() and today() in every case, as in `dmn-wizard test`
   const clock = typeof tests.extra?.now === 'string' && !Number.isNaN(new Date(tests.extra.now).getTime()) ? new Date(tests.extra.now) : undefined;
-  try { runner = engine.createEngine(model, clock ? { now: clock } : undefined); } catch (e: any) { fatal = String(e.message ?? e); }
+  // its offset: today() is the date at that offset, as in `dmn-wizard test` and the APM package (since 1.17.5)
+  const zone = typeof tests.extra?.now === 'string' ? /(Z|([+-])(\d{2}):(\d{2}))$/i.exec(tests.extra.now.trim()) : null;
+  const nowOffset = zone ? (zone[1].toUpperCase() === 'Z' ? 0 : (zone[2] === '-' ? -1 : 1) * (Number(zone[3]) * 3600 + Number(zone[4]) * 60)) : undefined;
+  try { runner = engine.createEngine(model, clock ? { now: clock, ...(nowOffset !== undefined ? { nowOffset } : {}) } : undefined); } catch (e: any) { fatal = String(e.message ?? e); }
   const modelProblems = new Set(issues.map(i => i.message));
   const results = tests.cases.map((c): CaseResult => {
     if (!runner) return { evaluation: null, error: fatal, checks: {}, pass: false };

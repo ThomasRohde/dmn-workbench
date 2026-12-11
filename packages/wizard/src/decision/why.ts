@@ -10,9 +10,13 @@ import type { DecisionTable, TableTrace } from '@dmn-workbench/engine';
 /** Writes a value as FEEL text, cut to `max` characters when `max` is more than 0. */
 export type ShowValue = (value: unknown, max?: number) => string;
 
-/** Round the text of a decimal number to `places` decimals (half up). Works on the text, so long numbers stay exact. */
+/**
+ * Round the text of a decimal number to `places` decimals (half up). Works on the text, so long numbers stay exact.
+ * A number below 1 keeps `places` digits after its leading zeros (since 1.17.5): 0.00004 is not 0.
+ */
 export function shortNumber(text: string, places = 4): string {
   const m = /^(-?)(\d+)\.(\d+)$/.exec(text);
+  if (m && /^0+$/.test(m[2])) places += /^0*/.exec(m[3])![0].length;
   if (!m || m[3].length <= places) return text;
   const digits = (m[2] + m[3].slice(0, places)).split('').map(Number);
   if (m[3].charCodeAt(places) >= 53) { // the next digit is 5 or more: round up
@@ -62,7 +66,7 @@ export function whyText(table: DecisionTable, trace: TableTrace, value: unknown,
     const rs = reasons(rules[0]);
     const sentence = rs.length ? rs.join(' and ') + '.' : 'It accepts every input.';
     const others = trace.matchedRules.filter(r => r !== rules[0]);
-    return `Rule ${rules[0] + 1} matched. ${sentence[0].toUpperCase()}${sentence.slice(1)}` + (others.length ? ` ${others.length === 1 ? `Rule ${others[0] + 1} matched too` : `Rules ${others.map(r => r + 1).join(', ')} matched too`}; hit policy ${policyLabel(table.hitPolicy)} chose rule ${rules[0] + 1}.` : '');
+    return `Rule ${rules[0] + 1} matched. ${sentence[0].toUpperCase()}${sentence.slice(1)}` + (others.length ? ` ${others.length === 1 ? `Rule ${others[0] + 1} matched too` : `Rules ${others.slice(0, -1).map(r => r + 1).join(', ')} and ${others[others.length - 1] + 1} matched too`}; hit policy ${policyLabel(table.hitPolicy)} chose rule ${rules[0] + 1}.` : '');
   }
   return `Rules ${rules.slice(0, -1).map(r => r + 1).join(', ')} and ${rules[rules.length - 1] + 1} matched (hit policy ${policyLabel(table.hitPolicy)}).`;
 }

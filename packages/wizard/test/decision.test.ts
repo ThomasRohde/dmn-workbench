@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as engine from '@dmn-workbench/engine';
@@ -107,8 +107,16 @@ describe('DMN types as JSON Schema', () => {
         'credit score': { type: 'number' },
         employment: { type: 'string', enum: ['Employed', 'Self-employed', 'Student', 'Retired'] },
       },
+      required: ['age', 'monthly income', 'credit score', 'employment'],
     });
     expect(typeSchema(eng, 'date')).toEqual({ type: 'string', format: 'date' });
+    // FEEL forms that a JSON Schema format would refuse: a local time, a zone id, a negative duration
+    const matches = (type: string, text: string) => new RegExp(typeSchema(eng, type).pattern as string).test(text);
+    for (const t of ['10:30:00', '10:30', '10:30:00.5Z', '10:30:00+01:00', '10:30:00@Europe/Paris']) expect([t, matches('time', t)]).toEqual([t, true]);
+    for (const t of ['2026-12-09T10:00:00', '2026-12-09T10:00:00@Europe/Copenhagen', '2026-12-09T10:00:00Z']) expect([t, matches('date and time', t)]).toEqual([t, true]);
+    for (const [t, ok] of [['P1DT2H', true], ['-PT1H', true], ['PT0.5S', true], ['P1Y', false], ['P', false], ['PT', false]] as const) expect([t, matches('days and time duration', t)]).toEqual([t, ok]);
+    for (const [t, ok] of [['P1Y2M', true], ['-P3M', true], ['P1D', false]] as const) expect([t, matches('years and months duration', t)]).toEqual([t, ok]);
+    expect(typeSchema(eng, 'integer')).toEqual({ type: 'number' });
     expect(typeSchema(eng, 'feel:number')).toEqual({ type: 'number' });
     expect(typeSchema(eng, undefined)).toEqual({});
     const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="m" namespace="urn:m">
@@ -230,7 +238,7 @@ describe('the decider', () => {
   it('reports a wrong decision, wrong inputs, a wrong time and an input it does not use', () => {
     expect(loan.decide(LOAN_INPUTS, { decision: 'Nope' })).toMatchObject({ status: 'error', problems: [expect.stringMatching(/"Nope" is not a decision of this model/)] });
     expect(loan.decide([1, 2]).status).toBe('error');
-    expect(loan.decide(LOAN_INPUTS, { now: 'yesterday' }).problems?.[0]).toMatch(/"now" must be a time/);
+    expect(loan.decide(LOAN_INPUTS, { now: 'yesterday' }).problems?.[0]).toMatch(/"now" must be a date and time as ISO text with a time zone offset/);
     expect(loan.decide({ ...LOAN_INPUTS, Extra: 1 }, { explain: 'none' }).problems).toEqual(['The input value "Extra" is not used: the model has no input data element with this name.']);
     const psd2 = createDecider({ dmnXml: readFileSync(psd2Path, 'utf8') }).decider!;
     expect(psd2.decide({ intake: {} }).problems).toEqual(['"intake" is an input of the model, but "SCA check" does not use it.']);
@@ -368,7 +376,10 @@ describe('the decider', () => {
 describe('the APM package', () => {
   it('has a name from the file name', () => {
     expect(packageNameFor('/x/PSD2 SCA exemptions.dmn')).toBe('psd2-sca-exemptions');
-    expect(packageNameFor('Ærø_løn.dmn')).toBe('r-l-n');
+    expect(packageNameFor('Ærø_løn.dmn')).toBe('aero-lon');
+    expect(packageNameFor('Prisberegning æøå.dmn')).toBe('prisberegning-aeoa');
+    expect(packageNameFor('über-größe.dmn')).toBe('uber-grosse');
+    expect(packageNameFor('定价.dmn')).toBe('decision');
     expect(packageNameFor('---.dmn')).toBe('decision');
   });
 
@@ -396,7 +407,7 @@ describe('the APM package', () => {
     expect(readFileSync(join(dir, '.apm/instructions', `${skill}.instructions.md`), 'utf8')).toMatch(/applyTo: "\*\*"[\s\S]*use the skill "psd2-sca-exemptions"\. It answers "Must the payment service provider apply strong customer authentication\?/);
     expect(skillMd).not.toMatch(/\?\./);
     expect(skillMd).toMatch(/`example\.inputs` is a full set of inputs/);
-    expect(skillMd).toMatch(/Do not give the `result` of an error to the user/);
+    expect(skillMd).toMatch(/There is no result\. Correct the inputs and run again, or tell the user what the problem is\. Do not make a result yourself\./);
     expect(skillMd).toMatch(/When you do not know a value, leave it out: the script then answers `needs-input`, and you ask the user\. Never give `null` for a value that is not known/);
     // one decision: no word about one file for all the decisions
     expect(skillMd).not.toMatch(/One file can have the inputs of all the decisions/);
@@ -406,7 +417,7 @@ describe('the APM package', () => {
 
     expect(script(dir, skill, ['--version']).out).toMatch(/^psd2-sca-exemptions 1\.0\.0: model "PSD2: exemptions from strong customer authentication" \(sha256 [0-9a-f]{12}\)/);
     expect(script(dir, skill, ['check'])).toMatchObject({ code: 0 });
-    expect(script(dir, skill, ['check']).json()).toEqual({ total: 139, passed: 139, failed: 0, cases: [] });
+    expect(script(dir, skill, ['check']).json()).toEqual({ total: 139, passed: 139, failed: 0, skipped: 0, cases: [] });
     const list = script(dir, skill, ['describe']).json();
     expect(list.decisions.map((d: { name: string }) => d.name)).toEqual(['SCA check']);
     const one = script(dir, skill, ['describe', 'SCA check']).json();
@@ -530,7 +541,7 @@ describe('the APM package', () => {
     writeFileSync(join(dir, 'clock.dmn'), xml);
     writeFileSync(join(dir, 'clock.tests.yaml'), 'now: 2025-06-15T12:00:00Z\ncases:\n  - name: Year of the clock\n    inputs: {}\n    expect: { Year: 2025 }\n');
     expect(readTestCases(readFileSync(join(dir, 'clock.tests.yaml'), 'utf8')).now).toBe('2025-06-15T12:00:00Z');
-    expect(readTestCases('now: soon\ncases: []\n').error).toBe('The test file is not in the right form: "now" must be a time as ISO text, for example 2026-12-09T10:00:00Z, not "soon".');
+    expect(readTestCases('now: soon\ncases: []\n').error).toBe('The test file is not in the right form: "now" must be a date and time as ISO text with a time zone offset, for example 2026-12-09T10:00:00Z (UTC) or 2026-12-09T10:00:00+01:00, not "soon".');
     // dmn-wizard test: the clock of the file; --now wins
     expect(testModel({ dmnPath: join(dir, 'clock.dmn') })).toMatchObject({ ok: true, now: '2025-06-15T12:00:00Z' });
     expect(testModel({ dmnPath: join(dir, 'clock.dmn'), now: '2024-01-01T00:00:00Z' }).ok).toBe(false);
@@ -673,7 +684,7 @@ describe('the command', () => {
     await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, decideJs });
     await buildDecisionPackage({ dmnPath: fleetPath, outDir: dir, tests: false, name: 'fleet', decideJs });
     const renamed = await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, name: 'loan-check', decideJs });
-    expect(renamed.problems).toEqual([expect.objectContaining({ severity: 'warning', path: 'name', message: expect.stringMatching(/The skill "loan-pre-approval" of the same model was removed/) })]);
+    expect(renamed.problems).toEqual([expect.objectContaining({ severity: 'warning', path: 'name', message: expect.stringMatching(/The skill "loan-pre-approval" of the same model and decisions was removed/) })]);
     expect(readdirSync(join(dir, '.apm/skills')).sort()).toEqual(['fleet', 'loan-check']);
     // another model in the same namespace stays
     const twin = join(mkdtempSync(join(tmpdir(), 'dmn-twin-')), 'twin.dmn');
@@ -684,6 +695,42 @@ describe('the command', () => {
     rmSync(join(dir, '.apm/instructions/twin.instructions.md'));
     expect(readdirSync(join(dir, '.apm/instructions')).sort()).toEqual(['fleet.instructions.md', 'loan-check.instructions.md']);
     expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toMatch(/^name: loan-check$/m);
+    // the same model with other decisions under another name: both skills stay (Spot's case)
+    expect((await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, name: 'loan-risk', decisions: ['Credit risk category'], decideJs })).problems).toEqual([]);
+    expect(readdirSync(join(dir, '.apm/skills')).sort()).toEqual(['fleet', 'loan-check', 'loan-risk']);
+  });
+
+  it('stops before it removes a file that it did not write in the skill folder, and writes nothing to a read-only file', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'apm-records-')), 'pkg');
+    await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, decideJs });
+    const record = join(dir, '.apm/skills/loan-pre-approval/decisions.jsonl');
+    writeFileSync(record, '{"type":"dmn-decision-record"}\n');
+    const again = await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, version: '2.0.0', decideJs });
+    expect(again).toMatchObject({ ok: false, problems: [{ severity: 'error', path: 'skill', message: expect.stringMatching(/has files that the build did not write: decisions\.jsonl\. The build replaces this folder\. Move them out of it/) }] });
+    expect(readFileSync(record, 'utf8')).toBe('{"type":"dmn-decision-record"}\n');
+    expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toMatch(/^version: 1\.0\.0$/m);
+    rmSync(record);
+    // a file as the package folder
+    const file = join(dirname(dir), 'afile.txt');
+    writeFileSync(file, 'x');
+    expect((await buildDecisionPackage({ dmnPath: loanPath, outDir: file, tests: false, decideJs })).problems[0]).toMatchObject({ path: 'out', message: expect.stringMatching(/is a file/) });
+  });
+
+  it('checks a kept apm.yml: a map with a name and a version, a semantic version, words that YAML reads as null', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'apm-yml-')), 'pkg');
+    await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, description: 'null', decideJs });
+    expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toMatch(/^description: "null"$/m);
+    writeFileSync(join(dir, 'apm.yml'), '- a\n- b\n');
+    expect((await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, decideJs })).problems[0]).toMatchObject({ path: 'apm.yml', message: expect.stringMatching(/must be a YAML map/) });
+    writeFileSync(join(dir, 'apm.yml'), 'name: x\nversion: 1.0\n');
+    expect((await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, decideJs })).problems[0].message).toMatch(/^The version 1\.0 in .*apm\.yml is not a semantic version/);
+    writeFileSync(join(dir, 'apm.yml'), 'name: x\n');
+    const kept = await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, decideJs });
+    expect(kept.ok).toBe(true);
+    expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toMatch(/^version: 1\.0\.0$/m);
+    expect((await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, version: '01.2.3', decideJs })).problems[0]).toMatchObject({ path: 'version' });
+    const long = await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, description: 'x'.repeat(301), decideJs });
+    expect(long.problems).toContainEqual(expect.objectContaining({ path: 'description', message: expect.stringMatching(/more than 300 characters/) }));
   });
 
   it('builds an APM package, and refuses options of the wizard', async () => {
@@ -745,5 +792,201 @@ describe('the command', () => {
     const result = testModel({ dmnPath: loanPath });
     const xml = junitReport(result, 'loan-pre-approval.dmn');
     expect(xml).toContain('<testcase name="Score at limit 620" classname="loan-pre-approval.dmn" time="0">\n      <failure message="Pre-approval: expected &quot;Referred&quot;, got &quot;Approved&quot;" type="mismatch">');
+  });
+});
+
+describe('the third black box test (1.17.5)', () => {
+  const MODEL = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="bb" name="Black box" namespace="urn:bb">
+    <itemDefinition name="tImpact"><typeRef>string</typeRef><allowedValues><text>"Low","High"</text></allowedValues></itemDefinition>
+    <inputData id="in_amount" name="Amount"><variable name="Amount" typeRef="number"/></inputData>
+    <inputData id="in_div" name="Divisor"><variable name="Divisor" typeRef="number"/></inputData>
+    <inputData id="in_items" name="Items"><variable name="Items" typeRef="Any"/></inputData>
+    <inputData id="in_impact" name="Impact"><variable name="Impact" typeRef="tImpact"/></inputData>
+    <inputData id="in_x" name="X"><variable name="X" typeRef="number"/></inputData>
+    <decision id="d_limit" name="Limit"><variable name="Limit" typeRef="number"/>
+      <informationRequirement><requiredInput href="#in_div"/></informationRequirement>
+      <literalExpression><text>1000 / Divisor</text></literalExpression></decision>
+    <decision id="d_band" name="Band"><variable name="Band" typeRef="string"/>
+      <informationRequirement><requiredInput href="#in_amount"/></informationRequirement>
+      <informationRequirement><requiredDecision href="#d_limit"/></informationRequirement>
+      <literalExpression><text>if Amount &gt; Limit then "High" else "Low"</text></literalExpression></decision>
+    <decision id="d_count" name="Doubled"><variable name="Doubled" typeRef="Any"/>
+      <informationRequirement><requiredInput href="#in_items"/></informationRequirement>
+      <literalExpression><text>for i in Items return i * 2</text></literalExpression></decision>
+    <decision id="d_prio" name="Priority"><variable name="Priority" typeRef="string"/>
+      <informationRequirement><requiredInput href="#in_impact"/></informationRequirement>
+      <decisionTable hitPolicy="UNIQUE">
+        <input label="Impact"><inputExpression typeRef="string"><text>Impact</text></inputExpression></input>
+        <output name="Priority" typeRef="string"><defaultOutputEntry><text>"Review"</text></defaultOutputEntry></output>
+        <rule><inputEntry><text>"High"</text></inputEntry><outputEntry><text>"P1"</text></outputEntry></rule>
+      </decisionTable></decision>
+    <decision id="d_today" name="Today"><variable name="Today" typeRef="string"/>
+      <informationRequirement><requiredInput href="#in_x"/></informationRequirement>
+      <literalExpression><text>string(today()) + " " + string(X)</text></literalExpression></decision>
+    <decision id="d_small" name="Small"><variable name="Small" typeRef="number"/>
+      <informationRequirement><requiredInput href="#in_x"/></informationRequirement>
+      <literalExpression><text>X</text></literalExpression></decision>
+  </definitions>`;
+  const bb = () => createDecider({ dmnXml: MODEL }).decider!;
+
+  it('gives today() the date at the offset of --now, not of the computer', () => {
+    const d = bb();
+    expect(d.decide({ X: 1 }, { decision: 'Today', now: '2026-12-09T23:30:00Z' }).result).toEqual({ Today: '2026-12-09 1' });
+    expect(d.decide({ X: 1 }, { decision: 'Today', now: '2026-12-10T00:30:00+01:00' }).result).toEqual({ Today: '2026-12-10 1' });
+    expect(d.decide({ X: 1 }, { decision: 'Today', now: '2026-12-09T23:30:00' }).problems?.[0]).toMatch(/has no time zone offset/);
+    expect(d.decide({ X: 1 }, { decision: 'Today', now: '2026-02-30T10:00:00Z' }).problems?.[0]).toMatch(/is not a real date and time/);
+    expect(d.check([{ name: 'late', inputs: { X: 1 }, expect: { Today: '2026-12-10 1' } }], '2026-12-09T23:30:00Z').failed).toBe(1);
+    expect(d.check([{ name: 'late', inputs: { X: 1 }, expect: { Today: '2026-12-09 1' } }], '2026-12-09T23:30:00Z').passed).toBe(1);
+  });
+
+  it('gives an error, with no result, for a fault while the model runs', () => {
+    const d = bb();
+    expect(d.decide({ Amount: 5000, Divisor: 2 }, { decision: 'Band' })).toMatchObject({ status: 'decided', result: { Band: 'High' } });
+    const zero = d.decide({ Amount: 5000, Divisor: 0 }, { decision: 'Band' });
+    expect(zero).toMatchObject({ status: 'error', problems: expect.arrayContaining([expect.stringMatching(/Division by zero/)]) });
+    expect(zero.result).toBeUndefined();
+    expect(zero.why).toBeUndefined();
+    expect(d.decide({ Items: null }, { decision: 'Doubled' })).toMatchObject({ status: 'error', problems: [expect.stringMatching(/the list is null/)] });
+    // a value that is not allowed: no result that looks valid (the default output "Review")
+    const wrong = d.decide({ Impact: 'Critical' }, { decision: 'Priority' });
+    expect(wrong).toMatchObject({ status: 'error', problems: [expect.stringMatching(/"Critical" is not allowed for "Impact"/)] });
+    expect(wrong.result).toBeUndefined();
+    // a number that JSON cannot hold
+    expect(d.decide(JSON.parse('{"X": 1E400}'), { decision: 'Small' })).toMatchObject({ status: 'error', problems: [expect.stringMatching(/too large/)] });
+    // a small number keeps its digits in the reason
+    expect(d.decide({ X: 0.00004 }, { decision: 'Small' }).why).toEqual(['Small is 0.00004. FEEL: X']);
+  });
+
+  it('says that a value given for a decision is not used', () => {
+    expect(bb().decide({ Amount: 5000, Divisor: 2, Limit: 1 }, { decision: 'Band' }).problems).toEqual(['"Limit" is a decision of the model, not an input: the model makes its value, so the value given for it is not used.']);
+  });
+
+  it('runs a test case as decide does: an error fails, no expected value is skipped, a name that is not used fails', () => {
+    const out = bb().check([
+      { name: 'not allowed', inputs: { Impact: 'Unknown' }, expect: { Priority: 'Review' } },
+      { name: 'no expectation', inputs: { Impact: 'High' }, expect: {} },
+      { name: 'typing fault', inputs: { Impact: 'High', Impakt: 'Low' }, expect: { Priority: 'P1' } },
+      { name: 'good', inputs: { Impact: 'High' }, expect: { Priority: 'P1' } },
+    ]);
+    expect(out).toMatchObject({ total: 4, passed: 1, failed: 2, skipped: 1 });
+    expect(out.cases[0]).toMatchObject({ pass: false, problems: [expect.stringMatching(/Priority: The value "Unknown" is not allowed/)] });
+    expect(out.cases[1]).toMatchObject({ pass: true, skipped: true });
+    expect(out.cases[2]).toMatchObject({ pass: false, problems: ['The input value "Impakt" is not used: the model has no input data element with this name.'] });
+  });
+
+  it('checks a decision service with input decisions as decide calls it, and names a wrong value with a missing one', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Dates" namespace="urn:dates">
+      <inputData id="in_day" name="Day"><variable name="Day" typeRef="date"/></inputData>
+      <decision id="d_base" name="Base"><variable name="Base" typeRef="number"/><literalExpression><text>99</text></literalExpression></decision>
+      <decision id="d_year" name="Year"><variable name="Year" typeRef="number"/>
+        <informationRequirement><requiredInput href="#in_day"/></informationRequirement>
+        <informationRequirement><requiredDecision href="#d_base"/></informationRequirement>
+        <literalExpression><text>Day.year + Base</text></literalExpression></decision>
+      <decisionService id="ds" name="Next year"><variable name="Next year"/>
+        <outputDecision href="#d_year"/><inputDecision href="#d_base"/><inputData href="#in_day"/></decisionService>
+    </definitions>`;
+    const service = createDecider({ dmnXml: xml }).decider!;
+    // Spot: the gate must give what the skill gives (2027 with Base 1), not the model alone (2125)
+    expect(service.check([{ name: 'given', inputs: { Day: '2026-12-09', Base: 1 }, expect: { Year: 2125 } }]).failed).toBe(1);
+    expect(service.check([{ name: 'given', inputs: { Day: '2026-12-09', Base: 1 }, expect: { Year: 2027 } }]).passed).toBe(1);
+    // a case that does not give Base: the gate makes it as an agent does (decide --decision "Base")
+    expect(service.check([{ name: 'made', inputs: { Day: '2026-12-09' }, expect: { Year: 2125 } }]).passed).toBe(1);
+    // Spot: a bad date with a missing value: both in one answer
+    expect(service.decide({ Day: 'soon' })).toMatchObject({ status: 'needs-input', needs: [{ name: 'Base' }], problems: [expect.stringMatching(/"Day" must be of type date/)] });
+  });
+
+  it('warns about a type that the model does not define, and reads the Camunda types as numbers', () => {
+    const xml = MODEL.replace('<variable name="X" typeRef="number"/>', '<variable name="X" typeRef="tNoSuchType"/>').replace('<variable name="Amount" typeRef="number"/>', '<variable name="Amount" typeRef="integer"/>');
+    const made = createDecider({ dmnXml: xml });
+    expect(made.warnings).toEqual([expect.stringMatching(/The type "tNoSuchType" of .* is not defined in this model\. A value of this type is not checked: any value passes\./)]);
+    expect(made.decider!.decide({ Amount: 'six', Divisor: 2 }, { decision: 'Band' })).toMatchObject({ status: 'error', problems: [expect.stringMatching(/"Amount" must be of type number/)] });
+  });
+
+  it('runs the script with exit 2 for a wrong decision, and writes no empty record line', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apm-bb3-'));
+    writeFileSync(join(dir, 'bb.dmn'), MODEL);
+    const pkg = join(dir, 'pkg');
+    const built = await buildDecisionPackage({ dmnPath: join(dir, 'bb.dmn'), outDir: pkg, tests: false, decideJs });
+    expect(built.ok).toBe(true);
+    const skill = built.name!;
+    expect(script(pkg, skill, ['decide', '{"X":1}']).code).toBe(2);
+    expect(script(pkg, skill, ['decide', '{"X":1}']).err).toMatch(/^Name the decision with --decision: /);
+    const nope = script(pkg, skill, ['decide', '{"X":1}', '--decision', 'Nope']);
+    expect(nope.code).toBe(2);
+    expect(nope.err).toMatch(/"Nope" is not a decision of this model\. The decisions of the skill: .*\nRun "node scripts\/decide\.mjs --help" for the usage\.\n?$/);
+    expect(script(pkg, skill, ['decide', '{"X":1}', '--decision', 'Today', '--now', '2026-12-09T23:30:00']).code).toBe(2);
+    // --option=value is the same as --option value
+    const eq = script(pkg, skill, ['decide', '{"X":1}', '--decision=Today', '--now=2026-12-10T00:30:00+01:00', '--explain=none']);
+    expect(eq.code).toBe(0);
+    expect(JSON.parse(eq.out).result).toEqual({ Today: '2026-12-10 1' });
+    const record = join(dir, 'rec.jsonl');
+    expect(script(pkg, skill, ['decide', '[]', '--decision', 'Small', '--record', record]).code).toBe(0);
+    expect(existsSync(record)).toBe(false);
+    expect(script(pkg, skill, ['decide', '{"Amount":5000,"Divisor":0}', '--decision', 'Band', '--record', record]).code).toBe(1);
+    expect(JSON.parse(readFileSync(record, 'utf8'))).toMatchObject({ status: 'error', problems: expect.arrayContaining([expect.stringMatching(/Division by zero/)]) });
+    const deep = '['.repeat(5000) + ']'.repeat(5000);
+    const nested = script(pkg, skill, ['decide', `{"X":${deep}}`, '--decision', 'Small']);
+    expect(nested.code).not.toBe(0);
+    expect(nested.err).not.toMatch(/\n\s+at /);
+  });
+
+  it('builds from a model file in UTF-16', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apm-utf16-'));
+    const text = readFileSync(loanPath, 'utf8').replace(/encoding="UTF-8"/i, 'encoding="UTF-16"');
+    writeFileSync(join(dir, 'loan.dmn'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+    const built = await buildDecisionPackage({ dmnPath: join(dir, 'loan.dmn'), outDir: join(dir, 'pkg'), tests: false, decideJs });
+    expect(built.ok).toBe(true);
+    expect(readFileSync(join(dir, 'pkg/.apm/skills/loan/assets/loan.dmn'), 'utf8')).toMatch(/^<\?xml[^>]*encoding="UTF-8"/);
+  });
+});
+
+describe('the compare rule of a test case (1.17.5)', () => {
+  it('compares durations and times by value, not by their text', async () => {
+    const { matchesExpected } = await import('../src/decision/compare');
+    expect(matchesExpected('P1DT12H', 'PT36H')).toBe(true);
+    expect(matchesExpected('P1Y0M', 'P1Y')).toBe(true);
+    expect(matchesExpected('P1Y', 'P12M')).toBe(true);
+    expect(matchesExpected('-PT1H', 'PT1H')).toBe(false);
+    expect(matchesExpected('P1D', 'P1M')).toBe(false);
+    expect(matchesExpected('2026-12-09T10:00:00+00:00', '2026-12-09T10:00:00Z')).toBe(true);
+    expect(matchesExpected('10:00:00Z', '10:00:00-00:00')).toBe(true);
+    expect(matchesExpected('2026-12-09T10:00:00+01:00', '2026-12-09T10:00:00Z')).toBe(false);
+    expect(matchesExpected('Approved', 'Approved')).toBe(true);
+  });
+});
+
+describe('the command line of dmn-wizard (1.17.5)', () => {
+  const run = async (...argv: string[]) => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await runCli(argv, { out: (t) => out.push(t), err: (t) => err.push(t) });
+    return { code, out: out.join('\n'), err: err.join('\n') };
+  };
+
+  it('gives exit 2 for a wrong option value, a file as a folder and a missing test file', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apm-cli2-'));
+    const pkg = join(dir, 'pkg');
+    for (const [option, value] of [['--name', 'MyPkg'], ['--package-version', '1.0'], ['--decision', 'Nope'], ['--now', 'junk']]) {
+      const r = await run('build', loanPath, '--target', 'apm', '--out', pkg, '--no-tests', option, value);
+      expect([option, r.code]).toEqual([option, 2]);
+    }
+    expect((await run('build', loanPath, '--target', 'apm', '--out', pkg, '--no-tests', '--name', '-lead')).err).toMatch(/"-lead" is not a valid skill name: .*must start and end with a letter or a digit/);
+    writeFileSync(join(dir, 'afile.txt'), 'x');
+    expect((await run('build', loanPath, '--target', 'apm', '--out', join(dir, 'afile.txt'), '--no-tests')).code).toBe(2);
+    expect((await run('build', loanPath, '--out', dir)).code).toBe(2);
+    expect((await run('test', loanPath, '--out', dir)).code).toBe(2);
+    expect((await run('test', loanPath, '--now', 'junk')).code).toBe(2);
+    expect((await run('test', loanPath, '--reporter', 'junit', '--json')).code).toBe(2);
+    copyFileSync(loanPath, join(dir, 'alone.dmn'));
+    expect((await run('test', join(dir, 'alone.dmn'))).code).toBe(2);
+  });
+
+  it('takes --option=value, a value that starts with "-", and -- before the input', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apm-cli3-'));
+    const pkg = join(dir, 'pkg');
+    const r = await run('build', '--target=apm', `--out=${pkg}`, '--no-tests', '--description', '-x stays', '--', loanPath);
+    expect(r.code).toBe(0);
+    expect(readFileSync(join(pkg, 'apm.yml'), 'utf8')).toMatch(/^description: "-x stays"$/m);
+    expect((await run('build', loanPath, '--no-tests=yes', '--target', 'apm')).err).toMatch(/The option --no-tests takes no value/);
   });
 });

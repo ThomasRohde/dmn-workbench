@@ -14,7 +14,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as engineModule from '@dmn-workbench/engine';
 import { readWizardImages } from './image-files';
-import { findImportedModels } from './model-files';
+import { findImportedModels, readModelText } from './model-files';
 import { hasErrors, overridesProblem, parseSidecarYaml, validateWizard } from './sidecar';
 import { WIZARD_CSS } from './styles';
 import { pageCss } from './theme';
@@ -338,7 +338,7 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
   }
   if (dmnText === undefined) {
     if (!dmnPath || !existsSync(dmnPath)) return fail(`The DMN file "${dmnPath}" does not exist.`, 'model.file');
-    dmnText = readFileSync(dmnPath, 'utf8');
+    dmnText = readModelText(dmnPath);
     readFiles.push(dmnPath);
   }
 

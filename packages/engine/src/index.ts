@@ -17,6 +17,8 @@ export { serializeDmn, createModel, DMN16, expressionElement } from './dmn-write
 export { serializeDmnInPlace } from './dmn-patch';
 export type { InPlaceOptions } from './dmn-patch';
 export { createEngine, validateModel, modelNames, typeWarnings, feelTypes, modelTypes } from './engine';
+export { parseClock } from './clock';
+export type { ClockResult } from './clock';
 export { typeText, fieldsOfType } from './feel/types';
 export type { StaticType } from './feel/types';
 export type { FeelTypes, FeelTypesOptions, ModelTypes, TypedName } from './type-check';
