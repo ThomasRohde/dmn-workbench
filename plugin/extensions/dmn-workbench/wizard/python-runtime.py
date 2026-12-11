@@ -289,7 +289,17 @@ def _js_round(f):
     if f == int(f) and abs(f) < 9007199254740992:
         return _as_binary(Decimal(int(f)))
     # Number(x.toPrecision(15)): the 15 digits become a binary number again (a very small number has fewer digits)
-    return _as_binary(_norm(Decimal(repr(float('%.15g' % f)))))
+    return _as_binary(_norm(Decimal(repr(float(_precision15(f))))))
+
+
+def _precision15(f):
+    """x.toPrecision(15) of JavaScript, as text: the exact value of the binary number with 15 significant digits,
+    and a value just between two (1.000030517578125) away from zero. ('%.15g' of Python takes the even digit there.)"""
+    d = Decimal.from_float(f)
+    if d.is_zero():
+        return '0'
+    # the context of the module (_CTX), not the one of the program that imports it
+    return str(d.quantize(Decimal((0, (1,), d.adjusted() - 14)), rounding=_decimal.ROUND_HALF_UP, context=_CTX))
 
 
 def _fit_duration(d):
@@ -307,7 +317,7 @@ def _float15(f):
     """The result of a binary calculation (sqrt, log, exp) with 15 significant digits, as the engine gives it."""
     if f != f or f in (float('inf'), float('-inf')):
         return None
-    return _as_binary(_norm(Decimal(repr(float('%.15g' % f)))))
+    return _as_binary(_norm(Decimal(repr(float(_precision15(f))))))
 
 
 def _exact(text):

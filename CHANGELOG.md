@@ -34,6 +34,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `look.buttons: end` for the place of before.
 - Go to says "1 type", not "1 types".
 
+## [1.22.1] - 2026-12-11
+
+### Fixed
+
+- The Python module (`--target python`, `--target excel`) rounds the result of a binary calculation (`sqrt`, `log`,
+  `exp`, seconds of a duration) to 15 digits as the engine does: a value just between two goes away from zero, as
+  `toPrecision(15)` of JavaScript gives it (`sqrt(1.000061036087572574615478515625)` is `1.00003051757813`).
+  Before, Python took the even digit (`1.00003051757812`).
+
 ## [1.22.0] - 2026-12-11
 
 ### Added
