@@ -467,6 +467,11 @@ Decider.decide = _wrong
       'upper case("\u00e9\u00df\u0149")',
       'lower case("\u03a3\u0391\u03a3 \u03a3")',
       'matches("\u00c9", "\u00e9", "i")',
+      // a loop counts with binary numbers, also beyond 15 digits
+      'every x in 1000000000000000..1000000000000010 satisfies [1][x] = null',
+      'for x in 9007199254740981..9007199254740991 return [1, 2][x]',
+      'for x in 1000000000000002..999999999999998 return string(x)',
+      'for x in 0..2, y in 999999999999999..1000000000000001 return [7][y - x]',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;

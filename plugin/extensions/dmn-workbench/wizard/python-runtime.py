@@ -1442,7 +1442,8 @@ def _iterate(iterators, index, scope, rt, extra, body):
                 rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).', src)
                 return False
             a, b = int(first), int(last)
-            values = [Decimal(n) for n in (range(a, b + 1) if a <= b else range(a, b - 1, -1))]
+            # the engine counts with numbers of JavaScript: 1000000000000001 is a binary number too
+            values = [_as_binary(Decimal(n)) for n in (range(a, b + 1) if a <= b else range(a, b - 1, -1))]
         elif isinstance(first, list):
             values = first
         elif isinstance(first, FRange) and _js_number(first.low) and _js_number(first.high):
