@@ -899,6 +899,22 @@ describe('the third black box test (1.17.5)', () => {
     expect(named.cases[0].mismatches?.[0].actual).toMatch(/not a result of "Next year": its results are "Year"/);
   });
 
+  it('gives a number as the result schema of a table with COLLECT COUNT or SUM (Codex review)', () => {
+    const table = (aggregation: string, typeRef: string, text: string) => `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="c" name="Count" namespace="urn:count">
+      <decision id="d_n" name="N"><variable name="N"/>
+        <decisionTable hitPolicy="COLLECT" aggregation="${aggregation}">
+          <output name="Label" typeRef="${typeRef}"/>
+          <rule><outputEntry><text>${text}</text></outputEntry></rule>
+        </decisionTable></decision>
+    </definitions>`;
+    const schemaOf = (xml: string) => createDecider({ dmnXml: xml }).decider!.info('N')!.results[0].schema;
+    const count = createDecider({ dmnXml: table('COUNT', 'string', '"a"') }).decider!;
+    expect(count.info('N')!.results[0].schema).toMatchObject({ type: 'number' });
+    expect(count.decide({}).result).toEqual({ N: 1 });
+    expect(schemaOf(table('SUM', 'number', '2'))).toMatchObject({ type: 'number' });
+    expect(schemaOf(table('MAX', 'string', '"a"'))).toMatchObject({ type: 'string' });
+  });
+
   it('fails a case when an input decision of a service has an error (Codex review)', () => {
     const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="z" name="Zero" namespace="urn:zero">
       <inputData id="in_x" name="X"><variable name="X" typeRef="number"/></inputData>

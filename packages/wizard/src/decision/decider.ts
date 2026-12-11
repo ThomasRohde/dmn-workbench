@@ -320,6 +320,10 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
   const resultSchema = (d: Decision, typeRef: string | undefined, importName: string): JsonSchema => {
     if (typeRef?.trim() || d.expression?.kind !== 'decisionTable') return typeSchema(engine, typeRef);
     const outputs = d.expression.outputs;
+    // COLLECT with COUNT gives the number of rules, and SUM a number, whatever the output column holds; MIN and MAX
+    // give a value of the column
+    const aggregation = d.expression.hitPolicy === 'COLLECT' ? String(d.expression.aggregation ?? '').toUpperCase() : '';
+    if (aggregation === 'COUNT' || aggregation === 'SUM') return { type: 'number' };
     const column = (o: (typeof outputs)[number]) => (o.typeRef?.trim() ? typeSchema(engine, qualifiedType(o.typeRef, importName)) : {});
     const one: JsonSchema = outputs.length === 1 ? column(outputs[0]) : { type: 'object', properties: Object.fromEntries(outputs.filter((o) => o.name).map((o) => [o.name!, column(o)])) };
     // a table that gives a list: COLLECT without an aggregation, RULE ORDER, OUTPUT ORDER
