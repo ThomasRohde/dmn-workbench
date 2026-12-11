@@ -522,7 +522,8 @@ export function compareRuns(before: BatchRunResult, after: BatchRunResult): Batc
       const y = a.result?.[name];
       if (!same(x, y)) results[name] = { ...(x !== undefined ? { before: x } : {}), ...(y !== undefined ? { after: y } : {}) };
     }
-    const needsDiffer = !same(b.needs ?? [], a.needs ?? []);
+    // the missing inputs are a set: a new order of the fields of a type gives them in another order
+    const needsDiffer = !same([...(b.needs ?? [])].sort(), [...(a.needs ?? [])].sort());
     if (b.status === a.status && !Object.keys(results).length && !needsDiffer) continue;
     changed.push({
       line: b.line,

@@ -205,10 +205,11 @@ describe('the batch runner', () => {
       writeFileSync(join(dir, `${v}.dmn`), model([...fields], rule));
       expect((await buildBatchPackage({ dmnPath: join(dir, `${v}.dmn`), outDir: join(dir, `${v}-batch`), batchJs })).ok).toBe(true);
     }
-    writeFileSync(join(dir, 'cases.jsonl'), JSON.stringify({ id: 'other', inputs: { Person: { age: 30, score: 2 }, Status: 'Other' } }));
+    // an empty structure needs both fields: the same set, in the order of the fields
+    writeFileSync(join(dir, 'cases.jsonl'), [{ id: 'other', inputs: { Person: { age: 30, score: 2 }, Status: 'Other' } }, { id: 'empty', inputs: { Person: {}, Status: 'Other' } }].map((c) => JSON.stringify(c)).join('\n'));
     const order = batch(dir, 'w1-batch', ['compare', 'w2-batch', 'cases.jsonl', '--now', NOW, '--format', 'json']);
     expect(order.code).toBe(0);
-    expect((JSON.parse(order.out) as BatchCompareResult).compatibility.same).toBe(true);
+    expect(JSON.parse(order.out) as BatchCompareResult).toMatchObject({ compatibility: { same: true }, changed: [] });
     const rule = batch(dir, 'w1-batch', ['compare', 'w3-batch', 'cases.jsonl', '--now', NOW, '--format', 'json']);
     expect(rule.code).toBe(1);
     expect((JSON.parse(rule.out) as BatchCompareResult).compatibility).toMatchObject({ same: false, inputsChanged: [{ name: 'Status', before: 'tStatus', after: 'tStatus' }] });
