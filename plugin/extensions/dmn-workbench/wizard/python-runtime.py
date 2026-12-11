@@ -295,10 +295,11 @@ def _js_round(f):
 def _precision15(f):
     """x.toPrecision(15) of JavaScript, as text: the exact value of the binary number with 15 significant digits,
     and a value just between two (1.000030517578125) away from zero. ('%.15g' of Python takes the even digit there.)"""
-    d = Decimal(f)
+    d = Decimal.from_float(f)
     if d.is_zero():
         return '0'
-    return str(d.quantize(Decimal(1).scaleb(d.adjusted() - 14), rounding=_decimal.ROUND_HALF_UP))
+    # the context of the module (_CTX), not the one of the program that imports it
+    return str(d.quantize(Decimal((0, (1,), d.adjusted() - 14)), rounding=_decimal.ROUND_HALF_UP, context=_CTX))
 
 
 def _fit_duration(d):
