@@ -699,12 +699,15 @@ button.wz-band-chip:hover { border-color: var(--wz-sky-500); }
 .wz-result-bar .wz-export-buttons:has(.wz-btn-primary) .wz-btn:not(.wz-btn-primary) { padding: 0; width: 44px; }
 .wz-result-bar .wz-export-buttons:has(.wz-btn-primary) .wz-btn:not(.wz-btn-primary) .wz-btn-label { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 479px) {
-  /* a phone: Back is an arrow, and Print is left out (the record can still be copied and downloaded) */
-  .wz-result-bar { padding: 10px 12px; gap: 8px; }
+  /* a phone: Back is an arrow. Each action that the sidecar asks for stays (Print too, 1.23.1). The actions flow
+     after Back, at the right, and go on in a second line when they do not fit in one. */
+  .wz-result-bar, .wz-result-bar:has(.wz-export-buttons .wz-btn-primary) { flex-wrap: wrap; justify-content: flex-end; padding: 10px 12px; gap: 8px; }
+  .wz-result-bar .wz-export-buttons { display: contents; }
+  .wz-result-bar > :first-child { margin-right: auto; }
+  .wz-result-bar .wz-submit-status { order: 1; }
   .wz-result-bar .wz-btn-primary { padding: 0 14px; }
   .wz-result-bar > .wz-btn { padding: 0; width: 44px; }
   .wz-result-bar > .wz-btn .wz-btn-label { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .wz-result-bar [data-action="print"] { display: none; }
 }
 
 /* ------------------------------------------------------------ "?" tips and help texts */

@@ -62,7 +62,8 @@ function dateAsDateTime(value: FeelValue, typeRef: string): FeelValue {
   return value instanceof FeelDate && SIMPLE_TYPES[typeRef] === 'date and time' ? new FeelDateTime(value.year, value.month, value.day, 0, 0, 0, 0) : value;
 }
 
-const SIMPLE_TYPES: Record<string, string> = {
+// No prototype: a type of the model named `constructor` or `toString` is not a built-in type (1.23.1).
+const SIMPLE_TYPES: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, {
   number: 'number',
   string: 'string',
   boolean: 'boolean',
@@ -78,7 +79,7 @@ const SIMPLE_TYPES: Record<string, string> = {
   integer: 'number',
   long: 'number',
   double: 'number',
-};
+});
 
 const list = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const ruleNumbers = (rules: number[]) => list(rules.map((r) => String(r + 1)));

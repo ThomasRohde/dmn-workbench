@@ -653,13 +653,14 @@ function instanceOf(v: FeelValue, t: TypeNode, rt: Runtime, span: Span): boolean
   return r;
 }
 
-const TYPE_ALIASES: Record<string, string> = {
+// no prototype: `instance of constructor` names a type of the model
+const TYPE_ALIASES: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, {
   dateTime: 'date and time',
   dayTimeDuration: 'days and time duration',
   yearMonthDuration: 'years and months duration',
   'days and time duration': 'days and time duration',
   'years and months duration': 'years and months duration',
-};
+});
 
 /** Is the value of this type? Null when the type name is not known. */
 export function conformsTo(v: FeelValue, t: TypeNode, rt: Runtime): boolean | null {
