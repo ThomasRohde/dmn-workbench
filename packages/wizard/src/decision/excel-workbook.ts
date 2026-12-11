@@ -179,9 +179,14 @@ interface SheetPart {
   xml: string;
 }
 
-function sheetXml(rows: string[], options: { widths?: number[]; freeze?: boolean; selected?: boolean; protect?: boolean }): string {
+/** The styles of styles.xml: 1 bold (a header), 2 a code font (the program), 3 wrapped text at the top (Why). */
+const BOLD = 1;
+const CODE = 2;
+const WRAP = 3;
+
+function sheetXml(rows: string[], options: { widths?: number[]; styles?: Record<number, number>; freeze?: boolean; selected?: boolean; protect?: boolean }): string {
   const view = `<sheetViews><sheetView workbookViewId="0"${options.selected ? ' tabSelected="1"' : ''}>${options.freeze ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ''}</sheetView></sheetViews>`;
-  const cols = options.widths?.length ? `<cols>${options.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
+  const cols = options.widths?.length ? `<cols>${options.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}"${options.styles?.[i] ? ` style="${options.styles[i]}"` : ''} customWidth="1"/>`).join('')}</cols>` : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${MAIN}" xmlns:r="${REL}">${view}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows.join('')}</sheetData>${options.protect ? '<sheetProtection sheet="1" objects="1" scenarios="1"/>' : ''}</worksheet>`;
 }
 
@@ -201,7 +206,7 @@ const LOADER = (name: string) =>
   ].join('\n');
 
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="${MAIN}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+<styleSheet xmlns="${MAIN}"><fonts count="3"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><sz val="10"/><name val="Consolas"/><family val="3"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 const METADATA = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <metadata xmlns="${MAIN}" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray"><metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/></metadataTypes><futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata><cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>`;
@@ -299,9 +304,9 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
   const lines = text.replace(/\n$/, '').split('\n');
   scripts.push(LOADER(name));
   const pyRows = [row(1, [pyCell('A1', 0, [`A2:A${lines.length + 1}`]), cellXml('B1', str('The program of the decisions (protected, with no password): do not change it. Build the workbook again when the model changes.'))])];
-  lines.forEach((l, i) => pyRows.push(row(i + 2, l ? [cellXml(`A${i + 2}`, str(l))] : [])));
+  lines.forEach((l, i) => pyRows.push(row(i + 2, l ? [cellXml(`A${i + 2}`, str(l), CODE)] : [])));
   // protected (with no password): a line typed by mistake must not change the program
-  sheets.push({ name: 'Python', xml: sheetXml(pyRows, { widths: [120], protect: true }) });
+  sheets.push({ name: 'Python', xml: sheetXml(pyRows, { widths: [120], styles: { 0: CODE }, protect: true }) });
 
   // a sheet of cases for each decision
   const names = sheetNames(decisions);
@@ -313,7 +318,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     const last = n ? n : 0;
     const results = sheet.info.results.map((r) => r.name);
     const statusCol = n + 1;
-    const head = [cellXml('A1', str('Case'), 1), ...sheet.columns.map((c, i) => cellXml(`${columnName(first + i)}1`, str(c.path), 1)), ...['Status', ...results, 'Message', 'Why'].map((t, i) => cellXml(`${columnName(statusCol + i)}1`, str(t), 1))];
+    const head = [cellXml('A1', str('Case'), BOLD), ...sheet.columns.map((c, i) => cellXml(`${columnName(first + i)}1`, str(c.path), BOLD)), ...['Status', ...results, 'Message', 'Why'].map((t, i) => cellXml(`${columnName(statusCol + i)}1`, str(t), BOLD))];
     const rows = [row(1, head)];
     const call = decisions.length === 1 ? 'assess(xl(%P2%), xl(%P3%))' : `assess(xl(%P2%), xl(%P3%), ${pyString(sheet.decision)})`;
     // a decision with no inputs has one result: one row
@@ -331,7 +336,8 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
       rows.push(row(at, cells));
     });
     const widths = [18, ...sheet.columns.map(() => 16), 13, ...results.map(() => 20), 32, 80];
-    sheets.push({ name: sheet.name, xml: sheetXml(rows, { widths, freeze: true, selected: sheet === caseSheets[0] }) });
+    // the reason has a line for each step: the column Why wraps its text
+    sheets.push({ name: sheet.name, xml: sheetXml(rows, { widths, styles: { [widths.length - 1]: WRAP }, freeze: true, selected: sheet === caseSheets[0] }) });
   }
 
   // the sheet "About"
@@ -366,7 +372,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     ['Built with', `@trohde/dmn ${identity.builtWith}`],
   ];
   const headings = new Set(['How to use it', 'Where the data goes', 'The program', 'Identity of the model']);
-  const aboutRows = about.map(([a, b], i) => row(i + 1, [...(a ? [cellXml(`A${i + 1}`, str(a), i === 0 || headings.has(a) ? 1 : 0)] : []), ...(b ? [cellXml(`B${i + 1}`, str(b))] : [])]));
+  const aboutRows = about.map(([a, b], i) => row(i + 1, [...(a ? [cellXml(`A${i + 1}`, str(a), i === 0 || headings.has(a) ? BOLD : 0)] : []), ...(b ? [cellXml(`B${i + 1}`, str(b))] : [])]));
   sheets.push({ name: 'About', xml: sheetXml(aboutRows, { widths: [18, 100] }) });
 
   const bytes = zipFiles(workbookFiles(sheets, scripts, 1));

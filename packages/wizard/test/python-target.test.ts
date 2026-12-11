@@ -332,7 +332,7 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     mkdirSync(join(dir, 'py'));
     const sheet = parts['xl/worksheets/sheet1.xml'];
     const lines: string[] = [];
-    for (const m of sheet.matchAll(/<row r="(\d+)">(?:<c r="A\d+" t="inlineStr"><is><t xml:space="preserve">([^<]*)<\/t><\/is><\/c>)?<\/row>/g)) if (m[1] !== '1') lines[Number(m[1]) - 2] = (m[2] ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    for (const m of sheet.matchAll(/<row r="(\d+)">(?:<c r="A\d+" s="2" t="inlineStr"><is><t xml:space="preserve">([^<]*)<\/t><\/is><\/c>)?<\/row>/g)) if (m[1] !== '1') lines[Number(m[1]) - 2] = (m[2] ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
     writeFileSync(join(dir, 'py', 'book.py'), Array.from(lines, (l) => l ?? '').join('\n') + '\n');
     const program = `import datetime, json, book
 rows = [
