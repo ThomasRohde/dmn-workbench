@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-11
+
 ### Added
 
 - **Icons in the nodes of the Map.** A small icon at the left of a node tells what is in it: the kind of logic of a
