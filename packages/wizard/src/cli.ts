@@ -94,8 +94,10 @@ Options of test:
   -o, --out <file>       Write the report to this file, not to the screen.
   --now <time>           The time for now() and today() in the model, as ISO text with a time zone offset.
                          Default: "now" in the test file, else the time of the run.
-  The cases run as the decision script of --target apm runs them: a case where the script gives an error fails,
-  and a case with no expected values is skipped.
+  --service <name>       Run the cases as this decision service. Default: "service" of the service file.
+  --decision <name>      Run the cases as these decisions. Give it again for more.
+  The cases run as the decision script of --target apm runs them, with the same service or decisions: a case
+  where the script gives an error fails, and a case with no expected values is skipped.
 
 An option value can also be given as --option=value. After --, every argument is the input file.
 
@@ -184,7 +186,8 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
     if (wrong) return usage(`${wrong} is not an option of "test".`);
     if (json && options['--reporter'] !== undefined) return usage('Give --json or --reporter, not both: --json is --reporter json.');
     if (options['--out'] !== undefined && existsSync(options['--out']) && statSync(options['--out']).isDirectory()) return usage(`--out "${options['--out']}" is a folder. Give a file for the report.`);
-    return runTests(input, options, json, io, usage);
+    if (options['--service'] !== undefined && decisions.length) return usage('Give --service or --decision, not both: --service is one decision service.');
+    return runTests(input, options, decisions, json, io, usage);
   }
   const target = findTarget(options['--target'] ?? DEFAULT_TARGET);
   if (!target) return usage(`--target must be ${quotedList(targetNames())}, not "${options['--target']}".`);
@@ -329,14 +332,20 @@ function runTargets(args: string[], io: CliIo, usage: (m: string) => number): nu
   return 0;
 }
 
-function runTests(input: string, options: Record<string, string>, json: boolean, io: CliIo, usage: (m: string) => number): number {
+function runTests(input: string, options: Record<string, string>, decisions: string[], json: boolean, io: CliIo, usage: (m: string) => number): number {
   if (!/\.(dmn|xml)$/i.test(input)) return usage(`"${input}" must be a DMN file (.dmn).`);
   const reporter = json ? 'json' : options['--reporter'] ?? 'text';
   if (reporter !== 'text' && reporter !== 'json' && reporter !== 'junit') return usage(`--reporter must be "text", "json" or "junit", not "${reporter}".`);
   if (options['--tests'] !== undefined && !existsSync(options['--tests'])) return usage(`The test file "${options['--tests']}" does not exist.`);
-  const result = testModel({ dmnPath: input, ...(options['--tests'] !== undefined ? { testsPath: options['--tests'] } : {}), ...(options['--now'] !== undefined ? { now: options['--now'] } : {}) });
-  // a wrong --now, or no test file: a wrong command line
-  const code = result.problems.some((p) => p.path === 'now' || /^There is no test file/.test(p.message)) ? 2 : 1;
+  const result = testModel({
+    dmnPath: input,
+    ...(options['--tests'] !== undefined ? { testsPath: options['--tests'] } : {}),
+    ...(options['--now'] !== undefined ? { now: options['--now'] } : {}),
+    ...(options['--service'] !== undefined ? { service: options['--service'] } : {}),
+    ...(decisions.length ? { decisions } : {}),
+  });
+  // a wrong --now, --service or --decision, or no test file: a wrong command line
+  const code = result.problems.some((p) => p.severity === 'error' && (p.path === 'now' || p.path === 'service' || p.path === 'decision' || /^There is no test file/.test(p.message))) ? 2 : 1;
   if (!result.outcome) {
     // the report file of an earlier run must not stay: a CI step that always publishes it would show it as green
     if (options['--out'] !== undefined) {
@@ -347,7 +356,9 @@ function runTests(input: string, options: Record<string, string>, json: boolean,
     else io.err(`${formatProblems(result.problems, basename(input))}\n\nThe tests did not run.${options['--out'] !== undefined ? ` Wrote the error to ${resolve(options['--out'])}.` : ''}`);
     return code;
   }
-  const report = reporter === 'junit' ? junitReport(result, basename(input)) : reporter === 'json' ? JSON.stringify({ ok: result.ok, model: result.model, tests: result.testsPath, ...(result.now ? { now: result.now } : {}), ...result.outcome }, null, 2) : textReport(result);
+  // warnings (of the service file, of the model) go to stderr: the report stays as it is
+  if (result.problems.length) io.err(formatProblems(result.problems, basename(input)));
+  const report = reporter === 'junit' ? junitReport(result, basename(input)) : reporter === 'json' ? JSON.stringify({ ok: result.ok, model: result.model, ...(result.service !== undefined ? { service: result.service } : {}), tests: result.testsPath, ...(result.now ? { now: result.now } : {}), ...result.outcome }, null, 2) : textReport(result);
   if (options['--out'] !== undefined) {
     mkdirSync(dirname(resolve(options['--out'])), { recursive: true });
     writeFileSync(options['--out'], report.endsWith('\n') ? report : report + '\n', 'utf8');

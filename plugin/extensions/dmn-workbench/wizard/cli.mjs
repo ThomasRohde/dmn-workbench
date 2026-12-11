@@ -44,8 +44,8 @@ var BUILD_OPTIONS = [
   { name: "--name", value: "<name>", targets: ["apm"] },
   { name: "--package-version", value: "<v>", targets: ["apm"] },
   { name: "--description", value: "<text>", targets: ["apm"] },
-  { name: "--service", value: "<name>", targets: ["apm"] },
-  { name: "--decision", value: "<name>", repeat: true, targets: ["apm"] },
+  { name: "--service", value: "<name>", targets: ["apm"], test: true },
+  { name: "--decision", value: "<name>", repeat: true, targets: ["apm"], test: true },
   { name: "--tests", value: "<file>", targets: ["apm"], test: true },
   { name: "--no-tests", targets: ["apm"] },
   { name: "--now", value: "<time>", targets: ["apm"], test: true },
@@ -150,8 +150,10 @@ Options of test:
   -o, --out <file>       Write the report to this file, not to the screen.
   --now <time>           The time for now() and today() in the model, as ISO text with a time zone offset.
                          Default: "now" in the test file, else the time of the run.
-  The cases run as the decision script of --target apm runs them: a case where the script gives an error fails,
-  and a case with no expected values is skipped.
+  --service <name>       Run the cases as this decision service. Default: "service" of the service file.
+  --decision <name>      Run the cases as these decisions. Give it again for more.
+  The cases run as the decision script of --target apm runs them, with the same service or decisions: a case
+  where the script gives an error fails, and a case with no expected values is skipped.
 
 An option value can also be given as --option=value. After --, every argument is the input file.
 
@@ -239,7 +241,8 @@ ${USAGE}`);
     if (wrong2) return usage(`${wrong2} is not an option of "test".`);
     if (json && options["--reporter"] !== void 0) return usage("Give --json or --reporter, not both: --json is --reporter json.");
     if (options["--out"] !== void 0 && existsSync(options["--out"]) && statSync(options["--out"]).isDirectory()) return usage(`--out "${options["--out"]}" is a folder. Give a file for the report.`);
-    return runTests(input, options, json, io, usage);
+    if (options["--service"] !== void 0 && decisions.length) return usage("Give --service or --decision, not both: --service is one decision service.");
+    return runTests(input, options, decisions, json, io, usage);
   }
   const target = findTarget(options["--target"] ?? DEFAULT_TARGET);
   if (!target) return usage(`--target must be ${quotedList(targetNames())}, not "${options["--target"]}".`);
@@ -375,13 +378,19 @@ function runTargets(args, io, usage) {
   io.out(lines.join("\n"));
   return 0;
 }
-function runTests(input, options, json, io, usage) {
+function runTests(input, options, decisions, json, io, usage) {
   if (!/\.(dmn|xml)$/i.test(input)) return usage(`"${input}" must be a DMN file (.dmn).`);
   const reporter = json ? "json" : options["--reporter"] ?? "text";
   if (reporter !== "text" && reporter !== "json" && reporter !== "junit") return usage(`--reporter must be "text", "json" or "junit", not "${reporter}".`);
   if (options["--tests"] !== void 0 && !existsSync(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
-  const result = testModel({ dmnPath: input, ...options["--tests"] !== void 0 ? { testsPath: options["--tests"] } : {}, ...options["--now"] !== void 0 ? { now: options["--now"] } : {} });
-  const code = result.problems.some((p) => p.path === "now" || /^There is no test file/.test(p.message)) ? 2 : 1;
+  const result = testModel({
+    dmnPath: input,
+    ...options["--tests"] !== void 0 ? { testsPath: options["--tests"] } : {},
+    ...options["--now"] !== void 0 ? { now: options["--now"] } : {},
+    ...options["--service"] !== void 0 ? { service: options["--service"] } : {},
+    ...decisions.length ? { decisions } : {}
+  });
+  const code = result.problems.some((p) => p.severity === "error" && (p.path === "now" || p.path === "service" || p.path === "decision" || /^There is no test file/.test(p.message))) ? 2 : 1;
   if (!result.outcome) {
     if (options["--out"] !== void 0) {
       mkdirSync(dirname(resolve(options["--out"])), { recursive: true });
@@ -393,7 +402,8 @@ function runTests(input, options, json, io, usage) {
 The tests did not run.${options["--out"] !== void 0 ? ` Wrote the error to ${resolve(options["--out"])}.` : ""}`);
     return code;
   }
-  const report = reporter === "junit" ? junitReport(result, basename(input)) : reporter === "json" ? JSON.stringify({ ok: result.ok, model: result.model, tests: result.testsPath, ...result.now ? { now: result.now } : {}, ...result.outcome }, null, 2) : textReport(result);
+  if (result.problems.length) io.err(formatProblems(result.problems, basename(input)));
+  const report = reporter === "junit" ? junitReport(result, basename(input)) : reporter === "json" ? JSON.stringify({ ok: result.ok, model: result.model, ...result.service !== void 0 ? { service: result.service } : {}, tests: result.testsPath, ...result.now ? { now: result.now } : {}, ...result.outcome }, null, 2) : textReport(result);
   if (options["--out"] !== void 0) {
     mkdirSync(dirname(resolve(options["--out"])), { recursive: true });
     writeFileSync(options["--out"], report.endsWith("\n") ? report : report + "\n", "utf8");

@@ -37,6 +37,8 @@ export function ServiceSection({ s, busy, run }: { s: State; busy: string; run: 
   const runOf = s.serviceRun;
   const counts = runOf?.cases ? { pass: runOf.cases.filter(c => c.pass === true).length, fail: runOf.cases.filter(c => c.pass === false).length } : null;
   const targetInfo = TARGETS.find(t => t.name === target);
+  // a cleared service or version has no option on the command line: the saved file would win
+  const command = file ? buildCommand(baseName(file), target, { service: service || undefined, version: version.trim() || undefined }, saved) : undefined;
 
   const save = run('save-service', async () => {
     if (versionWrong) throw new Error(`The version "${version}" is not a semantic version such as 1.0.0.`);
@@ -44,8 +46,7 @@ export function ServiceSection({ s, busy, run }: { s: State; busy: string; run: 
     toast(`Saved ${baseName(path)} next to the model. A build on the command line now makes the same.`);
   });
   const copy = run('copy-command', async () => {
-    if (!file) return;
-    const command = buildCommand(baseName(file), target, { service: service || undefined, version: version.trim() || undefined }, saved);
+    if (!command) return;
     try { await clipboard()!.writeText(command); } catch { throw new Error(`The clipboard cannot be used here. The command is: ${command}`); }
     toast('The command is on the clipboard. Run it in the folder of the model.');
   });
@@ -102,9 +103,10 @@ export function ServiceSection({ s, busy, run }: { s: State; busy: string; run: 
           {targetInfo && <p class="muted small">{targetInfo.summary}</p>}
           <div class="ex-actions">
             <button class="btn primary" data-export="save-service" disabled={!!busy || !file || !changed || versionWrong} title="Write the choice into the service file next to the model" onClick={save}><IconSave />Save the choice</button>
-            <button class="btn" data-export="copy-command" disabled={!!busy || !file} title="Put the command that builds the target on the clipboard" onClick={copy}><IconCopy />Copy command</button>
+            <button class="btn" data-export="copy-command" disabled={!!busy || !command || versionWrong} title={file && !command ? 'Save the choice first: the command line cannot clear a value of the service file' : 'Put the command that builds the target on the clipboard'} onClick={copy}><IconCopy />Copy command</button>
             {!s.proposal && <button class="btn ghost" data-export="make-service" disabled={!!busy} title="Propose one more decision service, with the top decisions as its results" onClick={make}>Make a decision service</button>}
           </div>
+          {file && !command && <p class="muted small" data-service-unsaved>Save the choice first. The service file keeps {saved.service && !service ? `the service "${saved.service}"` : `the version ${saved.version}`}, and the command line cannot clear it.</p>}
           {runOf?.error && <p class="ex-empty" role="alert" data-service-run>The test cases did not run as the service "{runOf.service}": {runOf.error}</p>}
           {counts && <p class={`small ${counts.fail ? 'bad-text' : 'muted'}`} data-service-run>As the service "{runOf!.service}" runs them (as a build does): {counts.pass} of {counts.pass + counts.fail} test cases pass.{counts.fail ? ' A build stops at a failing case: see the test rail.' : ''}</p>}
         </>

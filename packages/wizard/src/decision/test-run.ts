@@ -6,8 +6,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { findImportedFiles, readModelText } from '../model-files';
 import type { Problem } from '../types';
-import { createDecider, type CheckOutcome } from './decider';
-import { readTestCases, testClock } from './build-core';
+import type { CheckOutcome } from './decider';
+import { deciderFor, readServiceFile, readTestCases, serviceFileOf, testClock } from './build-core';
 
 export interface ModelTestInput {
   dmnPath: string;
@@ -15,6 +15,12 @@ export interface ModelTestInput {
   testsPath?: string;
   /** The time for `now()` and `today()` in the model, as ISO text. Default: `now` of the test file. */
   now?: string;
+  /** The one decision service to run the cases as (since 1.19), as `--service` of a build. Default: `service` of the service file. */
+  service?: string;
+  /** The decisions to run the cases as (since 1.19), as `--decision` of a build. */
+  decisions?: string[];
+  /** `false`: do not read `<name>.service.yaml` next to the model. */
+  serviceFile?: false;
 }
 
 export interface ModelTestResult {
@@ -27,6 +33,8 @@ export interface ModelTestResult {
   now?: string;
   /** The time of the run in milliseconds. */
   ms?: number;
+  /** The decision service that the cases ran as (option or service file). */
+  service?: string;
 }
 
 export function testModel(input: ModelTestInput): ModelTestResult {
@@ -38,8 +46,23 @@ export function testModel(input: ModelTestInput): ModelTestResult {
   if (!testsPath) return fail(`There is no test file: ${basename(base)}.tests.yaml is not next to the model. Give the file with --tests.`, 'tests');
   if (!existsSync(testsPath)) return fail(`The test file "${input.testsPath}" does not exist.`, 'tests');
   const dmnXml = readModelText(dmnPath);
-  const made = createDecider({ dmnXml, imports: findImportedFiles(dmnXml, dmnPath).map((f) => f.text) });
-  if (!made.decider) return { ok: false, problems: made.problems.map((message) => ({ severity: 'error', path: '', message })) };
+  // the same decisions as a build: --service or --decision, else the service of the service file
+  const warnings: Problem[] = [];
+  const servicePath = input.serviceFile === false ? undefined : serviceFileOf(dmnPath);
+  let serviceOfFile: string | undefined;
+  if (servicePath) {
+    const read = readServiceFile(servicePath);
+    if (!read.file) return { ok: false, problems: read.problems };
+    warnings.push(...read.problems);
+    if (input.service === undefined && !input.decisions?.length) serviceOfFile = read.file.service;
+  }
+  const service = input.service ?? serviceOfFile;
+  const made = deciderFor({ dmnXml, imports: findImportedFiles(dmnXml, dmnPath), ...(input.decisions ? { decisions: input.decisions } : {}), ...(service !== undefined ? { service } : {}) });
+  if (!made.decider) {
+    // a wrong service in the file is a fault of the file, not of the command line
+    const problems = serviceOfFile === undefined ? made.problems : made.problems.map((p) => (p.path === 'service' ? { ...p, path: 'service.yaml/service', message: `${servicePath}: ${p.message}` } : p));
+    return { ok: false, problems };
+  }
   const read = readTestCases(readFileSync(testsPath, 'utf8'));
   if (read.error) return fail(read.error, 'tests');
   const given = testClock(input.now, '--now');
@@ -47,7 +70,7 @@ export function testModel(input: ModelTestInput): ModelTestResult {
   const now = given.now ?? read.now;
   const start = Date.now();
   const outcome = made.decider.check(read.cases, now);
-  return { ok: outcome.failed === 0, problems: [], model: made.decider.model.name, testsPath, outcome, ms: Date.now() - start, ...(now ? { now } : {}) };
+  return { ok: outcome.failed === 0, problems: [...warnings, ...made.warnings], model: made.decider.model.name, testsPath, outcome, ms: Date.now() - start, ...(now ? { now } : {}), ...(service !== undefined ? { service } : {}) };
 }
 
 const show = (v: unknown) => (typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v) ?? 'null');
@@ -62,7 +85,8 @@ export function textReport(result: ModelTestResult): string {
     const why = (c.mismatches ?? []).map((m) => `\n      ${m.decision}: expected ${show(m.expected)}, got ${show(m.actual)}`).join('') + (c.problems ?? []).map((p) => `\n      ${p}`).join('');
     return `FAIL  ${c.name}${why}`;
   });
-  lines.push('', `${o.passed} of ${o.total} test cases pass${o.failed ? `, ${o.failed} fail` : ''}${o.skipped ? `, ${o.skipped} ${o.skipped === 1 ? 'has' : 'have'} no expected values` : ''}.`);
+  const as = result.service !== undefined ? ` as the decision service "${result.service}"` : '';
+  lines.push('', `${o.passed} of ${o.total} test cases pass${as}${o.failed ? `, ${o.failed} fail` : ''}${o.skipped ? `, ${o.skipped} ${o.skipped === 1 ? 'has' : 'have'} no expected values` : ''}.`);
   return lines.join('\n');
 }
 

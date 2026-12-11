@@ -130,5 +130,9 @@ describe('one test runner', () => {
     expect(serviceFacts(engine.parseDmn(DATES).model!, servicesOf(engine.parseDmn(DATES).model!)[0])).toEqual({ inputs: ['Day'], given: ['Base'], outputs: ['Year'], inside: 0 });
     expect(buildCommand('dates.dmn', 'apm', { service: 'Next year', version: '1.2.0' }, { service: 'Next year' })).toBe('npx @trohde/dmn build dates.dmn --target apm --package-version 1.2.0');
     expect(buildCommand('my dates.dmn', 'apm', { service: 'Next year' }, {})).toBe('npx @trohde/dmn build "my dates.dmn" --target apm --service "Next year"');
+    // a cleared value of the service file has no option: the file would win, so there is no command until it is saved
+    expect(buildCommand('dates.dmn', 'apm', {}, { service: 'Next year' })).toBeUndefined();
+    expect(buildCommand('dates.dmn', 'apm', { service: 'Next year' }, { service: 'Next year', version: '1.0.0' })).toBeUndefined();
+    expect(buildCommand('dates.dmn', 'apm', {}, {})).toBe('npx @trohde/dmn build dates.dmn --target apm');
   });
 });

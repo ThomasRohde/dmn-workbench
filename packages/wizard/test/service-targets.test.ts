@@ -12,6 +12,7 @@ import { buildDecisionPackage, loadDecisionScript, textHash } from '../src/decis
 import { identityOf } from '../src/decision/identity';
 import { parseServiceFile, serviceFileText } from '../src/decision/service-file';
 import { listTargets, TARGETS } from '../src/targets';
+import { testModel } from '../src/decision/test-run';
 import { WIZARD_VERSION } from '../src/version';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -121,7 +122,7 @@ describe('a build with a service file', () => {
     const both = await cli(['build', dmn, '--target', 'apm', '--service', 'SCA check', '--decision', 'SCA check']);
     expect(both.code).toBe(2);
     expect(both.err).toContain('Give --service or --decision, not both');
-    expect((await cli(['build', dmn, '--service', 'SCA check'])).err).toContain('--service is only for --target apm.');
+    expect((await cli(['build', dmn, '--service', 'SCA check'])).err).toContain('--service is only for "test" and --target apm.');
     // the API can leave the file out
     const noFile = await buildDecisionPackage({ dmnPath: dmn, outDir: join(dir, 'e'), serviceFile: false, decideJs });
     expect(noFile.ok).toBe(true);
@@ -142,6 +143,58 @@ describe('a build with a service file', () => {
     expect(warned.ok).toBe(true);
     expect(warned.problems.find((p) => p.path === 'service.yaml/version')).toMatchObject({ severity: 'warning' });
   }, 60_000);
+});
+
+/**
+ * Two services with the same result "Out" (Base + 1): "Inside" works out Base itself (99), "Given" takes Base from
+ * the caller. A case that gives Base 1 and expects Out 2 passes only as "Given".
+ */
+function twoServices(serviceYaml?: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'dmn-two-'));
+  const dmn = join(dir, 'two.dmn');
+  writeFileSync(dmn, `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Two" namespace="urn:two">
+  <decision id="d_base" name="Base"><variable name="Base" typeRef="number"/><literalExpression><text>99</text></literalExpression></decision>
+  <decision id="d_out" name="Out"><variable name="Out" typeRef="number"/>
+    <informationRequirement><requiredDecision href="#d_base"/></informationRequirement>
+    <literalExpression><text>Base + 1</text></literalExpression></decision>
+  <decisionService id="ds_inside" name="Inside"><variable name="Inside"/><outputDecision href="#d_out"/><encapsulatedDecision href="#d_base"/></decisionService>
+  <decisionService id="ds_given" name="Given"><variable name="Given"/><outputDecision href="#d_out"/><inputDecision href="#d_base"/></decisionService>
+</definitions>`);
+  writeFileSync(join(dir, 'two.tests.yaml'), 'cases:\n  - name: Base from the caller\n    inputs: { Base: 1 }\n    expect: { Out: 2 }\n');
+  if (serviceYaml !== undefined) writeFileSync(join(dir, 'two.service.yaml'), serviceYaml);
+  return dmn;
+}
+
+describe('dmn test with a service file', () => {
+  it('runs the cases as the service of the file, as the build gate does; --service wins', async () => {
+    const dmn = twoServices('service: Given\n');
+    const run = testModel({ dmnPath: dmn });
+    expect(run).toMatchObject({ ok: true, service: 'Given', outcome: { passed: 1, failed: 0 } });
+    expect((await buildDecisionPackage({ dmnPath: dmn, outDir: join(dmn, '..', 'pkg') })).ok).toBe(true);
+    // the same model as the other service: the case gives Base, which "Inside" works out itself
+    expect(testModel({ dmnPath: dmn, service: 'Inside' })).toMatchObject({ ok: false, service: 'Inside', outcome: { failed: 1 } });
+    expect(testModel({ dmnPath: dmn, serviceFile: false, service: 'Given' }).ok).toBe(true);
+    const text = await cli(['test', dmn]);
+    expect(text.code, text.err).toBe(0);
+    expect(text.out).toContain('1 of 1 test cases pass as the decision service "Given".');
+    const json = await cli(['test', dmn, '--json']);
+    expect(JSON.parse(json.out)).toMatchObject({ ok: true, service: 'Given', passed: 1 });
+    expect((await cli(['test', dmn, '--service', 'Inside'])).code).toBe(1);
+  });
+
+  it('stops for a wrong service: of the file with 1, of the command line with 2', async () => {
+    const dmn = twoServices('service: Out\n');
+    const run = testModel({ dmnPath: dmn });
+    expect(run.ok).toBe(false);
+    expect(run.problems[0]).toMatchObject({ severity: 'error', path: 'service.yaml/service' });
+    expect(run.problems[0].message).toMatch(/two\.service\.yaml: "Out" is a decision, not a decision service\. The decision services of the model "Two": "Inside", "Given"\./);
+    expect((await cli(['test', dmn])).code).toBe(1);
+    expect((await cli(['test', dmn, '--service', 'Nope'])).code).toBe(2);
+    const both = await cli(['test', dmn, '--service', 'Given', '--decision', 'Out']);
+    expect(both.code).toBe(2);
+    expect(both.err).toContain('Give --service or --decision, not both');
+    expect((await cli(['test', dmn, '--service', 'Given'])).code).toBe(0);
+  });
 });
 
 describe('the list of targets for a host', () => {

@@ -106,26 +106,39 @@ export interface PreparedDecisions {
  * Makes the decider of a model and runs its test cases. All cases must pass: a build must not make decisions that
  * its tests say are wrong. Gives `failed` with the problems (and the counts of the tests) when the build must stop.
  */
-export function prepareDecisions(input: DecisionModelInput): { prepared: PreparedDecisions; failed?: undefined } | { prepared?: undefined; failed: { problems: Problem[]; tests?: GateTests } } {
-  const fail = (message: string, path = '') => ({ failed: { problems: [{ severity: 'error' as const, path, message }] } });
-  const { dmnPath, dmnXml } = input;
-  const problems: Problem[] = [];
-  const imports = input.imports ?? findImportedFiles(dmnXml, dmnPath);
+/**
+ * The decider of a build (and of `dmn test`): the decisions to offer, or the one decision service. A fault of the
+ * command line has the path `decision` or `service`.
+ */
+export function deciderFor(input: { dmnXml: string; imports: { text: string }[]; decisions?: string[]; service?: string }): { decider: Decider; warnings: Problem[]; problems?: undefined } | { decider?: undefined; problems: Problem[] } {
+  const fail = (message: string, path = '') => ({ problems: [{ severity: 'error' as const, path, message }] });
   const { service } = input;
   if (service !== undefined && input.decisions?.length) return fail('Give one decision service, or decisions, not both.', 'service');
   const decisions = service !== undefined ? [service] : input.decisions;
-  const made = createDecider({ dmnXml, imports: imports.map((i) => i.text), ...(decisions?.length ? { decisions } : {}) });
+  const made = createDecider({ dmnXml: input.dmnXml, imports: input.imports.map((i) => i.text), ...(decisions?.length ? { decisions } : {}) });
   if (!made.decider) {
     // a decision that the model does not have is a fault of the command line
     const named = new Set((decisions ?? []).map((d) => `"${d}" is not a decision`));
-    return { failed: { problems: made.problems.map((message) => ({ severity: 'error', path: [...named].some((n) => message.startsWith(n)) ? (service !== undefined ? 'service' : 'decision') : '', message })) } };
+    return { problems: made.problems.map((message) => ({ severity: 'error', path: [...named].some((n) => message.startsWith(n)) ? (service !== undefined ? 'service' : 'decision') : '', message })) };
   }
   const decider = made.decider;
   if (service !== undefined && decider.decisions[0]?.kind !== 'decision service') {
     const services = decider.model.drgElements.filter((e) => e.kind === 'decisionService').map((e) => `"${e.name}"`);
     return fail(`"${service}" is a decision, not a decision service. ${services.length ? `The decision services of the model "${decider.model.name}": ${services.join(', ')}.` : `The model "${decider.model.name}" has no decision service: make one in DMN Workbench, or offer the decision with --decision.`}`, 'service');
   }
-  for (const message of made.warnings ?? []) problems.push({ severity: 'warning', path: '', message });
+  return { decider, warnings: (made.warnings ?? []).map((message) => ({ severity: 'warning', path: '', message })) };
+}
+
+export function prepareDecisions(input: DecisionModelInput): { prepared: PreparedDecisions; failed?: undefined } | { prepared?: undefined; failed: { problems: Problem[]; tests?: GateTests } } {
+  const fail = (message: string, path = '') => ({ failed: { problems: [{ severity: 'error' as const, path, message }] } });
+  const { dmnPath, dmnXml } = input;
+  const problems: Problem[] = [];
+  const imports = input.imports ?? findImportedFiles(dmnXml, dmnPath);
+  const { service } = input;
+  const made = deciderFor({ dmnXml, imports, ...(input.decisions ? { decisions: input.decisions } : {}), ...(service !== undefined ? { service } : {}) });
+  if (!made.decider) return { failed: { problems: made.problems } };
+  const decider = made.decider;
+  problems.push(...made.warnings);
 
   // a model that reads the clock gives other results on another day
   const usesClock = [dmnXml, ...imports.map((i) => i.text)].some((t) => /\b(now|today)\s*\(/.test(t));

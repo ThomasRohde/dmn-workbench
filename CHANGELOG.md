@@ -14,7 +14,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   decision service. The new file `<name>.service.yaml` next to the model keeps the choice (`service`), the version
   of the model (`version`) and the settings of a target (`targets.apm.name`, `targets.apm.description`), so that a
   build on the command line or in CI makes the same as the Workbench. The options of the command line win. Guide:
-  `docs/targets.md`.
+  `docs/targets.md`. `dmn test` reads the file too, and takes `--service` and `--decision`, so that it runs the
+  cases as the same service as the build.
 - **The Export dialog has a part "Decision service"**: choose the service, see its inputs, the input decisions
   that the caller gives and its results, set the version of the model, save the choice, choose the target and copy
   the command that builds it. A model with no decision service gets "Make a decision service": a proposal with the

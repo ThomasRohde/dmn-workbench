@@ -153,7 +153,7 @@ Give at least a sidecar or a DMN file.
 | `COMPILER_API_VERSION` | `1`. It goes up only when a part of this interface changes its meaning or goes away. |
 | `WIZARD_VERSION` | The version of DMN Workbench that the compiler belongs to, for example `1.6.0`. |
 | `buildDecisionPackage(input)` | Since 1.17. Writes an APM package with a decision skill: the function of `--target apm`. See [apm-package.md](apm-package.md). |
-| `testModel({ dmnPath, testsPath?, now? })` | Since 1.17. Runs the test cases of a model: the function of `dmn test`. |
+| `testModel({ dmnPath, testsPath?, now?, service?, decisions?, serviceFile? })` | Since 1.17. Runs the test cases of a model: the function of `dmn test`. Since 1.19 it runs them as the service of the service file (or `service`, or `decisions`), as a build does. |
 | `junitReport(result, fileName)`, `textReport(result)` | Since 1.17. The result of `testModel` as JUnit XML or as text. |
 | `errorReport(reporter, problems, fileName)` | Since 1.17.1. The report when the tests did not run: JUnit XML with one error, JSON or text. |
 | `listTargets()` | Since 1.19. The targets of `build`: `name`, `summary`, `from` (`wizard` or `decisions`), `output` (`file` or `folder`), `evaluator` (`engine` or `translated`), `default`, and `options` (the options of `dmn build` that the target takes). |

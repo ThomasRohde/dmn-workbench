@@ -220,7 +220,7 @@ export interface DecisionIdentity {
 export interface ModelTestResult {
   /** True when every test case passes. */
   ok: boolean;
-  /** Problems that stopped the run: no test file, an error in the model. */
+  /** Problems that stopped the run (no test file, an error in the model or the service file), or warnings of a run. */
   problems: Problem[];
   /** The name of the model. */
   model?: string;
@@ -234,10 +234,16 @@ export interface ModelTestResult {
   ms?: number;
   /** The time for `now()` and `today()` of the run, when the option or the test file (`now:`) gave one. */
   now?: string;
+  /** The decision service that the cases ran as (since 1.19): `service`, else `service` of the service file. */
+  service?: string;
 }
 
-/** Runs the test cases of a model (`<name>.tests.yaml` next to it, or `testsPath`): the same rule as the workbench. `now` wins over `now:` of the test file. */
-export declare function testModel(input: { dmnPath: string; testsPath?: string; now?: string }): ModelTestResult;
+/**
+ * Runs the test cases of a model (`<name>.tests.yaml` next to it, or `testsPath`): the same rule as the workbench. `now` wins over `now:` of the test file.
+ * Since 1.19 the cases run as a build of `--target apm` runs them: as `service`, or as `decisions`, else as `service` of `<name>.service.yaml`
+ * next to the model (`serviceFile: false`: do not read it).
+ */
+export declare function testModel(input: { dmnPath: string; testsPath?: string; now?: string; service?: string; decisions?: string[]; serviceFile?: false }): ModelTestResult;
 /** The result of `testModel` as JUnit XML, for a CI system. */
 export declare function junitReport(result: ModelTestResult, fileName: string): string;
 /** The result of `testModel` as text: one line for each case, then the count. */

@@ -322,9 +322,15 @@ npx @trohde/dmn test psd2-sca-exemptions.dmn --reporter junit --out test-results
 | `--reporter <form>` | `text`: one line for each case; `json` (also `--json`); `junit`: JUnit XML, which most CI systems show. A skipped case (empty `expect`) is `SKIP` in the text and `<skipped>` in JUnit. | `text` |
 | `-o`, `--out <file>` | Write the report to this file. | The screen |
 | `--now <time>` | The time for `now()` and `today()`, with a time zone offset. | `now` of the test file, else the time of the run |
+| `--service <name>` | Run the cases as this decision service, as `--service` of a build (since 1.19). | `service` of the service file |
+| `--decision <name>` | Run the cases as these decisions, as `--decision` of a build. Give it again for more. | The decision services, else the top decisions |
 
-The exit code is 0 when all cases pass, 1 when a case fails or the model has an error, and 2 for a wrong command
-line (also a missing test file and a `--now` that is not a time). When the tests do not run (the model or the test file has an error), `--out` gets an error report (for
+`dmn test` reads the service file as a build does, so it runs the cases as the same service as the package of the
+same folder.
+
+The exit code is 0 when all cases pass, 1 when a case fails or the model or the service file has an error, and 2
+for a wrong command line (also a missing test file, a `--now` that is not a time and a `--service` that is not a
+decision service of the model). When the tests do not run (the model or the test file has an error), `--out` gets an error report (for
 `junit`: one test case with an `<error>`), so that a CI step that always publishes the file does not show the
 report of an earlier run.
 
