@@ -178,7 +178,11 @@ jobs:
             # it on npmjs.com (the package, the tab Staged Packages) with 2FA, and only then is it on npm.
             if grep -qi 'stage' npm-error.txt; then
               rm -rf staged && mkdir staged && tar -xzf "$file" -C staged
-              (cd staged/package && npm stage publish --access public)
+              # the function runs after "||", where bash does not stop at a failed command: check each one
+              if ! (cd staged/package && npm stage publish --access public); then
+                echo "::error::$name $version was neither published nor staged on npm."
+                return 1
+              fi
               echo "::warning::$name $version is staged on npm, not published. Approve it on npmjs.com: the package $name, the tab Staged Packages, Approve (with 2FA)."
               return 0
             fi
