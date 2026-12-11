@@ -45,4 +45,4 @@ export {
 } from './feel/values';
 export type { FeelValue, FeelContext, FeelTypeName } from './feel/values';
 
-export const ENGINE_VERSION = '1.17.5';
+export const ENGINE_VERSION = '1.18.0';
