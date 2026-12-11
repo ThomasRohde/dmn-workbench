@@ -261,9 +261,11 @@ describe('the batch runner', () => {
     <outputDecision href="#d_price"/><inputDecision href="#d_total"/><inputDecision href="#d_tax"/></decisionService>
 </definitions>`);
     expect((await buildBatchPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out'), batchJs })).ok).toBe(true);
-    writeFileSync(join(dir, 'cases.jsonl'), JSON.stringify({ id: 'facts', inputs: { Amount: 100 } }));
+    // a case that stops the engine in an input decision is an error of that case only
+    const deep = `{"id": "deep", "inputs": {"Amount": ${'['.repeat(10_000)}${']'.repeat(10_000)}}}`;
+    writeFileSync(join(dir, 'cases.jsonl'), `${deep}\n${JSON.stringify({ id: 'facts', inputs: { Amount: 100 } })}\n`);
     const result = JSON.parse(batch(dir, 'out', ['run', 'cases.jsonl', '--now', NOW, '--format', 'json']).out) as BatchRunResult;
-    expect(result.cases.map((c) => [c.id, c.status, c.result?.Price ?? c.needs])).toEqual([['facts', 'decided', 210]]);
+    expect(result.cases.map((c) => [c.id, c.status, c.result?.Price ?? c.needs ?? null])).toEqual([['deep', 'error', null], ['facts', 'decided', 210]]);
   }, 60_000);
 
   it('makes an input decision that reads no input, and keeps a null structure out of the CSV example', async () => {

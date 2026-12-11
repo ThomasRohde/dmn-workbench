@@ -388,12 +388,10 @@ export function runBatchCases(decider: Decider, decision: string, cases: BatchCa
   const info = decider.info(decision)!;
   const explain = options.explain ?? 'none';
   const base = { now: options.now, ...(options.allowMissing ? { allowMissing: true } : {}) };
-  return cases.map((c) => {
-    const head = { line: c.line, ...(c.id !== undefined ? { id: c.id } : {}) };
-    if (c.error !== undefined || !c.inputs) return { ...head, status: 'error' as const, problems: [c.error ?? 'The case has no inputs.'] };
+  /** One case: its input decisions first, then the decision. */
+  const runCase = (head: Pick<BatchCaseResult, 'line' | 'id'>, facts: Record<string, unknown>): BatchCaseResult => {
     // each input decision is made from the facts of the case; the facts that only an input decision reads are
     // removed after all of them are made (two input decisions can read the same fact)
-    const facts = c.inputs;
     let given = facts;
     const used: string[] = [];
     for (const i of info.inputs) {
@@ -412,10 +410,7 @@ export function runBatchCases(decider: Decider, decision: string, cases: BatchCa
       const own = new Set(info.inputs.map((x) => x.name));
       for (const n of used) if (!own.has(n)) delete given[n];
     }
-    let out: DecisionOutcome;
-    try { out = decider.decide(given, { ...base, decision, explain }); } catch (e) {
-      return { ...head, status: 'error' as const, problems: [e instanceof RangeError ? 'The inputs are nested too deeply.' : `The case stopped the engine: ${(e as Error).message}`] };
-    }
+    const out: DecisionOutcome = decider.decide(given, { ...base, decision, explain });
     return {
       ...head,
       status: out.status,
@@ -425,6 +420,16 @@ export function runBatchCases(decider: Decider, decision: string, cases: BatchCa
       ...(explain === 'full' && out.trace ? { trace: out.trace } : {}),
       ...(out.problems?.length ? { problems: out.problems } : {}),
     };
+  };
+  return cases.map((c) => {
+    const head = { line: c.line, ...(c.id !== undefined ? { id: c.id } : {}) };
+    if (c.error !== undefined || !c.inputs) return { ...head, status: 'error' as const, problems: [c.error ?? 'The case has no inputs.'] };
+    // a case that stops the engine (for example JSON that is nested too deeply) is an error of that case only
+    try {
+      return runCase(head, c.inputs);
+    } catch (e) {
+      return { ...head, status: 'error' as const, problems: [e instanceof RangeError ? 'The inputs are nested too deeply.' : `The case stopped the engine: ${(e as Error).message}`] };
+    }
   });
 }
 
