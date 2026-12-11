@@ -6,6 +6,29 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-11
+
+### Added
+
+- **A DMN model as a Python module** (issue 214). `dmn build <model.dmn> --target python` writes a folder with one
+  module, `<name>.py`: the FEEL runtime of DMN Workbench in Python (standard library only, Python 3.9 or later) and
+  the model as data. `decide`, `describe`, `IDENTITY` and `json_text` in a program, and
+  `python <name>.py decide inputs.json` from the command line. Numbers are exact (`Decimal`).
+- **A DMN model in Excel, with Python in Excel.** `dmn build <model.dmn> --target excel` writes a workbook
+  (`.xlsx`). On a sheet of cases, a user types the inputs of a case in a row, and a `=PY` cell gives the status,
+  the results, a message and the reason. The program is on the sheet `Python`, one readable line in each cell,
+  and its first cell runs it with `exec()`, because a formula of Excel has at most 8,192 characters; the sheet is
+  hidden. No add-in and no macro. The sheet `Test cases` runs each test case of the model in Excel, with its
+  inputs, the expected results and the results in Excel, and `pass` (green) or `fail` (red); its second row counts
+  the cases that pass. The sheet `About` says that the inputs go to the Microsoft cloud, and what a sensitivity
+  label does. Tested in Excel on Windows: the results stay the same after a save and a new open.
+- **A check against the engine.** The Python code is a port of the engine, so each build runs every test case in
+  Python and in the engine (each decision, with and without missing inputs allowed) and stops when a status,
+  result, missing input or reason is not the same. With no Python on the computer of the build, a warning says
+  that there was no check. `--json` gives the check as `checked`. The functions are `buildPythonPackage` and
+  `buildExcelWorkbook` (also `buildTarget({ target: 'python' })` and `'excel'`); the service file takes
+  `targets.python.name`. Guide: `docs/python-excel.md`. A model with DMN imports cannot be built for Python yet.
+
 ## [1.21.0] - 2026-12-11
 
 ### Added
