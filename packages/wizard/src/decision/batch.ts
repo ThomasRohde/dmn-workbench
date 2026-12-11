@@ -212,7 +212,7 @@ export function parseCsv(text: string, delimiter?: string): { delimiter: string;
 }
 
 /** Where a path of a column map goes: an input (also one with a dot in its name) and the fields under it. */
-function resolvePath(path: string, info: DecisionInfo): { input: string; fields: string[]; schema: JsonSchema } | undefined {
+export function resolvePath(path: string, info: DecisionInfo): { input: string; fields: string[]; schema: JsonSchema } | undefined {
   const input = [...info.inputs].sort((a, b) => b.name.length - a.name.length).find((i) => path === i.name || path.startsWith(`${i.name}.`));
   if (!input) return undefined;
   const fields = path === input.name ? [] : path.slice(input.name.length + 1).split('.');
@@ -378,18 +378,24 @@ export function runBatchCases(decider: Decider, decision: string, cases: BatchCa
   return cases.map((c) => {
     const head = { line: c.line, ...(c.id !== undefined ? { id: c.id } : {}) };
     if (c.error !== undefined || !c.inputs) return { ...head, status: 'error' as const, problems: [c.error ?? 'The case has no inputs.'] };
+    // each input decision is made from the facts of the case; the facts that only an input decision reads are
+    // removed after all of them are made (two input decisions can read the same fact)
     let given = c.inputs;
+    const used: string[] = [];
     for (const i of info.inputs) {
-      if (!i.fromDecision || given[i.name] !== undefined) continue;
-      if (!i.fromDecision.inputs.some((n) => given[n] !== undefined)) continue;
+      if (!i.fromDecision || c.inputs[i.name] !== undefined) continue;
+      if (!i.fromDecision.inputs.some((n) => c.inputs[n] !== undefined)) continue;
       const made = decider.decide(c.inputs, { ...base, decision: i.fromDecision.name, explain: 'none' });
       if (made.status !== 'decided' || !made.result) {
         return { ...head, status: made.status, ...(made.needs ? { needs: made.needs.map((n) => n.name) } : {}), problems: (made.problems ?? [`decide gives the status "${made.status}".`]).map((p) => `${i.fromDecision!.name}: ${p}`) };
       }
       if (given === c.inputs) given = { ...c.inputs };
       given[i.name] = made.result[i.fromDecision.name] ?? null;
+      used.push(...i.fromDecision.inputs);
+    }
+    if (used.length) {
       const own = new Set(info.inputs.map((x) => x.name));
-      for (const n of i.fromDecision.inputs) if (!own.has(n)) delete given[n];
+      for (const n of used) if (!own.has(n)) delete given[n];
     }
     let out: DecisionOutcome;
     try { out = decider.decide(given, { ...base, decision, explain }); } catch (e) {

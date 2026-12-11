@@ -59,7 +59,7 @@ targets:
 | `model/<name>.dmn` | The model. `model/imports/` has the imported models, when there are any. |
 | `examples/map.json` | A column map for a CSV file, to start from. |
 | `examples/cases.jsonl` | The test cases of the model as JSON Lines, when there are test cases. |
-| `examples/cases.csv` | The same cases as a CSV file, for the map above. |
+| `examples/cases.csv` | The same cases as a CSV file, for the map above. A case that a cell cannot hold exactly (for example the text `#null`, an empty text, or a case that gives the facts of an input decision and not its value) is in `cases.jsonl` only. |
 | `README.md` | For people: how to run it and how to build it again. |
 
 The build writes only these files; other files in the folder stay. `README.md` is written again at each build,

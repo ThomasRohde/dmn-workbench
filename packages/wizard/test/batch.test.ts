@@ -219,6 +219,66 @@ describe('the batch runner', () => {
     ]);
   }, 60_000);
 
+  it('makes two input decisions that read the same fact', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-batch-'));
+    writeFileSync(join(dir, 'price.dmn'), `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="p" name="Pricing" namespace="urn:pricing">
+  <inputData id="in_amount" name="Amount"><variable name="Amount" typeRef="number"/></inputData>
+  <decision id="d_total" name="Total"><variable name="Total" typeRef="number"/>
+    <informationRequirement><requiredInput href="#in_amount"/></informationRequirement>
+    <literalExpression><text>Amount * 2</text></literalExpression></decision>
+  <decision id="d_tax" name="Tax"><variable name="Tax" typeRef="number"/>
+    <informationRequirement><requiredInput href="#in_amount"/></informationRequirement>
+    <literalExpression><text>Amount * 0.1</text></literalExpression></decision>
+  <decision id="d_price" name="Price"><variable name="Price" typeRef="number"/>
+    <informationRequirement><requiredDecision href="#d_total"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_tax"/></informationRequirement>
+    <literalExpression><text>Total + Tax</text></literalExpression></decision>
+  <decisionService id="ds" name="Price service"><variable name="Price service"/>
+    <outputDecision href="#d_price"/><inputDecision href="#d_total"/><inputDecision href="#d_tax"/></decisionService>
+</definitions>`);
+    expect((await buildBatchPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out'), batchJs })).ok).toBe(true);
+    writeFileSync(join(dir, 'cases.jsonl'), JSON.stringify({ id: 'facts', inputs: { Amount: 100 } }));
+    const result = JSON.parse(batch(dir, 'out', ['run', 'cases.jsonl', '--now', NOW, '--format', 'json']).out) as BatchRunResult;
+    expect(result.cases.map((c) => [c.id, c.status, c.result?.Price ?? c.needs])).toEqual([['facts', 'decided', 210]]);
+  }, 60_000);
+
+  it('keeps a case that a CSV cell cannot hold exactly out of the CSV example', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-batch-'));
+    writeFileSync(join(dir, 'tags.dmn'), `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Tags" namespace="urn:tags">
+  <itemDefinition name="tTags" isCollection="true"><typeRef>string</typeRef></itemDefinition>
+  <inputData id="in_tags" name="Tags"><variable name="Tags" typeRef="tTags"/></inputData>
+  <inputData id="in_note" name="Note"><variable name="Note" typeRef="string"/></inputData>
+  <decision id="d_count" name="Count"><variable name="Count" typeRef="number"/>
+    <informationRequirement><requiredInput href="#in_tags"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_note"/></informationRequirement>
+    <literalExpression><text>count(Tags) + string length(Note)</text></literalExpression></decision>
+</definitions>`);
+    writeFileSync(join(dir, 'tags.tests.yaml'), `model: tags.dmn
+cases:
+  - name: plain
+    inputs: { Tags: [a, b], Note: x }
+    expect: { Count: 3 }
+  - name: separator in a tag
+    inputs: { Tags: ["a;b"], Note: x }
+    expect: { Count: 2 }
+  - name: the text "#null"
+    inputs: { Tags: [a], Note: "#null" }
+    expect: { Count: 6 }
+  - name: empty list
+    inputs: { Tags: [], Note: "" }
+    expect: { Count: 0 }
+`);
+    const out = await buildBatchPackage({ dmnPath: join(dir, 'tags.dmn'), batchJs });
+    expect(out).toMatchObject({ ok: true, tests: { total: 4, passed: 4 } });
+    const csv = readFileSync(join(dir, 'tags-batch', 'examples', 'cases.csv'), 'utf8');
+    expect(csv).toBe('id,Tags,Note\nplain,a;b,x\nseparator in a tag,"[""a;b""]",x\n');
+    const args = ['--now', NOW, '--format', 'json'];
+    const json = JSON.parse(batch(dir, 'tags-batch', ['run', 'tags-batch/examples/cases.jsonl', ...args]).out) as BatchRunResult;
+    const table = JSON.parse(batch(dir, 'tags-batch', ['run', 'tags-batch/examples/cases.csv', '--map', 'tags-batch/examples/map.json', ...args]).out) as BatchRunResult;
+    expect(json.cases.map((c) => [c.id, c.result?.Count])).toEqual([['plain', 3], ['separator in a tag', 2], ['the text "#null"', 6], ['empty list', 0]]);
+    expect(table.cases.map((c) => [c.id, c.result?.Count])).toEqual([['plain', 3], ['separator in a tag', 2]]);
+  }, 60_000);
+
   it('writes the test cases as examples: the CSV rows give the same results as the JSON lines', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'dmn-batch-'));
     copyFileSync(join(psd2Dir, 'psd2-sca-exemptions.dmn'), join(dir, 'psd2.dmn'));

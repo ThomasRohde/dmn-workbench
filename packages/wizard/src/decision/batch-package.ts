@@ -8,7 +8,8 @@
  *   <out>/model/<model>.dmn       the model, and model/imports/<file> for each model that it imports
  *   <out>/examples/map.json       a column map for a CSV file, with a column for each input and field
  *   <out>/examples/cases.jsonl    the test cases of the model as JSON Lines (when it has test cases)
- *   <out>/examples/cases.csv      the same cases as a table, for the map
+ *   <out>/examples/cases.csv      the same cases as a table, for the map (a case that a table cannot hold exactly
+ *                                 is in cases.jsonl only)
  *   <out>/README.md               for people (kept when it exists and is not written by @trohde/dmn)
  *
  * The same model and the same options give the same bytes. Other files in the folder stay.
@@ -21,7 +22,7 @@ import { readModelText } from '../model-files';
 import { runtimeBundler } from '../runtime-bundler';
 import type { Problem } from '../types';
 import { WIZARD_VERSION } from '../version';
-import { columnMapFor, type BatchManifest, type ColumnMap } from './batch';
+import { cellValue, columnMapFor, resolvePath, type BatchManifest, type ColumnMap } from './batch';
 import { prepareDecisions, readServiceFile, serviceFileOf, writeOutputFolder, type ServiceFile } from './build-core';
 import type { Decider, DecisionInfo, TestCaseLike } from './decider';
 import { packageNameFor, textHash, visibleScript, type DecisionPackageResult } from './package';
@@ -72,10 +73,14 @@ export async function loadBatchScript(): Promise<string> {
 // ---------------------------------------------------------------------------------------------------------------
 // The examples: the test cases as JSON Lines and as a table
 
-/** The value of a case at a path of the map, as the text of a cell (the reverse of `cellValue`). */
-function cellText(inputs: Record<string, unknown>, info: DecisionInfo, path: string, separator: string | undefined): string {
+/**
+ * The value of a case at a path of the map, as the text of a cell (the reverse of `cellValue`). `undefined` when no
+ * text gives the same value back, such as the text "#null" or an empty text: that case is not in the table.
+ */
+function cellText(inputs: Record<string, unknown>, info: DecisionInfo, path: string, separator: string | undefined): string | undefined {
   const input = [...info.inputs].sort((a, b) => b.name.length - a.name.length).find((i) => path === i.name || path.startsWith(`${i.name}.`));
-  if (!input) return '';
+  const target = resolvePath(path, info);
+  if (!input || !target) return '';
   let value: unknown = inputs[input.name];
   for (const f of path === input.name ? [] : path.slice(input.name.length + 1).split('.')) {
     if (value === null) break;
@@ -83,9 +88,11 @@ function cellText(inputs: Record<string, unknown>, info: DecisionInfo, path: str
   }
   if (value === undefined) return '';
   if (value === null) return '#null';
-  if (Array.isArray(value) && separator && value.every((v) => v !== null && typeof v !== 'object')) return value.length ? value.map(String).join(separator) : '[]';
-  if (typeof value === 'object') return JSON.stringify(value);
-  return String(value);
+  const same = (text: string) => JSON.stringify(cellValue(text, target.schema, separator ?? ';')) === JSON.stringify(value);
+  const texts: string[] = [];
+  if (Array.isArray(value) && separator && value.every((v) => v !== null && typeof v !== 'object')) texts.push(value.length ? value.map(String).join(separator) : '[]');
+  texts.push(typeof value === 'object' ? JSON.stringify(value) : String(value));
+  return texts.find(same);
 }
 
 const csvCell = (text: string) => (/[",\r\n]/.test(text) || /^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
@@ -108,7 +115,12 @@ function examples(decider: Decider, cases: TestCaseLike[]): { map: ColumnMap; js
   if (!rows.length) return { map, jsonl };
   const paths = Object.entries(map.inputs).map(([path, spec]) => ({ path, column: typeof spec === 'string' ? spec : spec.column, separator: typeof spec === 'string' ? undefined : spec.separator }));
   const lines = [[map.id ?? 'id', ...paths.map((p) => p.column)].map(csvCell).join(',')];
-  for (const c of rows) lines.push([c.name, ...paths.map((p) => cellText(c.inputs, info, p.path, p.separator))].map(csvCell).join(','));
+  for (const c of rows) {
+    const cells = paths.map((p) => cellText(c.inputs, info, p.path, p.separator));
+    // a value that no cell text gives back (such as the text "#null"): the case is in the JSON Lines only
+    if (cells.every((t) => t !== undefined)) lines.push([c.name, ...(cells as string[])].map(csvCell).join(','));
+  }
+  if (lines.length === 1) return { map, jsonl };
   return { map, jsonl, csv: lines.join('\n') + '\n' };
 }
 
