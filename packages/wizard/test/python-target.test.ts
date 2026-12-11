@@ -436,6 +436,11 @@ Decider.decide = _wrong
       'round up(1, -5999) = 1e5999',
       'for x in [-0.9..1.1] return x = 0.1',
       'for x in (-0.9..1.1] return string(x)',
+      'duration("P" + string join(for i in 1..5000 return "1") + "Y")',
+      'string(duration("P" + string join(for i in 1..5000 return "0") + "3Y"))',
+      'matches("a", "a", "ii")',
+      'replace("abc", "b", "x", "ss")',
+      'matches("a", "a", "xqx")',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;

@@ -566,7 +566,9 @@ def parse_duration(s):
     if ym and dt:
         return None
     if ym:
-        return _fit_duration(FYM(sign * (int(m.group(2) or 0) * 12 + int(m.group(3) or 0))))
+        # in binary, as the engine reads the parts (Number): a part with very many digits is Infinity, so no value
+        f = sign * (float(m.group(2) or 0) * 12 + float(m.group(3) or 0))
+        return _fit_duration(FYM(int(f))) if _math.isfinite(f) and abs(f) <= 9007199254740991 else None
     if dt:
         # in binary, as the engine adds the parts: PT1.0000000000000001S is PT1S
         f = sign * (float(m.group(4) or 0) * 86400 + float(m.group(5) or 0) * 3600 + float(m.group(6) or 0) * 60 + float(m.group(7) or 0))
@@ -2314,6 +2316,9 @@ def _compile_regexp(pattern, flags):
                 free = True
             elif c != 'q':
                 return 'the flag "%s" is not known. Use i, s, m or x.' % c
+        # the engine gives i, s and m to RegExp of JavaScript, which refuses a flag two times
+        if any(flags.count(c) > 1 for c in 'ism'):
+            return 'the pattern "%s" is not a valid regular expression.' % pattern
     if isinstance(flags, str) and 'q' in flags:
         p = ''.join(_lit(ch, ci) for ch in pattern)
     else:
@@ -4931,12 +4936,14 @@ def _same_text(e, a):
     """A text result: equal, or the same duration or time in another form ("PT36H" and "P1DT12H", "+00:00" and "Z")."""
     if e == a:
         return True
+    # a part with very many digits is compared as text (int() of Python refuses 4,300 digits)
+    big = lambda x: any(g is not None and len(g) > 40 for g in x.groups()[1:])
     m, n = _YM_TEXT.match(e), _YM_TEXT.match(a)
-    if m and n and (m.group(2) or m.group(3)) and (n.group(2) or n.group(3)):
+    if m and n and not big(m) and not big(n) and (m.group(2) or m.group(3)) and (n.group(2) or n.group(3)):
         months = lambda x: (-1 if x.group(1) else 1) * (int(x.group(2) or 0) * 12 + int(x.group(3) or 0))
         return months(m) == months(n)
     m, n = _DT_TEXT.match(e), _DT_TEXT.match(a)
-    if m and n and any(m.group(i) for i in range(2, 6)) and any(n.group(i) for i in range(2, 6)):
+    if m and n and not big(m) and not big(n) and any(m.group(i) for i in range(2, 6)) and any(n.group(i) for i in range(2, 6)):
         secs = lambda x: (-1 if x.group(1) else 1) * (int(x.group(2) or 0) * 86400 + int(x.group(3) or 0) * 3600 + int(x.group(4) or 0) * 60 + Decimal(x.group(5) or 0))
         return secs(m) == secs(n)
     utc = lambda t: t[:-6] + 'Z' if _re.search(r'\d{2}:\d{2}(:\d{2}(\.\d+)?)?[+-]00:00$', t) else t
