@@ -337,6 +337,24 @@ describe('the decider', () => {
     expect(decider.decide({ Day: '2026-12-10' }, { decision: 'When' }).result).toEqual(called.json);
   });
 
+  it('splits the result of a decision service whose type is a list: the outputs are in its one item (since 1.19)', () => {
+    for (const types of [
+      '<itemDefinition name="tRows" isCollection="true"><itemComponent name="A"><typeRef>number</typeRef></itemComponent><itemComponent name="B"><typeRef>number</typeRef></itemComponent></itemDefinition>',
+      '<itemDefinition name="tRow"><itemComponent name="A"><typeRef>number</typeRef></itemComponent><itemComponent name="B"><typeRef>number</typeRef></itemComponent></itemDefinition><itemDefinition name="tRows" isCollection="true"><typeRef>tRow</typeRef></itemDefinition>',
+    ]) {
+      const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Rows" namespace="urn:rows">${types}
+        <decision id="d_a" name="A"><variable name="A" typeRef="number"/><literalExpression><text>1</text></literalExpression></decision>
+        <decision id="d_b" name="B"><variable name="B" typeRef="number"/><literalExpression><text>2</text></literalExpression></decision>
+        <decisionService id="ds" name="Both"><variable name="Both" typeRef="tRows"/><outputDecision href="#d_a"/><outputDecision href="#d_b"/></decisionService>
+      </definitions>`;
+      expect(engine.createEngine(engine.parseDmn(xml).model!).invoke('Both', []).json).toEqual([{ A: 1, B: 2 }]);
+      const decider = createDecider({ dmnXml: xml }).decider!;
+      expect(decider.decide({}, { decision: 'Both' })).toMatchObject({ status: 'decided', result: { A: 1, B: 2 } });
+      expect(decider.info('Both')!.results.map((r) => [r.name, r.type])).toEqual([['A', 'number'], ['B', 'number']]);
+      expect(decider.check([{ name: 'rows', inputs: {}, expect: { A: 1, B: 2 } }])).toMatchObject({ passed: 1 });
+    }
+  });
+
   it('reads typed values for a decision service, such as a date, from JSON', () => {
     const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Dates" namespace="urn:dates">
       <inputData id="in_day" name="Day"><variable name="Day" typeRef="date"/></inputData>
