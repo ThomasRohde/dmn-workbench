@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as engine from '@dmn-workbench/engine';
 import { runCli } from '../src/cli';
 import { buildTarget } from '../src/compile';
-import { createDecider, type DecisionOutcome, type TestCaseLike } from '../src/decision/decider';
+import { createDecider, type DecideOptions, type DecisionOutcome, type TestCaseLike } from '../src/decision/decider';
 import { JS_PACKAGE_FILES, buildJsPackage, loadRuntimeModule, tsType } from '../src/decision/js-package';
 import { readTestCases, textHash } from '../src/decision/package';
 import { WIZARD_VERSION } from '../src/version';
@@ -45,7 +45,7 @@ function node(dir: string, code: string): any {
 }
 
 /** The outcomes of `decide` of the package for each case, made in a Node process. */
-function outcomesOf(dir: string, pkg: string, cases: { inputs: unknown; options: Record<string, unknown> }[]): DecisionOutcome[] {
+function outcomesOf(dir: string, pkg: string, cases: { inputs: unknown; options: DecideOptions }[]): DecisionOutcome[] {
   writeFileSync(join(dir, 'cases.json'), JSON.stringify(cases));
   return node(dir, `import { readFileSync } from 'node:fs';
 import { decideJson } from ${JSON.stringify(`./${pkg}/index.mjs`)};
@@ -168,7 +168,7 @@ console.log(JSON.stringify({
     writeFileSync(join(dir, 'other.dmn'), OTHER);
     const built = await buildJsPackage({ dmnPath: join(dir, 'main.dmn'), runtimeJs });
     expect(built).toMatchObject({ ok: true, name: 'main', decisions: ['Next', 'Ask'], outDir: join(dir, 'main-js') });
-    const cases = [
+    const cases: { inputs: Record<string, unknown>; options: DecideOptions }[] = [
       { inputs: { 'other.Day': '2026-12-09', 'other.Base': 1 }, options: { decision: 'Next' } },
       { inputs: { 'other.Day': '2026-12-09', 'other.Base': null }, options: { decision: 'Next' } },
       { inputs: { 'other.Day': '2026-12-09' }, options: { decision: 'Next' } },
