@@ -124,7 +124,20 @@ export interface Engine {
    * Calls a BKM or decision service with arguments (a list, or values by parameter name).
    * `inputs` gives input data values, for a BKM that needs them through a decision service.
    */
-  invoke(name: string, args: unknown[] | Record<string, unknown>, inputs?: InputValues): { value: FeelValue; json: unknown; issues: Issue[]; invocations: InvocationTrace[] };
+  invoke(name: string, args: unknown[] | Record<string, unknown>, inputs?: InputValues): InvokeResult;
+}
+
+/** The result of `invoke`. */
+export interface InvokeResult {
+  value: FeelValue;
+  json: unknown;
+  issues: Issue[];
+  invocations: InvocationTrace[];
+  /**
+   * Since version 1.19, for a decision service: the decisions that ran inside the call, by id, in the form of
+   * `EvaluationResult.decisions` (with the trace of each table). An input decision that the call gives is not here.
+   */
+  decisions?: Record<string, DecisionResult>;
 }
 
 /**
@@ -530,7 +543,7 @@ export class EngineImpl implements Engine {
     return out;
   }
 
-  invoke(name: string, args: unknown[] | Record<string, unknown>, inputs: InputValues = {}): { value: FeelValue; json: unknown; issues: Issue[]; invocations: InvocationTrace[] } {
+  invoke(name: string, args: unknown[] | Record<string, unknown>, inputs: InputValues = {}): InvokeResult {
     const found = this.findQualified(name);
     const e = found?.e;
     if (!found || !e || (e.kind !== 'bkm' && e.kind !== 'decisionService'))
@@ -558,7 +571,9 @@ export class EngineImpl implements Engine {
     });
     const value = fn.invoke(values);
     issues.push(...(run.graphIssues.get(unit.key(e.id)) ?? []), ...run.issuesSince(0, where, unit));
-    return { value, json: toJson(value), issues, invocations: run.invocations };
+    const out: InvokeResult = { value, json: toJson(value), issues, invocations: run.invocations };
+    if (e.kind === 'decisionService' && run.lastService) out.decisions = Object.fromEntries(run.lastService);
+    return out;
   }
 
   readInputs(inputs: InputValues): { values: Record<string, unknown>; unknown: string[]; issues: Issue[] } {
@@ -1204,6 +1219,8 @@ class Run {
   unknownKeys: string[] = [];
   overrides = new Map<string, FeelValue>();
   results = new Map<string, DecisionResult>();
+  /** The decisions that ran inside the decision service call of this run that ended last (for `invoke`). */
+  lastService?: Map<string, DecisionResult>;
   private visiting: string[] = [];
   private visitingNames: string[] = [];
   invocations: InvocationTrace[] = [];
@@ -1597,8 +1614,11 @@ class Run {
               undefined,
               () => this.rt.warn(s.code, s.message, undefined),
             );
+          this.lastService = inner.results;
           const keys = Object.keys(out);
-          return keys.length === 1 ? out[keys[0]] : out;
+          // Since 1.19 the result has the type of the service, as the result of a decision has its type: a date for
+          // a "date and time" becomes a date and time, and a value that does not fit becomes null with a warning.
+          return this.fitType(keys.length === 1 ? out[keys[0]] : out, e.variable?.typeRef, `The result of the decision service "${e.name}"`, where);
         }),
       );
     }

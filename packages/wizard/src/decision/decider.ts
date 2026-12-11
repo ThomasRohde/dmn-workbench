@@ -509,13 +509,21 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     for (const text of [...wrong, ...called.issues.map(issueText)]) if (!problems.includes(text)) problems.push(text);
     const failed = wrong.length > 0 || called.issues.some(isFault);
     const out: DecisionOutcome = { decision: ds.name, status: 'decided', result };
+    // the decisions that ran inside the call (since 1.19): their reasons, as for a decision of the model
+    const inside = { decisions: called.decisions ?? {} } as EvaluationResult;
     if (explain !== 'none') {
+      const given = ds.inputDecisions.map((id) => elementOf(id)?.name ?? id);
+      const reasons = briefWhy(targets, inside);
       out.why = [
-        `"${ds.name}" is a decision service with input decisions: it ran as one call, with the values given for ${ds.inputDecisions.map((id) => elementOf(id)?.name ?? id).map((n) => `"${n}"`).join(', ')}. The rules of the decisions inside the service are not reported for such a call.`,
-        ...targets.map((n) => `${n.name} is ${show(engineModule.fromJson(result[n.name]), 200)}.`),
+        `"${ds.name}" is a decision service: it ran as one call, with the values given for ${given.map((n) => `"${n}"`).join(', ')}.`,
+        ...(reasons.length ? reasons : targets.map((n) => `${n.name} is ${show(engineModule.fromJson(result[n.name]), 200)}.`)),
       ];
     }
-    if (explain === 'full') out.trace = { decisions: [], calls: called.invocations.map((c) => ({ function: c.elementName, ...(c.callerId && byId.get(c.callerId) ? { calledBy: byId.get(c.callerId)!.name } : {}), arguments: c.arguments, result: c.json ?? null })) };
+    if (explain === 'full')
+      out.trace = {
+        decisions: closure(targets).map((d) => stepOf(d, inside)).filter((x): x is TraceStep => !!x).reverse(),
+        calls: called.invocations.map((c) => ({ function: c.elementName, ...(c.callerId && byId.get(c.callerId) ? { calledBy: byId.get(c.callerId)!.name } : {}), arguments: c.arguments, result: c.json ?? null })),
+      };
     return finish(out, failed, problems);
   };
 

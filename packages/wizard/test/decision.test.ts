@@ -290,7 +290,9 @@ describe('the decider', () => {
     expect(service.decisions.map((d) => [d.name, d.inputs.map((i) => i.name)])).toEqual([['Add', ['A', 'Base']]]);
     const out = service.decide({ A: 1, Base: 4 });
     expect(out).toMatchObject({ decision: 'Add', status: 'decided', result: { Out: 5 } });
-    expect(out.why?.[1]).toBe('Out is 5.');
+    // since 1.19 the reasons of the decisions inside the service, as for a decision of the model
+    expect(out.why).toEqual(['"Add" is a decision service: it ran as one call, with the values given for "Base".', 'Out is 5. FEEL: Base + A']);
+    expect(service.decide({ A: 1, Base: 4 }, { explain: 'full' }).trace?.decisions).toEqual([{ decision: 'Out', value: 5, logic: 'FEEL', why: 'FEEL: Base + A' }]);
     expect(service.decide({ A: 1 })).toMatchObject({ status: 'needs-input', needs: [{ name: 'Base', type: 'number', schema: { type: 'number' } }] });
     expect(service.decide({ A: 1, Base: 4, C: 2 }, { explain: 'none' }).problems).toEqual(['"C" is not a parameter of "Add": it is not used.']);
   });
@@ -343,7 +345,7 @@ describe('the decider', () => {
     expect(out).toMatchObject({ status: 'decided', result: { Out: 2027, 'other.Answer': 42 } });
     expect(out.problems).toBeUndefined();
     expect(out.why?.[0]).toMatch(/"other\.Base"/);
-    expect(out.why).toContain('other.Answer is 42.');
+    expect(out.why?.some((line) => line.startsWith('other.Answer is 42.'))).toBe(true);
     expect(service.decide({ 'other.Day': '2026-12-09' }, { decision: 'Next' })).toMatchObject({ status: 'needs-input', needs: [{ name: 'other.Base' }] });
     // a service whose output decision is one of the imported model
     expect(service.info('Ask')?.results).toEqual([{ name: 'other.Answer', type: 'other.tAmount', schema: { type: 'number', minimum: 0 } }]);
