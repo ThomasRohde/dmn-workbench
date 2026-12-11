@@ -676,6 +676,20 @@ def range_includes(r, v):
 _NAME_RE = _re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 
 
+_INDEX_KEY = _re.compile(r'(?:0|[1-9][0-9]{0,9})\Z')
+
+
+def _js_keys(d):
+    """The keys of a context in the order of Object.keys of JavaScript: keys that are list positions (0 to
+    4294967294, no leading zero) first, from small to large, then the other keys in the order they came in."""
+    first = [k for k in d if isinstance(k, str) and _INDEX_KEY.match(k) and int(k) <= 4294967294]
+    if not first:
+        return list(d)
+    first.sort(key=int)
+    seen = set(first)
+    return first + [k for k in d if k not in seen]
+
+
 def fmt(v):
     """A value as FEEL text: "Medium", 1100.26, date("2026-01-01"), [1, 2]."""
     t = type_of(v)
@@ -690,7 +704,7 @@ def fmt(v):
     if t == 'list':
         return '[' + ', '.join(fmt(x) for x in v) + ']'
     if t == 'context':
-        return '{' + ', '.join('%s: %s' % (k if _NAME_RE.match(k) else _js_dumps(k), fmt(v[k])) for k in v) + '}'
+        return '{' + ', '.join('%s: %s' % (k if _NAME_RE.match(k) else _js_dumps(k), fmt(v[k])) for k in _js_keys(v)) + '}'
     if t == 'date':
         return 'date("%s")' % v
     if t == 'time':
@@ -723,8 +737,8 @@ def _infinite_paths(value, path, out, depth=0):
         for i, x in enumerate(value):
             _infinite_paths(x, '%s[%d]' % (path, i + 1), out, depth + 1)
     elif isinstance(value, dict):
-        for k, x in value.items():
-            _infinite_paths(x, '%s.%s' % (path, k), out, depth + 1)
+        for k in _js_keys(value):
+            _infinite_paths(value[k], '%s.%s' % (path, k), out, depth + 1)
 
 
 def to_json(v):
@@ -737,7 +751,7 @@ def to_json(v):
     if t == 'list':
         return [to_json(x) for x in v]
     if t == 'context':
-        return dict((k, to_json(v[k])) for k in v)
+        return dict((k, to_json(v[k])) for k in _js_keys(v))
     return str(v)
 
 
@@ -784,7 +798,7 @@ def json_text(v, indent=None):
         if isinstance(x, dict):
             if not x:
                 return '{}'
-            parts = ['%s: %s' % (_js_dumps(k if isinstance(k, str) else str(k)), write(i, level + 1)) for k, i in x.items()]
+            parts = ['%s: %s' % (_js_dumps(k if isinstance(k, str) else str(k)), write(x[k], level + 1)) for k in _js_keys(x)]
             ends = '{}'
         elif isinstance(x, (list, tuple)):
             if not x:
@@ -1245,7 +1259,7 @@ def member(base, name, rt, span=None):
     if isinstance(base, dict):
         if name in base:
             return base[name]
-        return rt.warn('UNKNOWN_FIELD', 'There is no field "%s" here. The fields are: %s.' % (name, ', '.join(base.keys()) or '(none)'), span)
+        return rt.warn('UNKNOWN_FIELD', 'There is no field "%s" here. The fields are: %s.' % (name, ', '.join(_js_keys(base)) or '(none)'), span)
     if isinstance(base, (FDate, FDateTime)):
         if name == 'year':
             return Decimal(base.year)
@@ -3241,7 +3255,7 @@ BUILTINS = {
     'started by': (_RANGE_PARAMS, _range_fn('started by', _flip(_starts))),
     'coincides': (_RANGE_PARAMS, _range_fn('coincides', _coincides)),
     'get value': ([['m', 'key']], _b_get_value),
-    'get entries': ([['m']], _typed('get entries', ['context'], lambda a, rt: [{'key': k, 'value': a[0][k]} for k in a[0]])),
+    'get entries': ([['m']], _typed('get entries', ['context'], lambda a, rt: [{'key': k, 'value': a[0][k]} for k in _js_keys(a[0])])),
     'context put': ([['context', 'key', 'value'], ['context', 'keys', 'value']], _b_context_put),
     'context merge': ([['contexts']], _typed('context merge', ['list'], _context_merge)),
 }
@@ -3472,7 +3486,7 @@ class Model(object):
             for c in item['f']:
                 ctx[c['n']] = self._coerce_item(v.get(c['n']), c, '%s.%s' % (label, c['n']), report, rt, depth + 1, False)
             names = set(c['n'] for c in item['f'])
-            for key in v:
+            for key in _js_keys(v):
                 if key not in names:
                     report('INPUT_FIELD', 'The input "%s" has the field "%s", but its type has no field with this name, so the value is not used. The fields are %s.' % (label, key, _and_list(c['n'] for c in item['f'])), '%s.%s' % (label, key))
             value = ctx
@@ -3575,7 +3589,7 @@ class Run(object):
             def report(code, message, path=None, e=e):
                 issues.append(_issue(code, message, e['name'], 'warning' if code == 'INPUT_FIELD' else 'error', e['id']))
             self.inputs[e['id']] = self.m.coerce(raw, e.get('t'), label, report, self.rt)
-        for key in values:
+        for key in _js_keys(values):
             if key in used or key in self.m.ids or _norm_name(key) in self.m.names:
                 continue
             self.unknown.append(key)
@@ -4274,7 +4288,7 @@ class Decider(object):
         ids = item['inputIds']
         problems = []
         known_names = set(i['name'] for i in known)
-        for key in inputs:
+        for key in _js_keys(inputs):
             if key in known_names:
                 continue
             if key in self.facts['modelInputs']:
@@ -4333,8 +4347,9 @@ class Decider(object):
     def _finish(out, failed, problems):
         # a number that JSON cannot hold: the result would show null
         huge = []
-        for k, v in (out.get('result') or {}).items():
-            _infinite_paths(v, k, huge)
+        result = out.get('result') or {}
+        for k in _js_keys(result):
+            _infinite_paths(result[k], k, huge)
         if huge:
             problems.append('The result %s is a number that is too large for JSON (more than about 1.8e308).' % ', '.join('"%s"' % h for h in huge))
         if failed or huge:
@@ -4351,7 +4366,7 @@ class Decider(object):
         name = info['name']
         problems = []
         names = set(p['name'] for p in params)
-        for key in inputs:
+        for key in _js_keys(inputs):
             if key in names:
                 continue
             via = [p['fromDecision']['name'] for p in params if p.get('fromDecision') and key in p['fromDecision']['inputs']]
