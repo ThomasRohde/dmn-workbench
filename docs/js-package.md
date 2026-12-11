@@ -128,7 +128,8 @@ const price = decide({ Total: total.result.Total, Tier: 'Gold' });
 
 - An allowed value list of the model is a union type: `"Required" | "Not required" | "Must not be applied"`.
 - A structure is an object type, a list is an `Array`, a date or a duration is text (the comment says the form).
-- Each input is optional and can be `null`. Each field of a structure must be there, and can be `null`.
+- Each input is optional and can be `null`. Each field of a structure must be there, and can be `null`. Each item of a
+  list can be `null` too: a model can give `[1, null]`.
 - The description, the question and the allowed answers of the model are in the comments, so an editor shows them.
 
 ```ts

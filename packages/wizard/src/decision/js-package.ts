@@ -118,7 +118,7 @@ function docComment(lines: string[], indent: string): string {
   return `${indent}/**\n${text.map((l) => `${indent} * ${l}`).join('\n')}\n${indent} */\n`;
 }
 
-/** The TypeScript type of a JSON Schema. A field of a structure can be null too: null says "does not apply". */
+/** The TypeScript type of a JSON Schema. A field of a structure and an item of a list can be null too: null says "does not apply". */
 export function tsType(schema: JsonSchema, indent = '', depth = 0): string {
   if (depth > 8) return 'unknown';
   if (Array.isArray(schema.enum) && schema.enum.length) return schema.enum.map((v) => JSON.stringify(v)).join(' | ');
@@ -132,7 +132,7 @@ export function tsType(schema: JsonSchema, indent = '', depth = 0): string {
       return 'boolean';
     case 'array': {
       const items = schema.items && typeof schema.items === 'object' ? (schema.items as JsonSchema) : {};
-      return `Array<${tsType(items, indent, depth + 1)}>`;
+      return `Array<${orNull(tsType(items, indent, depth + 1))}>`;
     }
     case 'object': {
       const props = schema.properties as Record<string, JsonSchema> | undefined;

@@ -329,7 +329,8 @@ describe('the command and the API for --target js', () => {
 
   it('writes TypeScript types from the JSON Schema of the types of the model', () => {
     expect(tsType({ enum: ['A', 'B'] })).toBe('"A" | "B"');
-    expect(tsType({ type: 'array', items: { type: 'integer' } })).toBe('Array<number>');
+    expect(tsType({ type: 'array', items: { type: 'integer' } })).toBe('Array<number | null>');
+    expect(tsType({ type: 'array', items: {} })).toBe('Array<unknown>');
     expect(tsType({ type: 'object' })).toBe('Record<string, unknown>');
     expect(tsType({})).toBe('unknown');
     expect(tsType({ type: 'object', properties: { a: { type: 'string', format: 'date' }, 'b c': { type: 'boolean' } }, required: ['a'] })).toBe('{\n  /** A date as text, for example "2026-12-11". */\n  "a": string | null;\n  "b c"?: boolean | null;\n}');
