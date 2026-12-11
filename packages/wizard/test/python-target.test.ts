@@ -316,6 +316,22 @@ Decider.decide = _wrong
       'matches("b", "(a)?b\\\\1")',
       'replace("b", "(a)?b", "[$1]")',
       'matches("b", "(?<g>a)?b\\\\k<g>")',
+      '1e-400 ** 0.5',
+      '2 ** 1e-400',
+      'number("\u0661\u0662")',
+      '"\\uD83D"',
+      '"\\uD83D" + "\\uDE42" = "\\uD83D\\uDE42"',
+      'string length(string join(["\\uD83D", "\\uDE42"]))',
+      'contains("\\uD83D\\uDE42", "\\uD83D")',
+      'substring before("\\uD83D\\uDE42", "\\uDE42")',
+      'string("\\uD83D\\uDE42x") + string(-1e400)',
+      '-(1e-400)',
+      'duration("P1Y") * 1e400',
+      'duration("PT1S") / 1e-400',
+      'duration("P1Y") * 123456789012345678',
+      'duration("P99999999999999999Y")',
+      'duration("P1Y") * 2.9999999999999999',
+      'duration("P1Y") / duration("P7M")',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;

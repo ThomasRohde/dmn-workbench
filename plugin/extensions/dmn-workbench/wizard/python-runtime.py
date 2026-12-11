@@ -161,6 +161,31 @@ def _js_number(v):
             and (v.is_zero() or _TINY <= v.copy_abs() <= _HUGE))
 
 
+_SURROGATE = _re.compile('[\ud800-\udfff]')
+
+
+def _utf16(s):
+    """A text as JavaScript keeps it: the two halves of a surrogate pair side by side are one character."""
+    if _SURROGATE.search(s):
+        return s.encode('utf-16-le', 'surrogatepass').decode('utf-16-le', 'surrogatepass')
+    return s
+
+
+def _js_dumps(s):
+    """A text in JSON as JSON.stringify writes it: a lone half of a surrogate pair as \\uXXXX."""
+    return _SURROGATE.sub(lambda m: '\\u%04x' % ord(m.group()), _json.dumps(s, ensure_ascii=False))
+
+
+def _js_cut(text, most):
+    """The text cut to `most` UTF-16 units, the last one "…", as the engine (JavaScript) cuts it."""
+    if not most:
+        return text
+    units = text.encode('utf-16-le', 'surrogatepass')
+    if len(units) <= 2 * most:
+        return text
+    return units[:2 * (most - 1)].decode('utf-16-le', 'surrogatepass') + '\u2026'
+
+
 def _countable(v):
     """A whole number that the engine can count with in a loop (2^53 - 1 at most, as in JavaScript)."""
     return _js_number(v) and is_int(v) and v.copy_abs() <= _SAFE
@@ -233,6 +258,27 @@ def _round15(x):
     if x == x.to_integral_value():
         return _norm(x)
     return _norm(_decimal.Context(prec=15, rounding=_decimal.ROUND_HALF_EVEN).plus(x))
+
+
+def _js_round(f):
+    """roundNumber of the engine for a binary number: a whole number below 2^53 as it is, else 15 significant
+    digits. None for Infinity and NaN."""
+    if f != f or f in (float('inf'), float('-inf')):
+        return None
+    if f == int(f) and abs(f) < 9007199254740992:
+        return Decimal(int(f))
+    return _norm(Decimal('%.15g' % f))
+
+
+def _fit_duration(d):
+    """The duration when the engine can hold it exactly: the months or the seconds at most 2^53 - 1. None for a
+    larger one."""
+    if d is None:
+        return None
+    n = d.months if isinstance(d, FYM) else d.seconds
+    if isinstance(n, Decimal) and not n.is_finite():
+        return None
+    return d if abs(n) <= _SAFE else None
 
 
 def _float15(f):
@@ -437,10 +483,10 @@ def parse_duration(s):
     if ym and dt:
         return None
     if ym:
-        return FYM(sign * (int(m.group(2) or 0) * 12 + int(m.group(3) or 0)))
+        return _fit_duration(FYM(sign * (int(m.group(2) or 0) * 12 + int(m.group(3) or 0))))
     if dt:
         secs = Decimal(int(m.group(4) or 0) * 86400 + int(m.group(5) or 0) * 3600 + int(m.group(6) or 0) * 60) + Decimal(m.group(7) or 0)
-        return FDT(_norm(sign * secs))
+        return _fit_duration(FDT(_norm(sign * secs)))
     return None
 
 
@@ -577,11 +623,11 @@ def fmt(v):
     if t == 'number':
         return num_text(v)
     if t == 'string':
-        return _json.dumps(v, ensure_ascii=False)
+        return _js_dumps(v)
     if t == 'list':
         return '[' + ', '.join(fmt(x) for x in v) + ']'
     if t == 'context':
-        return '{' + ', '.join('%s: %s' % (k if _NAME_RE.match(k) else _json.dumps(k, ensure_ascii=False), fmt(v[k])) for k in v) + '}'
+        return '{' + ', '.join('%s: %s' % (k if _NAME_RE.match(k) else _js_dumps(k), fmt(v[k])) for k in v) + '}'
     if t == 'date':
         return 'date("%s")' % v
     if t == 'time':
@@ -668,22 +714,26 @@ def json_text(v, indent=None):
     """JSON text with each number written as its exact decimal digits (as json.dumps lays it out)."""
     def write(x, level):
         if isinstance(x, Decimal):
-            # a number that a binary number cannot hold is null, as JSON.stringify writes it
-            return 'null' if abs(float(x)) == float('inf') else num_text(x)
+            # a number that a binary number cannot hold is null (too large) or 0 (too small), as JSON.stringify
+            # writes it
+            f = float(x)
+            return 'null' if abs(f) == float('inf') else '0' if f == 0 else num_text(x)
         if isinstance(x, dict):
             if not x:
                 return '{}'
-            parts = ['%s: %s' % (_json.dumps(k if isinstance(k, str) else str(k), ensure_ascii=False), write(i, level + 1)) for k, i in x.items()]
+            parts = ['%s: %s' % (_js_dumps(k if isinstance(k, str) else str(k)), write(i, level + 1)) for k, i in x.items()]
             ends = '{}'
         elif isinstance(x, (list, tuple)):
             if not x:
                 return '[]'
             parts = [write(i, level + 1) for i in x]
             ends = '[]'
-        elif x is None or isinstance(x, (bool, int, float, str)):
-            return _json.dumps(x, ensure_ascii=False)
+        elif isinstance(x, str):
+            return _js_dumps(x)
+        elif x is None or isinstance(x, (bool, int, float)):
+            return _json.dumps(x)
         else:
-            return _json.dumps(str(x), ensure_ascii=False)
+            return _js_dumps(str(x))
         if indent is None:
             return ends[0] + ', '.join(parts) + ends[1]
         pad = '\n' + ' ' * (indent * (level + 1))
@@ -937,10 +987,13 @@ def _apply_binary(node, l, scope, rt):
             return rt.warn('BAD_COMPARE', "'%s' cannot compare %s with %s." % (op, describe_value(l), describe_value(r)), node)
         return compare_result(op, c)
     v = arithmetic(op, l, r)
+    if isinstance(v, (FYM, FDT)):
+        v = _fit_duration(v)
     if v is _NO_FIT:
         return rt.warn('BAD_OPERAND', "'%s' cannot %s %s and %s." % (op, _WORDS[op], describe_value(l), describe_value(r)), node)
     if v is None:
-        return rt.warn('NO_RESULT', 'Division by zero.' if op == '/' else "'%s' has no valid result for %s and %s." % (op, describe_value(l), describe_value(r)), node)
+        zero = (is_num(r) and r.is_zero()) or (isinstance(r, FYM) and r.months == 0) or (isinstance(r, FDT) and r.seconds.is_zero())
+        return rt.warn('NO_RESULT', 'Division by zero.' if op == '/' and zero else "'%s' has no valid result for %s and %s." % (op, describe_value(l), describe_value(r)), node)
     return v
 
 
@@ -1016,11 +1069,30 @@ def num_power(a, b):
         except (_decimal.InvalidOperation, _decimal.Overflow, _decimal.DivisionByZero, _decimal.Underflow):
             return None
         return _bounded(result)
+    # A power that is not a whole number is calculated in binary, as in the engine. An exact number that a binary
+    # number cannot hold (it would become 0 or Infinity) has no honest result this way.
+    x, y = float(a), float(b)
+
+    def lost(exact, binary):
+        return not _js_number(exact) and (binary == 0 or _math.isinf(binary))
+    if lost(a, x) or lost(b, y):
+        return None
     try:
-        v = _math.pow(float(a), float(b))
+        v = _math.pow(x, y)
     except (ValueError, OverflowError):
         return None
     return _float15(v)
+
+
+def _ym_of(f):
+    """Math.trunc of the engine as a years and months duration. None for Infinity and NaN."""
+    return None if f != f or f in (float('inf'), float('-inf')) else FYM(int(_math.trunc(f)))
+
+
+def _dt_of(f):
+    """roundNumber of the engine as a days and time duration. None for Infinity and NaN."""
+    s = _js_round(f)
+    return None if s is None else FDT(s)
 
 
 def arithmetic(op, l, r):
@@ -1031,7 +1103,7 @@ def arithmetic(op, l, r):
         return isinstance(v, (FDate, FDateTime))
     if op == '+':
         if isinstance(l, str) and isinstance(r, str):
-            return l + r
+            return _utf16(l + r)
         if isinstance(l, FYM) and isinstance(r, FYM):
             return FYM(l.months + r.months)
         if isinstance(l, FDT) and isinstance(r, FDT):
@@ -1064,25 +1136,27 @@ def arithmetic(op, l, r):
         if (is_date(l) or isinstance(l, FTime)) and isinstance(r, FDT):
             return add_seconds(l, -r.seconds)
         return _NO_FIT
+    # Durations are multiplied and divided as binary numbers (a number becomes a binary number first), as in the
+    # engine.
     if op == '*':
         if isinstance(l, FYM) and is_num(r):
-            return FYM(int(l.months * r))
+            return _ym_of(float(l.months) * float(r))
         if isinstance(r, FYM) and is_num(l):
-            return FYM(int(r.months * l))
+            return _ym_of(float(r.months) * float(l))
         if isinstance(l, FDT) and is_num(r):
-            return FDT(_round15(l.seconds * r))
+            return _dt_of(float(l.seconds) * float(r))
         if isinstance(r, FDT) and is_num(l):
-            return FDT(_round15(r.seconds * l))
+            return _dt_of(float(r.seconds) * float(l))
         return _NO_FIT
     if op == '/':
         if isinstance(l, FYM) and is_num(r):
-            return None if r.is_zero() else FYM(int(Decimal(l.months) / r))
+            return None if float(r) == 0 else _ym_of(float(l.months) / float(r))
         if isinstance(l, FDT) and is_num(r):
-            return None if r.is_zero() else FDT(_round15(_CTX.divide(l.seconds, r)))
+            return None if float(r) == 0 else _dt_of(float(l.seconds) / float(r))
         if isinstance(l, FYM) and isinstance(r, FYM):
-            return None if r.months == 0 else _round15(_CTX.divide(Decimal(l.months), Decimal(r.months)))
+            return None if r.months == 0 else _js_round(float(l.months) / float(r.months))
         if isinstance(l, FDT) and isinstance(r, FDT):
-            return None if r.seconds.is_zero() else _round15(_CTX.divide(l.seconds, r.seconds))
+            return None if r.seconds.is_zero() else _js_round(float(l.seconds) / float(r.seconds))
         return _NO_FIT
     return _NO_FIT
 
@@ -2285,6 +2359,27 @@ def _b_context(a, rt, names=None):
     return out
 
 
+def _units(s):
+    """The text with one character for each UTF-16 unit, as JavaScript searches a text (half of a surrogate
+    pair can match)."""
+    if all(ord(c) <= 0xFFFF for c in s):
+        return s
+    b = s.encode('utf-16-le', 'surrogatepass')
+    return ''.join(chr(b[i] | b[i + 1] << 8) for i in range(0, len(b), 2))
+
+
+def _substring_before(a, rt):
+    s, t = _units(a[0]), _units(a[1])
+    i = s.find(t)
+    return '' if i < 0 else _utf16(s[:i])
+
+
+def _substring_after(a, rt):
+    s, t = _units(a[0]), _units(a[1])
+    i = s.find(t)
+    return '' if i < 0 else _utf16(s[i + len(t):])
+
+
 def _substring(a, rt):
     c = a[0]
     start = int(a[1])
@@ -2317,7 +2412,7 @@ def _b_replace(a, rt):
         last = m.end()
         pos = m.end() + 1 if m.end() == m.start() else m.end()
     out.append(text[last:])
-    return ''.join(out)
+    return _utf16(''.join(out))
 
 
 def _substitute(template, m):
@@ -2391,7 +2486,7 @@ def _string_join(a, rt):
     sep = a[1] if len(a) > 1 and a[1] is not None else ''
     pre = a[2] if len(a) > 2 and a[2] is not None else ''
     post = a[3] if len(a) > 3 and a[3] is not None else ''
-    return pre + sep.join(items) + post
+    return _utf16(pre + sep.join(items) + post)
 
 
 def _b_sum(a, rt, names=None):
@@ -2763,12 +2858,12 @@ BUILTINS = {
     'string length': ([['string']], _typed('string length', ['string'], lambda a, rt: Decimal(len(a[0])))),
     'upper case': ([['string']], _typed('upper case', ['string'], lambda a, rt: a[0].upper())),
     'lower case': ([['string']], _typed('lower case', ['string'], lambda a, rt: a[0].lower())),
-    'substring before': ([['string', 'match']], _typed('substring before', ['string', 'string'], lambda a, rt: a[0][:a[0].find(a[1])] if a[1] in a[0] else '')),
-    'substring after': ([['string', 'match']], _typed('substring after', ['string', 'string'], lambda a, rt: a[0][a[0].find(a[1]) + len(a[1]):] if a[1] in a[0] else '')),
+    'substring before': ([['string', 'match']], _typed('substring before', ['string', 'string'], _substring_before)),
+    'substring after': ([['string', 'match']], _typed('substring after', ['string', 'string'], _substring_after)),
     'replace': ([['input', 'pattern', 'replacement', 'flags']], _typed('replace', ['string', 'string', 'string', 'string'], _b_replace, 3)),
-    'contains': ([['string', 'match']], _typed('contains', ['string', 'string'], lambda a, rt: a[1] in a[0])),
-    'starts with': ([['string', 'match']], _typed('starts with', ['string', 'string'], lambda a, rt: a[0].startswith(a[1]))),
-    'ends with': ([['string', 'match']], _typed('ends with', ['string', 'string'], lambda a, rt: a[0].endswith(a[1]))),
+    'contains': ([['string', 'match']], _typed('contains', ['string', 'string'], lambda a, rt: _units(a[1]) in _units(a[0]))),
+    'starts with': ([['string', 'match']], _typed('starts with', ['string', 'string'], lambda a, rt: _units(a[0]).startswith(_units(a[1])))),
+    'ends with': ([['string', 'match']], _typed('ends with', ['string', 'string'], lambda a, rt: _units(a[0]).endswith(_units(a[1])))),
     'matches': ([['input', 'pattern', 'flags']], _typed('matches', ['string', 'string', 'string'], _b_matches, 2)),
     'split': ([['string', 'delimiter']], _typed('split', ['string', 'string'], _b_split)),
     'string join': ([['list', 'delimiter']], _typed('string join', ['list', 'string', 'string', 'string'], _string_join, 1)),
@@ -3716,7 +3811,7 @@ def show(value, most=0):
     text = fmt(value)
     if type_of(value) == 'number':
         text = short_number(text)
-    return text[:most - 1] + '…' if most and len(text) > most else text
+    return _js_cut(text, most)
 
 
 def phrase(entry):
@@ -4068,8 +4163,8 @@ class Decider(object):
             if n:
                 notes = ' Notes: %s' % ' | '.join(n)
         elif x.get('k') == 'lit':
-            text = 'FEEL: %s' % (x.get('text') or '').strip()
-            logic = text[:199] + '…' if len(text) > 200 else text
+            text = 'FEEL: %s' % _js_trim(x.get('text') or '')
+            logic = _js_cut(text, 200)
         else:
             logic = ''
         return ('%s is %s. %s%s' % (d['name'], show(r['value'], 200), logic, notes)).strip()

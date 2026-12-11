@@ -37,6 +37,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - A number in FEEL text beyond about `1e6000` or `1e-6000` (for example `1e6001`) is now a syntax error
   ("The number 1e6001 is too large or too small"). Before, it became Infinity or 0 with no word.
+- A duration of more than 2^53 - 1 months or seconds (for example `duration("P1Y") * 1e400`) is now null with a
+  problem. Before, it was `PInfinityY` or lost digits. "Division by zero." is now only for a division by zero.
 
 ## [1.21.0] - 2026-12-11
 

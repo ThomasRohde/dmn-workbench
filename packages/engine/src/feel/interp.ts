@@ -23,6 +23,7 @@ import {
   epochSeconds,
   feelCompare,
   feelEquals,
+  fitDuration,
   formatValue,
   isContext,
   localSeconds,
@@ -307,12 +308,14 @@ function applyBinary(node: Node & { type: 'binary' }, l: FeelValue, scope: Scope
     if (c === null) return rt.warn('BAD_COMPARE', `'${op}' cannot compare ${describe(l)} with ${describe(r)}.`, node);
     return compareResult(op, c);
   }
-  const v = arithmetic(op, l, r);
+  let v = arithmetic(op, l, r);
+  if (v instanceof FeelYMDuration || v instanceof FeelDTDuration) v = fitDuration(v);
   if (v === undefined) {
     const word = { '+': 'add', '-': 'subtract', '*': 'multiply', '/': 'divide', '**': 'raise to a power' }[op as '+'];
     return rt.warn('BAD_OPERAND', `'${op}' cannot ${word} ${describe(l)} and ${describe(r)}.`, node);
   }
-  if (v === null) return rt.warn('NO_RESULT', op === '/' ? 'Division by zero.' : `'${op}' has no valid result for ${describe(l)} and ${describe(r)}.`, node);
+  const zero = r === 0 || (r instanceof FeelYMDuration && r.months === 0) || (r instanceof FeelDTDuration && r.seconds === 0);
+  if (v === null) return rt.warn('NO_RESULT', op === '/' && zero ? 'Division by zero.' : `'${op}' has no valid result for ${describe(l)} and ${describe(r)}.`, node);
   return v;
 }
 

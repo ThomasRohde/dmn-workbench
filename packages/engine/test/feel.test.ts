@@ -162,6 +162,19 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('number("1e1000000")').issues).toEqual([]);
   });
 
+  it('gives no duration beyond 2^53 - 1 months or seconds (no Infinity, no lost digits)', () => {
+    for (const text of ['duration("P1Y") * 1e400', 'duration("PT1S") * 1e400', 'duration("P1Y") * 123456789012345678', 'duration("PT1S") / 1e-400']) {
+      const r = evaluateFeel(text);
+      expect(r.value, text).toBe(null);
+      expect(r.issues[0]).toMatchObject({ code: 'NO_RESULT' });
+      expect(r.issues[0].message).not.toContain('Division by zero');
+    }
+    expect(evaluateFeel('duration("P99999999999999999Y")').value).toBe(null);
+    expect(evaluateFeel('duration("P1Y") / 0').issues[0].message).toBe('Division by zero.');
+    expect(evaluateFeel('duration("P1Y") * 0.5').json).toBe('P6M');
+    expect(evaluateFeel('duration("PT9007199254740991S")').value).not.toBe(null);
+  });
+
   it('says when a number is too large or too small for a binary function', () => {
     const r = evaluateFeel('sqrt(1e400)');
     expect(r.value).toBe(null);

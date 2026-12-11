@@ -326,9 +326,17 @@ export function parseDuration(s: string): FeelYMDuration | FeelDTDuration | null
   const hasYM = m[2] !== undefined || m[3] !== undefined;
   const hasDT = m[4] !== undefined || m[5] !== undefined || m[6] !== undefined || m[7] !== undefined;
   if (hasYM && hasDT) return null;
-  if (hasYM) return new FeelYMDuration(sign * (Number(m[2] ?? 0) * 12 + Number(m[3] ?? 0)));
-  if (hasDT) return new FeelDTDuration(sign * (Number(m[4] ?? 0) * 86400 + Number(m[5] ?? 0) * 3600 + Number(m[6] ?? 0) * 60 + Number(m[7] ?? 0)));
+  if (hasYM) return fitDuration(new FeelYMDuration(sign * (Number(m[2] ?? 0) * 12 + Number(m[3] ?? 0))));
+  if (hasDT) return fitDuration(new FeelDTDuration(sign * (Number(m[4] ?? 0) * 86400 + Number(m[5] ?? 0) * 3600 + Number(m[6] ?? 0) * 60 + Number(m[7] ?? 0))));
   return null;
+}
+
+/** The duration when a number of JavaScript holds it exactly: the months a whole number, and the months or the
+ * seconds at most 2^53 - 1. Null for a larger one (it would lose digits, or be Infinity). */
+export function fitDuration<T extends FeelYMDuration | FeelDTDuration>(d: T): T | null {
+  const n = d instanceof FeelYMDuration ? d.months : d.seconds;
+  if (!Number.isFinite(n) || Math.abs(n) > Number.MAX_SAFE_INTEGER) return null;
+  return d instanceof FeelYMDuration && !Number.isInteger(n) ? null : d;
 }
 
 // ---------------------------------------------------------------- types, equality, order
