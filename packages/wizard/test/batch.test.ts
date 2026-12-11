@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as engine from '@dmn-workbench/engine';
 import { runCli } from '../src/cli';
 import { buildTarget } from '../src/compile';
-import { casesFromCsv, cellValue, columnMapFor, parseCsv, type BatchCompareResult, type BatchRunResult } from '../src/decision/batch';
+import { casesFromCsv, cellValue, columnMapFor, parseCsv, resolvePath, type BatchCompareResult, type BatchRunResult } from '../src/decision/batch';
 import { buildBatchPackage, loadBatchScript } from '../src/decision/batch-package';
 import { createDecider } from '../src/decision/decider';
 
@@ -441,6 +441,14 @@ describe('the parts of the batch runner', () => {
       { line: 3, id: 'c2', inputs: { 'other.Customer': { name: 'Al' } } },
     ]);
     expect(columnMapFor(info)).toEqual({ id: 'id', inputs: { 'other.Customer.age': 'other.Customer.age', 'other.Customer.name': 'other.Customer.name' } });
+  });
+
+  it('reads a field whose name has a dot', () => {
+    const dotted = { name: 'D', kind: 'decision' as const, results: [], inputs: [{ name: 'Person', schema: { type: 'object', properties: { 'net.income': { type: 'number' }, age: { type: 'number' } } } }] };
+    expect(Object.keys(columnMapFor(dotted).inputs)).toEqual(['Person.net.income', 'Person.age']);
+    expect(resolvePath('Person.net.income', dotted)).toMatchObject({ input: 'Person', fields: ['net.income'], schema: { type: 'number' } });
+    const read = casesFromCsv('id,Person.net.income,Person.age\nc1,5000,40\n', columnMapFor(dotted), dotted);
+    expect(read.cases).toEqual([{ line: 2, id: 'c1', inputs: { Person: { 'net.income': 5000, age: 40 } } }]);
   });
 
   it('gives the case id another column when an input is named "id"', () => {

@@ -78,11 +78,10 @@ export async function loadBatchScript(): Promise<string> {
  * text gives the same value back, such as the text "#null" or an empty text: that case is not in the table.
  */
 function cellText(inputs: Record<string, unknown>, info: DecisionInfo, path: string, separator: string | undefined): string | undefined {
-  const input = [...info.inputs].sort((a, b) => b.name.length - a.name.length).find((i) => path === i.name || path.startsWith(`${i.name}.`));
   const target = resolvePath(path, info);
-  if (!input || !target) return '';
-  let value: unknown = inputs[input.name];
-  for (const f of path === input.name ? [] : path.slice(input.name.length + 1).split('.')) {
+  if (!target) return '';
+  let value: unknown = inputs[target.input];
+  for (const f of target.fields) {
     // a structure that is null: the cells of its fields would give a structure with null fields, not null
     if (value === null) return undefined;
     value = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>)[f] : undefined;

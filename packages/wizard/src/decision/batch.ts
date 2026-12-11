@@ -224,18 +224,29 @@ export function parseCsv(text: string, delimiter?: string): { delimiter: string;
   return { delimiter: d, rows: rows.filter((r) => !(r.cells.length === 1 && r.cells[0].trim() === '')) };
 }
 
-/** Where a path of a column map goes: an input (also one with a dot in its name) and the fields under it. */
+/**
+ * Where a path of a column map goes: an input and the fields under it. A name of an input or a field can have a dot
+ * (`net.income`): the path is read against the names of the inputs and the fields of their types, the longest
+ * name first.
+ */
 export function resolvePath(path: string, info: DecisionInfo): { input: string; fields: string[]; schema: JsonSchema } | undefined {
-  const input = [...info.inputs].sort((a, b) => b.name.length - a.name.length).find((i) => path === i.name || path.startsWith(`${i.name}.`));
-  if (!input) return undefined;
-  const fields = path === input.name ? [] : path.slice(input.name.length + 1).split('.');
-  let schema: JsonSchema = input.schema;
-  for (const f of fields) {
+  const fieldsOf = (rest: string, schema: JsonSchema, depth: number): { fields: string[]; schema: JsonSchema } | undefined => {
+    if (rest === '') return { fields: [], schema };
     const props = schema.properties as Record<string, JsonSchema> | undefined;
-    if (!props || !(f in props)) return undefined;
-    schema = props[f];
+    if (!props || depth > 30) return undefined;
+    for (const f of Object.keys(props).sort((a, b) => b.length - a.length)) {
+      if (rest !== f && !rest.startsWith(`${f}.`)) continue;
+      const below = fieldsOf(rest.slice(f.length + 1), props[f], depth + 1);
+      if (below) return { fields: [f, ...below.fields], schema: below.schema };
+    }
+    return undefined;
+  };
+  for (const input of [...info.inputs].sort((a, b) => b.name.length - a.name.length)) {
+    if (path !== input.name && !path.startsWith(`${input.name}.`)) continue;
+    const found = fieldsOf(path.slice(input.name.length + 1), input.schema, 0);
+    if (found) return { input: input.name, ...found };
   }
-  return { input: input.name, fields, schema };
+  return undefined;
 }
 
 const typeOf = (schema: JsonSchema): string | undefined => {
