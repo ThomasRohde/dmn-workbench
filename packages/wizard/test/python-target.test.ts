@@ -441,6 +441,11 @@ Decider.decide = _wrong
       'matches("a", "a", "ii")',
       'replace("abc", "b", "x", "ss")',
       'matches("a", "a", "xqx")',
+      'matches("\u00e9", "^\\P{ASCII}$")',
+      'replace("a\u00e9b", "\\p{ASCII}", "x")',
+      'matches("\u0378", "^\\P{Assigned}$")',
+      'replace("a\ud83d\ude00b", "[\\\\uD83D\\\\uDE00]", "-")',
+      'split("a\ud83d\ude00b", "\\\\uD83D\\\\uDE00")',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
@@ -472,6 +477,11 @@ Decider.decide = _wrong
     expect(stale.code, stale.err).toBe(0);
     expect(stale.out.split('\n')[0]).toContain('None [a] None the pattern "(?:(a)|b)+\\1" has a back reference to a group');
     expect(stale.out).toContain('the replacement uses its text');
+    // a script or a binary property of Unicode: Python has no data for it, so no result (and the build stops on it);
+    // with a part that JavaScript refuses with the flag u, the engine reads \p{...} as text, and so does Python
+    const props = py(join(dir, 'out'), ['-c', 'import texts; rt = texts.Rt(); print(texts._b_matches(["\u03a3", "\\p{Script=Greek}"], rt), texts._b_matches(["p{Emoji}A", "\\p{Emoji}\\A"], rt), rt.warnings[0][1])']);
+    expect(props.code, props.err).toBe(0);
+    expect(props.out).toMatch(/^None True matches: the pattern "\\p\{Script=Greek\}" has the Unicode property \\p\{Script=Greek\}, which the Python target cannot run/);
     // spot checks of the engine's answers
     expect(decider.decide({}, { decision: 'E0' }).result).toEqual({ E0: true });
     expect(decider.decide({}, { decision: 'E11' }).result).toEqual({ E11: ['a', 'b', 'c'] });

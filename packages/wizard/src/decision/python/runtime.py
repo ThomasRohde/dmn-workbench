@@ -1758,6 +1758,47 @@ def _category_ranges(name):
     return _CATEGORIES.get(name, [])
 
 
+# the binary properties of Unicode that JavaScript knows (ECMAScript, table of binary Unicode property aliases)
+_JS_BINARY = frozenset('''ASCII ASCII_Hex_Digit AHex Alphabetic Alpha Any Assigned Bidi_Control Bidi_C Bidi_Mirrored Bidi_M
+Case_Ignorable CI Cased Changes_When_Casefolded CWCF Changes_When_Casemapped CWCM Changes_When_Lowercased CWL
+Changes_When_NFKC_Casefolded CWKCF Changes_When_Titlecased CWT Changes_When_Uppercased CWU Dash
+Default_Ignorable_Code_Point DI Deprecated Dep Diacritic Dia Emoji Emoji_Component EComp Emoji_Modifier EMod
+Emoji_Modifier_Base EBase Emoji_Presentation EPres Extended_Pictographic ExtPict Extender Ext Grapheme_Base Gr_Base
+Grapheme_Extend Gr_Ext Hex_Digit Hex IDS_Binary_Operator IDSB IDS_Trinary_Operator IDST ID_Continue IDC ID_Start IDS
+Ideographic Ideo Join_Control Join_C Logical_Order_Exception LOE Lowercase Lower Math Noncharacter_Code_Point NChar
+Pattern_Syntax Pat_Syn Pattern_White_Space Pat_WS Quotation_Mark QMark Radical Regional_Indicator RI
+Sentence_Terminal STerm Soft_Dotted SD Terminal_Punctuation Term Unified_Ideograph UIdeo Uppercase Upper
+Variation_Selector VS White_Space space XID_Continue XIDC XID_Start XIDS'''.split())
+
+
+def _js_property(name):
+    """A name in \\p{...} that JavaScript knows with the flag u, other than a general category."""
+    head, eq, value = name.partition('=')
+    if eq:
+        return head in ('Script', 'sc', 'Script_Extensions', 'scx') and bool(value)
+    return name in _JS_BINARY
+
+
+def _other_property(name):
+    """The code points of \\p{ASCII}, \\p{Any} and \\p{Assigned} (the properties that need no data). None for another
+    name."""
+    if name == 'ASCII':
+        return [[0, 0x7F]]
+    if name == 'Any':
+        return [[0, 0x10FFFF]]
+    if name == 'Assigned':
+        unassigned = _category_ranges('Cn')
+        out, at = [], 0
+        for a, b in unassigned:
+            if a > at:
+                out.append([at, a - 1])
+            at = max(at, b + 1)
+        if at <= 0x10FFFF:
+            out.append([at, 0x10FFFF])
+        return out
+    return None
+
+
 def _class_body(ranges, negated=False):
     """Ranges of code points as the body of a character class ([...] without the brackets)."""
     if negated:
@@ -1867,7 +1908,7 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
     """
     s = list(pattern)
     st = {'i': 0, 'groups': 0, 'assert': False, 'nonu': False, 'quant': False, 'cib': False,
-          'all': 0, 'inner': None, 'stale': set(), 'refs': set(), 'nums': {}}
+          'all': 0, 'inner': None, 'stale': set(), 'refs': set(), 'nums': {}, 'props': []}
     # 0: a group that does not capture, n: group n, '=': a lookahead, another text: a named group
     open_groups = []
     # for each open group: how many groups that capture (named too) were before it, and whether it captures
@@ -1951,6 +1992,13 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
                     return block if c == 'p' else None
                 return make_class(block, c == 'P')
             ranges = _category_ranges(prop) if unicode else None
+            if ranges is None and unicode:
+                ranges = _other_property(prop)
+                if ranges is None and _js_property(prop):
+                    # JavaScript knows it, Python has no data for it: the pattern is refused below (when JavaScript
+                    # takes the pattern with the flag u)
+                    st['props'].append('\\%s{%s}' % (c, prop))
+                    ranges = []
             if ranges is None:
                 # JavaScript refuses an unknown name with the flag u, and without it \p{Xy} is the text p{Xy}
                 if unicode:
@@ -2015,6 +2063,12 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
             hexa = ''.join(s[i + 2:i + 2 + n])
             if len(hexa) == n and all(ch in _HEX for ch in hexa):
                 st['i'] = i + 2 + n
+                low = ''.join(s[i + 6:i + 12])
+                if (c == 'u' and unicode and 0xD800 <= int(hexa, 16) <= 0xDBFF and _re.match(r'\\u[dD][c-fC-F][0-9a-fA-F]{2}\Z', low)):
+                    # with the flag u, JavaScript reads \uD83D\uDE00 as one character
+                    st['i'] = i + 12
+                    cp = 0x10000 + ((int(hexa, 16) - 0xD800) << 10) + (int(low[2:], 16) - 0xDC00)
+                    return '\\U%08x' % cp if in_class else _lit(chr(cp), ci, unicode)
                 return '\\' + c + hexa if in_class else _lit(chr(int(hexa, 16)), ci, unicode)
         if c in 'fnrtv':
             return '\\' + c
@@ -2195,6 +2249,10 @@ def _from_xpath(pattern, free, dotall=False, multiline=False, ci=False, unicode=
             st['i'] += 1
     if st['nonu']:
         return _from_xpath(pattern, free, dotall, multiline, ci, False)
+    if st['props']:
+        raise _RegexLimit('the pattern "%s" has the Unicode property %s, which the Python target cannot run: Python has no '
+                          'data of the scripts and of the binary properties of Unicode (other than ASCII, Any and '
+                          'Assigned).' % (pattern, st['props'][0]))
     if st['refs'] & st['stale']:
         raise _RegexLimit('the pattern "%s" has a back reference to a group inside a repeated group: JavaScript forgets '
                           'the text of such a group at each repeat and Python does not, so the Python target cannot run '

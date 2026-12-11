@@ -35,6 +35,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Python needs one length for a look-behind (`(?<=a+)` does not work): the build stops when the model writes such
   a pattern as text. A back reference with the flag `i` on a text with a pair such as `i` and `İ` gives null with
   a message in Python, and so does a use of the text of a group inside a repeated group (`(b)` in `(a|(b))+`).
+  Python has no data of the Unicode scripts and binary properties (`\p{Script=Greek}`, `\p{Emoji}`; `\p{ASCII}`,
+  `\p{Any}` and `\p{Assigned}` work): such a pattern stops the build, or gives null with a message.
 
 ### Fixed
 

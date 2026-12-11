@@ -50,6 +50,10 @@ so. Build on a computer with Python, and with test cases, to have the check.
 - A look-behind in a pattern needs one length in Python. `(?<=ab|c)` works (the build writes one look-behind per
   choice), but `(?<=a+)`, `(?<=(ab|c))` and a back reference inside a look-behind do not. The build stops when the
   model writes such a pattern as text; a pattern that a case makes at run time gives null and a message.
+- Unicode properties in a pattern: the general categories (`\p{L}`, `\p{Lu}`, `\p{Letter}`), the blocks
+  (`\p{IsBasicLatin}`) and `\p{ASCII}`, `\p{Any}`, `\p{Assigned}` work. Python has no data of the scripts
+  (`\p{Script=Greek}`) and of the other binary properties (`\p{Alphabetic}`, `\p{Emoji}`): such a pattern stops the
+  build, or gives null and a message when a case makes it.
 
 ## Build the Python module
 

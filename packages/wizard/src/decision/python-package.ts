@@ -308,7 +308,7 @@ export function checkPatterns(moduleText: string, data: unknown): Problem | unde
     }
     const refused = outs.filter((o): o is string => typeof o === 'string');
     if (!refused.length) return undefined;
-    return { severity: 'error', path: 'python', message: `Python cannot run ${refused.length === 1 ? 'a pattern' : `${refused.length} patterns`} of the model that the engine runs: ${refused.slice(0, 3).join(' ')}${refused.length > 3 ? ' …' : ''} Change the pattern (for example a look-behind with one length, (?<=ab|c)), or use another target. Nothing was written.` };
+    return { severity: 'error', path: 'python', message: `Python cannot run ${refused.length === 1 ? 'a pattern' : `${refused.length} patterns`} of the model that the engine runs: ${refused.slice(0, 3).join(' ')}${refused.length > 3 ? ' …' : ''} Change the pattern, or use another target. Nothing was written.` };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
