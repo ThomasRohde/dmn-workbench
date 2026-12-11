@@ -9,8 +9,9 @@
  *
  * The module is a translated target: its runtime is a second evaluator, not the engine. So the build runs every test
  * case of the model in Python too (each decision, with and without missing inputs allowed), and stops when a result,
- * a status, the missing inputs or the reason lines are not the same as the engine gives. The same model and the same
- * options give the same bytes. Other files in the folder stay.
+ * a status, the missing inputs or the reason lines are not the same as the engine gives. The same model, the same
+ * options and the same Node.js give the same bytes (the module carries the Unicode data of Node.js). Other files in the
+ * folder stay.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -143,6 +144,68 @@ function chunks(text: string, size: number): string[] {
   return out;
 }
 
+// The general categories of Unicode, without Cs: the surrogates are one run of their own.
+const CATEGORIES = 'Lu Ll Lt Lm Lo Mn Mc Me Nd Nl No Pc Pd Ps Pe Pi Pf Po Sm Sc Sk So Zs Zl Zp Cc Cf Co Cn'.split(' ');
+let unicodeCache: { version: string; text: string } | undefined;
+
+/**
+ * The Unicode data of the JavaScript that runs the build, which is the engine that the module must equal: the general
+ * category of each code point and the upper and lower case of each character. Python can know another version of
+ * Unicode, so the module carries this data: `\p{...}` takes these categories, and `upper case`, `lower case` and the
+ * flag `i` give null with a message for a character whose case letters are not the same in Python.
+ *
+ * The text: the categories as runs (`Cc1wZs1Po3...`: a category, then the length of the run in base 36), then `|`
+ * and the upper case, then `|` and the lower case of each character that has one, as `gap:delta` (one character:
+ * the gap from the character before and the distance to its case, in base 36) or `gap=a.b` (more characters), and
+ * `token*n` for n same tokens in a row.
+ */
+export function engineUnicode(): { version: string; text: string } {
+  if (unicodeCache) return unicodeCache;
+  const parts: string[] = [];
+  for (let start = 0; start < 0x110000; start += 4096) {
+    const cps: number[] = [];
+    for (let cp = start; cp < start + 4096; cp++) if (cp < 0xd800 || cp > 0xdfff) cps.push(cp);
+    parts.push(String.fromCodePoint(...cps));
+  }
+  const all = parts.join('');
+  // the code point at an index of `all`: the surrogates are not in it, and a code point above U+FFFF takes two units
+  const at = (i: number) => (i < 0xd800 ? i : i < 0xf800 ? i + 0x800 : 0x10000 + ((i - 0xf800) >> 1));
+  const runs: [number, number, string][] = [[0xd800, 0xdfff, 'Cs']];
+  for (const category of CATEGORIES) for (const m of all.matchAll(new RegExp(`\\p{${category}}+`, 'gu'))) runs.push([at(m.index), at(m.index + m[0].length - 1), category]);
+  runs.sort((a, b) => a[0] - b[0]);
+  let next = 0;
+  for (const [first, last] of runs) {
+    if (first !== next) throw new Error(`The Unicode data of this JavaScript has no category for U+${next.toString(16).toUpperCase()}.`);
+    next = last + 1;
+  }
+  const caseMap = (change: (s: string) => string): string => {
+    const tokens: string[] = [];
+    let before = 0;
+    for (let cp = 0; cp < 0x110000; cp++) {
+      if (cp >= 0xd800 && cp <= 0xdfff) continue;
+      const s = String.fromCodePoint(cp);
+      const to = change(s);
+      if (to === s) continue;
+      const cps = [...to].map((c) => c.codePointAt(0)!);
+      const gap = (cp - before).toString(36);
+      tokens.push(cps.length === 1 ? `${gap}:${(cps[0] - cp).toString(36)}` : `${gap}=${cps.map((c) => c.toString(36)).join('.')}`);
+      before = cp;
+    }
+    const out: string[] = [];
+    for (let i = 0; i < tokens.length; ) {
+      let j = i;
+      while (j < tokens.length && tokens[j] === tokens[i]) j++;
+      out.push(j - i > 1 ? `${tokens[i]}*${(j - i).toString(36)}` : tokens[i]);
+      i = j;
+    }
+    return out.join(' ');
+  };
+  const categories = runs.map(([first, last, category]) => `${category}${(last - first + 1).toString(36)}`).join('');
+  const version = (globalThis as { process?: { versions?: { unicode?: string } } }).process?.versions?.unicode ?? '';
+  unicodeCache = { version, text: `${categories}|${caseMap((s) => s.toUpperCase())}|${caseMap((s) => s.toLowerCase())}` };
+  return unicodeCache;
+}
+
 export interface PythonModule {
   /** The text of the module. */
   text: string;
@@ -164,7 +227,11 @@ export function commentLines(lines: string[]): string[] {
  */
 export function pythonModuleText(data: Record<string, unknown>, parts: { name: string; version: string; identity: DecisionIdentity; runtimePy: string; commandLine: boolean; header: string[] }): string {
   const { name, version, identity } = parts;
+  const unicode = engineUnicode();
   const lines = [
+    // Python reads a "coding" comment in the first two lines as the encoding of the file: this line is fixed, so a
+    // name in the header cannot choose it
+    '# -*- coding: utf-8 -*-',
     ...commentLines(parts.header),
     parts.runtimePy.replace(/\r\n?/g, '\n').trimEnd(),
     '',
@@ -173,6 +240,10 @@ export function pythonModuleText(data: Record<string, unknown>, parts: { name: s
     '',
     `PACKAGE = {"name": ${pyString(name)}, "version": ${pyString(version)}}`,
     `IDENTITY = _json.loads(${pyString(JSON.stringify(identity))})`,
+    '_U = []',
+    ...chunks(unicode.text, CHUNK).map((c) => `_U.append(${pyString(c)})`),
+    `_unicode_data(${pyString(unicode.version)}, ''.join(_U))`,
+    'del _U',
     '_P = []',
     ...chunks(JSON.stringify(data), CHUNK).map((c) => `_P.append(${pyString(c)})`),
     "load(_json.loads(''.join(_P)))",

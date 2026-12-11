@@ -5,6 +5,7 @@
 # model below it as data, and checks this module against the engine with each test case of the model: a result
 # that is not the same stops the build. MIT licence.
 # ---------------------------------------------------------------------------------------------------------------
+import bisect as _bisect
 import decimal as _decimal
 import json as _json
 import math as _math
@@ -1743,7 +1744,8 @@ _CATEGORY_LONG = dict(x.split('=') for x in (
 
 
 def _category_ranges(name):
-    """The code points of a Unicode general category (L, Lu, Nd, ...) as ranges, from unicodedata. None for another name."""
+    """The code points of a Unicode general category (L, Lu, Nd, ...) as ranges, as the engine that made the module
+    knows them (see _unicode_data; without that data, as unicodedata of Python knows them). None for another name."""
     for head in ('General_Category=', 'gc='):
         if name.startswith(head):
             name = name[len(head):]
@@ -1751,16 +1753,20 @@ def _category_ranges(name):
     if name != 'LC' and not _CATEGORY_NAME.match(name):
         return None
     if not _CATEGORIES:
-        import unicodedata
         found = {}
-        last = None
-        for cp in range(0x110000):
-            cat = unicodedata.category(chr(cp))
-            if cat == last:
-                found[cat][-1][1] = cp
-            else:
-                found.setdefault(cat, []).append([cp, cp])
-                last = cat
+        u = _ENGINE_UNICODE
+        if u is not None:
+            for a, end, cat in zip(u['starts'], u['starts'][1:] + [0x110000], u['names']):
+                found.setdefault(cat, []).append([a, end - 1])
+        else:
+            last = None
+            for cp in range(0x110000):
+                cat = _unicodedata.category(chr(cp))
+                if cat == last:
+                    found[cat][-1][1] = cp
+                else:
+                    found.setdefault(cat, []).append([cp, cp])
+                    last = cat
         for cat, ranges in found.items():
             _CATEGORIES[cat] = ranges
             _CATEGORIES.setdefault(cat[0], []).extend(ranges)
@@ -1769,6 +1775,90 @@ def _category_ranges(name):
             _CATEGORIES[cat] = sorted(_CATEGORIES[cat])
     return _CATEGORIES.get(name, [])
 
+
+
+# The Unicode data of the engine that made the module (see _unicode_data), or None.
+_ENGINE_UNICODE = None
+
+
+def _unicode_data(version, text):
+    """Takes the Unicode data of the engine (the JavaScript) that made the module: the general category of each code
+    point and the upper and lower case of each character. Python can know another version of Unicode (unicodedata):
+    \\p{...} takes the categories of the engine, and upper case, lower case and the flag i give no value for a
+    character whose case letters are not the same in Python (see _unicode_odd)."""
+    global _ENGINE_UNICODE
+    cats, upper, lower = text.split('|')
+    starts, names, at = [], [], 0
+    for m in _re.finditer(r'([A-Z][a-z])([0-9a-z]+)', cats):
+        starts.append(at)
+        names.append(m.group(1))
+        at += int(m.group(2), 36)
+    if at != 0x110000:
+        raise ValueError('The Unicode data of the module is not complete.')
+    _ENGINE_UNICODE = {'version': version, 'starts': starts, 'names': names, 'upper': _case_map(upper),
+                       'lower': _case_map(lower)}
+    _CATEGORIES.clear()
+
+
+def _case_map(text):
+    """The case of each character that has one, from the text of _unicode_data."""
+    out, cp = {}, 0
+    for token in text.split():
+        token, _, times = token.partition('*')
+        for _ in range(int(times, 36) if times else 1):
+            if ':' in token:
+                gap, delta = token.split(':')
+                cp += int(gap, 36)
+                out[chr(cp)] = chr(cp + int(delta, 36))
+            else:
+                gap, cps = token.split('=')
+                cp += int(gap, 36)
+                out[chr(cp)] = ''.join(chr(int(x, 36)) for x in cps.split('.'))
+    return out
+
+
+def _gc(c):
+    """The general category of a character, as the engine knows it (without its data, as Python knows it)."""
+    u = _ENGINE_UNICODE
+    if u is None:
+        return _unicodedata.category(c)
+    return u['names'][_bisect.bisect_right(u['starts'], ord(c)) - 1]
+
+
+def _unicode_odd(text, categories=False):
+    """The first character of the text whose upper or lower case (with categories: or general category) Python gives
+    in another way than the engine that made the module, because the two know other versions of Unicode. None when
+    there is no such character."""
+    u = _ENGINE_UNICODE
+    if u is None or text.isascii():
+        return None
+    seen = set()
+    for c in text:
+        if c in seen or c < '\x80':
+            continue
+        seen.add(c)
+        if c.upper() != u['upper'].get(c, c) or c.lower() != u['lower'].get(c, c):
+            return c
+        if categories and _unicodedata.category(c) != _gc(c):
+            return c
+    return None
+
+
+def _unicode_problem(c):
+    """The message for a character of _unicode_odd."""
+    return ('Python (Unicode %s) and the engine that made this module (Unicode %s) do not give the same Unicode data '
+            'for "%s" (U+%04X)' % (_unicodedata.unidata_version, _ENGINE_UNICODE['version'] or '?', c, ord(c)))
+
+
+def _case_text(name, text, rt):
+    """upper case and lower case: as Python gives them, or no value when Python and the engine know the case letters
+    of a character of the text in another way. lower case also looks at the general categories when the text has a
+    sigma: the end of a word (final sigma) depends on the letters around it."""
+    upper = name == 'upper case'
+    odd = _unicode_odd(text, categories=not upper and '\u03a3' in text)
+    if odd is not None:
+        return _bad(rt, name, _unicode_problem(odd) + '.')
+    return text.upper() if upper else text.lower()
 
 # the binary properties of Unicode that JavaScript knows (ECMAScript, table of binary Unicode property aliases)
 _JS_BINARY = frozenset('''ASCII ASCII_Hex_Digit AHex Alphabetic Alpha Any Assigned Bidi_Control Bidi_C Bidi_Mirrored Bidi_M
@@ -2324,6 +2414,12 @@ def _regexp(rt, name, pattern, flags, text=None):
     r = _REGEXPS[key]
     if isinstance(r, str):
         return _bad(rt, name, r)
+    if isinstance(flags, str) and 'i' in flags:
+        # the flag i takes the case letters of Python: no result when they are not those of the engine
+        odd = _unicode_odd(pattern + (text or ''))
+        if odd is not None:
+            return _bad(rt, name, '%s, and the pattern "%s" has the flag i; the Python target cannot run it.'
+                        % (_unicode_problem(odd), pattern))
     if text is not None and r.pattern.endswith(('(?#cib)', '(?#cibu)')):
         # With the flag i, Python compares the letters of a back reference by their lower case, JavaScript by case
         # folding. For a few letters (long s, dotted I, final sigma, ...) these differ: no result, not another one.
@@ -3132,11 +3228,11 @@ _HEX_TEXT = _re.compile(r'[0-9a-fA-F]+\Z')
 
 
 def _name_start(c):
-    return c.isalpha() or c in '_?'
+    return c in '_?' or _gc(c)[0] == 'L'
 
 
 def _name_part(c):
-    return c.isalpha() or c in '_?' or _unicodedata.category(c)[0] == 'N'
+    return c in '_?' or _gc(c)[0] in 'LN'
 
 
 def _feel_string(src, q):
@@ -3411,8 +3507,8 @@ BUILTINS = {
     'not': ([['negand']], lambda a, rt, names=None: (not a[0]) if a and isinstance(a[0], bool) else None),
     'substring': ([['string', 'start position', 'length']], _typed('substring', ['string', 'integer', 'integer'], _substring, 2)),
     'string length': ([['string']], _typed('string length', ['string'], lambda a, rt: Decimal(len(a[0])))),
-    'upper case': ([['string']], _typed('upper case', ['string'], lambda a, rt: a[0].upper())),
-    'lower case': ([['string']], _typed('lower case', ['string'], lambda a, rt: a[0].lower())),
+    'upper case': ([['string']], _typed('upper case', ['string'], lambda a, rt: _case_text('upper case', a[0], rt))),
+    'lower case': ([['string']], _typed('lower case', ['string'], lambda a, rt: _case_text('lower case', a[0], rt))),
     'substring before': ([['string', 'match']], _typed('substring before', ['string', 'string'], _substring_before)),
     'substring after': ([['string', 'match']], _typed('substring after', ['string', 'string'], _substring_after)),
     'replace': ([['input', 'pattern', 'replacement', 'flags']], _typed('replace', ['string', 'string', 'string', 'string'], _b_replace, 3)),

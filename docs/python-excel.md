@@ -54,6 +54,12 @@ so. Build on a computer with Python, and with test cases, to have the check.
   (`\p{IsBasicLatin}`) and `\p{ASCII}`, `\p{Any}`, `\p{Assigned}` work. Python has no data of the scripts
   (`\p{Script=Greek}`) and of the other binary properties (`\p{Alphabetic}`, `\p{Emoji}`): such a pattern stops the
   build, or gives null and a message when a case makes it.
+- Python and Node.js can know other versions of Unicode (Python 3.12 knows Unicode 15.0, Node.js 22 can know 17.0).
+  So the module carries the Unicode data of the Node.js that built it: `\p{...}` takes the categories of that
+  data, also for a letter that is new in Unicode. `upper case`, `lower case` and the flag `i` use the case letters of
+  Python; for a character that has other case letters in the data of the build (such as `ƛ`, which has an upper
+  case letter since Unicode 16), the result is null with a message that names the character. For the same reason the
+  same model gives other bytes when another version of Node.js builds it.
 
 ## Build the Python module
 

@@ -37,6 +37,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a message in Python, and so does a use of the text of a group inside a repeated group (`(b)` in `(a|(b))+`).
   Python has no data of the Unicode scripts and binary properties (`\p{Script=Greek}`, `\p{Emoji}`; `\p{ASCII}`,
   `\p{Any}` and `\p{Assigned}` work): such a pattern stops the build, or gives null with a message.
+  The module carries the Unicode data of the Node.js that built it (Python can know an older Unicode):
+  `\p{...}` takes its categories, and `upper case`, `lower case` and the flag `i` give null with a message for a
+  character whose case letters Python gives in another way. The first line of the module sets UTF-8, so a model
+  name with `coding: ascii` cannot choose the encoding of the file.
 
 ### Fixed
 

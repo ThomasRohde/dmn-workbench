@@ -2,7 +2,7 @@
 // 214): the build, the check against the engine, the module in Python, and the workbook in a stand-in of Python in
 // Excel (test/python/excel_sim.py runs its =PY cells as Excel does). Python 3.9 or later must be on the computer.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -203,6 +203,14 @@ Decider.decide = _wrong
     expect(evilLines[firstCode]).toBe(loadPythonRuntime().split(/\r?\n/).find((l) => !l.startsWith('#')));
     expect(evilLines.slice(0, firstCode)).toContain('# import sys; sys.exit(7)');
     expect(evilLines.slice(0, firstCode)).toContain('# import sys; sys.exit(8)" as a Python module.');
+    // a name with "coding: ascii" in the header does not choose the encoding of the file: the first line does
+    expect(evilLines[0]).toBe('# -*- coding: utf-8 -*-');
+    writeFileSync(join(dir, 'cookie.dmn'), '<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="c" name="coding: ascii" namespace="urn:cookie"><decision id="d" name="Out"><literalExpression><text>"\u00e9"</text></literalExpression></decision></definitions>');
+    const cookie = await buildPythonPackage({ dmnPath: join(dir, 'cookie.dmn'), outDir: join(dir, 'cookie'), tests: false });
+    expect(cookie.ok).toBe(true);
+    const cookieRun = spawnSync(python!.command, ['-I', join(dir, 'cookie', readdirSync(join(dir, 'cookie')).find((f) => f.endsWith('.py'))!), 'decide', '-'], { input: '{}', encoding: 'utf8' });
+    expect(cookieRun.status, cookieRun.stderr).toBe(0);
+    expect(JSON.parse(cookieRun.stdout).result).toEqual({ Out: '\u00e9' });
 
     // with no test cases there is no check, and a warning says so
     const untested = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out'), tests: false });
@@ -452,6 +460,13 @@ Decider.decide = _wrong
       'string length(replace("\ud83d\ude00", "\\\\uDE00\\\\q?", ""))',
       'exp(1000) = null',
       'exp(709.79)',
+      // the categories of \\p{...} are those of the engine, also for a letter that Python's Unicode does not know yet
+      'matches("\u088f", "^\\p{L}$")',
+      'matches("\u088f\u0378", "^\\p{Assigned}\\P{Assigned}$")',
+      'replace("a\u088fb", "\\p{Lo}", "-")',
+      'upper case("\u00e9\u00df\u0149")',
+      'lower case("\u03a3\u0391\u03a3 \u03a3")',
+      'matches("\u00c9", "\u00e9", "i")',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;
@@ -488,6 +503,15 @@ Decider.decide = _wrong
     const props = py(join(dir, 'out'), ['-c', 'import texts; rt = texts.Rt(); print(texts._b_matches(["\u03a3", "\\p{Script=Greek}"], rt), texts._b_matches(["p{Emoji}A", "\\p{Emoji}\\A"], rt), rt.warnings[0][1])']);
     expect(props.code, props.err).toBe(0);
     expect(props.out).toMatch(/^None True matches: the pattern "\\p\{Script=Greek\}" has the Unicode property \\p\{Script=Greek\}, which the Python target cannot run/);
+    // the module carries the Unicode data of the engine; where Python gives other case letters for a character (it can
+    // know another version of Unicode), upper case, lower case and the flag i give no result, not another one
+    const cases = py(join(dir, 'out'), ['-c', 'import texts; u = texts._ENGINE_UNICODE; print(u["version"], texts._gc("\u088f"), len(u["upper"]) > 1000, len(u["lower"]) > 1000); u["upper"]["\u00e9"] = "X"; rt = texts.Rt(); print(texts._case_text("upper case", "a\u00e9", rt), texts._case_text("lower case", "A\u00c9", rt), texts._b_matches(["\u00e9", "\u00c9", "i"], rt), texts._b_matches(["\u00e9", "\u00c9"], rt)); print(rt.warnings[0][1]); print(rt.warnings[1][1])']);
+    expect(cases.code, cases.err).toBe(0);
+    const caseLines = cases.out.split('\n');
+    expect(caseLines[0]).toBe(`${process.versions.unicode} ${['Lu', 'Ll', 'Lt', 'Lm', 'Lo', 'Cn'].find((c) => new RegExp(`^\\p{${c}}$`, 'u').test('\u088f'))} True True`);
+    expect(caseLines[1]).toBe('None a\u00e9 None False');
+    expect(caseLines[2]).toMatch(/^upper case: Python \(Unicode [\d.]+\) and the engine that made this module \(Unicode [\d.]+\) do not give the same Unicode data for "\u00e9" \(U\+00E9\)\.$/);
+    expect(caseLines[3]).toMatch(/^matches: Python .* for "\u00e9" \(U\+00E9\), and the pattern "\u00c9" has the flag i; the Python target cannot run it\.$/);
     // spot checks of the engine's answers
     expect(decider.decide({}, { decision: 'E0' }).result).toEqual({ E0: true });
     expect(decider.decide({}, { decision: 'E11' }).result).toEqual({ E11: ['a', 'b', 'c'] });
