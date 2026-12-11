@@ -35,7 +35,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The reasons of a decision service with input decisions name the rules of the decisions inside it, as for a
   decision (`why` and `--explain full`). The result of a decision service is in the type of the service: a value
-  of another type gives null and an error, as for a decision. The engine gives the decisions inside a call in
+  of another type gives null and an error, as for a decision. A decision service with a type runs as one call in
+  `decide.mjs` and the runtime too, so they give the same result as the engine. The engine gives the decisions inside a call in
   `invoke(...).decisions`.
 - The host lets the page read and write `<name>.service.yaml` files, and the file list says which model has one.
 

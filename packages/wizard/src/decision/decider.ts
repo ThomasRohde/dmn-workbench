@@ -280,9 +280,11 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
   };
   /**
    * A decision service with input decisions is a function: the caller gives the values of its input decisions,
-   * and the service does not evaluate them. Its parameters are its input data, then its input decisions.
+   * and the service does not evaluate them. Its parameters are its input data, then its input decisions. A decision
+   * service with a type runs as one call too (since 1.19), so that its result has that type, as an engine call
+   * gives it.
    */
-  const asFunction = (e: Decision | DecisionService): e is DecisionService => e.kind === 'decisionService' && e.inputDecisions.length > 0;
+  const asFunction = (e: Decision | DecisionService): e is DecisionService => e.kind === 'decisionService' && (e.inputDecisions.length > 0 || !!e.variable?.typeRef?.trim());
   /**
    * The input data or decision that a link of the main model points to: an id of the model, or `namespace#id` for
    * an element of an imported model. `name` is the name that the main model gives it: `other.Base` for an element
@@ -515,7 +517,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       const given = ds.inputDecisions.map((id) => elementOf(id)?.name ?? id);
       const reasons = briefWhy(targets, inside);
       out.why = [
-        `"${ds.name}" is a decision service: it ran as one call, with the values given for ${given.map((n) => `"${n}"`).join(', ')}.`,
+        `"${ds.name}" is a decision service: it ran as one call${given.length ? `, with the values given for ${given.map((n) => `"${n}"`).join(', ')}` : ''}.`,
         ...(reasons.length ? reasons : targets.map((n) => `${n.name} is ${show(engineModule.fromJson(result[n.name]), 200)}.`)),
       ];
     }
