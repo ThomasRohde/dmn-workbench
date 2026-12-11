@@ -64,8 +64,9 @@ export interface BatchCaseResult {
 
 /** The names and types of the inputs and results of a decision: what `compare` compares between two exports. */
 export interface BatchSignature {
-  inputs: { name: string; type?: string; fromDecision?: string }[];
-  results: { name: string; type?: string }[];
+  /** `schema`: the SHA-256 (first 16 hex digits) of the JSON Schema of the type, so that a changed type with the same name is seen. */
+  inputs: { name: string; type?: string; schema: string; fromDecision?: string }[];
+  results: { name: string; type?: string; schema: string }[];
 }
 
 export interface BatchRunResult {
@@ -97,6 +98,7 @@ export interface BatchCompareResult {
     decision?: { before: string; after: string };
     inputsAdded: string[];
     inputsRemoved: string[];
+    /** `before` and `after`: the type names. Without a change of name, the type itself changed (fields, allowed values). */
     inputsChanged: { name: string; before?: string; after?: string }[];
     resultsAdded: string[];
     resultsRemoved: string[];
@@ -385,7 +387,8 @@ export function runBatchCases(decider: Decider, decision: string, cases: BatchCa
     const used: string[] = [];
     for (const i of info.inputs) {
       if (!i.fromDecision || facts[i.name] !== undefined) continue;
-      if (!i.fromDecision.inputs.some((n) => facts[n] !== undefined)) continue;
+      // a decision that reads no input (a constant) is made too
+      if (i.fromDecision.inputs.length && !i.fromDecision.inputs.some((n) => facts[n] !== undefined)) continue;
       const made = decider.decide(facts, { ...base, decision: i.fromDecision.name, explain: 'none' });
       if (made.status !== 'decided' || !made.result) {
         return { ...head, status: made.status, ...(made.needs ? { needs: made.needs.map((n) => n.name) } : {}), problems: (made.problems ?? [`decide gives the status "${made.status}".`]).map((p) => `${i.fromDecision!.name}: ${p}`) };
@@ -422,9 +425,22 @@ export const countsOf = (cases: BatchCaseResult[]): BatchRunResult['counts'] => 
 });
 
 export const signatureOf = (info: DecisionInfo): BatchSignature => ({
-  inputs: info.inputs.map((i) => ({ name: i.name, ...(i.type ? { type: i.type } : {}), ...(i.fromDecision ? { fromDecision: i.fromDecision.name } : {}) })),
-  results: info.results.map((r) => ({ name: r.name, ...(r.type ? { type: r.type } : {}) })),
+  inputs: info.inputs.map((i) => ({ name: i.name, ...(i.type ? { type: i.type } : {}), schema: schemaHash(i.schema), ...(i.fromDecision ? { fromDecision: i.fromDecision.name } : {}) })),
+  results: info.results.map((r) => ({ name: r.name, ...(r.type ? { type: r.type } : {}), schema: schemaHash(r.schema) })),
 });
+
+/** A JSON Schema without the words for people (description, title, examples): a new text is not a new type. */
+function shapeOf(schema: unknown, depth = 0): unknown {
+  if (depth > 30) return null;
+  if (Array.isArray(schema)) return schema.map((x) => shapeOf(x, depth + 1));
+  if (!isMap(schema)) return schema;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(schema)) if (k !== 'description' && k !== 'title' && k !== 'examples' && k !== '$comment') out[k] = k === 'properties' && isMap(v) ? Object.fromEntries(Object.entries(v).map(([f, x]) => [f, shapeOf(x, depth + 1)])) : shapeOf(v, depth + 1);
+  return out;
+}
+
+/** The SHA-256 of the shape of a JSON Schema, whatever the order of its keys (16 hex digits). */
+const schemaHash = (schema: unknown) => createHash('sha256').update(canonical(shapeOf(schema))).digest('hex').slice(0, 16);
 
 /** The same JSON text for the same value, whatever the order of the keys. */
 function canonical(value: unknown): string {
@@ -436,12 +452,13 @@ const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 
 /** What is not the same between two runs of the same cases. */
 export function compareRuns(before: BatchRunResult, after: BatchRunResult): BatchCompareResult {
-  const diff = <T extends { name: string; type?: string }>(a: T[], b: T[]) => ({
+  const diff = <T extends { name: string; type?: string; schema?: string }>(a: T[], b: T[]) => ({
     added: b.filter((x) => !a.some((y) => y.name === x.name)).map((x) => x.name),
     removed: a.filter((x) => !b.some((y) => y.name === x.name)).map((x) => x.name),
+    // a changed type: another name, or the same name with other fields or allowed values (another schema)
     changed: a.flatMap((x) => {
       const y = b.find((z) => z.name === x.name);
-      return y && (y.type ?? '') !== (x.type ?? '') ? [{ name: x.name, ...(x.type ? { before: x.type } : {}), ...(y.type ? { after: y.type } : {}) }] : [];
+      return y && ((y.type ?? '') !== (x.type ?? '') || (y.schema ?? '') !== (x.schema ?? '')) ? [{ name: x.name, ...(x.type ? { before: x.type } : {}), ...(y.type ? { after: y.type } : {}) }] : [];
     }),
   });
   const inputs = diff(before.signature.inputs, after.signature.inputs);
@@ -529,6 +546,11 @@ export function runText(r: BatchRunResult): string {
   return lines.join('\n').trimEnd();
 }
 
+const typeChange = (what: string, x: { name: string; before?: string; after?: string }) =>
+  (x.before ?? '') === (x.after ?? '')
+    ? `  The ${what} "${x.name}" has a changed type${x.before ? ` ${x.before}` : ''}: other fields, list form or allowed values.`
+    : `  The ${what} "${x.name}" has another type: ${x.before ?? '(none)'} before, ${x.after ?? '(none)'} after.`;
+
 export function compareText(r: BatchCompareResult): string {
   const c = r.compatibility;
   const lines = [
@@ -541,10 +563,10 @@ export function compareText(r: BatchCompareResult): string {
     lines.push('Inputs and results: NOT the same in the two versions.');
     if (c.inputsAdded.length) lines.push(`  New inputs: ${quoted(c.inputsAdded)}.`);
     if (c.inputsRemoved.length) lines.push(`  Inputs that are gone: ${quoted(c.inputsRemoved)}.`);
-    for (const x of c.inputsChanged) lines.push(`  The input "${x.name}" has another type: ${x.before ?? '(none)'} before, ${x.after ?? '(none)'} after.`);
+    for (const x of c.inputsChanged) lines.push(typeChange('input', x));
     if (c.resultsAdded.length) lines.push(`  New results: ${quoted(c.resultsAdded)}.`);
     if (c.resultsRemoved.length) lines.push(`  Results that are gone: ${quoted(c.resultsRemoved)}.`);
-    for (const x of c.resultsChanged) lines.push(`  The result "${x.name}" has another type: ${x.before ?? '(none)'} before, ${x.after ?? '(none)'} after.`);
+    for (const x of c.resultsChanged) lines.push(typeChange('result', x));
   }
   lines.push(`Changed: ${r.counts.changed}. Unchanged: ${r.counts.unchanged}.`);
   lines.push(`Before: ${countsText(r.before.counts)}. After: ${countsText(r.after.counts)}.`);

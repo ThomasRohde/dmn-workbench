@@ -164,6 +164,30 @@ describe('the batch runner', () => {
     expect(text).toContain('Line 3 (id A-2): decided before, needs-input after.');
   }, 120_000);
 
+  it('sees a type that changed under the same name', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-batch-'));
+    const model = (ageType: string, description: string) => `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="p" name="People" namespace="urn:people">
+  <itemDefinition name="tPerson"><itemComponent name="age"><description>${description}</description><typeRef>${ageType}</typeRef></itemComponent></itemDefinition>
+  <inputData id="in_person" name="Person"><variable name="Person" typeRef="tPerson"/></inputData>
+  <decision id="d_known" name="Known"><variable name="Known" typeRef="boolean"/>
+    <informationRequirement><requiredInput href="#in_person"/></informationRequirement>
+    <literalExpression><text>Person != null</text></literalExpression></decision>
+</definitions>`;
+    for (const [v, type, text] of [['v1', 'number', 'Age in years'], ['v2', 'string', 'Age in years'], ['v3', 'number', 'The age in whole years']]) {
+      writeFileSync(join(dir, `${v}.dmn`), model(type, text));
+      expect((await buildBatchPackage({ dmnPath: join(dir, `${v}.dmn`), outDir: join(dir, `${v}-batch`), batchJs })).ok).toBe(true);
+    }
+    writeFileSync(join(dir, 'cases.jsonl'), JSON.stringify({ id: 'none', inputs: { Person: null } }));
+    const changed = batch(dir, 'v1-batch', ['compare', 'v2-batch', 'cases.jsonl', '--now', NOW, '--format', 'json']);
+    expect(changed.code).toBe(1);
+    expect((JSON.parse(changed.out) as BatchCompareResult).compatibility).toMatchObject({ same: false, inputsChanged: [{ name: 'Person', before: 'tPerson', after: 'tPerson' }] });
+    expect(batch(dir, 'v1-batch', ['compare', 'v2-batch', 'cases.jsonl', '--now', NOW]).out).toContain('The input "Person" has a changed type tPerson: other fields, list form or allowed values.');
+    // a new description is not a new type
+    const words = batch(dir, 'v1-batch', ['compare', 'v3-batch', 'cases.jsonl', '--now', NOW, '--format', 'json']);
+    expect(words.code).toBe(0);
+    expect((JSON.parse(words.out) as BatchCompareResult).compatibility.same).toBe(true);
+  }, 120_000);
+
   it('refuses a changed model file, and a wrong command line', async () => {
     const dir = await built();
     const bad = (args: string[]) => batch(dir, 'v1-batch', args);
@@ -240,6 +264,37 @@ describe('the batch runner', () => {
     writeFileSync(join(dir, 'cases.jsonl'), JSON.stringify({ id: 'facts', inputs: { Amount: 100 } }));
     const result = JSON.parse(batch(dir, 'out', ['run', 'cases.jsonl', '--now', NOW, '--format', 'json']).out) as BatchRunResult;
     expect(result.cases.map((c) => [c.id, c.status, c.result?.Price ?? c.needs])).toEqual([['facts', 'decided', 210]]);
+  }, 60_000);
+
+  it('makes an input decision that reads no input, and keeps a null structure out of the CSV example', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-batch-'));
+    writeFileSync(join(dir, 'const.dmn'), `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="c" name="Constant" namespace="urn:constant">
+  <itemDefinition name="tPerson"><itemComponent name="age"><typeRef>number</typeRef></itemComponent></itemDefinition>
+  <inputData id="in_person" name="Person"><variable name="Person" typeRef="tPerson"/></inputData>
+  <decision id="d_const" name="Constant"><variable name="Constant" typeRef="number"/>
+    <literalExpression><text>5</text></literalExpression></decision>
+  <decision id="d_result" name="Result"><variable name="Result" typeRef="number"/>
+    <informationRequirement><requiredDecision href="#d_const"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_person"/></informationRequirement>
+    <literalExpression><text>if Person = null then Constant else Constant * 2</text></literalExpression></decision>
+  <decisionService id="ds" name="Result service"><variable name="Result service"/>
+    <outputDecision href="#d_result"/><inputDecision href="#d_const"/><inputData href="#in_person"/></decisionService>
+</definitions>`);
+    writeFileSync(join(dir, 'const.tests.yaml'), `model: const.dmn
+cases:
+  - name: no person
+    inputs: { Person: null, Constant: 5 }
+    expect: { Result: 5 }
+  - name: a person
+    inputs: { Person: { age: 30 }, Constant: 5 }
+    expect: { Result: 10 }
+`);
+    const out = await buildBatchPackage({ dmnPath: join(dir, 'const.dmn'), batchJs });
+    expect(out).toMatchObject({ ok: true, tests: { total: 2, passed: 2 } });
+    expect(readFileSync(join(dir, 'const-batch', 'examples', 'cases.csv'), 'utf8')).toBe('id,Person.age,Constant\na person,30,5\n');
+    writeFileSync(join(dir, 'cases.jsonl'), JSON.stringify({ id: 'facts', inputs: { Person: { age: 30 } } }));
+    const result = JSON.parse(batch(dir, 'const-batch', ['run', 'cases.jsonl', '--now', NOW, '--format', 'json']).out) as BatchRunResult;
+    expect(result.cases.map((c) => [c.id, c.status, c.result?.Result])).toEqual([['facts', 'decided', 10]]);
   }, 60_000);
 
   it('keeps a case that a CSV cell cannot hold exactly out of the CSV example', async () => {

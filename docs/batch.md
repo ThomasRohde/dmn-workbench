@@ -158,7 +158,7 @@ In a cell:
 | `identity` | The model (name, namespace, version, SHA-256), the imports, the service, the engine and `builtWith`, as in [targets.md](targets.md#the-identity). |
 | `decision`, `now` | The decision that was made, and the time for `now()`. |
 | `source` | The file of the cases, its format, and the map. |
-| `signature` | The inputs and the results of the decision, with their types. |
+| `signature` | The inputs and the results of the decision, with their types and `schema`: the SHA-256 of the JSON Schema of the type, without its descriptions. |
 | `counts` | `total`, `decided`, `needsInput`, `error`. |
 | `cases` | For each case: `line`, `id`, `status`, `result`, `why` (with `--explain`), `needs`, `problems`. |
 
@@ -193,7 +193,8 @@ the same options. A case changed when its status, a result or `needs` is not the
 `error` in one version, the result shows the problems of both.
 
 The two versions can take other inputs or give other results. The compare says which inputs and results were
-added, removed or have another type. A case is compared by its results with the same name; a result that is only
+added, removed or have another type. A type that keeps its name but gets other fields, another list form or other
+allowed values is a changed type too; a new description is not. A case is compared by its results with the same name; a result that is only
 in one version is shown as missing in the other.
 
 `--format json` gives one document: `type` `"dmn-batch-compare"`, `before` and `after` (the export, the identity,
@@ -219,6 +220,6 @@ keeps working with its own model: keep the folder of a released version to compa
 ## Limits
 
 - One decision for each run. An export with more than one decision needs `--decision`.
-- An input decision of the service that a case does not give is made first, as the test runner does
-  ([targets.md](targets.md#one-test-runner)).
+- An input decision of the service that a case does not give is made first from the facts of the case, as the test
+  runner does ([targets.md](targets.md#one-test-runner)). A decision that reads no input (a constant) is made too.
 - The runner reads the whole file into memory. A file of some hundred thousand cases is fine.

@@ -83,7 +83,8 @@ function cellText(inputs: Record<string, unknown>, info: DecisionInfo, path: str
   if (!input || !target) return '';
   let value: unknown = inputs[input.name];
   for (const f of path === input.name ? [] : path.slice(input.name.length + 1).split('.')) {
-    if (value === null) break;
+    // a structure that is null: the cells of its fields would give a structure with null fields, not null
+    if (value === null) return undefined;
     value = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>)[f] : undefined;
   }
   if (value === undefined) return '';
