@@ -35,6 +35,7 @@
     "dist/decide.mjs",
     "dist/runtime.mjs",
     "dist/batch.mjs",
+    "dist/python-runtime.py",
     "index.d.ts",
     "runtime.d.ts",
     "README.md",

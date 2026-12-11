@@ -1,0 +1,357 @@
+// The Python module of `dmn build --target python` and the Excel workbook of `--target excel` (since 1.22, issue
+// 214): the build, the check against the engine, the module in Python, and the workbook in a stand-in of Python in
+// Excel (test/python/excel_sim.py runs its =PY cells as Excel does). Python 3.9 or later must be on the computer.
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { inflateRawSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { runCli } from '../src/cli';
+import { buildTarget, listTargets } from '../src/compile';
+import { readTestCases } from '../src/decision/build-core';
+import { createDecider } from '../src/decision/decider';
+import { buildExcelWorkbook } from '../src/decision/excel-workbook';
+import { buildPythonPackage, findPython, loadPythonRuntime, moduleNameFor, pyString } from '../src/decision/python-package';
+import { crc32 } from '../src/decision/zip';
+
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const python = findPython();
+if (!python && process.env.CI) throw new Error('The tests of --target python and excel need Python 3.9 or later in CI.');
+const NOW = '2026-12-11T10:00:00Z';
+
+/** Runs Python with these arguments in the folder; gives the exit code and the output. */
+function py(dir: string, args: string[], input?: string) {
+  const run = spawnSync(python!.command, ['-X', 'utf8', ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 27, ...(input !== undefined ? { input } : {}) });
+  return { code: run.status, out: run.stdout, err: run.stderr };
+}
+
+/** A folder with a copy of a model, its test cases, and other files. */
+function copyOf(dmn: string, files: Record<string, string> = {}): { dir: string; dmn: string } {
+  const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+  const name = dmn.split('/').pop()!;
+  copyFileSync(here(dmn), join(dir, name));
+  try { copyFileSync(here(dmn.replace(/\.dmn$/, '.tests.yaml')), join(dir, name.replace(/\.dmn$/, '.tests.yaml'))); } catch { /* no tests */ }
+  for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
+  return { dir, dmn: join(dir, name) };
+}
+
+/** The files of a ZIP file (deflate or stored), by name. */
+function unzip(bytes: Buffer): Record<string, string> {
+  const files: Record<string, string> = {};
+  for (let at = 0; bytes.readUInt32LE(at) === 0x04034b50; ) {
+    const method = bytes.readUInt16LE(at + 8);
+    const crc = bytes.readUInt32LE(at + 14);
+    const size = bytes.readUInt32LE(at + 18);
+    const nameLength = bytes.readUInt16LE(at + 26);
+    const extra = bytes.readUInt16LE(at + 28);
+    const name = bytes.toString('utf8', at + 30, at + 30 + nameLength);
+    const data = bytes.subarray(at + 30 + nameLength + extra, at + 30 + nameLength + extra + size);
+    const raw = method === 8 ? inflateRawSync(data) : data;
+    expect(crc32(raw), name).toBe(crc);
+    files[name] = raw.toString('utf8');
+    at += 30 + nameLength + extra + size;
+  }
+  return files;
+}
+
+// A decision service whose input decision "Total" is a column of its own; a date, a list and a number.
+const PRICE = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="p" name="Pricing" namespace="urn:pricing">
+  <itemDefinition name="tTier"><typeRef>string</typeRef><allowedValues><text>"Gold","Silver"</text></allowedValues></itemDefinition>
+  <itemDefinition name="tTags" isCollection="true"><typeRef>string</typeRef></itemDefinition>
+  <inputData id="in_amount" name="Amount"><variable name="Amount" typeRef="number"/></inputData>
+  <inputData id="in_rate" name="Rate"><variable name="Rate" typeRef="number"/></inputData>
+  <inputData id="in_tier" name="Tier"><variable name="Tier" typeRef="tTier"/></inputData>
+  <inputData id="in_day" name="Day"><variable name="Day" typeRef="date"/></inputData>
+  <inputData id="in_tags" name="Tags"><variable name="Tags" typeRef="tTags"/></inputData>
+  <decision id="d_total" name="Total"><variable name="Total" typeRef="number"/>
+    <informationRequirement><requiredInput href="#in_amount"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_rate"/></informationRequirement>
+    <literalExpression><text>Amount * Rate</text></literalExpression></decision>
+  <decision id="d_price" name="Price"><variable name="Price" typeRef="number"/>
+    <informationRequirement><requiredDecision href="#d_total"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_tier"/></informationRequirement>
+    <literalExpression><text>if Tier = "Gold" then Total * 0.9 else Total</text></literalExpression></decision>
+  <decision id="d_note" name="Note"><variable name="Note" typeRef="string"/>
+    <informationRequirement><requiredInput href="#in_day"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_tags"/></informationRequirement>
+    <literalExpression><text>string(Day) + " " + string(count(Tags))</text></literalExpression></decision>
+  <decisionService id="ds_price" name="Price service"><variable name="Price service"/>
+    <outputDecision href="#d_price"/><inputDecision href="#d_total"/><inputData href="#in_tier"/></decisionService>
+  <decisionService id="ds_note" name="Note service"><variable name="Note service"/>
+    <outputDecision href="#d_note"/><inputData href="#in_day"/><inputData href="#in_tags"/></decisionService>
+</definitions>`;
+const PRICE_TESTS = `model: price.dmn
+now: ${NOW}
+cases:
+  - name: gold
+    inputs: { Total: 100, Tier: Gold }
+    expect: { Price: 90 }
+  - name: from the facts
+    inputs: { Amount: 10, Rate: 3, Tier: Silver }
+    expect: { Price: 30 }
+  - name: note
+    inputs: { Day: "2026-03-01", Tags: [a, b] }
+    expect: { Note: "2026-03-01 2" }
+`;
+
+describe.skipIf(!python)('the Python module (--target python)', () => {
+  it('makes the decision service of PSD2 as the engine does, in Python and from the command line', async () => {
+    const { dir, dmn } = copyOf('../../../examples/psd2-sca-exemptions/psd2-sca-exemptions.dmn');
+    const built = await buildPythonPackage({ dmnPath: dmn, outDir: join(dir, 'out'), service: 'SCA check' });
+    expect(built.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    expect(built).toMatchObject({ ok: true, name: 'psd2_sca_exemptions', version: '1.0.0', decisions: ['SCA check'], tests: { total: 139, passed: 139, failed: 0 } });
+    // each case for the decision service and each other decision, with and without missing inputs allowed
+    expect(built.checked!.calls).toBeGreaterThan(139 * 2);
+    expect(built.files?.map((f) => f.path).sort()).toEqual(['README.md', 'examples/inputs.json', 'psd2_sca_exemptions.py']);
+
+    const out = join(dir, 'out');
+    const inputs = JSON.parse(readFileSync(join(out, 'examples', 'inputs.json'), 'utf8'));
+    const decided = py(out, ['psd2_sca_exemptions.py', 'decide', 'examples/inputs.json', '--now', NOW, '--explain', 'full']);
+    expect(decided.code, decided.err).toBe(0);
+    const decider = createDecider({ dmnXml: readFileSync(dmn, 'utf8'), decisions: ['SCA check'] }).decider!;
+    const engine = JSON.parse(JSON.stringify(decider.decide(inputs, { now: NOW, explain: 'full' })));
+    const fromPython = JSON.parse(decided.out);
+    expect({ status: fromPython.status, result: fromPython.result, why: fromPython.why }).toEqual({ status: engine.status, result: engine.result, why: engine.why });
+    // standard input, a missing input, a wrong command line
+    const { Request: _r, ...fewer } = inputs;
+    const needs = py(out, ['psd2_sca_exemptions.py', 'decide', '-', '--explain=none'], JSON.stringify(fewer));
+    expect(needs.code).toBe(1);
+    expect(JSON.parse(needs.out).needs.map((n: { name: string }) => n.name)).toEqual(decider.decide(fewer, { explain: 'none' }).needs!.map((n) => n.name));
+    expect(py(out, ['psd2_sca_exemptions.py', 'decide', '--nope']).code).toBe(2);
+    expect(py(out, ['psd2_sca_exemptions.py']).code).toBe(2);
+
+    // the module as an import: describe with the identity, decide, exact numbers
+    const program = `import json, psd2_sca_exemptions as m
+d = m.describe()
+o = m.decide(json.load(open('examples/inputs.json')), now=${pyString(NOW)})
+print(json.dumps({'package': d['package'], 'identity': d['identity'], 'decisions': [x['name'] for x in d['decisions']], 'status': o['status'], 'IDENTITY': m.IDENTITY, 'text': m.json_text(o['result'])}))`;
+    const imported = py(out, ['-c', program]);
+    expect(imported.code, imported.err).toBe(0);
+    const got = JSON.parse(imported.out);
+    expect(got.package).toEqual({ name: 'psd2_sca_exemptions', version: '1.0.0' });
+    expect(got.identity).toEqual(got.IDENTITY);
+    expect(got.identity).toMatchObject({ model: { name: decider.model.name }, service: 'SCA check' });
+    expect(got.decisions).toEqual(['SCA check']);
+    expect(JSON.parse(got.text)).toEqual(engine.result);
+
+    // the same build gives the same bytes; the version of the module that is there stays
+    const module = readFileSync(join(out, 'psd2_sca_exemptions.py'), 'utf8');
+    expect(module.split('\n').every((l) => l.length < 9000)).toBe(true);
+    expect((await buildPythonPackage({ dmnPath: dmn, outDir: out, service: 'SCA check', version: '2.1.0' })).version).toBe('2.1.0');
+    const again = await buildPythonPackage({ dmnPath: dmn, outDir: out, service: 'SCA check' });
+    expect(again.version).toBe('2.1.0');
+    expect(readFileSync(join(out, 'psd2_sca_exemptions.py'), 'utf8')).toBe(module.replace('psd2_sca_exemptions 1.0.0:', 'psd2_sca_exemptions 2.1.0:').replace('"version": "1.0.0"', '"version": "2.1.0"'));
+    expect(readFileSync(join(out, 'README.md'), 'utf8')).toContain('import psd2_sca_exemptions');
+  }, 300_000);
+
+  it('refuses a model with imports and a wrong name, and stops when Python does not give the result of the engine', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+    writeFileSync(join(dir, 'price.dmn'), PRICE);
+    writeFileSync(join(dir, 'price.tests.yaml'), PRICE_TESTS);
+    writeFileSync(join(dir, 'other.dmn'), '<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="o" name="Other" namespace="urn:other"><decision id="d" name="D"><literalExpression><text>1</text></literalExpression></decision></definitions>');
+    writeFileSync(join(dir, 'main.dmn'), `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Main" namespace="urn:main">
+  <import name="other" namespace="urn:other" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="other.dmn"/>
+  <decision id="d_out" name="Out"><informationRequirement><requiredDecision href="urn:other#d"/></informationRequirement><literalExpression><text>other.D + 1</text></literalExpression></decision>
+</definitions>`);
+    const imports = await buildPythonPackage({ dmnPath: join(dir, 'main.dmn') });
+    expect(imports.ok).toBe(false);
+    expect(imports.problems[0].message).toContain('does not take DMN imports yet');
+    for (const name of ['class', 'Price', '1price', 'price-check']) {
+      const wrong = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), name });
+      expect(wrong.ok, name).toBe(false);
+      expect(wrong.problems[0].path).toBe('name');
+    }
+    expect(moduleNameFor('/x/Price check-2.dmn')).toBe('price_check_2');
+    expect(moduleNameFor('/x/2026 rules.dmn')).toBe('m_2026_rules');
+    expect(moduleNameFor('/x/class.dmn')).toBe('class_model');
+
+    // a runtime that gives another result: the build stops and names a case
+    const wrong = `${loadPythonRuntime()}
+_decide = Decider.decide
+def _wrong(self, *args, **kwargs):
+    out = _decide(self, *args, **kwargs)
+    if out.get('result'):
+        out['result'] = dict((k, 'wrong') for k in out['result'])
+    return out
+Decider.decide = _wrong
+`;
+    const stopped = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out'), runtimePy: wrong });
+    expect(stopped.ok).toBe(false);
+    expect(stopped.problems.at(-1)!.message).toMatch(/^The Python module does not give the results of the engine in \d+ of \d+ calls: test case "gold", decision "Price service"/);
+    expect(stopped.problems.at(-1)!.path).toBe('python');
+
+    // with no test cases there is no check, and a warning says so
+    const untested = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out'), tests: false });
+    expect(untested.ok).toBe(true);
+    expect(untested.checked).toBeUndefined();
+    expect(untested.problems.map((p) => p.path)).toContain('tests');
+  }, 120_000);
+
+  it('warns when there is no Python on the computer of the build', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+    writeFileSync(join(dir, 'price.dmn'), PRICE);
+    writeFileSync(join(dir, 'price.tests.yaml'), PRICE_TESTS);
+    const saved = { PATH: process.env.PATH, DMN_PYTHON: process.env.DMN_PYTHON };
+    process.env.PATH = join(dir, 'no-such-folder');
+    delete process.env.DMN_PYTHON;
+    try {
+      const built = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out') });
+      expect(built.ok).toBe(true);
+      expect(built.checked).toBeUndefined();
+      expect(built.problems.find((p) => p.path === 'python')?.message).toContain('There is no Python 3.9 or later on this computer');
+    } finally {
+      process.env.PATH = saved.PATH;
+      if (saved.DMN_PYTHON !== undefined) process.env.DMN_PYTHON = saved.DMN_PYTHON;
+    }
+  }, 60_000);
+
+  it('builds with "dmn build --target python" and --target excel, with buildTarget, and lists both as translated', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+    writeFileSync(join(dir, 'price.dmn'), PRICE);
+    writeFileSync(join(dir, 'price.tests.yaml'), PRICE_TESTS);
+    writeFileSync(join(dir, 'price.service.yaml'), 'version: 3.0.0\ntargets:\n  python: { name: pricing }\n');
+    const out: string[] = [];
+    const err: string[] = [];
+    const io = { out: (t: string) => out.push(t), err: (t: string) => err.push(t) };
+    expect(await runCli(['build', join(dir, 'price.dmn'), '--target', 'python', '--json'], io)).toBe(0);
+    const json = JSON.parse(out.join('\n'));
+    expect(json).toMatchObject({ ok: true, target: 'python', name: 'pricing', packageVersion: '3.0.0', decisions: ['Price service', 'Note service'], tests: { total: 3, passed: 3 } });
+    expect(json.checked.calls).toBeGreaterThan(0);
+    out.length = 0;
+    expect(await runCli(['build', join(dir, 'price.dmn'), '--target', 'excel', '--out', join(dir, 'book', 'prices.xlsx')], io)).toBe(0);
+    expect(out.join('\n')).toMatch(/^Wrote the Excel workbook .*prices\.xlsx \(\d+ KB, 3 of 3 test cases pass\)\. The build compared it with the engine: \d+ calls in Python/);
+    expect(await runCli(['build', join(dir, 'price.dmn'), '--target', 'python', '--name', 'Bad'], io)).toBe(2);
+
+    const viaTarget = await buildTarget({ target: 'python', dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'via') });
+    expect(viaTarget).toMatchObject({ target: 'python', ok: true, name: 'pricing' });
+    const listed = listTargets().filter((t) => t.name === 'python' || t.name === 'excel');
+    expect(listed.map((t) => [t.name, t.output, t.evaluator])).toEqual([
+      ['python', 'folder', 'translated'],
+      ['excel', 'file', 'translated'],
+    ]);
+    expect(listed[0].options).toContain('--name');
+    expect(listed[0].options).not.toContain('--description');
+  }, 120_000);
+});
+
+describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
+  /** Runs the =PY cells of a workbook as Python in Excel does. */
+  function inExcel(file: string): Record<string, Record<string, unknown>> {
+    const run = spawnSync(python!.command, ['-I', '-X', 'utf8', here('python/excel_sim.py'), file], { encoding: 'utf8', maxBuffer: 1 << 27 });
+    if (run.status !== 0) throw new Error(run.stderr);
+    return JSON.parse(run.stdout);
+  }
+
+  /** The value of a result in a cell, as assess() writes it: a list or a structure as JSON text. */
+  const asCell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? v : v);
+  const cellValue = (v: unknown) => (typeof v === 'string' && /^[[{]/.test(v) ? JSON.parse(v) : v);
+
+  it('writes a workbook whose =PY cells give the decisions of the engine for each example row', async () => {
+    const { dir, dmn } = copyOf('../examples/fleet-insurance.dmn');
+    const file = join(dir, 'fleet.xlsx');
+    const built = await buildExcelWorkbook({ dmnPath: dmn, outFile: file });
+    expect(built.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    expect(built).toMatchObject({ ok: true, name: 'fleet_insurance', files: [{ path: 'fleet.xlsx' }] });
+    expect(built.checked!.calls).toBeGreaterThan(0);
+
+    const bytes = readFileSync(file);
+    const parts = unzip(bytes);
+    expect(Object.keys(parts)).toEqual(['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', ...Array.from({ length: 8 }, (_, i) => `xl/worksheets/sheet${i + 1}.xml`), 'xl/styles.xml', 'xl/metadata.xml', 'xl/python.xml']);
+    const sheetNames = [...parts['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
+    expect(sheetNames).toEqual(['Python', ...built.decisions!, 'About']);
+    expect(parts['xl/workbook.xml']).toContain('<workbookView activeTab="1"/>');
+    expect(parts['xl/workbook.xml']).toContain('<calcPr calcId="191029" fullCalcOnLoad="1"/>');
+    expect(parts['xl/_rels/workbook.xml.rels']).toContain('Type="http://schemas.microsoft.com/office/2023/09/relationships/Python" Target="python.xml"');
+    expect(parts['[Content_Types].xml']).toContain('<Override PartName="/xl/python.xml" ContentType="application/vnd.ms-excel.python+xml"/>');
+    expect(parts['xl/worksheets/sheet1.xml']).toContain('<sheetProtection sheet="1"');
+    // no script of a =PY cell is longer than the 8,192 characters of a formula of Excel
+    for (const m of parts['xl/python.xml'].matchAll(/<code xml:space="preserve">([\s\S]*?)<\/code>/g)) expect(m[1].length).toBeLessThan(2000);
+
+    // the program on the sheet "Python": one line in each cell, readable, indented
+    const results = inExcel(file);
+    expect(results.Python.A1).toBe('fleet_insurance 1.0.0: ready');
+    expect(parts['xl/worksheets/sheet1.xml']).toContain('<t xml:space="preserve">    def __init__(self, year, month, day):</t>');
+
+    const decider = createDecider({ dmnXml: readFileSync(dmn, 'utf8') }).decider!;
+    const cases = readTestCases(readFileSync(dmn.replace(/\.dmn$/, '.tests.yaml'), 'utf8')).cases;
+    let rows = 0;
+    built.decisions!.forEach((decision, s) => {
+      const info = decider.info(decision)!;
+      const sheet = parts[`xl/worksheets/sheet${s + 2}.xml`];
+      const status = Object.entries(results[decision]);
+      const named = [...sheet.matchAll(/<c r="A(\d+)" t="inlineStr"><is><t xml:space="preserve">([^<]*)<\/t>/g)].filter((m) => m[1] !== '1');
+      if (!info.inputs.length) {
+        // a decision with no inputs: one row, decided at once
+        expect(status).toHaveLength(1);
+        expect((status[0][1] as unknown[][])[0][0]).toBe('decided');
+        return;
+      }
+      expect(status).toHaveLength(named.length + 10);
+      for (const [ref, value] of status) {
+        const row = Number(ref.replace(/^[A-Z]+/, ''));
+        const name = named.find((m) => Number(m[1]) === row)?.[2]?.replace(/&amp;/g, '&');
+        const [cells] = value as unknown[][];
+        if (!name) {
+          expect(cells.every((c) => c === ''), `${decision} ${ref}`).toBe(true);
+          continue;
+        }
+        rows++;
+        const c = cases.find((x) => x.name === name)!;
+        const engine = decider.decide(c.inputs, { decision, explain: 'brief' });
+        expect(cells[0], `${decision}: ${name}`).toBe(engine.status === 'needs-input' ? 'needs input' : engine.status);
+        info.results.forEach((r, i) => expect(cellValue(cells[1 + i]), `${decision}: ${name}: ${r.name}`).toEqual(JSON.parse(JSON.stringify(asCell(engine.result?.[r.name])))));
+        expect(cells.at(-1)).toBe((engine.why ?? []).join('\n'));
+      }
+    });
+    expect(rows).toBeGreaterThan(5);
+
+    // the same build gives the same bytes
+    await buildExcelWorkbook({ dmnPath: dmn, outFile: file });
+    expect(readFileSync(file).equals(bytes)).toBe(true);
+  }, 300_000);
+
+  it('reads cells as Excel gives them: a date, a number as a float, a list with ;, blank and #null, an input decision', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+    writeFileSync(join(dir, 'price.dmn'), PRICE);
+    writeFileSync(join(dir, 'price.tests.yaml'), PRICE_TESTS);
+    const built = await buildExcelWorkbook({ dmnPath: join(dir, 'price.dmn') });
+    expect(built.ok).toBe(true);
+    const parts = unzip(readFileSync(join(dir, 'price.xlsx')));
+    const results = inExcel(join(dir, 'price.xlsx'));
+    // "Price service": the column Total is the input decision; the case with the facts only is not a row
+    expect(parts['xl/worksheets/sheet2.xml']).toContain('<t xml:space="preserve">Total</t>');
+    expect((results['Price service'].D2 as unknown[][])[0].slice(0, 3)).toEqual(['decided', 90, '']);
+    expect(parts['xl/worksheets/sheet2.xml']).not.toContain('from the facts');
+    // "Note service": a date as text and a list with the separator
+    expect(parts['xl/worksheets/sheet3.xml']).toContain('<t xml:space="preserve">a;b</t>');
+    expect((results['Note service'].D2 as unknown[][])[0].slice(0, 2)).toEqual(['decided', '2026-03-01 2']);
+
+    // the module of the workbook with the cells as pandas gives them: a datetime, a float, NaN, a blank row
+    mkdirSync(join(dir, 'py'));
+    const sheet = parts['xl/worksheets/sheet1.xml'];
+    const lines: string[] = [];
+    for (const m of sheet.matchAll(/<row r="(\d+)">(?:<c r="A\d+" t="inlineStr"><is><t xml:space="preserve">([^<]*)<\/t><\/is><\/c>)?<\/row>/g)) if (m[1] !== '1') lines[Number(m[1]) - 2] = (m[2] ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    writeFileSync(join(dir, 'py', 'book.py'), Array.from(lines, (l) => l ?? '').join('\n') + '\n');
+    const program = `import datetime, json, book
+rows = [
+  book.assess([['Day', 'Tags']], [[datetime.datetime(2026, 3, 1), 'a; b ;c']], 'Note service'),
+  book.assess([['Total', 'Tier']], [[200.0, 'Silver']], 'Price service'),
+  book.assess([['Total', 'Tier']], [[float('nan'), None]], 'Price service'),
+  book.assess([['Total', 'Tier']], [[50.0, None]], 'Price service'),
+  book.assess([['Total', 'Tier']], [['#null', 'Gold']], 'Price service'),
+  book.columns('Price service'),
+]
+print(book.json_text(rows))`;
+    const run = py(join(dir, 'py'), ['-c', program]);
+    expect(run.code, run.err).toBe(0);
+    const [note, silver, blank, missing, nul, columns] = JSON.parse(run.out);
+    expect(note[0].slice(0, 2)).toEqual(['decided', '2026-03-01 3']);
+    expect(silver[0].slice(0, 2)).toEqual(['decided', 200]);
+    expect(blank).toEqual([['', '', '', '']]);
+    expect(missing[0].slice(0, 3)).toEqual(['needs input', '', 'Give a value for: Tier.']);
+    expect(nul[0][0]).toBe('decided');
+    expect(columns).toEqual([['Status', 'Price', 'Message', 'Why']]);
+  }, 120_000);
+});

@@ -1,0 +1,3813 @@
+# ---------------------------------------------------------------------------------------------------------------
+# The FEEL runtime of DMN Workbench, in Python (standard library only, Python 3.9 or later).
+#
+# It is a port of the decision engine of DMN Workbench (TypeScript). The build of the target "python" writes the
+# model below it as data, and checks this module against the engine with each test case of the model: a result
+# that is not the same stops the build. MIT licence.
+# ---------------------------------------------------------------------------------------------------------------
+import decimal as _decimal
+import json as _json
+import math as _math
+import re as _re
+import time as _time
+from decimal import Decimal
+
+D = Decimal
+_CTX = _decimal.Context(prec=34, rounding=_decimal.ROUND_HALF_EVEN, Emax=999999, Emin=-999999)
+_D0 = Decimal(0)
+_D1 = Decimal(1)
+
+
+# ---------------------------------------------------------------- values
+
+class FDate(object):
+    __slots__ = ('year', 'month', 'day')
+
+    def __init__(self, year, month, day):
+        self.year, self.month, self.day = int(year), int(month), int(day)
+
+    def __str__(self):
+        return '%s-%02d-%02d' % (_pad_year(self.year), self.month, self.day)
+
+
+class FTime(object):
+    __slots__ = ('hour', 'minute', 'second', 'offset', 'zone')
+
+    def __init__(self, hour, minute, second, offset=None, zone=None):
+        self.hour, self.minute, self.second = int(hour), int(minute), _num(second)
+        self.offset, self.zone = offset, zone
+
+    def __str__(self):
+        return _clock(self.hour, self.minute, self.second) + _zone_text(self.offset, self.zone)
+
+
+class FDateTime(object):
+    __slots__ = ('year', 'month', 'day', 'hour', 'minute', 'second', 'offset', 'zone')
+
+    def __init__(self, year, month, day, hour=0, minute=0, second=_D0, offset=None, zone=None):
+        self.year, self.month, self.day = int(year), int(month), int(day)
+        self.hour, self.minute, self.second = int(hour), int(minute), _num(second)
+        self.offset, self.zone = offset, zone
+
+    def __str__(self):
+        return '%s-%02d-%02dT%s%s' % (_pad_year(self.year), self.month, self.day, _clock(self.hour, self.minute, self.second), _zone_text(self.offset, self.zone))
+
+
+class FYM(object):
+    """A years and months duration: a number of months."""
+    __slots__ = ('months',)
+
+    def __init__(self, months):
+        self.months = int(months)
+
+    def __str__(self):
+        m = abs(self.months)
+        y, r = m // 12, m % 12
+        return ('-' if self.months < 0 else '') + 'P' + ('%dY' % y if y else '') + ('%dM' % r if (r or not y) else '')
+
+
+class FDT(object):
+    """A days and time duration: a number of seconds."""
+    __slots__ = ('seconds',)
+
+    def __init__(self, seconds):
+        self.seconds = _num(seconds)
+
+    def __str__(self):
+        s = abs(self.seconds)
+        d = int(s // 86400)
+        s -= d * 86400
+        h = int(s // 3600)
+        s -= h * 3600
+        mi = int(s // 60)
+        s = _round15(s - mi * 60)
+        out = ('-' if self.seconds < 0 else '') + 'P' + ('%dD' % d if d else '')
+        if h or mi or s or not d:
+            out += 'T' + ('%dH' % h if h else '') + ('%dM' % mi if mi else '') + ((num_text(s) + 'S') if (s or (not h and not mi and not d)) else '')
+        return out
+
+
+class FRange(object):
+    __slots__ = ('low', 'li', 'high', 'hi', 'form')
+
+    def __init__(self, low, li, high, hi, form=''):
+        self.low, self.li, self.high, self.hi, self.form = low, li, high, hi, form
+
+    def __str__(self):
+        if self.form in ('=', '!='):
+            return '%s %s' % (self.form, fmt(self.low))
+        if self.form != 'null':
+            if self.low is None and self.high is not None:
+                return '%s %s' % ('<=' if self.hi else '<', fmt(self.high))
+            if self.high is None and self.low is not None:
+                return '%s %s' % ('>=' if self.li else '>', fmt(self.low))
+        return '%s%s..%s%s' % ('[' if self.li else '(', fmt(self.low), fmt(self.high), ']' if self.hi else ')')
+
+
+class FFunc(object):
+    __slots__ = ('name', 'params', 'fn', 'signatures')
+
+    def __init__(self, name, params, fn, signatures=None):
+        self.name, self.params, self.fn, self.signatures = name, list(params), fn, signatures
+
+    def invoke(self, args, names=None):
+        return self.fn(args, names)
+
+    def __str__(self):
+        return 'function %s(%s)' % (self.name, ', '.join(self.params))
+
+
+def _num(v):
+    if isinstance(v, Decimal):
+        return v
+    if isinstance(v, bool):
+        raise TypeError('a boolean is not a number')
+    if isinstance(v, int):
+        return Decimal(v)
+    if isinstance(v, float):
+        return float_num(v)
+    return Decimal(v)
+
+
+def float_num(f):
+    """A number from Excel or JSON (a binary float) as the shortest decimal that gives the same float."""
+    if f != f or f in (float('inf'), float('-inf')):
+        return None
+    if f == int(f) and abs(f) < 1e17:
+        return Decimal(int(f))
+    return _norm(Decimal(repr(f)))
+
+
+def is_num(v):
+    return isinstance(v, Decimal)
+
+
+def is_int(v):
+    return isinstance(v, Decimal) and v.is_finite() and v == v.to_integral_value()
+
+
+def _norm(d):
+    """Takes away the zeros at the end: 1.50 is 1.5, 100 stays 100."""
+    if d.is_zero():
+        return _D0
+    if d == d.to_integral_value() and d.as_tuple().exponent >= 0:
+        return d.quantize(_D1, context=_decimal.Context(prec=max(34, len(d.as_tuple().digits) + 1)))
+    return d.normalize(_CTX)
+
+
+def num_text(n):
+    """A number as FEEL text: 1100.26, 0.001, 1000000 (never with an exponent)."""
+    n = _norm(n)
+    sign, digits, exp = n.as_tuple()
+    s = ''.join(map(str, digits)) or '0'
+    if exp >= 0:
+        s = s + '0' * exp
+    else:
+        at = len(s) + exp
+        s = (s[:at] + '.' + s[at:]) if at > 0 else ('0.' + '0' * (-at) + s)
+        s = s.rstrip('0').rstrip('.')
+    return ('-' if sign and s != '0' else '') + s
+
+
+def _round15(x):
+    """A value of seconds as the engine keeps it: 15 significant digits."""
+    if x == x.to_integral_value():
+        return _norm(x)
+    return _norm(_decimal.Context(prec=15, rounding=_decimal.ROUND_HALF_EVEN).plus(x))
+
+
+def _float15(f):
+    """The result of a binary calculation (sqrt, log, exp) with 15 significant digits, as the engine gives it."""
+    if f != f or f in (float('inf'), float('-inf')):
+        return None
+    return _norm(Decimal('%.15g' % f))
+
+
+def num_parse(text):
+    if not _re.match(r'^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$', text):
+        return None
+    return _norm(_CTX.plus(Decimal(text)))
+
+
+def _pad_year(y):
+    return ('-%04d' % -y) if y < 0 else ('%04d' % y)
+
+
+def _clock(h, m, s):
+    whole = int(s)
+    frac = s - whole
+    text = '%02d:%02d:%02d' % (h, m, whole)
+    if frac:
+        text += num_text(frac)[1:] if not num_text(frac).startswith('-') else ''
+    return text
+
+
+def _zone_text(offset, zone):
+    if zone:
+        return '@' + zone
+    if offset is None:
+        return ''
+    if offset == 0:
+        return 'Z'
+    a = abs(offset)
+    text = '%s%02d:%02d' % ('-' if offset < 0 else '+', a // 3600, (a % 3600) // 60)
+    if a % 60:
+        text += ':%02d' % (a % 60)
+    return text
+
+
+# ---------------------------------------------------------------- calendar
+
+def days_from_civil(y, m, d):
+    y -= 1 if m <= 2 else 0
+    era = y // 400
+    yoe = y - era * 400
+    doy = (153 * (m + (-3 if m > 2 else 9)) + 2) // 5 + d - 1
+    doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+    return era * 146097 + doe - 719468
+
+
+def civil_from_days(z):
+    z += 719468
+    era = z // 146097
+    doe = z - era * 146097
+    yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+    y = yoe + era * 400
+    doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+    mp = (5 * doy + 2) // 153
+    day = doy - (153 * mp + 2) // 5 + 1
+    month = mp + 3 if mp < 10 else mp - 9
+    return (y + (1 if month <= 2 else 0), month, day)
+
+
+def is_leap(y):
+    return (y % 4 == 0 and y % 100 != 0) or y % 400 == 0
+
+
+def days_in_month(y, m):
+    return (29 if is_leap(y) else 28) if m == 2 else (30 if m in (4, 6, 9, 11) else 31)
+
+
+def valid_date(y, m, d):
+    return 1 <= m <= 12 and 1 <= d <= days_in_month(y, m)
+
+
+def zone_offset(zone, local_seconds, at_instant=False):
+    """The offset (seconds east of UTC) of an IANA zone at a wall-clock time. None when the zone is not known."""
+    try:
+        from zoneinfo import ZoneInfo
+        import datetime as _dt
+        z = ZoneInfo(zone)
+    except Exception:
+        return None
+
+    def offset_at(utc_seconds):
+        t = _dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc) + _dt.timedelta(seconds=int(utc_seconds))
+        return int(t.astimezone(z).utcoffset().total_seconds())
+    try:
+        if at_instant:
+            return offset_at(local_seconds)
+        off = offset_at(local_seconds)
+        return offset_at(local_seconds - off)
+    except Exception:
+        return None
+
+
+def local_seconds(v):
+    days = days_from_civil(v.year, v.month, v.day)
+    if isinstance(v, FDateTime):
+        return days * 86400 + v.hour * 3600 + v.minute * 60 + v.second
+    return Decimal(days * 86400)
+
+
+def offset_of(v):
+    if v.zone:
+        local = local_seconds(v) if isinstance(v, FDateTime) else v.hour * 3600 + v.minute * 60 + v.second + 86400 * 365 * 30
+        o = zone_offset(v.zone, int(_math.floor(local)))
+        return o or 0
+    return v.offset or 0
+
+
+def epoch_seconds(v):
+    return local_seconds(v) - offset_of(v) if isinstance(v, FDateTime) else local_seconds(v)
+
+
+def datetime_from_local(total, offset, zone):
+    total = _num(total)
+    days = int(_math.floor(total / 86400))
+    rest = _round15(total - days * 86400)
+    y, m, d = civil_from_days(days)
+    h = int(rest // 3600)
+    rest -= h * 3600
+    mi = int(rest // 60)
+    return FDateTime(y, m, d, h, mi, _round15(rest - mi * 60), offset, zone)
+
+
+def time_seconds(t):
+    return t.hour * 3600 + t.minute * 60 + t.second
+
+
+def time_from_seconds(total, offset, zone):
+    s = _round15(((_num(total) % 86400) + 86400) % 86400)
+    h = int(s // 3600)
+    s -= h * 3600
+    mi = int(s // 60)
+    return FTime(h, mi, _round15(s - mi * 60), offset, zone)
+
+
+_DATE_RE = _re.compile(r'^(-?(?:\d{4}|[1-9]\d{4,8}))-(\d{2})-(\d{2})$')
+_TIME_RE = _re.compile(r'^(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2}(?::\d{2})?|@[A-Za-z0-9_+\-/]+)?$')
+_DUR_RE = _re.compile(r'^(-)?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d*)?)S)?)?$')
+
+
+def parse_date(s):
+    m = _DATE_RE.match(s)
+    if not m:
+        return None
+    y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    return FDate(y, mo, d) if valid_date(y, mo, d) and abs(y) <= 999999999 else None
+
+
+def parse_time(s):
+    m = _TIME_RE.match(s)
+    if not m:
+        return None
+    h, mi = int(m.group(1)), int(m.group(2))
+    sec = Decimal(m.group(3)) + (Decimal('0' + m.group(4)) if m.group(4) else _D0)
+    if h > 23 or mi > 59 or sec >= 60:
+        return None
+    offset, zone = None, None
+    z = m.group(5)
+    if z:
+        if z == 'Z':
+            offset = 0
+        elif z[0] == '@':
+            zone = z[1:]
+            if zone_offset(zone, 0) is None:
+                return None
+        else:
+            p = [int(x) for x in z[1:].split(':')]
+            if p[0] > 18 or p[1] > 59:
+                return None
+            offset = (-1 if z[0] == '-' else 1) * (p[0] * 3600 + p[1] * 60 + (p[2] if len(p) > 2 else 0))
+    return FTime(h, mi, _norm(sec), offset, zone)
+
+
+def parse_datetime(s):
+    i = s.find('T')
+    if i < 0:
+        d = parse_date(s)
+        return FDateTime(d.year, d.month, d.day) if d else None
+    d = parse_date(s[:i])
+    rest = s[i + 1:]
+    if d and _re.match(r'^24:00:00(\.0+)?', rest):
+        y, m, dd = civil_from_days(days_from_civil(d.year, d.month, d.day) + 1)
+        d = FDate(y, m, dd)
+        rest = '00' + rest[2:]
+    t = parse_time(rest)
+    return FDateTime(d.year, d.month, d.day, t.hour, t.minute, t.second, t.offset, t.zone) if d and t else None
+
+
+def parse_duration(s):
+    m = _DUR_RE.match(s)
+    if not m or s in ('P', '-P') or s.endswith('T'):
+        return None
+    sign = -1 if m.group(1) else 1
+    ym = m.group(2) is not None or m.group(3) is not None
+    dt = any(m.group(i) is not None for i in (4, 5, 6, 7))
+    if ym and dt:
+        return None
+    if ym:
+        return FYM(sign * (int(m.group(2) or 0) * 12 + int(m.group(3) or 0)))
+    if dt:
+        secs = Decimal(int(m.group(4) or 0) * 86400 + int(m.group(5) or 0) * 3600 + int(m.group(6) or 0) * 60) + Decimal(m.group(7) or 0)
+        return FDT(_norm(sign * secs))
+    return None
+
+
+# ---------------------------------------------------------------- types, equality, order
+
+def type_of(v):
+    if v is None:
+        return 'null'
+    if isinstance(v, bool):
+        return 'boolean'
+    if isinstance(v, Decimal):
+        return 'number'
+    if isinstance(v, str):
+        return 'string'
+    if isinstance(v, list):
+        return 'list'
+    if isinstance(v, dict):
+        return 'context'
+    if isinstance(v, FDate):
+        return 'date'
+    if isinstance(v, FTime):
+        return 'time'
+    if isinstance(v, FDateTime):
+        return 'date and time'
+    if isinstance(v, FYM):
+        return 'years and months duration'
+    if isinstance(v, FDT):
+        return 'days and time duration'
+    if isinstance(v, FRange):
+        return 'range'
+    if isinstance(v, FFunc):
+        return 'function'
+    return 'context'
+
+
+def is_context(v):
+    return isinstance(v, dict)
+
+
+def feel_equals(a, b):
+    ta, tb = type_of(a), type_of(b)
+    if ta == 'null' or tb == 'null':
+        return ta == tb
+    if ta != tb:
+        return None
+    if ta == 'number':
+        return a == b
+    if ta in ('boolean', 'string'):
+        return a == b
+    if ta == 'list':
+        if len(a) != len(b):
+            return False
+        return all(feel_equals(x, y) is True for x, y in zip(a, b))
+    if ta == 'context':
+        if len(a) != len(b):
+            return False
+        return all(k in b and feel_equals(a[k], b[k]) is True for k in a)
+    if ta == 'range':
+        return a.form == b.form and a.li == b.li and a.hi == b.hi and feel_equals(a.low, b.low) is True and feel_equals(a.high, b.high) is True
+    if ta == 'function':
+        return a is b
+    if ta in ('time', 'date and time'):
+        c = feel_compare(a, b)
+        if c is None:
+            return None
+        if c == 0:
+            return True
+
+        def ms(v):
+            return (epoch_seconds(v) if isinstance(v, FDateTime) else time_seconds(v) - offset_of(v)) * 1000
+        return abs(c) < Decimal('0.001') and _math.floor(ms(a) + Decimal('0.001')) == _math.floor(ms(b) + Decimal('0.001'))
+    c = feel_compare(a, b)
+    return None if c is None else c == 0
+
+
+def feel_compare(a, b):
+    ta = type_of(a)
+    if ta != type_of(b):
+        return None
+    if ta == 'number':
+        return -1 if a < b else (1 if a > b else 0)
+    if ta == 'string':
+        return 0 if a == b else (-1 if a < b else 1)
+    if ta in ('date', 'date and time'):
+        return epoch_seconds(a) - epoch_seconds(b)
+    if ta == 'time':
+        return (time_seconds(a) - offset_of(a)) - (time_seconds(b) - offset_of(b))
+    if ta == 'years and months duration':
+        return a.months - b.months
+    if ta == 'days and time duration':
+        return a.seconds - b.seconds
+    return None
+
+
+def range_includes(r, v):
+    if v is None or r.form == 'null':
+        return None
+    if r.form == '!=':
+        eq = feel_equals(v, r.low)
+        return None if eq is None else not eq
+    if r.low is not None:
+        c = feel_compare(v, r.low)
+        if c is None:
+            return None
+        if c < 0 or (c == 0 and not r.li):
+            return False
+    if r.high is not None:
+        c = feel_compare(v, r.high)
+        if c is None:
+            return None
+        if c > 0 or (c == 0 and not r.hi):
+            return False
+    return True
+
+
+_NAME_RE = _re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+
+
+def fmt(v):
+    """A value as FEEL text: "Medium", 1100.26, date("2026-01-01"), [1, 2]."""
+    t = type_of(v)
+    if t == 'null':
+        return 'null'
+    if t == 'boolean':
+        return 'true' if v else 'false'
+    if t == 'number':
+        return num_text(v)
+    if t == 'string':
+        return _json.dumps(v, ensure_ascii=False)
+    if t == 'list':
+        return '[' + ', '.join(fmt(x) for x in v) + ']'
+    if t == 'context':
+        return '{' + ', '.join('%s: %s' % (k if _NAME_RE.match(k) else _json.dumps(k, ensure_ascii=False), fmt(v[k])) for k in v) + '}'
+    if t == 'date':
+        return 'date("%s")' % v
+    if t == 'time':
+        return 'time("%s")' % v
+    if t == 'date and time':
+        return 'date and time("%s")' % v
+    if t in ('years and months duration', 'days and time duration'):
+        return 'duration("%s")' % v
+    return str(v)
+
+
+def value_text(v):
+    """The text that the FEEL function string() gives."""
+    t = type_of(v)
+    if t == 'string':
+        return v
+    if t in ('date', 'time', 'date and time', 'years and months duration', 'days and time duration'):
+        return str(v)
+    return fmt(v)
+
+
+def to_json(v):
+    """A FEEL value as plain JSON: numbers stay Decimal (json_text writes them), dates and durations are ISO text."""
+    t = type_of(v)
+    if t == 'null':
+        return None
+    if t in ('number', 'boolean', 'string'):
+        return v
+    if t == 'list':
+        return [to_json(x) for x in v]
+    if t == 'context':
+        return dict((k, to_json(v[k])) for k in v)
+    return str(v)
+
+
+def from_json(v):
+    if v is None:
+        return None
+    if isinstance(v, bool) or isinstance(v, str):
+        return v
+    if isinstance(v, (int, float, Decimal)):
+        n = _num(v) if not isinstance(v, float) else float_num(v)
+        return n if n is None or n.is_finite() else None
+    if isinstance(v, (list, tuple)):
+        return [from_json(x) for x in v]
+    if isinstance(v, dict):
+        return dict((str(k), from_json(x)) for k, x in v.items())
+    if isinstance(v, (FDate, FTime, FDateTime, FYM, FDT, FRange, FFunc)):
+        return v
+    try:
+        import datetime as _dt
+        if isinstance(v, _dt.datetime):
+            return FDateTime(v.year, v.month, v.day, v.hour, v.minute, Decimal(v.second) + Decimal(v.microsecond) / 1000000)
+        if isinstance(v, _dt.date):
+            return FDate(v.year, v.month, v.day)
+    except Exception:
+        pass
+    return str(v)
+
+
+class _JsonOut(_json.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, Decimal):
+            return float(o)
+        return str(o)
+
+
+def json_text(v, indent=None):
+    """JSON text with each number written as its exact decimal digits."""
+    def walk(x):
+        if isinstance(x, Decimal):
+            return _RawNum(num_text(x))
+        if isinstance(x, list):
+            return [walk(i) for i in x]
+        if isinstance(x, dict):
+            return dict((k, walk(i)) for k, i in x.items())
+        return x
+    text = _json.dumps(walk(v), indent=indent, ensure_ascii=False, cls=_RawEncoder)
+    return _RAW_RE.sub(lambda m: m.group(1), text)
+
+
+class _RawNum(str):
+    pass
+
+
+class _RawEncoder(_json.JSONEncoder):
+    def encode(self, o):
+        return super(_RawEncoder, self).encode(o)
+
+    def iterencode(self, o, _one_shot=False):
+        return super(_RawEncoder, self).iterencode(self._mark(o), _one_shot)
+
+    def _mark(self, o):
+        if isinstance(o, _RawNum):
+            return '\u0000NUM' + str(o) + '\u0000'
+        if isinstance(o, list):
+            return [self._mark(i) for i in o]
+        if isinstance(o, dict):
+            return dict((k, self._mark(i)) for k, i in o.items())
+        return o
+
+
+_RAW_RE = _re.compile(r'"\\u0000NUM([^"\\]*)\\u0000"')
+
+
+def describe_value(v):
+    return '%s (%s)' % (fmt(v)[:40], type_of(v))
+
+
+# ---------------------------------------------------------------- the runtime of one evaluation
+
+class Rt(object):
+    """Warnings, the clock and the type checks of one evaluation."""
+
+    def __init__(self, now=None, now_offset=None):
+        self.warnings = []
+        self.muted = 0
+        self.now = now
+        self.now_offset = now_offset
+        self.resolve_type = None
+        self.depth = 0
+        # the name of the element whose logic runs now: a warning belongs to it
+        self.where = None
+
+    def warn(self, code, message):
+        if self.muted == 0:
+            self.warnings.append((code, message, self.where))
+        return None
+
+
+class Scope(object):
+    __slots__ = ('vars', 'parent')
+
+    def __init__(self, vars, parent=None):
+        self.vars, self.parent = vars, parent
+
+    def lookup(self, name):
+        s = self
+        while s is not None:
+            if name in s.vars:
+                return True, s.vars[name]
+            s = s.parent
+        return False, None
+
+
+class _Stop(Exception):
+    pass
+
+
+# The tree of an expression is a list: its first item says the kind (see the model data below).
+
+def evaluate(node, scope, rt):
+    k = node[0]
+    if k == 'n':
+        return Decimal(node[1])
+    if k == 's':
+        return node[1]
+    if k == 'b':
+        return node[1]
+    if k == '0':
+        return None
+    if k == 'v':
+        return _name(node[1], scope, rt)
+    if k == '@':
+        v = parse_date(node[1]) or parse_datetime(node[1]) or parse_time(node[1]) or parse_duration(node[1])
+        return v if v is not None else rt.warn('BAD_LITERAL', '@"%s" is not a valid date, time or duration.' % node[1])
+    if k == 'l':
+        return [evaluate(i, scope, rt) for i in node[1]]
+    if k == 'c':
+        ctx = {}
+        inner = Scope(ctx, scope)
+        for key, value in node[1]:
+            if key in ctx:
+                return rt.warn('DUPLICATE_KEY', 'The key "%s" is in the context two times.' % key)
+            ctx[key] = evaluate(value, inner, rt)
+        return ctx
+    if k == 'r':
+        low = evaluate(node[1], scope, rt)
+        high = evaluate(node[2], scope, rt)
+        if low is not None and high is not None and feel_compare(low, high) is None:
+            return rt.warn('BAD_RANGE', 'The two ends of the range are of different kinds: %s and %s.' % (describe_value(low), describe_value(high)))
+        return FRange(low, node[3], high, node[4], 'null' if low is None or high is None else '')
+    if k == 'u':
+        v = evaluate(node[2], scope, rt)
+        op = node[1]
+        if op == '<':
+            return FRange(None, False, v, False)
+        if op == '<=':
+            return FRange(None, False, v, True)
+        if op == '>':
+            return FRange(v, False, None, False)
+        if op == '>=':
+            return FRange(v, True, None, False)
+        return FRange(v, True, v, True, '=' if op == '=' else '!=')
+    if k == 'neg':
+        v = evaluate(node[1], scope, rt)
+        if v is None:
+            return None
+        if is_num(v):
+            return -v
+        if isinstance(v, FYM):
+            return FYM(-v.months)
+        if isinstance(v, FDT):
+            return FDT(-v.seconds)
+        return rt.warn('BAD_OPERAND', "'-' needs a number or a duration, but got %s." % describe_value(v))
+    if k in _BINARY:
+        return _binary(node, scope, rt)
+    if k == 'btw':
+        v = evaluate(node[1], scope, rt)
+        low = evaluate(node[2], scope, rt)
+        high = evaluate(node[3], scope, rt)
+        if v is None or low is None or high is None:
+            return None
+        a, b = feel_compare(v, low), feel_compare(v, high)
+        if a is None or b is None:
+            return rt.warn('BAD_OPERAND', "'between' cannot compare %s with %s and %s." % (describe_value(v), describe_value(low), describe_value(high)))
+        return a >= 0 and b <= 0
+    if k == 'in':
+        return match_tests(node[2], evaluate(node[1], scope, rt), scope, rt)
+    if k == 'is':
+        r = conforms(evaluate(node[1], scope, rt), node[2], rt)
+        if r is None:
+            t = node[2]
+            return rt.warn('UNKNOWN_TYPE', 'The type "%s" is not known.' % (t[1] if t[0] == 'T' else t[0]))
+        return r
+    if k == '.':
+        return member(evaluate(node[1], scope, rt), node[2], rt)
+    if k == '[]':
+        return _filter(node, scope, rt)
+    if k == '()':
+        return _call(node, scope, rt)
+    if k == 'if':
+        c = evaluate(node[1], scope, rt)
+        if c is not None and not isinstance(c, bool):
+            rt.warn('BAD_CONDITION', "The condition of 'if' must be true or false, but it is %s." % describe_value(c))
+        return evaluate(node[2] if c is True else node[3], scope, rt)
+    if k == 'for':
+        results = []
+
+        def body(inner):
+            results.append(evaluate(node[2], inner, rt))
+            return True
+        ok = _iterate(node[1], 0, scope, rt, {'partial': results}, body)
+        return results if ok else None
+    if k in ('some', 'every'):
+        every = k == 'every'
+        state = {'null': False, 'decided': None}
+
+        def body(inner):
+            r = evaluate(node[2], inner, rt)
+            if r is (not every):
+                state['decided'] = not every
+                return False
+            if r is not every:
+                state['null'] = True
+            return True
+        ok = _iterate(node[1], 0, scope, rt, {}, body)
+        if not ok:
+            return None
+        if state['decided'] is not None:
+            return state['decided']
+        return None if state['null'] else every
+    if k == 'fn':
+        if node[3]:
+            return rt.warn('UNSUPPORTED', 'External functions (Java, PMML) are not supported.')
+        params = [p[0] for p in node[1]]
+
+        def run(args, names=None):
+            vars = {}
+            for i, name in enumerate(params):
+                value = args[i] if i < len(args) else None
+                t = node[1][i][1]
+                if value is not None and t:
+                    if isinstance(value, list) and len(value) == 1 and t[0] != 'Tl' and conforms(value, t, rt) is False and conforms(value[0], t, rt) is True:
+                        value = value[0]
+                    elif not isinstance(value, list) and t[0] == 'Tl' and conforms([value], t, rt) is True:
+                        value = [value]
+                    if conforms(value, t, rt) is False:
+                        return rt.warn('BAD_ARGUMENT', 'The function was called with %s for the parameter "%s", which does not fit its declared type. So the call gives null.' % (describe_value(value), name))
+                vars[name] = value
+            return evaluate(node[2], Scope(vars, scope), rt)
+        return FFunc('function', params, run)
+    if k in ('ut', '-'):
+        return rt.warn('BAD_EXPRESSION', 'A test of an input value cannot be used as an expression.')
+    raise ValueError('unknown node ' + repr(k))
+
+
+def _name(name, scope, rt):
+    found, v = scope.lookup(name)
+    if found:
+        return v
+    b = builtin(name, rt)
+    if b is not None:
+        return b
+    if '.' in name:
+        parts = [p.strip() for p in name.split('.')]
+        for k in range(len(parts) - 1, 0, -1):
+            found, head = scope.lookup('.'.join(parts[:k]))
+            if not found:
+                continue
+            for p in parts[k:]:
+                head = member(head, p, rt)
+            return head
+    return rt.warn('UNKNOWN_NAME', "'?' can only be used in a test of an input value." if name == '?' else 'The name "%s" is not known here.' % name)
+
+
+_BINARY = set(['+', '-', '*', '/', '**', 'and', 'or', '=', '!=', '<', '<=', '>', '>='])
+_WORDS = {'+': 'add', '-': 'subtract', '*': 'multiply', '/': 'divide', '**': 'raise to a power'}
+
+
+def _binary(node, scope, rt):
+    chain = []
+    first = node
+    while first[0] in _BINARY:
+        chain.append(first)
+        first = first[1]
+    value = evaluate(first, scope, rt)
+    for n in reversed(chain):
+        value = _apply_binary(n, value, scope, rt)
+    return value
+
+
+def _apply_binary(node, l, scope, rt):
+    op = node[0]
+    if op in ('and', 'or'):
+        stop = op == 'or'
+        if l is stop:
+            return stop
+        r = evaluate(node[2], scope, rt)
+        if r is stop:
+            return stop
+        return (not stop) if isinstance(l, bool) and isinstance(r, bool) else None
+    r = evaluate(node[2], scope, rt)
+    if op in ('=', '!='):
+        eq = feel_equals(l, r)
+        if eq is None:
+            return rt.warn('BAD_COMPARE', "'%s' cannot compare %s with %s: they are of different kinds." % (op, describe_value(l), describe_value(r)))
+        return eq if op == '=' else not eq
+    if l is None or r is None:
+        return None
+    if op in ('<', '<=', '>', '>='):
+        c = feel_compare(l, r)
+        if c is None:
+            return rt.warn('BAD_COMPARE', "'%s' cannot compare %s with %s." % (op, describe_value(l), describe_value(r)))
+        return compare_result(op, c)
+    v = arithmetic(op, l, r)
+    if v is _NO_FIT:
+        return rt.warn('BAD_OPERAND', "'%s' cannot %s %s and %s." % (op, _WORDS[op], describe_value(l), describe_value(r)))
+    if v is None:
+        return rt.warn('NO_RESULT', 'Division by zero.' if op == '/' else "'%s' has no valid result for %s and %s." % (op, describe_value(l), describe_value(r)))
+    return v
+
+
+def compare_result(op, c):
+    if op == '<':
+        return c < 0
+    if op == '<=':
+        return c <= 0
+    if op == '>':
+        return c > 0
+    if op == '>=':
+        return c >= 0
+    if op == '=':
+        return c == 0
+    return c != 0
+
+
+def add_months(d, months):
+    total = d.year * 12 + (d.month - 1) + months
+    y = total // 12
+    m = total - y * 12 + 1
+    day = min(d.day, days_in_month(y, m))
+    if isinstance(d, FDateTime):
+        return FDateTime(y, m, day, d.hour, d.minute, d.second, d.offset, d.zone)
+    return FDate(y, m, day)
+
+
+def add_seconds(d, seconds):
+    if isinstance(d, FDate):
+        y, m, dd = civil_from_days(days_from_civil(d.year, d.month, d.day) + int(_math.floor(seconds / 86400)))
+        return FDate(y, m, dd)
+    if isinstance(d, FTime):
+        return time_from_seconds(time_seconds(d) + seconds, d.offset, d.zone)
+    if d.zone:
+        instant = local_seconds(d) - offset_of(d) + seconds
+        offset = zone_offset(d.zone, int(_math.floor(instant)), True)
+        if offset is not None:
+            return datetime_from_local(instant + offset, d.offset, d.zone)
+    return datetime_from_local(local_seconds(d) + seconds, d.offset, d.zone)
+
+
+_NO_FIT = object()
+
+
+def _num_op(op, a, b):
+    try:
+        if op == '+':
+            r = _CTX.add(a, b)
+        elif op == '-':
+            r = _CTX.subtract(a, b)
+        elif op == '*':
+            r = _CTX.multiply(a, b)
+        elif op == '/':
+            if b.is_zero():
+                return None
+            r = _CTX.divide(a, b)
+        else:
+            return num_power(a, b)
+    except (_decimal.InvalidOperation, _decimal.Overflow, _decimal.DivisionByZero):
+        return None
+    return _norm(r) if r.is_finite() else None
+
+
+def num_power(a, b):
+    if is_int(b) and abs(b) <= 100000:
+        n = int(abs(b))
+        try:
+            result = _CTX.power(a, n) if n else _D1
+            if b < 0:
+                if result.is_zero():
+                    return None
+                result = _CTX.divide(_D1, result)
+        except (_decimal.InvalidOperation, _decimal.Overflow, _decimal.DivisionByZero):
+            return None
+        return _norm(result) if result.is_finite() else None
+    try:
+        v = _math.pow(float(a), float(b))
+    except (ValueError, OverflowError):
+        return None
+    return _float15(v)
+
+
+def arithmetic(op, l, r):
+    if is_num(l) and is_num(r):
+        return _num_op(op, l, r)
+
+    def is_date(v):
+        return isinstance(v, (FDate, FDateTime))
+    if op == '+':
+        if isinstance(l, str) and isinstance(r, str):
+            return l + r
+        if isinstance(l, FYM) and isinstance(r, FYM):
+            return FYM(l.months + r.months)
+        if isinstance(l, FDT) and isinstance(r, FDT):
+            return FDT(_round15(l.seconds + r.seconds))
+        if is_date(l) and isinstance(r, FYM):
+            return add_months(l, r.months)
+        if is_date(r) and isinstance(l, FYM):
+            return add_months(r, l.months)
+        if (is_date(l) or isinstance(l, FTime)) and isinstance(r, FDT):
+            return add_seconds(l, r.seconds)
+        if (is_date(r) or isinstance(r, FTime)) and isinstance(l, FDT):
+            return add_seconds(r, l.seconds)
+        return _NO_FIT
+    if op == '-':
+        if isinstance(l, FYM) and isinstance(r, FYM):
+            return FYM(l.months - r.months)
+        if isinstance(l, FDT) and isinstance(r, FDT):
+            return FDT(_round15(l.seconds - r.seconds))
+        if is_date(l) and is_date(r):
+            def zoned(v):
+                return not isinstance(v, FDateTime) or v.offset is not None or v.zone is not None
+            if isinstance(l, FDateTime) or isinstance(r, FDateTime):
+                if zoned(l) != zoned(r):
+                    return None
+            return FDT(_round15(epoch_seconds(l) - epoch_seconds(r)))
+        if isinstance(l, FTime) and isinstance(r, FTime):
+            return FDT(_round15(time_seconds(l) - offset_of(l) - (time_seconds(r) - offset_of(r))))
+        if is_date(l) and isinstance(r, FYM):
+            return add_months(l, -r.months)
+        if (is_date(l) or isinstance(l, FTime)) and isinstance(r, FDT):
+            return add_seconds(l, -r.seconds)
+        return _NO_FIT
+    if op == '*':
+        if isinstance(l, FYM) and is_num(r):
+            return FYM(int(l.months * r))
+        if isinstance(r, FYM) and is_num(l):
+            return FYM(int(r.months * l))
+        if isinstance(l, FDT) and is_num(r):
+            return FDT(_round15(l.seconds * r))
+        if isinstance(r, FDT) and is_num(l):
+            return FDT(_round15(r.seconds * l))
+        return _NO_FIT
+    if op == '/':
+        if isinstance(l, FYM) and is_num(r):
+            return None if r.is_zero() else FYM(int(Decimal(l.months) / r))
+        if isinstance(l, FDT) and is_num(r):
+            return None if r.is_zero() else FDT(_round15(_CTX.divide(l.seconds, r)))
+        if isinstance(l, FYM) and isinstance(r, FYM):
+            return None if r.months == 0 else _round15(_CTX.divide(Decimal(l.months), Decimal(r.months)))
+        if isinstance(l, FDT) and isinstance(r, FDT):
+            return None if r.seconds.is_zero() else _round15(_CTX.divide(l.seconds, r.seconds))
+        return _NO_FIT
+    return _NO_FIT
+
+
+def member(base, name, rt):
+    if base is None:
+        return None
+    if isinstance(base, list):
+        return [member(i, name, rt) for i in base]
+    if isinstance(base, dict):
+        if name in base:
+            return base[name]
+        return rt.warn('UNKNOWN_FIELD', 'There is no field "%s" here. The fields are: %s.' % (name, ', '.join(base.keys()) or '(none)'))
+    if isinstance(base, (FDate, FDateTime)):
+        if name == 'year':
+            return Decimal(base.year)
+        if name == 'month':
+            return Decimal(base.month)
+        if name == 'day':
+            return Decimal(base.day)
+        if name == 'weekday':
+            return Decimal(((days_from_civil(base.year, base.month, base.day) + 3) % 7) + 1)
+    if isinstance(base, (FTime, FDateTime)):
+        if name == 'hour':
+            return Decimal(base.hour)
+        if name == 'minute':
+            return Decimal(base.minute)
+        if name == 'second':
+            return base.second
+        if name == 'time offset':
+            return None if base.offset is None and not base.zone else FDT(offset_of(base))
+        if name == 'timezone':
+            return base.zone
+    if isinstance(base, FYM):
+        if name == 'years':
+            return Decimal(int(base.months / 12))
+        if name == 'months':
+            return Decimal(int(_math.fmod(base.months, 12)))
+    if isinstance(base, FDT):
+        s = base.seconds
+        if name == 'days':
+            return Decimal(int(s / 86400))
+        if name == 'hours':
+            return Decimal(int(_CTX.remainder(s, Decimal(86400)) / 3600))
+        if name == 'minutes':
+            return Decimal(int(_CTX.remainder(s, Decimal(3600)) / 60))
+        if name == 'seconds':
+            return _round15(_CTX.remainder(s, Decimal(60)))
+    if isinstance(base, FRange):
+        if name == 'start':
+            return base.low
+        if name == 'end':
+            return base.high
+        if name == 'start included':
+            return base.li
+        if name == 'end included':
+            return base.hi
+    return rt.warn('UNKNOWN_FIELD', 'A value of type %s has no field "%s".' % (type_of(base), name))
+
+
+def _filter(node, scope, rt):
+    base = evaluate(node[1], scope, rt)
+    if base is None:
+        return None
+    items = base if isinstance(base, list) else [base]
+    rt.muted += 1
+    try:
+        index = evaluate(node[2], scope, rt)
+    finally:
+        rt.muted -= 1
+    if is_num(index):
+        if not is_int(index) or index.is_zero():
+            return rt.warn('BAD_INDEX', 'A list position must be a whole number and not 0, but it is %s.' % num_text(index))
+        i = int(index) - 1 if index > 0 else len(items) + int(index)
+        return items[i] if 0 <= i < len(items) else None
+    out = []
+    for item in items:
+        vars = dict([('item', item)] + list(item.items())) if isinstance(item, dict) else {'item': item}
+        r = evaluate(node[2], Scope(vars, scope), rt)
+        if is_num(r) and is_int(r) and not r.is_zero():
+            i = int(r) - 1 if r > 0 else len(items) + int(r)
+            return items[i] if 0 <= i < len(items) else None
+        if r is True:
+            out.append(item)
+    return out
+
+
+def _call(node, scope, rt):
+    fn_node = node[1]
+    fn_name = fn_node[1] if fn_node[0] == 'v' else (fn_node[2] if fn_node[0] == '.' else 'the function')
+    fn = evaluate(fn_node, scope, rt)
+    if not isinstance(fn, FFunc) and fn is not None and fn_node[0] == 'v':
+        fn = builtin(fn_node[1], rt) or fn
+    args = [evaluate(a, scope, rt) for a in node[2]]
+    if not isinstance(fn, FFunc):
+        if fn is not None:
+            rt.warn('NOT_A_FUNCTION', '"%s" is not a function, it is %s.' % (fn_name, describe_value(fn)))
+        return None
+    names = node[3]
+    if names:
+        sigs = fn.signatures or [fn.params]
+        sig = None
+        for s in sigs:
+            if all((n in s) or ((n + '...') in s) for n in names):
+                sig = s
+                break
+        if sig is None:
+            known = ' or '.join('(%s)' % ', '.join(s) for s in sigs)
+            return rt.warn('BAD_ARGUMENT', '"%s" has no parameter with one of these names: %s. Its parameters are %s.' % (fn_name, ', '.join(names), known))
+        places = [sig.index(n) if n in sig else sig.index(n + '...') for n in names]
+        positional = [None] * (max(places) + 1)
+        for i, p in enumerate(places):
+            positional[p] = args[i]
+        return fn.invoke(positional, names)
+    return fn.invoke(args)
+
+
+def _iterate(iterators, index, scope, rt, extra, body):
+    state = {'stopped': False}
+
+    def step(i, s):
+        if i == len(iterators):
+            if not body(s):
+                state['stopped'] = True
+            return True
+        name, src, to = iterators[i]
+        first = evaluate(src, s, rt)
+        if to is not None:
+            last = evaluate(to, s, rt)
+            if isinstance(first, FDate) and isinstance(last, FDate):
+                a = days_from_civil(first.year, first.month, first.day)
+                b = days_from_civil(last.year, last.month, last.day)
+                if abs(b - a) > 1000000:
+                    rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).')
+                    return False
+                stepv = 1 if a <= b else -1
+                for n in range(a, b + stepv, stepv):
+                    y, m, d = civil_from_days(n)
+                    if not step(i + 1, Scope({name: FDate(y, m, d)}, s)):
+                        return False
+                    if state['stopped']:
+                        return True
+                return True
+            if not is_int(first) or not is_int(last):
+                rt.warn('BAD_ITERATION', 'A range in a loop needs two whole numbers, but got %s and %s.' % (describe_value(first), describe_value(last)))
+                return False
+            if abs(last - first) > 1000000:
+                rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).')
+                return False
+            a, b = int(first), int(last)
+            values = [Decimal(n) for n in (range(a, b + 1) if a <= b else range(a, b - 1, -1))]
+        elif isinstance(first, list):
+            values = first
+        elif isinstance(first, FRange) and is_num(first.low) and is_num(first.high):
+            if first.high - first.low > 1000000:
+                rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).')
+                return False
+            if first.low > first.high:
+                rt.warn('BAD_ITERATION', 'The range %s starts after its end, so a loop cannot go through it.' % first)
+                return False
+            values = []
+            n = first.low if first.li else first.low + 1
+            while (n <= first.high) if first.hi else (n < first.high):
+                values.append(n)
+                n = n + 1
+        elif isinstance(first, FRange):
+            rt.warn('BAD_ITERATION', 'A loop can go through a range of whole numbers only, but the range is %s.' % first)
+            return False
+        elif first is None:
+            rt.warn('BAD_ITERATION', '"%s" cannot go through the list, because the list is null.' % name)
+            return False
+        else:
+            values = [first]
+        for v in values:
+            if not step(i + 1, Scope({name: v}, s)):
+                return False
+            if state['stopped']:
+                return True
+        return True
+    return step(index, Scope(extra, scope))
+
+
+_TYPE_ALIASES = {
+    'dateTime': 'date and time',
+    'dayTimeDuration': 'days and time duration',
+    'yearMonthDuration': 'years and months duration',
+}
+_BASE_TYPES = set(['number', 'string', 'boolean', 'date', 'time', 'date and time', 'days and time duration', 'years and months duration', 'context', 'list', 'function', 'range'])
+
+
+def conforms(v, t, rt):
+    """Is the value of this type (a type tree: ["T", name], ["Tl", of], ["Tr", of], ["Tc", fields], ["Tf", ...])?"""
+    kind = type_of(v)
+    if t[0] == 'T':
+        name = _TYPE_ALIASES.get(t[1], t[1])
+        if name == 'Null':
+            return v is None
+        if name == 'Any':
+            return v is not None
+        if name in _BASE_TYPES:
+            return kind == name
+        if name == 'duration':
+            return kind in ('days and time duration', 'years and months duration')
+        check = rt.resolve_type(name) if rt.resolve_type else None
+        return check(v) if check else None
+    if t[0] == 'Tl':
+        if not isinstance(v, list):
+            return False
+        for item in v:
+            r = conforms(item, t[1], rt)
+            if r is not True:
+                return r
+        return True
+    if t[0] == 'Tr':
+        if not isinstance(v, FRange):
+            return False
+        return conforms(v.low if v.low is not None else v.high, t[1], rt)
+    if t[0] == 'Tc':
+        if not isinstance(v, dict):
+            return False
+        for fname, ftype in t[1]:
+            if fname not in v:
+                return False
+            if v[fname] is None:
+                continue
+            r = conforms(v[fname], ftype, rt)
+            if r is not True:
+                return r
+        return True
+    if t[0] == 'Tf':
+        return isinstance(v, FFunc)
+    return None
+
+
+def _uses_input(node):
+    if isinstance(node, list):
+        if len(node) == 2 and node[0] == 'v' and node[1] == '?':
+            return True
+        return any(_uses_input(x) for x in node if isinstance(x, list))
+    return False
+
+
+def match_tests(tests, value, scope, rt):
+    saw_null = False
+    for t in tests:
+        r = match_test(t, value, scope, rt)
+        if r is True:
+            return True
+        if r is None:
+            saw_null = True
+    return None if saw_null else False
+
+
+def match_test(test, value, scope, rt):
+    k = test[0]
+    if k == '-':
+        return True
+    if k == 'ut':
+        r = match_tests(test[1], value, scope, rt)
+        return (None if r is None else not r) if test[2] else r
+    if k == 'u':
+        limit = evaluate(test[2], scope, rt)
+        op = test[1]
+        if op in ('=', '!='):
+            eq = feel_equals(value, limit)
+            return None if eq is None else (eq if op == '=' else not eq)
+        if value is None or limit is None:
+            return None
+        c = feel_compare(value, limit)
+        if c is None:
+            return rt.warn('BAD_COMPARE', "The test '%s %s' cannot be used on %s." % (op, fmt(limit), describe_value(value)))
+        return compare_result(op, c)
+    v = evaluate(test, Scope({'?': value}, scope), rt)
+    if _uses_input(test):
+        if v is None or isinstance(v, bool):
+            return v
+        return rt.warn('BAD_TEST', "A test with '?' must give true or false, but it gives %s." % describe_value(v))
+    if isinstance(v, FRange):
+        r = range_includes(v, value)
+        if r is None and value is not None and v.form != 'null':
+            rt.warn('BAD_COMPARE', 'The range %s cannot be used on %s.' % (v, describe_value(value)))
+        return r
+    if isinstance(v, list):
+        if isinstance(value, list) and feel_equals(value, v) is True:
+            return True
+        for item in v:
+            if (range_includes(item, value) is True) if isinstance(item, FRange) else (feel_equals(value, item) is True):
+                return True
+        return False
+    if isinstance(v, bool) and not isinstance(value, bool) and value is not None:
+        return v
+    eq = feel_equals(value, v)
+    if eq is None:
+        return rt.warn('BAD_COMPARE', 'The test value %s cannot be compared with the input %s.' % (describe_value(v), describe_value(value)))
+    return eq
+
+
+# ---------------------------------------------------------------- built-in functions
+
+def _bad(rt, name, message):
+    return rt.warn('BAD_ARGUMENT', '%s: %s' % (name, message))
+
+
+def _typed(name, kinds, fn, mini=None):
+    if mini is None:
+        mini = len(kinds)
+
+    def run(a, rt, names=None):
+        if len(a) < mini:
+            return _bad(rt, name, 'needs %d argument%s, but got %d.' % (mini, '' if mini == 1 else 's', len(a)))
+        a = list(a)
+        for i in range(min(len(kinds), len(a))):
+            want = kinds[i]
+            if not want:
+                continue
+            v = a[i]
+            if v is None:
+                if i < mini:
+                    return None
+                continue
+            t = type_of(v)
+            if want not in ('list', 'any') and isinstance(v, list) and len(v) == 1:
+                a[i] = v[0]
+                t = type_of(a[i])
+            elif want == 'list' and t != 'list':
+                a[i] = [v]
+                t = 'list'
+            if want == 'integer' and t == 'number' and not is_int(a[i]):
+                a[i] = Decimal(int(a[i]))
+            x = a[i]
+            if want == 'integer':
+                ok = is_int(x)
+            elif want == 'date':
+                ok = t in ('date', 'date and time')
+            elif want == 'any':
+                ok = True
+            else:
+                ok = t == want
+            if not ok:
+                return _bad(rt, name, 'argument %d must be %s, but it is %s.' % (i + 1, 'a whole number' if want == 'integer' else 'of type ' + want, describe_value(v)))
+        return fn(a, rt)
+    return run
+
+
+def _list_arg(a):
+    return a[0] if len(a) == 1 and isinstance(a[0], list) else a
+
+
+def _numbers(name, a, rt):
+    items = _list_arg(a)
+    for v in items:
+        if not is_num(v):
+            if v is not None:
+                _bad(rt, name, 'all items must be numbers, but one is %s.' % describe_value(v))
+            else:
+                _bad(rt, name, 'one item of the list is null.')
+            return None
+    return items
+
+
+def _fold(items, start, op):
+    total = start
+    for n in items:
+        if total is None:
+            return None
+        total = _num_op(op, total, n)
+    return total
+
+
+_MODES = {
+    'even': _decimal.ROUND_HALF_EVEN, 'up': _decimal.ROUND_UP, 'down': _decimal.ROUND_DOWN, 'halfUp': _decimal.ROUND_HALF_UP,
+    'halfDown': _decimal.ROUND_HALF_DOWN, 'floor': _decimal.ROUND_FLOOR, 'ceiling': _decimal.ROUND_CEILING,
+}
+
+
+def num_round(n, scale, mode):
+    if n.as_tuple().exponent >= -scale:
+        return n
+    q = Decimal(1).scaleb(-scale)
+    return _norm(n.quantize(q, rounding=_MODES[mode], context=_decimal.Context(prec=max(34, n.adjusted() + scale + 3))))
+
+
+def _rounding(name, mode, optional):
+    def run(a, rt, names=None):
+        n = a[0] if len(a) > 0 else None
+        scale = a[1] if len(a) > 1 else None
+        if n is None or (scale is None and not optional):
+            need = 1 if optional else 2
+            return _bad(rt, name, 'needs %d argument%s, but got %d.' % (need, '' if optional else 's', len(a))) if len(a) < need else None
+        if len(a) >= 2 and scale is None:
+            return None
+        if not is_num(n):
+            return _bad(rt, name, 'argument 1 must be of type number, but it is %s.' % describe_value(n))
+        if scale is not None and (not is_num(scale) or scale < -6111 or scale > 6176):
+            return _bad(rt, name, 'argument 2 must be a whole number between -6111 and 6176, but it is %s.' % describe_value(scale))
+        return num_round(n, 0 if scale is None else int(scale), mode)
+    return run
+
+
+def _modulo(x, y):
+    if y.is_zero():
+        return None
+    if x.is_zero():
+        return _D0
+    ctx = _decimal.Context(prec=max(34, abs(x.adjusted() - y.adjusted()) + 40))
+    rest = ctx.remainder(x, y)
+    if not rest.is_zero() and (rest < 0) != (y < 0):
+        rest = ctx.add(rest, y)
+    return _norm(_CTX.plus(rest))
+
+
+_BLOCKS = {
+    'BasicLatin': '\\u0000-\\u007F', 'Latin-1Supplement': '\\u0080-\\u00FF', 'LatinExtended-A': '\\u0100-\\u017F',
+    'LatinExtended-B': '\\u0180-\\u024F', 'IPAExtensions': '\\u0250-\\u02AF', 'Greek': '\\u0370-\\u03FF',
+    'GreekandCoptic': '\\u0370-\\u03FF', 'Cyrillic': '\\u0400-\\u04FF', 'Armenian': '\\u0530-\\u058F',
+    'Hebrew': '\\u0590-\\u05FF', 'Arabic': '\\u0600-\\u06FF', 'Devanagari': '\\u0900-\\u097F', 'Thai': '\\u0E00-\\u0E7F',
+    'GeneralPunctuation': '\\u2000-\\u206F', 'CurrencySymbols': '\\u20A0-\\u20CF', 'Hiragana': '\\u3040-\\u309F',
+    'Katakana': '\\u30A0-\\u30FF', 'CJKUnifiedIdeographs': '\\u4E00-\\u9FFF',
+}
+
+
+def _from_xpath(pattern, free):
+    """A pattern in the XPath dialect of FEEL as a Python pattern (and whether it needs the module regex)."""
+    s = list(pattern)
+    st = {'i': 0, 'groups': 0, 'needs': False}
+    open_groups = []
+    closed = set()
+
+    def escape(in_class):
+        i = st['i']
+        if free and not in_class:
+            while i + 1 < len(s) and s[i + 1].isspace():
+                del s[i + 1]
+        c = s[i + 1] if i + 1 < len(s) else None
+        if c is None:
+            return None
+        if c.isdigit():
+            if in_class or c == '0':
+                return None
+            n = int(c)
+            i += 2
+            while i < len(s) and s[i].isdigit() and (n * 10 + int(s[i])) in closed:
+                n = n * 10 + int(s[i])
+                i += 1
+            st['i'] = i
+            return '(?:\\%d)' % n if n in closed else None
+        if c in ('p', 'P'):
+            if i + 2 >= len(s) or s[i + 2] != '{':
+                return None
+            try:
+                end = s.index('}', i)
+            except ValueError:
+                return None
+            prop = ''.join(s[i + 3:end])
+            if free:
+                prop = _re.sub(r'\s+', '', prop)
+            st['i'] = end + 1
+            if prop.startswith('Is'):
+                block = _BLOCKS.get(prop[2:])
+                if not block:
+                    return None
+                if in_class:
+                    return block if c == 'p' else None
+                return '[%s%s]' % ('^' if c == 'P' else '', block)
+            st['needs'] = True
+            return '\\%s{%s}' % (c, prop)
+        st['i'] = i + 2
+        if c in ('i', 'c'):
+            st['needs'] = True
+            chars = '\\p{L}_:' if c == 'i' else '\\p{L}\\p{N}._:\\-'
+            return chars if in_class else '[%s]' % chars
+        if c in ('I', 'C'):
+            st['needs'] = True
+            chars = '\\p{L}_:' if c == 'I' else '\\p{L}\\p{N}._:\\-'
+            return None if in_class else '[^%s]' % chars
+        if c == '-':
+            return '\\-' if in_class else '-'
+        return '\\' + c
+
+    def char_class():
+        st['i'] += 1
+        body = ''
+        if st['i'] < len(s) and s[st['i']] == '^':
+            body = '^'
+            st['i'] += 1
+        while True:
+            if st['i'] >= len(s):
+                return None
+            c = s[st['i']]
+            if c == ']':
+                st['i'] += 1
+                return '[%s]' % body
+            if c == '-' and st['i'] + 1 < len(s) and s[st['i'] + 1] == '[':
+                st['i'] += 1
+                away = char_class()
+                if away is None or st['i'] >= len(s) or s[st['i']] != ']':
+                    return None
+                st['i'] += 1
+                return '(?:(?!%s)[%s])' % (away, body)
+            if c == '\\':
+                e = escape(True)
+                if e is None:
+                    return None
+                body += e
+            else:
+                body += '\\[' if c == '[' else c
+                st['i'] += 1
+
+    out = ''
+    while st['i'] < len(s):
+        c = s[st['i']]
+        if c == '\\':
+            e = escape(False)
+            if e is None:
+                return None, False
+            out += e
+        elif c == '[':
+            k = char_class()
+            if k is None:
+                return None, False
+            out += k
+        elif c == '(':
+            if st['i'] + 1 < len(s) and s[st['i'] + 1] == '?':
+                open_groups.append(0)
+            else:
+                st['groups'] += 1
+                open_groups.append(st['groups'])
+            out += c
+            st['i'] += 1
+        elif c == ')':
+            g = open_groups.pop() if open_groups else 0
+            if g:
+                closed.add(g)
+            out += c
+            st['i'] += 1
+        elif free and c.isspace():
+            st['i'] += 1
+        else:
+            out += c
+            st['i'] += 1
+    return out, st['needs']
+
+
+def _regexp(rt, name, pattern, flags):
+    f = 0
+    free = False
+    if isinstance(flags, str):
+        for c in flags:
+            if c == 'i':
+                f |= _re.IGNORECASE
+            elif c == 's':
+                f |= _re.DOTALL
+            elif c == 'm':
+                f |= _re.MULTILINE
+            elif c == 'x':
+                free = True
+            elif c != 'q':
+                return _bad(rt, name, 'the flag "%s" is not known. Use i, s, m or x.' % c)
+    if isinstance(flags, str) and 'q' in flags:
+        p, needs = _re.escape(pattern), False
+    else:
+        p, needs = _from_xpath(pattern, free)
+    if p is None:
+        return _bad(rt, name, 'the pattern "%s" is not a valid regular expression.' % pattern)
+    engine = _re
+    if needs:
+        try:
+            import regex as engine
+        except ImportError:
+            return rt.warn('UNSUPPORTED', '%s: the pattern "%s" needs the Python module "regex" (for \\p{...}, \\i or \\c).' % (name, pattern))
+    try:
+        return engine.compile(p, f)
+    except Exception:
+        return _bad(rt, name, 'the pattern "%s" is not a valid regular expression.' % pattern)
+
+
+def _replacement(text):
+    """An XPath replacement ($1, $0, \\$) as a Python one."""
+    out = ''
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c == '\\' and i + 1 < len(text):
+            out += text[i + 1].replace('\\', '\\\\')
+            i += 2
+        elif c == '$' and i + 1 < len(text) and text[i + 1].isdigit():
+            j = i + 1
+            while j < len(text) and text[j].isdigit():
+                j += 1
+            out += '\\g<%s>' % text[i + 1:j]
+            i = j
+        else:
+            out += '\\\\' if c == '\\' else c
+            i += 1
+    return out
+
+
+def _to_date(v):
+    if isinstance(v, FDate):
+        return v
+    if isinstance(v, FDateTime):
+        return FDate(v.year, v.month, v.day)
+    return None
+
+
+_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+
+def _weekday(d):
+    return ((days_from_civil(d.year, d.month, d.day) + 3) % 7) + 1
+
+
+def _week_of_year(d):
+    days = days_from_civil(d.year, d.month, d.day)
+    thursday = days - (_weekday(d) - 1) + 3
+    y = civil_from_days(thursday)[0]
+    return (thursday - days_from_civil(y, 1, 1)) // 7 + 1
+
+
+class _Incomparable(Exception):
+    pass
+
+
+def _range_fn(name, test):
+    def run(a, rt, names=None):
+        if len(a) < 2 or a[0] is None or a[1] is None:
+            return None
+
+        def cmp(x, y):
+            c = feel_compare(x, y)
+            if c is None:
+                raise _Incomparable()
+            return c
+        try:
+            r = test(a[0], a[1], lambda x, y: cmp(x, y) < 0, lambda x, y: cmp(x, y) == 0)
+        except _Incomparable:
+            return _bad(rt, name, 'cannot compare %s with %s.' % (describe_value(a[0]), describe_value(a[1])))
+        if r is None:
+            return _bad(rt, name, 'cannot be used on %s and %s.' % (describe_value(a[0]), describe_value(a[1])))
+        return r
+    return run
+
+
+def _R(v):
+    return isinstance(v, FRange)
+
+
+def _before(a, b, lt, eq):
+    if _R(a) and _R(b):
+        return lt(a.high, b.low) or (eq(a.high, b.low) and (not a.hi or not b.li))
+    if _R(a):
+        return lt(a.high, b) or (eq(a.high, b) and not a.hi)
+    if _R(b):
+        return lt(a, b.low) or (eq(a, b.low) and not b.li)
+    return lt(a, b)
+
+
+def _flip(fn):
+    return lambda a, b, lt, eq: fn(b, a, lt, eq)
+
+
+def _meets(a, b, lt, eq):
+    return (a.hi and b.li and eq(a.high, b.low)) if _R(a) and _R(b) else None
+
+
+def _overlaps_before(a, b, lt, eq):
+    if not (_R(a) and _R(b)):
+        return None
+    return ((lt(a.low, b.low) or (eq(a.low, b.low) and a.li and not b.li)) and
+            (lt(b.low, a.high) or (eq(a.high, b.low) and a.hi and b.li)) and
+            (lt(a.high, b.high) or (eq(a.high, b.high) and (not a.hi or b.hi))))
+
+
+def _overlaps(a, b, lt, eq):
+    if not (_R(a) and _R(b)):
+        return None
+    return ((lt(b.low, a.high) or (eq(a.high, b.low) and a.hi and b.li)) and
+            (lt(a.low, b.high) or (eq(a.low, b.high) and a.li and b.hi)))
+
+
+def _finishes(a, b, lt, eq):
+    if not _R(b):
+        return None
+    if not _R(a):
+        return b.hi and eq(a, b.high)
+    return a.hi == b.hi and eq(a.high, b.high) and (lt(b.low, a.low) or (eq(a.low, b.low) and (not a.li or b.li)))
+
+
+def _includes(a, b, lt, eq):
+    if not _R(a):
+        return None
+    if not _R(b):
+        return range_includes(a, b) is True
+    return ((lt(a.low, b.low) or (eq(a.low, b.low) and (a.li or not b.li))) and
+            (lt(b.high, a.high) or (eq(a.high, b.high) and (a.hi or not b.hi))))
+
+
+def _starts(a, b, lt, eq):
+    if not _R(b):
+        return None
+    if not _R(a):
+        return b.li and eq(a, b.low)
+    return a.li == b.li and eq(a.low, b.low) and (lt(a.high, b.high) or (eq(a.high, b.high) and (not a.hi or b.hi)))
+
+
+def _coincides(a, b, lt, eq):
+    return (feel_equals(a, b) is True) if _R(a) == _R(b) else None
+
+
+def _extreme(name, a, rt, sign):
+    items = _list_arg(a)
+    if not items:
+        return None
+    best = items[0]
+    for v in items:
+        if v is None:
+            return _bad(rt, name, 'one item of the list is null.')
+        c = feel_compare(v, best)
+        if c is None:
+            return _bad(rt, name, 'cannot compare %s with %s.' % (describe_value(v), describe_value(best)))
+        if c * sign > 0:
+            best = v
+    return best
+
+
+def _all_any(items, want):
+    saw_other = False
+    for v in items:
+        if v is (not want):
+            return not want
+        if v is not want:
+            saw_other = True
+    return None if saw_other else want
+
+
+def _distinct(items):
+    out = []
+    for v in items:
+        if not any(feel_equals(x, v) is True for x in out):
+            out.append(v)
+    return out
+
+
+def _parity(name, a, rt, want):
+    v = a[0] if a else None
+    if v is None:
+        return None
+    if not is_num(v) or not is_int(v):
+        return _bad(rt, name, 'needs a whole number, but got %s.' % describe_value(v))
+    return int(abs(v)) % 2 == want
+
+
+def _b_date(a, rt, names=None):
+    if len(a) >= 3:
+        if a[0] is None or a[1] is None or a[2] is None:
+            return None
+        if not all(is_int(x) for x in a[:3]) or not valid_date(int(a[0]), int(a[1]), int(a[2])) or abs(a[0]) > 999999999:
+            return _bad(rt, 'date', '%s is not a valid year, month and day.' % ', '.join(fmt(x) for x in a))
+        return FDate(int(a[0]), int(a[1]), int(a[2]))
+    v = a[0] if a else None
+    if v is None:
+        return None
+    if isinstance(v, str):
+        return parse_date(v) or _bad(rt, 'date', '"%s" is not a valid date. Write it as "2026-01-31".' % v)
+    return _to_date(v) or _bad(rt, 'date', 'cannot make a date from %s.' % describe_value(v))
+
+
+def _b_time(a, rt, names=None):
+    if len(a) >= 3:
+        if a[0] is None or a[1] is None or a[2] is None:
+            return None
+        off = a[3] if len(a) > 3 else None
+        if not is_int(a[0]) or not is_int(a[1]) or not is_num(a[2]) or not (0 <= a[0] <= 23) or not (0 <= a[1] <= 59) or not (0 <= a[2] < 60) or (off is not None and not isinstance(off, FDT)):
+            return _bad(rt, 'time', '%s is not a valid hour, minute, second and offset.' % ', '.join(fmt(x) for x in a))
+        return FTime(int(a[0]), int(a[1]), a[2], int(off.seconds) if off else None)
+    v = a[0] if a else None
+    if v is None:
+        return None
+    if isinstance(v, str):
+        return parse_time(v) or _bad(rt, 'time', '"%s" is not a valid time. Write it as "13:45:00".' % v)
+    if isinstance(v, FTime):
+        return v
+    if isinstance(v, FDateTime):
+        return FTime(v.hour, v.minute, v.second, v.offset, v.zone)
+    if isinstance(v, FDate):
+        return FTime(0, 0, _D0, 0)
+    return _bad(rt, 'time', 'cannot make a time from %s.' % describe_value(v))
+
+
+def _b_datetime(a, rt, names=None):
+    if len(a) >= 2:
+        d = _to_date(a[0])
+        t = a[1]
+        if a[0] is None or t is None:
+            return None
+        if not d or not isinstance(t, FTime):
+            return _bad(rt, 'date and time', 'needs a date and a time, but got %s and %s.' % (describe_value(a[0]), describe_value(t)))
+        return FDateTime(d.year, d.month, d.day, t.hour, t.minute, t.second, t.offset, t.zone)
+    v = a[0] if a else None
+    if v is None:
+        return None
+    if isinstance(v, str):
+        return parse_datetime(v) or _bad(rt, 'date and time', '"%s" is not a valid date and time. Write it as "2026-01-31T13:45:00".' % v)
+    if isinstance(v, FDateTime):
+        return v
+    if isinstance(v, FDate):
+        return FDateTime(v.year, v.month, v.day)
+    return _bad(rt, 'date and time', 'cannot make a date and time from %s.' % describe_value(v))
+
+
+def _b_duration(a, rt, names=None):
+    v = a[0] if a else None
+    if v is None:
+        return None
+    if isinstance(v, (FYM, FDT)):
+        return v
+    if not isinstance(v, str):
+        return _bad(rt, 'duration', 'needs a text such as "P1D" or "P2Y6M", but got %s.' % describe_value(v))
+    return parse_duration(v) or _bad(rt, 'duration', '"%s" is not a valid duration. Write it as "P1DT2H" (days and time) or "P2Y6M" (years and months).' % v)
+
+
+def _ym_between(a, rt):
+    f, t = a[0], a[1]
+    months = (t.year - f.year) * 12 + (t.month - f.month)
+    cmp = t.day - f.day
+    if months > 0 and cmp < 0:
+        months -= 1
+    elif months < 0 and cmp > 0:
+        months += 1
+    return FYM(months)
+
+
+def _b_number(a, rt, names=None):
+    v = a[0] if a else None
+    if v is None:
+        return None
+    group = a[1] if len(a) > 1 else None
+    dec = a[2] if len(a) > 2 else None
+    if group is not None and (not isinstance(group, str) or group not in ('', ' ', ',', '.')):
+        return _bad(rt, 'number', 'the grouping separator must be a space, a comma or a period, but it is %s.' % describe_value(group))
+    if dec is not None and (not isinstance(dec, str) or dec not in ('.', ',')):
+        return _bad(rt, 'number', 'the decimal separator must be a period or a comma, but it is %s.' % describe_value(dec))
+    if group is not None and group == dec:
+        return _bad(rt, 'number', 'the grouping separator and the decimal separator must be different.')
+    if is_num(v):
+        return v
+    if not isinstance(v, str):
+        return _bad(rt, 'number', 'cannot make a number from %s.' % describe_value(v))
+    s = v.strip()
+    if isinstance(group, str) and group != '':
+        s = s.replace(group, '')
+    if isinstance(dec, str) and dec != '.':
+        s = s.replace(dec, '.', 1)
+    n = num_parse(s)
+    return n if n is not None else _bad(rt, 'number', '"%s" is not a number.' % v)
+
+
+def _b_context(a, rt, names=None):
+    items = a[0] if a else None
+    if items is None:
+        return None
+    out = {}
+    for e in (items if isinstance(items, list) else [items]):
+        if not isinstance(e, dict) or not isinstance(e.get('key'), str) or 'value' not in e:
+            return _bad(rt, 'context', 'each entry must be a context with "key" and "value".')
+        if e['key'] in out:
+            return _bad(rt, 'context', 'the key "%s" is there two times.' % e['key'])
+        out[e['key']] = e['value']
+    return out
+
+
+def _substring(a, rt):
+    c = a[0]
+    start = int(a[1])
+    if start == 0:
+        return _bad(rt, 'substring', 'the start position cannot be 0. Positions start at 1.')
+    frm = start - 1 if start > 0 else max(0, len(c) + start)
+    ln = a[2] if len(a) > 2 else None
+    if ln is not None and ln < 0:
+        return _bad(rt, 'substring', 'the length cannot be negative.')
+    return c[frm:] if ln is None else c[frm:frm + int(ln)]
+
+
+def _b_replace(a, rt):
+    r = _regexp(rt, 'replace', a[1], a[3] if len(a) > 3 else None)
+    return r.sub(_replacement(a[2]), a[0]) if r is not None else None
+
+
+def _b_matches(a, rt):
+    r = _regexp(rt, 'matches', a[1], a[2] if len(a) > 2 else None)
+    return (r.search(a[0]) is not None) if r is not None else None
+
+
+def _b_split(a, rt):
+    r = _regexp(rt, 'split', a[1], None)
+    return r.split(a[0]) if r is not None else None
+
+
+def _string_join(a, rt):
+    items = [x for x in a[0] if x is not None]
+    if not all(isinstance(x, str) for x in items):
+        return _bad(rt, 'string join', 'all items of the list must be text.')
+    sep = a[1] if len(a) > 1 and a[1] is not None else ''
+    pre = a[2] if len(a) > 2 and a[2] is not None else ''
+    post = a[3] if len(a) > 3 and a[3] is not None else ''
+    return pre + sep.join(items) + post
+
+
+def _b_sum(a, rt, names=None):
+    n = _numbers('sum', a, rt)
+    return None if not n else _fold(n, _D0, '+')
+
+
+def _b_mean(a, rt, names=None):
+    n = _numbers('mean', a, rt)
+    if not n:
+        return None
+    total = _fold(n, _D0, '+')
+    return None if total is None else _num_op('/', total, Decimal(len(n)))
+
+
+def _b_product(a, rt, names=None):
+    n = _numbers('product', a, rt)
+    return None if not n else _fold(n, _D1, '*')
+
+
+def _b_median(a, rt, names=None):
+    n = _numbers('median', a, rt)
+    if not n:
+        return None
+    s = sorted(n)
+    mid = len(s) // 2
+    if len(s) % 2:
+        return s[mid]
+    total = _num_op('+', s[mid - 1], s[mid])
+    return None if total is None else _num_op('/', total, Decimal(2))
+
+
+def _b_stddev(a, rt, names=None):
+    n = _numbers('stddev', a, rt)
+    if n is None:
+        return None
+    if len(n) < 2:
+        return _bad(rt, 'stddev', 'needs two numbers or more.')
+    total = _fold(n, _D0, '+')
+    mean = None if total is None else _num_op('/', total, Decimal(len(n)))
+    if mean is None:
+        return None
+    squares = _D0
+    for x in n:
+        d = _num_op('-', x, mean)
+        sq = None if d is None else _num_op('*', d, d)
+        squares = None if squares is None or sq is None else _num_op('+', squares, sq)
+    variance = None if squares is None else _num_op('/', squares, Decimal(len(n) - 1))
+    if variance is None:
+        return None
+    return _float15(_math.sqrt(float(variance)))
+
+
+def _b_mode(a, rt, names=None):
+    if not a:
+        return _bad(rt, 'mode', 'needs a list or one or more numbers.')
+    n = _numbers('mode', a, rt)
+    if n is None:
+        return None
+    groups = []
+    for x in sorted(n):
+        if groups and groups[-1][0] == x:
+            groups[-1][1] += 1
+        else:
+            groups.append([x, 1])
+    top = max([0] + [g[1] for g in groups])
+    return [g[0] for g in groups if g[1] == top]
+
+
+def _sublist(a, rt):
+    items = a[0]
+    start = int(a[1])
+    if start == 0 or abs(start) > len(items):
+        return _bad(rt, 'sublist', 'the start position %d is outside the list (%d items).' % (start, len(items)))
+    frm = start - 1 if start > 0 else len(items) + start
+    ln = a[2] if len(a) > 2 else None
+    return items[frm:] if ln is None else items[frm:frm + int(ln)]
+
+
+def _b_append(a, rt, names=None):
+    if not a or a[0] is None:
+        return None
+    return (list(a[0]) if isinstance(a[0], list) else [a[0]]) + list(a[1:])
+
+
+def _b_concatenate(a, rt, names=None):
+    out = []
+    for l in a:
+        if l is None:
+            return None
+        if isinstance(l, list):
+            out.extend(l)
+        else:
+            out.append(l)
+    return out
+
+
+def _insert_before(a, rt):
+    items, pos = a[0], int(a[1])
+    if pos == 0 or abs(pos) > len(items):
+        return _bad(rt, 'insert before', 'the position %d is outside the list (%d items).' % (pos, len(items)))
+    i = pos - 1 if pos > 0 else len(items) + pos
+    return items[:i] + [a[2] if len(a) > 2 else None] + items[i:]
+
+
+def _remove(a, rt):
+    items, pos = a[0], int(a[1])
+    if pos == 0 or abs(pos) > len(items):
+        return _bad(rt, 'remove', 'the position %d is outside the list (%d items).' % (pos, len(items)))
+    i = pos - 1 if pos > 0 else len(items) + pos
+    return items[:i] + items[i + 1:]
+
+
+def _b_list_replace(a, rt, names=None):
+    first = a[0] if a else None
+    where = a[1] if len(a) > 1 else None
+    if first is None or where is None:
+        return None
+    new = a[2] if len(a) > 2 else None
+    items = first if isinstance(first, list) else [first]
+    if isinstance(where, FFunc):
+        if len(where.params) != 2:
+            return _bad(rt, 'list replace', 'the match function must have 2 parameters (the item and the new item), but it has %d.' % len(where.params))
+        out = []
+        for item in items:
+            hit = where.invoke([item, new])
+            if not isinstance(hit, bool):
+                return _bad(rt, 'list replace', 'the match function must give true or false, but it gave %s.' % describe_value(hit))
+            out.append(new if hit else item)
+        return out
+    if not is_num(where):
+        return _bad(rt, 'list replace', 'the position must be a number or a function, but it is %s.' % describe_value(where))
+    at = int(where)
+    if at == 0 or abs(at) > len(items):
+        return _bad(rt, 'list replace', 'the position %s is outside the list (%d items).' % (fmt(where), len(items)))
+    i = at - 1 if at > 0 else len(items) + at
+    return [new if n == i else item for n, item in enumerate(items)]
+
+
+def _flatten(a, rt):
+    out = []
+
+    def walk(l):
+        for x in l:
+            if isinstance(x, list):
+                walk(x)
+            else:
+                out.append(x)
+    walk(a[0])
+    return out
+
+
+def _sort(a, rt):
+    import functools
+    items = list(a[0])
+    precedes = a[1] if len(a) > 1 else None
+    state = {'failed': False}
+
+    def cmp(x, y):
+        if precedes is not None:
+            if precedes.invoke([x, y]) is True:
+                return -1
+            return 1 if precedes.invoke([y, x]) is True else 0
+        c = feel_compare(x, y)
+        if c is None:
+            state['failed'] = True
+            return 0
+        return -1 if c < 0 else (1 if c > 0 else 0)
+    items.sort(key=functools.cmp_to_key(cmp))
+    return _bad(rt, 'sort', 'the items of the list cannot be compared with each other.') if state['failed'] else items
+
+
+def _b_abs(a, rt, names=None):
+    v = a[0] if a else None
+    if v is None:
+        return None
+    if is_num(v):
+        return abs(v)
+    if isinstance(v, FYM):
+        return FYM(abs(v.months))
+    if isinstance(v, FDT):
+        return FDT(abs(v.seconds))
+    return _bad(rt, 'abs', 'needs a number or a duration, but got %s.' % describe_value(v))
+
+
+def _b_modulo(a, rt, names=None):
+    x = a[0] if a else None
+    y = a[1] if len(a) > 1 else None
+    if x is None or y is None:
+        return None
+    if not is_num(x) or not is_num(y):
+        return _bad(rt, 'modulo', 'needs two numbers, but got %s and %s.' % (describe_value(x), describe_value(y)))
+    r = _modulo(x, y)
+    return _bad(rt, 'modulo', 'the divisor cannot be 0.') if r is None else r
+
+
+def _now_seconds(rt):
+    return rt.now if rt.now is not None else Decimal(repr(_time.time()))
+
+
+def _b_now(a, rt, names=None):
+    offset = rt.now_offset or 0
+    return datetime_from_local(Decimal(int(_math.floor(_now_seconds(rt)))) + offset, offset, None)
+
+
+def _b_today(a, rt, names=None):
+    if rt.now_offset is None:
+        t = _time.localtime(float(_now_seconds(rt)))
+        return FDate(t.tm_year, t.tm_mon, t.tm_mday)
+    y, m, d = civil_from_days(int(_math.floor((_now_seconds(rt) + rt.now_offset) / 86400)))
+    return FDate(y, m, d)
+
+
+def _b_is(a, rt, names=None):
+    x = a[0] if a else None
+    y = a[1] if len(a) > 1 else None
+    if type_of(x) != type_of(y):
+        return False
+    if isinstance(x, (FTime, FDateTime)):
+        return str(x) == str(y)
+    return feel_equals(x, y) is True
+
+
+def _b_range(a, rt, names=None):
+    text = a[0] if a else None
+    if text is None:
+        return None
+    if not isinstance(text, str):
+        return _bad(rt, 'range', 'needs a text such as "[1..5)", but got %s.' % describe_value(text))
+    made = _parse_range(text)
+    if not isinstance(made, FRange):
+        return _bad(rt, 'range', '"%s" is not a valid range. Write it as "[1..5)" with fixed values.' % text)
+    if made.low is not None and made.high is not None and (feel_compare(made.low, made.high) or 0) > 0:
+        return _bad(rt, 'range', '"%s" starts after its end.' % text)
+    return made
+
+
+_END_RE = r'\s*(-?\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*"|@"[^"]*"|(?:date|time|date and time|duration)\(\s*"[^"]*"\s*\)|null)?\s*'
+
+
+def _range_end(text):
+    t = text.strip()
+    if t == '' or t == 'null':
+        return True, None
+    if _re.match(r'^-?\d+(\.\d+)?$', t):
+        return True, Decimal(t)
+    if t.startswith('"') and t.endswith('"'):
+        return True, _json.loads(t)
+    m = _re.match(r'^@"([^"]*)"$', t) or _re.match(r'^(?:date and time|date|time|duration)\(\s*"([^"]*)"\s*\)$', t)
+    if m:
+        s = m.group(1)
+        v = parse_date(s) or parse_datetime(s) or parse_time(s) or parse_duration(s)
+        return (v is not None), v
+    return False, None
+
+
+def _parse_range(text):
+    t = text.strip()
+    if not t or t[0] not in '[(]':
+        return None
+    if t[-1] not in '])[':
+        return None
+    body = t[1:-1]
+    parts = body.split('..')
+    if len(parts) != 2:
+        return None
+    ok1, low = _range_end(parts[0])
+    ok2, high = _range_end(parts[1])
+    if not ok1 or not ok2:
+        return None
+    if low is not None and high is not None and feel_compare(low, high) is None:
+        return None
+    return FRange(low, t[0] == '[', high, t[-1] == ']', 'null' if (low is None or high is None) else '')
+
+
+def _b_get_value(a, rt, names=None):
+    m = a[0] if a else None
+    key = a[1] if len(a) > 1 else None
+    if m is None or key is None:
+        return None
+    if not isinstance(m, dict):
+        return _bad(rt, 'get value', 'the first argument must be a context, but it is %s.' % describe_value(m))
+    cur = m
+    for k in (key if isinstance(key, list) else [key]):
+        if not isinstance(k, str) or cur is None or not isinstance(cur, dict):
+            return None
+        cur = cur.get(k)
+    return cur
+
+
+def _b_context_put(a, rt, names=None):
+    ctx = a[0] if a else None
+    key = a[1] if len(a) > 1 else None
+    if ctx is None or key is None:
+        return None
+    if len(a) < 3:
+        return _bad(rt, 'context put', 'needs 3 arguments (the context, the key and the value), but got %d.' % len(a))
+    if names and 'key' in names and isinstance(key, list):
+        return _bad(rt, 'context put', 'the argument "key" must be one text. Use "keys" for a list of keys.')
+    if not isinstance(ctx, dict):
+        return _bad(rt, 'context put', 'the first argument must be a context, but it is %s.' % describe_value(ctx))
+
+    def put(c, keys):
+        k = keys[0]
+        if not isinstance(k, str):
+            return _bad(rt, 'context put', 'a key must be text.')
+        out = dict(c)
+        if len(keys) == 1:
+            out[k] = a[2]
+            return out
+        inner = c.get(k)
+        if not isinstance(inner, dict):
+            return _bad(rt, 'context put', '"%s" is not a context.' % k)
+        nxt = put(inner, keys[1:])
+        if nxt is None:
+            return None
+        out[k] = nxt
+        return out
+    keys = key if isinstance(key, list) else [key]
+    return put(ctx, keys) if keys else _bad(rt, 'context put', 'the list of keys is empty.')
+
+
+def _context_merge(a, rt):
+    out = {}
+    for c in a[0]:
+        if not isinstance(c, dict):
+            return _bad(rt, 'context merge', 'all items of the list must be contexts.')
+        out.update(c)
+    return out
+
+
+def _w(fn):
+    return lambda a, rt, names=None: fn(a, rt)
+
+
+_RANGE_PARAMS = [['a', 'b'], ['point', 'range'], ['range', 'point'], ['range1', 'range2'], ['point1', 'point2']]
+
+BUILTINS = {
+    'date': ([['from'], ['year', 'month', 'day']], _b_date),
+    'time': ([['from'], ['hour', 'minute', 'second', 'offset']], _b_time),
+    'date and time': ([['from'], ['date', 'time']], _b_datetime),
+    'duration': ([['from']], _b_duration),
+    'years and months duration': ([['from', 'to']], _typed('years and months duration', ['date', 'date'], _ym_between)),
+    'number': ([['from', 'grouping separator', 'decimal separator']], _b_number),
+    'string': ([['from']], lambda a, rt, names=None: None if not a or a[0] is None else value_text(a[0])),
+    'context': ([['entries']], _b_context),
+    'not': ([['negand']], lambda a, rt, names=None: (not a[0]) if a and isinstance(a[0], bool) else None),
+    'substring': ([['string', 'start position', 'length']], _typed('substring', ['string', 'integer', 'integer'], _substring, 2)),
+    'string length': ([['string']], _typed('string length', ['string'], lambda a, rt: Decimal(len(a[0])))),
+    'upper case': ([['string']], _typed('upper case', ['string'], lambda a, rt: a[0].upper())),
+    'lower case': ([['string']], _typed('lower case', ['string'], lambda a, rt: a[0].lower())),
+    'substring before': ([['string', 'match']], _typed('substring before', ['string', 'string'], lambda a, rt: a[0][:a[0].find(a[1])] if a[1] in a[0] else '')),
+    'substring after': ([['string', 'match']], _typed('substring after', ['string', 'string'], lambda a, rt: a[0][a[0].find(a[1]) + len(a[1]):] if a[1] in a[0] else '')),
+    'replace': ([['input', 'pattern', 'replacement', 'flags']], _typed('replace', ['string', 'string', 'string', 'string'], _b_replace, 3)),
+    'contains': ([['string', 'match']], _typed('contains', ['string', 'string'], lambda a, rt: a[1] in a[0])),
+    'starts with': ([['string', 'match']], _typed('starts with', ['string', 'string'], lambda a, rt: a[0].startswith(a[1]))),
+    'ends with': ([['string', 'match']], _typed('ends with', ['string', 'string'], lambda a, rt: a[0].endswith(a[1]))),
+    'matches': ([['input', 'pattern', 'flags']], _typed('matches', ['string', 'string', 'string'], _b_matches, 2)),
+    'split': ([['string', 'delimiter']], _typed('split', ['string', 'string'], _b_split)),
+    'string join': ([['list', 'delimiter']], _typed('string join', ['list', 'string', 'string', 'string'], _string_join, 1)),
+    'list contains': ([['list', 'element']], _typed('list contains', ['list', 'any'], lambda a, rt: any(feel_equals(x, a[1] if len(a) > 1 else None) is True for x in a[0]), 1)),
+    'count': ([['list']], _typed('count', ['list'], lambda a, rt: Decimal(len(a[0])))),
+    'min': ([['list'], ['c1', 'cs...']], lambda a, rt, names=None: _extreme('min', a, rt, -1)),
+    'max': ([['list'], ['c1', 'cs...']], lambda a, rt, names=None: _extreme('max', a, rt, 1)),
+    'sum': ([['list'], ['n1', 'ns...']], _b_sum),
+    'mean': ([['list'], ['n1', 'ns...']], _b_mean),
+    'product': ([['list'], ['n1', 'ns...']], _b_product),
+    'median': ([['list'], ['n1', 'ns...']], _b_median),
+    'stddev': ([['list'], ['n1', 'ns...']], _b_stddev),
+    'mode': ([['list'], ['n1', 'ns...']], _b_mode),
+    'all': ([['list'], ['b1', 'bs...']], lambda a, rt, names=None: _bad(rt, 'all', 'needs a list or one or more values.') if not a else _all_any(_list_arg(a), True)),
+    'any': ([['list'], ['b1', 'bs...']], lambda a, rt, names=None: _bad(rt, 'any', 'needs a list or one or more values.') if not a else _all_any(_list_arg(a), False)),
+    'sublist': ([['list', 'start position', 'length']], _typed('sublist', ['list', 'integer', 'integer'], _sublist, 2)),
+    'append': ([['list', 'item...']], _b_append),
+    'concatenate': ([['list...']], _b_concatenate),
+    'insert before': ([['list', 'position', 'newItem']], _typed('insert before', ['list', 'integer', 'any'], _insert_before, 2)),
+    'remove': ([['list', 'position']], _typed('remove', ['list', 'integer'], _remove)),
+    'list replace': ([['list', 'position', 'newItem'], ['list', 'match', 'newItem']], _b_list_replace),
+    'reverse': ([['list']], _typed('reverse', ['list'], lambda a, rt: list(reversed(a[0])))),
+    'index of': ([['list', 'match']], _typed('index of', ['list', 'any'], lambda a, rt: [Decimal(i + 1) for i, x in enumerate(a[0]) if feel_equals(x, a[1] if len(a) > 1 else None) is True], 1)),
+    'union': ([['list...']], lambda a, rt, names=None: None if any(l is None for l in a) else _distinct([x for l in a for x in (l if isinstance(l, list) else [l])])),
+    'distinct values': ([['list']], _typed('distinct values', ['list'], lambda a, rt: _distinct(a[0]))),
+    'flatten': ([['list']], _typed('flatten', ['list'], _flatten)),
+    'sort': ([['list', 'precedes']], _typed('sort', ['list', 'function'], _sort, 1)),
+    'decimal': ([['n', 'scale']], _rounding('decimal', 'even', False)),
+    'floor': ([['n', 'scale']], _rounding('floor', 'floor', True)),
+    'ceiling': ([['n', 'scale']], _rounding('ceiling', 'ceiling', True)),
+    'round up': ([['n', 'scale']], _rounding('round up', 'up', True)),
+    'round down': ([['n', 'scale']], _rounding('round down', 'down', True)),
+    'round half up': ([['n', 'scale']], _rounding('round half up', 'halfUp', True)),
+    'round half down': ([['n', 'scale']], _rounding('round half down', 'halfDown', True)),
+    'abs': ([['n']], _b_abs),
+    'modulo': ([['dividend', 'divisor']], _b_modulo),
+    'sqrt': ([['number']], _typed('sqrt', ['number'], lambda a, rt: _bad(rt, 'sqrt', 'the number cannot be negative.') if a[0] < 0 else _float15(_math.sqrt(float(a[0]))))),
+    'log': ([['number']], _typed('log', ['number'], lambda a, rt: _bad(rt, 'log', 'the number must be more than 0.') if a[0] <= 0 else _float15(_math.log(float(a[0]))))),
+    'exp': ([['number']], _typed('exp', ['number'], lambda a, rt: _float15(_safe_exp(float(a[0]))))),
+    'odd': ([['number']], lambda a, rt, names=None: _parity('odd', a, rt, 1)),
+    'even': ([['number']], lambda a, rt, names=None: _parity('even', a, rt, 0)),
+    'now': ([[]], _b_now),
+    'today': ([[]], _b_today),
+    'day of week': ([['date']], _typed('day of week', ['date'], lambda a, rt: _DAYS[_weekday(a[0]) - 1])),
+    'day of year': ([['date']], _typed('day of year', ['date'], lambda a, rt: Decimal(days_from_civil(a[0].year, a[0].month, a[0].day) - days_from_civil(a[0].year, 1, 1) + 1))),
+    'week of year': ([['date']], _typed('week of year', ['date'], lambda a, rt: Decimal(_week_of_year(a[0])))),
+    'month of year': ([['date']], _typed('month of year', ['date'], lambda a, rt: _MONTHS[a[0].month - 1])),
+    'is': ([['value1', 'value2']], _b_is),
+    'range': ([['from']], _b_range),
+    'before': (_RANGE_PARAMS, _range_fn('before', _before)),
+    'after': (_RANGE_PARAMS, _range_fn('after', _flip(_before))),
+    'meets': (_RANGE_PARAMS, _range_fn('meets', _meets)),
+    'met by': (_RANGE_PARAMS, _range_fn('met by', _flip(_meets))),
+    'overlaps': (_RANGE_PARAMS, _range_fn('overlaps', _overlaps)),
+    'overlaps before': (_RANGE_PARAMS, _range_fn('overlaps before', _overlaps_before)),
+    'overlaps after': (_RANGE_PARAMS, _range_fn('overlaps after', _flip(_overlaps_before))),
+    'finishes': (_RANGE_PARAMS, _range_fn('finishes', _finishes)),
+    'finished by': (_RANGE_PARAMS, _range_fn('finished by', _flip(_finishes))),
+    'includes': (_RANGE_PARAMS, _range_fn('includes', _includes)),
+    'during': (_RANGE_PARAMS, _range_fn('during', _flip(_includes))),
+    'starts': (_RANGE_PARAMS, _range_fn('starts', _starts)),
+    'started by': (_RANGE_PARAMS, _range_fn('started by', _flip(_starts))),
+    'coincides': (_RANGE_PARAMS, _range_fn('coincides', _coincides)),
+    'get value': ([['m', 'key']], _b_get_value),
+    'get entries': ([['m']], _typed('get entries', ['context'], lambda a, rt: [{'key': k, 'value': a[0][k]} for k in a[0]])),
+    'context put': ([['context', 'key', 'value'], ['context', 'keys', 'value']], _b_context_put),
+    'context merge': ([['contexts']], _typed('context merge', ['list'], _context_merge)),
+}
+
+
+def _safe_exp(x):
+    try:
+        return _math.exp(x)
+    except OverflowError:
+        return float('inf')
+
+
+_BUILTIN_CACHE = {}
+
+
+def builtin(name, rt):
+    entry = BUILTINS.get(name)
+    if entry is None:
+        return None
+    sigs, fn = entry
+    open_end = any(p.endswith('...') for s in sigs for p in s)
+    most = max(len(s) for s in sigs)
+
+    def run(args, names=None):
+        if not open_end and len(args) > most:
+            return rt.warn('BAD_ARGUMENT', '%s: takes %d argument%s at most, but got %d.' % (name, most, '' if most == 1 else 's', len(args)))
+        try:
+            return fn(list(args), rt, names)
+        except TypeError:
+            return fn(list(args), rt)
+    return FFunc(name, sigs[0] if sigs else [], run, sigs)
+
+
+# ---------------------------------------------------------------- the model: types and input values
+#
+# The model data (written by the build) has the elements of the DRG by id, with their logic as trees of FEEL:
+#   input data      {"k": "i", "id", "name", "vn", "t"}
+#   decision        {"k": "d", "id", "name", "vn", "t", "req": [ids], "know": [ids], "x": expression}
+#   BKM             {"k": "b", "id", "name", "vn", "know": [ids], "x": function expression or null}
+#   decision service {"k": "s", "id", "name", "vn", "t", "in": [ids], "dec": [ids], "out": [ids]}
+# "vn" is the name that FEEL uses for the element. A FEEL text is a tree, null (no text) or ["!", message] (a
+# syntax error). The types are by name: {"n", "t", "l" (a list), "f" (the fields), "av", "avt", "tc", "tct"}.
+
+_SIMPLE = {
+    'number': 'number', 'string': 'string', 'boolean': 'boolean', 'date': 'date', 'time': 'time',
+    'date and time': 'date and time', 'dateTime': 'date and time',
+    'days and time duration': 'days and time duration', 'dayTimeDuration': 'days and time duration',
+    'years and months duration': 'years and months duration', 'yearMonthDuration': 'years and months duration',
+    'integer': 'number', 'long': 'number', 'double': 'number',
+}
+
+# The problems that make a result wrong: an error of the model, and a fault while it runs (as the decider says).
+_ERROR_CODES = set([
+    'FEEL_SYNTAX', 'UNKNOWN_NAME', 'NOT_A_FUNCTION', 'UNKNOWN_TYPE', 'UNSUPPORTED', 'BAD_EXPRESSION', 'CYCLE',
+    'BROKEN_LINK', 'IMPORT_MISSING', 'IMPORT_NAMESPACE_MISMATCH', 'IMPORT_ELEMENT_MISSING', 'NO_LOGIC', 'RECURSION',
+    'TOO_DEEP', 'HIT_POLICY_UNIQUE', 'HIT_POLICY_ANY', 'HIT_POLICY_PRIORITY', 'HIT_POLICY_COLLECT',
+])
+_FAULTS = set([
+    'NO_RESULT', 'BAD_OPERAND', 'BAD_COMPARE', 'BAD_ITERATION', 'BAD_ARGUMENT', 'BAD_TEST', 'BAD_RANGE', 'BAD_INDEX',
+    'BAD_CONDITION', 'TYPE_MISMATCH', 'UNKNOWN_FIELD',
+])
+_NUM_TEXT = _re.compile(r'^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$')
+_MISSING = object()
+
+
+def _norm_name(name):
+    return _re.sub(r'\s+', ' ', name.strip())
+
+
+def _and_list(items):
+    items = list(items)
+    return ''.join(items) if len(items) <= 1 else '%s and %s' % (', '.join(items[:-1]), items[-1])
+
+
+def _rule_numbers(rules):
+    return _and_list([str(r + 1) for r in rules])
+
+
+def date_as_datetime(value, ref):
+    """A date where a date and time is asked for is midnight in UTC on that date."""
+    if isinstance(value, FDate) and _SIMPLE.get(ref) == 'date and time':
+        return FDateTime(value.year, value.month, value.day, 0, 0, _D0, 0)
+    return value
+
+
+def _issue(code, message, where, severity=None, input_id=None):
+    sev = severity or ('error' if code in _ERROR_CODES else 'warning')
+    out = {'severity': sev, 'code': code, 'message': message}
+    if where:
+        out['element'] = where
+    if input_id is not None:
+        out['input'] = input_id
+    return out
+
+
+def _is_fault(issue):
+    return issue['severity'] == 'error' or issue['code'] in _FAULTS
+
+
+def issue_text(issue):
+    where = issue.get('element')
+    return '%s: %s' % (where, issue['message']) if where and where not in issue['message'] else issue['message']
+
+
+class Model(object):
+    """A DMN model as data: its elements, its types, and the facts of its decisions for decide()."""
+
+    def __init__(self, data):
+        self.data = data
+        self.types = data.get('types', {})
+        self.el = data['elements']
+        self.inputs = [e for e in self.el.values() if e['k'] == 'i']
+        self.ids = set(self.el)
+        self.ids.update(data.get('otherIds', []))
+        self.names = set(e['vn'] for e in self.el.values())
+        self.names.update(data.get('otherNames', []))
+
+    # ------------------------------------------------------------ types
+
+    def is_collection(self, ref):
+        t = self.types.get(ref) if ref else None
+        i = 0
+        while t is not None and i < 20:
+            if t['l']:
+                return True
+            t = None if (t['f'] or not t.get('t')) else self.types.get(t['t'])
+            i += 1
+        return False
+
+    def mismatch(self, value, ref, rt, depth=0, exact=False):
+        """Why a value does not fit a type, or None when it fits."""
+        if value is None or not ref or ref == 'Any' or depth > 20:
+            return None
+        simple = _SIMPLE.get(ref)
+        if simple:
+            kind = type_of(value)
+            return None if kind == simple else '%s is of type %s, not %s' % (fmt(value), kind, simple)
+        t = self.types.get(ref)
+        return self._item_mismatch(value, t, rt, depth, False, exact) if t is not None else None
+
+    @staticmethod
+    def _tests_ok(node, value, rt):
+        rt.muted += 1
+        try:
+            return match_test(node, value, Scope({}), rt) is True
+        except RecursionError:
+            return False
+        finally:
+            rt.muted -= 1
+
+    def _item_mismatch(self, value, item, rt, depth, element, exact=False):
+        if value is None:
+            return None
+        if item['l'] and not element:
+            if not isinstance(value, list):
+                return '%s is not a list' % fmt(value)
+            for x in value:
+                m = self._item_mismatch(x, item, rt, depth + 1, True, exact)
+                if m:
+                    return m
+            if not exact and item.get('tc') is not None and not self._tests_ok(item['tc'], value, rt):
+                return '%s does not meet the constraint %s' % (fmt(value), item['tct'])
+            return None
+        if item['f']:
+            if not isinstance(value, dict):
+                return '%s does not have the fields of %s' % (fmt(value), item['n'])
+            for c in item['f']:
+                if exact and c['n'] not in value:
+                    return 'the field "%s" is missing' % c['n']
+                m = self._item_mismatch(value.get(c['n']), c, rt, depth + 1, False, exact)
+                if m:
+                    return 'field "%s": %s' % (c['n'], m)
+        else:
+            m = self.mismatch(value, item.get('t'), rt, depth + 1, exact)
+            if m:
+                return m
+        if exact:
+            return None
+        for key, text in (('av', 'avt'), ('tc', 'tct')):
+            if key == 'tc' and element and item['l']:
+                continue
+            node = item.get(key)
+            if node is not None and not self._tests_ok(node, value, rt):
+                return '%s is not one of the allowed values (%s)' % (fmt(value), item[text])
+        return None
+
+    def coerce(self, v, ref, label, report, rt, depth=0):
+        """A value as it is given (JSON, a cell) in the type of an input. Reports a value that does not fit."""
+        if v is None:
+            return None
+        if not ref or ref == 'Any' or depth > 20:
+            return from_json(v)
+        simple = _SIMPLE.get(ref)
+        if simple:
+            return self._coerce_simple(v, simple, label, report)
+        t = self.types.get(ref)
+        return self._coerce_item(v, t, label, report, rt, depth, False) if t is not None else from_json(v)
+
+    def _coerce_item(self, v, item, label, report, rt, depth, element):
+        if v is None:
+            return None
+        if item['l'] and not element:
+            if not isinstance(v, (list, tuple)):
+                report('INPUT_TYPE', 'The input "%s" must be a list, but the value is %s.' % (label, fmt(from_json(v))), label)
+                return None
+            items = [self._coerce_item(x, item, '%s[%d]' % (label, i + 1), report, rt, depth + 1, True) for i, x in enumerate(v)]
+            if item.get('tc') is not None and not self._tests_ok(item['tc'], items, rt):
+                report('INPUT_NOT_ALLOWED', 'The list %s does not meet the constraint of "%s": %s.' % (fmt(items), label, item['tct']), label)
+            return items
+        if item['f']:
+            if not isinstance(v, dict):
+                report('INPUT_TYPE', 'The input "%s" must have the fields %s, but the value is %s.' % (label, _and_list(c['n'] for c in item['f']), fmt(from_json(v))), label)
+                return None
+            ctx = {}
+            for c in item['f']:
+                ctx[c['n']] = self._coerce_item(v.get(c['n']), c, '%s.%s' % (label, c['n']), report, rt, depth + 1, False)
+            names = set(c['n'] for c in item['f'])
+            for key in v:
+                if key not in names:
+                    report('INPUT_FIELD', 'The input "%s" has the field "%s", but its type has no field with this name, so the value is not used. The fields are %s.' % (label, key, _and_list(c['n'] for c in item['f'])), '%s.%s' % (label, key))
+            value = ctx
+        else:
+            value = self.coerce(v, item.get('t'), label, report, rt, depth + 1)
+        if value is not None:
+            for key, text, word in (('av', 'avt', 'Allowed values'), ('tc', 'tct', 'Constraint')):
+                if key == 'tc' and element and item['l']:
+                    continue
+                node = item.get(key)
+                if node is not None and not self._tests_ok(node, value, rt):
+                    report('INPUT_NOT_ALLOWED', 'The value %s is not allowed for "%s". %s: %s.' % (fmt(value), label, word, item[text]), label)
+        return value
+
+    _HINTS = {
+        'date': ' Write a date as "2026-01-31".',
+        'time': ' Write a time as "13:45:00".',
+        'date and time': ' Write it as "2026-01-31T13:45:00".',
+        'days and time duration': ' Write it as "P1DT2H".',
+        'years and months duration': ' Write it as "P2Y6M".',
+    }
+
+    def _coerce_simple(self, v, kind, label, report):
+        if isinstance(v, float) and (v != v or v in (float('inf'), float('-inf'))):
+            report('INPUT_TYPE', 'The input "%s" is a number that is too large: a number can be at most about 1.8e308.' % label, label)
+            return None
+        value = from_json(v)
+        if type_of(value) == kind:
+            return value
+        if isinstance(value, str):
+            s = value.strip()
+            parsed = None
+            if kind == 'number':
+                parsed = num_parse(s) if _NUM_TEXT.match(s) else None
+            elif kind == 'boolean':
+                parsed = True if s == 'true' else (False if s == 'false' else None)
+            elif kind == 'date':
+                parsed = parse_date(s)
+            elif kind == 'time':
+                parsed = parse_time(s[:5] + ':00' + s[5:] if _re.match(r'^\d{2}:\d{2}(?![:\d])', s) else s)
+            elif kind == 'date and time':
+                parsed = parse_datetime(_re.sub(r'(T\d{2}:\d{2})(?![:\d])', r'\1:00', s, count=1))
+            else:
+                d = parse_duration(s)
+                parsed = d if d is not None and type_of(d) == kind else None
+            if parsed is not None:
+                return parsed
+        if kind == 'date' and isinstance(value, FDateTime):
+            return FDate(value.year, value.month, value.day)
+        if kind == 'date and time' and isinstance(value, FDate):
+            return FDateTime(value.year, value.month, value.day, 0, 0, _D0, None)
+        report('INPUT_TYPE', 'The input "%s" must be of type %s, but the value is %s.%s' % (label, kind, fmt(value), self._HINTS.get(kind, '')), label)
+        return None
+
+
+# ---------------------------------------------------------------- the model: evaluation
+
+class Run(object):
+    """One evaluation of the model (a port of the Run of the engine)."""
+
+    def __init__(self, model, rt, parent=None):
+        self.m = model
+        self.rt = rt
+        self.inputs = {}
+        self.missing = set()
+        self.given = {}
+        self.unknown = []
+        self.overrides = {}
+        self.results = {}
+        self.visiting = []
+        self.functions = {}
+        self.structural = []
+        self.graph_issues = {}
+        self.depth = 0
+        self.last_service = None
+        if parent is None:
+            types = model.types
+            rt.resolve_type = lambda name: ((lambda v: model.mismatch(v, name, rt, 0, True) is None) if name in types else None)
+
+    def load_inputs(self, values, issues):
+        used = set()
+        for e in self.m.inputs:
+            used.add(e['name'])
+            used.add(e['id'])
+            if e['name'] in values:
+                raw, found = values[e['name']], True
+            elif e['id'] in values:
+                raw, found = values[e['id']], True
+            else:
+                raw, found = None, False
+            if not found:
+                self.missing.add(e['id'])
+            label = e['name']
+            if found and label not in self.given:
+                self.given[label] = raw
+
+            def report(code, message, path=None, e=e):
+                issues.append(_issue(code, message, e['name'], 'warning' if code == 'INPUT_FIELD' else 'error', e['id']))
+            self.inputs[e['id']] = self.m.coerce(raw, e.get('t'), label, report, self.rt)
+        for key in values:
+            if key in used or key in self.m.ids or _norm_name(key) in self.m.names:
+                continue
+            self.unknown.append(key)
+            issues.append(_issue('UNKNOWN_INPUT', 'The input value "%s" is not used: the model has no input data element with this name.' % key, None, 'warning'))
+
+    def warn_at(self, where, code, message):
+        saved = self.rt.where
+        self.rt.where = where
+        try:
+            return self.rt.warn(code, message)
+        finally:
+            self.rt.where = saved
+
+    def expr(self, node, scope):
+        """A FEEL text: null for no text, a warning for a syntax error."""
+        if node is None:
+            return None
+        if node[0] == '!':
+            return self.rt.warn('FEEL_SYNTAX', node[1])
+        try:
+            return evaluate(node, scope, self.rt)
+        except RecursionError:
+            return self.rt.warn('TOO_DEEP', 'The expression is nested too deeply, or a function calls itself too many times. The result is null.')
+
+    def tests(self, node, value, scope):
+        if node[0] == '!':
+            return self.rt.warn('FEEL_SYNTAX', node[1])
+        try:
+            return match_test(node, value, scope, self.rt)
+        except RecursionError:
+            return self.rt.warn('TOO_DEEP', 'The expression is nested too deeply, or a function calls itself too many times. The result is null.')
+
+    # ------------------------------------------------------------ the graph
+
+    def decision(self, d):
+        did = d['id']
+        if did in self.overrides:
+            return self.overrides[did]
+        done = self.results.get(did)
+        if done is not None:
+            return done['value']
+        if did in self.visiting:
+            return None
+        self.visiting.append(did)
+        result = {'id': did, 'name': d['name'], 'value': None, 'table': None, 'issues': []}
+        structural = []
+        variables = {}
+        saved = self.rt.where
+        try:
+            for rid in d['req']:
+                target = self.m.el[rid]
+                if target['k'] == 'd' and rid in self.visiting:
+                    loop = [self.m.el[x]['name'] for x in self.visiting[self.visiting.index(rid):]] + [target['name']]
+                    structural.append(_issue('CYCLE', 'There is a loop in the requirements: %s. A decision cannot need itself.' % ' → '.join(loop), d['name']))
+                    variables[target['vn']] = None
+                    continue
+                if target['k'] == 'i':
+                    variables[target['vn']] = self.overrides[rid] if rid in self.overrides else self.inputs.get(rid)
+                else:
+                    variables[target['vn']] = self.decision(target)
+            self.knowledge(d, variables, structural)
+            start = len(self.rt.warnings)
+            value = None
+            if d.get('x') is None:
+                structural.append(_issue('NO_LOGIC', 'The decision "%s" has no logic yet, so it has no result.' % d['name'], d['name']))
+            else:
+                trace = {}
+                self.rt.where = d['name']
+                value = self.expression(d['x'], Scope(variables), d['name'], trace)
+                result['table'] = trace.get('table')
+                value = self.fit_type(value, d['t'] if 't' in d else d['x'].get('t'), 'The result of "%s"' % d['name'])
+            result['value'] = value
+            result['issues'] = structural + [_issue(w[0], w[1], w[2] or d['name']) for w in self.rt.warnings[start:]]
+            self.structural.extend(structural)
+        finally:
+            self.rt.where = saved
+            self.visiting.pop()
+        self.results[did] = result
+        return result['value']
+
+    def fit_type(self, value, ref, what):
+        if value is None or not ref:
+            return value
+        value = date_as_datetime(value, ref)
+        m = self.m
+        if isinstance(value, list) and len(value) == 1 and not m.is_collection(ref) and (ref in _SIMPLE or ref in m.types):
+            if m.mismatch(value[0], ref, self.rt) is None:
+                return value[0]
+        why = m.mismatch(value, ref, self.rt)
+        if not why:
+            return value
+        if m.is_collection(ref) and not isinstance(value, list) and m.mismatch([value], ref, self.rt) is None:
+            return [value]
+        return self.rt.warn('TYPE_MISMATCH', '%s does not fit its type %s: %s. So the result is null.' % (what, ref, why))
+
+    def knowledge(self, e, variables, structural):
+        for kid in e.get('know', []):
+            target = self.m.el[kid]
+            variables[target['vn']] = self.callable(target)
+            for s in self.graph_issues.get(kid, []):
+                if s not in structural:
+                    structural.append(s)
+
+    def _fit_argument(self, value, ref):
+        m = self.m
+        if isinstance(value, list) and len(value) == 1 and not m.is_collection(ref) and m.mismatch(value[0], ref, self.rt) is None:
+            return value[0]
+        if not isinstance(value, list) and m.is_collection(ref) and m.mismatch([value], ref, self.rt) is None:
+            return [value]
+        return value
+
+    def callable(self, e):
+        eid = e['id']
+        fn = self.functions.get(eid)
+        if fn is not None:
+            return fn
+        name = e['name']
+        if e['k'] == 'b':
+            logic = e.get('x')
+            if logic is None or logic.get('body') is None:
+                fn = FFunc(name, [], lambda args, names=None: self.warn_at(name, 'NO_LOGIC', 'The BKM "%s" has no logic yet, so a call gives null.' % name))
+            else:
+                holder = {}
+                fn = FFunc(name, [p[0] for p in logic['params']], lambda args, names=None: holder['fn'].invoke(args, names))
+                self.functions[eid] = fn
+                variables = {e['vn']: fn}
+                structural = []
+                self.knowledge(e, variables, structural)
+                self.graph_issues[eid] = structural
+                holder['fn'] = self.function_value(name, logic, Scope(variables), name)
+                return fn
+        else:
+            ids = list(e['in']) + list(e['dec'])
+            params = [self.m.el[i]['vn'] for i in ids]
+
+            def call(args, names=None):
+                saved = self.rt.where
+                self.rt.where = name
+                try:
+                    inner = Run(self.m, self.rt, self)
+                    inner.inputs = self.inputs
+                    if len(args) > len(ids) or (len(args) < len(ids) and names is None):
+                        return self.rt.warn('BAD_ARGUMENT', '"%s" takes %d value%s (%s), but the call gives %d. So the call gives null.' % (name, len(ids), '' if len(ids) == 1 else 's', ', '.join(params) or 'none', len(args)))
+                    for i, tid in enumerate(ids):
+                        value = args[i] if i < len(args) else None
+                        target = self.m.el[tid]
+                        ref = target.get('t')
+                        if value is not None and ref:
+                            value = self._fit_argument(value, ref)
+                            why = self.m.mismatch(value, ref, self.rt)
+                            if why:
+                                return self.rt.warn('BAD_ARGUMENT', '"%s" was called with a value that does not fit "%s" of type %s: %s. So the call gives null.' % (name, params[i], ref, why))
+                        inner.overrides[tid] = value
+                    out = {}
+                    for oid in e['out']:
+                        target = self.m.el[oid]
+                        out[target['name']] = inner.decision(target)
+                    for s in inner.structural:
+                        self.warn_at(s.get('element'), s['code'], s['message'])
+                    self.last_service = inner.results
+                    keys = list(out)
+                    return self.fit_type(out[keys[0]] if len(keys) == 1 else out, e.get('t'), 'The result of the decision service "%s"' % name)
+                finally:
+                    self.rt.where = saved
+            fn = FFunc(name, params, call)
+        self.functions[eid] = fn
+        return fn
+
+    def function_value(self, name, fdef, scope, where):
+        params = [p[0] for p in fdef['params']]
+
+        def call(args, names=None):
+            saved = self.rt.where
+            self.rt.where = where
+            try:
+                if fdef.get('fk') and fdef['fk'] != 'FEEL':
+                    return self.rt.warn('UNSUPPORTED', '"%s" is a %s function. Only FEEL functions can be evaluated.' % (name, fdef['fk']))
+                if fdef.get('body') is None:
+                    return None
+                if self.depth > 150:
+                    return self.rt.warn('RECURSION', '"%s" calls itself too many times (more than 150 levels).' % name)
+                variables = {}
+                for i, p in enumerate(fdef['params']):
+                    value = args[i] if i < len(args) else None
+                    ref = p[1]
+                    if value is not None and ref:
+                        value = date_as_datetime(self._fit_argument(value, ref), ref)
+                        why = self.m.mismatch(value, ref, self.rt)
+                        if why:
+                            return self.rt.warn('BAD_ARGUMENT', '"%s" was called with a value that does not fit the parameter "%s" of type %s: %s. So the call gives null.' % (name, p[2], ref, why))
+                    variables[p[0]] = value
+                self.depth += 1
+                try:
+                    result = self.expression(fdef['body'], Scope(variables, scope), where, {})
+                    what = 'The result of "%s"' % name
+                    return self.fit_type(self.fit_type(result, fdef['body'].get('t'), what), fdef.get('t'), what)
+                finally:
+                    self.depth -= 1
+            finally:
+                self.rt.where = saved
+        return FFunc(name, params, call)
+
+    # ------------------------------------------------------------ boxed expressions
+
+    def expression(self, x, scope, where, trace):
+        value = self.expression_value(x, scope, where, trace)
+        if x.get('t') and x['k'] != 'fn':
+            return self.fit_type(value, x['t'], 'The value of an expression in "%s"' % where)
+        return value
+
+    def expression_value(self, x, scope, where, trace):
+        k = x['k']
+        if k == 'lit':
+            if x.get('e') is None:
+                return self.rt.warn('EMPTY_EXPRESSION', '"%s" has an empty expression, so the result is null.' % where)
+            return self.expr(x['e'], scope)
+        if k == 'table':
+            return self.table(x, scope, where, trace)
+        if k == 'fn':
+            return self.function_value(where, x, scope, where)
+        if k == 'ctx':
+            ctx = {}
+            inner = Scope(ctx, scope)
+            for name, ref, entry in x['entries']:
+                v = self.expression(entry, inner, where, {}) if entry is not None else None
+                if name is None:
+                    return v
+                ctx[_norm_name(name)] = self.fit_type(v, ref, 'The context entry "%s"' % name)
+            return ctx
+        if k == 'call':
+            fn = self.expression(x['callee'], scope, where, {}) if x.get('callee') is not None else None
+            if not isinstance(fn, FFunc):
+                return self.rt.warn('NOT_A_FUNCTION', 'The invocation in "%s" calls "%s", but that is not a function that is known here.' % (where, x.get('calleeText') or 'the function'))
+            sigs = fn.signatures or [fn.params]
+            names = [_norm_name(b[0]) for b in x['bind']]
+            params = next((s for s in sigs if all(n in s for n in names)), fn.params)
+            args = [None] * len(params)
+            last = -1
+            for bname, entry in x['bind']:
+                n = _norm_name(bname)
+                v = self.expression(entry, scope, where, {}) if entry is not None else None
+                if n not in params:
+                    self.rt.warn('BAD_ARGUMENT', '"%s" has no parameter "%s". Its parameters are: %s.' % (fn.name, bname, ' or '.join(', '.join(s) or '(none)' for s in sigs)))
+                else:
+                    at = params.index(n)
+                    args[at] = v
+                    last = max(last, at)
+            if fn.signatures:
+                args = args[:last + 1]
+            return fn.invoke(args)
+        if k == 'list':
+            return [self.expression(i, scope, where, {}) for i in x['items']]
+        if k == 'rel':
+            rows = []
+            for cells in x['rows']:
+                row = {}
+                for i, (cname, ref) in enumerate(x['cols']):
+                    entry = cells[i] if i < len(cells) else None
+                    v = self.expression(entry, scope, where, {}) if entry is not None else None
+                    row[_norm_name(cname)] = self.fit_type(v, ref, 'The value in the relation column "%s"' % cname)
+                rows.append(row)
+            return rows
+        if k == 'boxed':
+            return self.boxed(x['kind'], x.get('var') or '', x['parts'], scope, where)
+        return self.rt.warn('UNSUPPORTED', '"%s" uses a boxed "%s" expression. It cannot be evaluated yet.' % (where, x.get('what', k)))
+
+    def boxed(self, kind, iterator, parts, scope, where):
+        def run(name, s):
+            e = parts.get('body' if name in ('return', 'satisfies') else name)
+            return self.expression(e, s, where, {}) if e is not None else None
+        variable = _norm_name(iterator or 'item')
+
+        def not_boolean(what, v):
+            return self.rt.warn('BAD_CONDITION', '%s must give true or false, but it gave %s. So the result is null.' % (what, fmt(v)))
+
+        def items():
+            v = run('in', scope)
+            return None if v is None else (v if isinstance(v, list) else [v])
+        if kind == 'conditional':
+            c = run('if', scope)
+            if c is not None and not isinstance(c, bool):
+                return not_boolean('The condition of the boxed "if"', c)
+            return run('then' if c is True else 'else', scope)
+        if kind == 'filter':
+            lst = items()
+            if lst is None:
+                return None
+            kept = []
+            for item in lst:
+                variables = dict([('item', item)] + list(item.items())) if isinstance(item, dict) else {'item': item}
+                m = run('match', Scope(variables, scope))
+                if m is not None and not isinstance(m, bool):
+                    return not_boolean('The test of the boxed filter', m)
+                if m is True:
+                    kept.append(item)
+            return kept
+        if kind == 'for':
+            lst = items()
+            return None if lst is None else [run('return', Scope({variable: item}, scope)) for item in lst]
+        if kind in ('some', 'every'):
+            lst = items()
+            if lst is None:
+                return None
+            results = [run('satisfies', Scope({variable: item}, scope)) for item in lst]
+            odd = next((r for r in results if r is not None and not isinstance(r, bool)), _MISSING)
+            if odd is not _MISSING:
+                return not_boolean('The test of the boxed "%s"' % kind, odd)
+            want = kind == 'every'
+            if any(r is (not want) for r in results):
+                return not want
+            return want if all(r is want for r in results) else None
+        return self.rt.warn('UNSUPPORTED', '"%s" uses a boxed "%s" expression. It cannot be evaluated yet.' % (where, kind))
+
+    # ------------------------------------------------------------ decision tables
+
+    def table(self, t, scope, where, trace):
+        rt = self.rt
+        input_values = [self.expr(n, scope) for n in t['in']]
+        matched = []
+        for r, rule in enumerate(t['rules']):
+            every = True
+            for column in range(len(t['in'])):
+                node = rule['in'][column] if column < len(rule['in']) else None
+                m = True if node is None else self.tests(node, input_values[column], scope)
+                if m is not True:
+                    every = False
+            if every:
+                matched.append(r)
+
+        def output_of(r):
+            values = []
+            for column, o in enumerate(t['out']):
+                outs = t['rules'][r]['out']
+                v = self.expr(outs[column] if column < len(outs) else None, scope)
+                values.append(self.fit_type(v, o.get('t'), 'The output'))
+            return self.combine(t['out'], values)
+        info = {'inputs': input_values, 'matched': matched, 'selected': matched, 'default': False}
+        trace['table'] = info
+
+        def fail(code, message):
+            info['selected'] = []
+            return rt.warn(code, message)
+        hp = t['hp']
+        agg = t.get('agg')
+        multi = hp in ('COLLECT', 'RULE ORDER', 'OUTPUT ORDER')
+        if not matched:
+            info['default'] = True
+            if hp == 'COLLECT' and agg == 'COUNT':
+                return _D0
+            defaults = [self.fit_type(self.expr(o['def'], scope), o.get('t'), 'The default output') if o.get('def') is not None else None for o in t['out']]
+            has_default = any(o.get('def') is not None for o in t['out'])
+            if multi:
+                if agg:
+                    return self.combine(t['out'], defaults) if has_default else None
+                return [self.combine(t['out'], defaults)] if has_default else []
+            if has_default:
+                return self.combine(t['out'], defaults)
+            rt.warn('NO_RULE_MATCHED', 'No rule of "%s" matches these inputs (%s), so the result is null.' % (where, ', '.join('%s = %s' % (text, fmt(v)) for text, v in zip(t['inText'], input_values))))
+            return None
+        if hp == 'UNIQUE':
+            if len(matched) > 1:
+                return fail('HIT_POLICY_UNIQUE', 'Rules %s of "%s" all match. With hit policy UNIQUE only one rule may match, so the result is null.' % (_rule_numbers(matched), where))
+            return output_of(matched[0])
+        if hp == 'FIRST':
+            info['selected'] = [matched[0]]
+            return output_of(matched[0])
+        if hp == 'ANY':
+            outputs = [output_of(r) for r in matched]
+            if any(feel_equals(o, outputs[0]) is not True for o in outputs):
+                return fail('HIT_POLICY_ANY', 'Rules %s of "%s" match but give different outputs. With hit policy ANY all matching rules must give the same output, so the result is null.' % (_rule_numbers(matched), where))
+            return outputs[0]
+        if hp in ('PRIORITY', 'OUTPUT ORDER'):
+            order = self.priority_order(t, matched, scope, output_of)
+            if order is None:
+                return fail('HIT_POLICY_PRIORITY', 'Hit policy %s of "%s" needs a list of output values. The order of the list is the priority.' % (hp, where))
+            if hp == 'PRIORITY':
+                info['selected'] = [order[0][0]]
+                return order[0][1]
+            info['selected'] = [o[0] for o in order]
+            return [o[1] for o in order]
+        if hp == 'RULE ORDER':
+            return [output_of(r) for r in matched]
+        outputs = [output_of(r) for r in matched]
+        if not agg:
+            return outputs
+        if agg == 'COUNT':
+            return Decimal(len(outputs))
+        if len(t['out']) > 1:
+            return fail('HIT_POLICY_COLLECT', 'Hit policy COLLECT with %s works only with one output column.' % agg)
+        if agg == 'SUM':
+            if not all(is_num(o) for o in outputs):
+                return fail('HIT_POLICY_COLLECT', 'COLLECT with SUM needs numbers, but the matching rules of "%s" give %s.' % (where, fmt(outputs)))
+            total = _D0
+            for o in outputs:
+                total = None if total is None else _num_op('+', total, o)
+            return total
+        best = outputs[0]
+        for o in outputs:
+            c = None if (o is None or best is None) else feel_compare(o, best)
+            if c is None:
+                return fail('HIT_POLICY_COLLECT', 'COLLECT with %s cannot compare the outputs %s of "%s".' % (agg, fmt(outputs), where))
+            if (c < 0) if agg == 'MIN' else (c > 0):
+                best = o
+        return best
+
+    @staticmethod
+    def combine(outputs, values):
+        if len(outputs) == 1:
+            return values[0]
+        return dict((_norm_name(o.get('name') or 'output %d' % (i + 1)), values[i]) for i, o in enumerate(outputs))
+
+    def priority_order(self, t, matched, scope, output_of):
+        lists = []
+        for o in t['out']:
+            node = o.get('ov')
+            if node is None:
+                lists.append(None)
+                continue
+            if node[0] == '!':
+                self.rt.warn('FEEL_SYNTAX', node[1])
+                lists.append(None)
+                continue
+            if node[0] != 'ut':
+                lists.append(None)
+                continue
+            lists.append([evaluate(n, scope, self.rt) for n in node[1]])
+        if not any(l is not None for l in lists):
+            return None
+        big = 2 ** 53 - 1
+
+        def rank(value):
+            out = []
+            for i, l in enumerate(lists):
+                if l is None:
+                    out.append(0)
+                    continue
+                if len(t['out']) == 1:
+                    v = value
+                elif isinstance(value, dict):
+                    v = value.get(_norm_name(t['out'][i].get('name') or 'output %d' % (i + 1)))
+                else:
+                    v = None
+                at = next((n for n, x in enumerate(l) if feel_equals(x, v) is True), -1)
+                out.append(big if at < 0 else at)
+            return out
+        rows = []
+        for r in matched:
+            value = output_of(r)
+            rows.append((r, value, rank(value)))
+        rows.sort(key=lambda x: (x[2], x[0]))
+        return rows
+
+
+# ---------------------------------------------------------------- the clock of now() and today()
+
+_CLOCK_RE = _re.compile(r'^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?)?$', _re.I)
+
+
+def parse_clock(text, label='"now"'):
+    """The text of a fixed clock: (seconds since 1970, offset in seconds), or a text that says what is wrong."""
+    t = str(text).strip()
+    example = 'for example 2026-12-09T10:00:00Z (UTC) or 2026-12-09T10:00:00+01:00'
+    m = _CLOCK_RE.match(t)
+    if not m:
+        return '%s must be a date and time as ISO text with a time zone offset, %s, not %s.' % (label, example, _json.dumps(text))
+    y, mo, d, h, mi, s, frac, zone = m.groups()
+    if h is not None and zone is None:
+        return '%s %s has no time zone offset: add Z for UTC, or the offset of the place, %s.' % (label, _json.dumps(t), example)
+    year, month, day = int(y), int(mo), int(d)
+    hour, minute, second = int(h or 0), int(mi or 0), int(s or 0)
+    if not (1 <= month <= 12) or day < 1 or day > days_in_month(year, month) or hour > 23 or minute > 59 or second > 59:
+        return '%s %s is not a real date and time.' % (label, _json.dumps(t))
+    offset = 0
+    if zone and zone.upper() != 'Z':
+        oh, om = int(zone[1:3]), int(zone[4:6])
+        if oh > 14 or om > 59:
+            return '%s %s has a time zone offset that does not exist.' % (label, _json.dumps(t))
+        offset = (-1 if zone[0] == '-' else 1) * (oh * 3600 + om * 60)
+    ms = int(_math.floor(float(frac) * 1000)) if frac else 0
+    total = days_from_civil(year, month, day) * 86400 + hour * 3600 + minute * 60 + second - offset
+    return (Decimal(total) + Decimal(ms) / 1000, offset)
+
+
+# ---------------------------------------------------------------- decide: a decision with JSON values
+
+MAX_WHY = 16
+
+
+def short_number(text, places=4):
+    """The text of a decimal number with at most `places` decimals (half up); below 1 the leading zeros do not count."""
+    m = _re.match(r'^(-?)(\d+)\.(\d+)$', text)
+    if m and _re.match(r'^0+$', m.group(2)):
+        places += len(_re.match(r'^0*', m.group(3)).group(0))
+    if not m or len(m.group(3)) <= places:
+        return text
+    digits = [int(c) for c in m.group(2) + m.group(3)[:places]]
+    if m.group(3)[places] >= '5':
+        i = len(digits) - 1
+        while i >= 0 and digits[i] == 9:
+            digits[i] = 0
+            i -= 1
+        if i >= 0:
+            digits[i] += 1
+        else:
+            digits.insert(0, 1)
+    whole = ''.join(str(x) for x in digits[:len(digits) - places]) or '0'
+    frac = ''.join(str(x) for x in digits[len(digits) - places:]).rstrip('0')
+    out = '%s.%s' % (whole, frac) if frac else whole
+    return ('-' if m.group(1) and _re.search(r'[1-9]', out) else '') + out
+
+
+def show(value, most=0):
+    text = fmt(value)
+    if type_of(value) == 'number':
+        text = short_number(text)
+    return text[:most - 1] + '…' if most and len(text) > most else text
+
+
+def phrase(entry):
+    e = entry.strip()
+    for pattern, words in ((r'^>=\s*(.+)$', 'is %s or more'), (r'^<=\s*(.+)$', 'is %s or less'), (r'^>\s*(.+)$', 'is more than %s'), (r'^<\s*(.+)$', 'is below %s')):
+        m = _re.match(pattern, e, _re.S)
+        if m:
+            return words % m.group(1)
+    if _re.match(r'^[\[\(\]].*\.\..*[\]\)\[]$', e, _re.S):
+        return 'is in %s' % e
+    m = _re.match(r'^not\s*\((.+)\)$', e, _re.S)
+    if m:
+        return 'is not %s' % m.group(1)
+    if _re.match(r'^"(?:[^"\\]|\\.)*"(\s*,\s*"(?:[^"\\]|\\.)*")+$', e) or _re.match(r'^-?[\d.]+(\s*,\s*-?[\d.]+)+$', e):
+        return 'is one of %s' % e
+    if _re.match(r'^(true|false|null|-?[\d.]+|"(?:[^"\\]|\\.)*")$', e):
+        return 'is %s' % e
+    return 'matches %s' % e
+
+
+_POLICY_LABELS = {'UNIQUE': 'Unique', 'FIRST': 'First', 'PRIORITY': 'Priority', 'ANY': 'Any', 'COLLECT': 'Collect', 'RULE ORDER': 'Rule order', 'OUTPUT ORDER': 'Output order'}
+
+
+def why_text(t, trace, value):
+    """"Rule 2 matched. Credit score 668 is in [620..720)." for a decision table."""
+    rules = trace['selected'] or trace['matched']
+    labels = t['why']['labels']
+
+    def inputs():
+        return ', '.join('%s %s' % (labels[i], show(trace['inputs'][i], 30)) for i in range(len(labels)))
+    if not rules:
+        return 'No rule matched.' + (' The default output was used.' if trace['default'] and value is not None else '') + (' Inputs: %s.' % inputs() if labels else '')
+
+    def reasons(r):
+        entries = t['why']['entries'][r] if r < len(t['why']['entries']) else []
+        out = []
+        for i in range(len(labels)):
+            entry = entries[i] if i < len(entries) and entries[i] is not None else '-'
+            if entry.strip() and entry.strip() != '-':
+                out.append('%s %s %s' % (labels[i], show(trace['inputs'][i], 30), phrase(entry)))
+        return out
+    policy = _POLICY_LABELS.get(t['hp'], t['hp'])
+    if len(rules) == 1:
+        rs = reasons(rules[0])
+        sentence = ' and '.join(rs) + '.' if rs else 'It accepts every input.'
+        others = [r for r in trace['matched'] if r != rules[0]]
+        text = 'Rule %d matched. %s%s' % (rules[0] + 1, sentence[0].upper(), sentence[1:])
+        if others:
+            more = 'Rule %d matched too' % (others[0] + 1) if len(others) == 1 else 'Rules %s and %d matched too' % (', '.join(str(r + 1) for r in others[:-1]), others[-1] + 1)
+            text += ' %s; hit policy %s chose rule %d.' % (more, policy, rules[0] + 1)
+        return text
+    return 'Rules %s and %d matched (hit policy %s).' % (', '.join(str(r + 1) for r in rules[:-1]), rules[-1] + 1, policy)
+
+
+def rule_notes(t, trace):
+    rules = trace['selected'] or trace['matched']
+    out = []
+    for r in rules:
+        for line in (t['why']['notes'][r] if r < len(t['why']['notes']) else []):
+            if line not in out:
+                out.append(line)
+    return out
+
+
+def _absent_fields(schema, value, path, out, depth=0):
+    """The fields of a structure that a value leaves out, by path (null is given; a field that is not there is not)."""
+    if value is None or depth > 8 or not isinstance(schema, dict):
+        return
+    props = schema.get('properties')
+    if isinstance(props, dict) and isinstance(value, dict):
+        for field, s in props.items():
+            at = '%s.%s' % (path, field)
+            if field not in value:
+                out.append(dict([('name', at)] + ([('description', s['description'])] if isinstance(s, dict) and isinstance(s.get('description'), str) else []) + [('schema', s)]))
+            else:
+                _absent_fields(s, value[field], at, out, depth + 1)
+    elif schema.get('type') == 'array' and isinstance(schema.get('items'), dict) and isinstance(value, list):
+        for i, item in enumerate(value):
+            _absent_fields(schema['items'], item, '%s[%d]' % (path, i + 1), out, depth + 1)
+
+
+def _dedupe(items):
+    out = []
+    for x in items:
+        if x not in out:
+            out.append(x)
+    return out
+
+
+class Decider(object):
+    """decide(inputs) for the decisions of the model, as the decision script of DMN Workbench does it."""
+
+    def __init__(self, data):
+        self.model = Model(data)
+        self.facts = data['decide']
+
+    @property
+    def decisions(self):
+        return [self.facts['items'][n]['info'] for n in self.facts['offered']]
+
+    def info(self, name):
+        item = self.facts['items'].get(name)
+        return item['info'] if item else None
+
+    def _find(self, name):
+        offered = self.facts['offered']
+        if not name:
+            if len(offered) == 1:
+                return self.facts['items'][offered[0]]
+            return 'Name the decision: %s.' % ', '.join('"%s"' % n for n in offered)
+        item = self.facts['items'].get(name)
+        if item is not None:
+            return item
+        others = self.facts.get('others') or []
+        more = ' Other decisions of the model: %s.' % ', '.join('"%s"' % n for n in others) if others else ''
+        return '"%s" is not a decision of this model. The decisions: %s.%s' % (name, ', '.join('"%s"' % n for n in offered), more)
+
+    def decide(self, inputs, decision=None, explain='brief', allow_missing=False, now=None):
+        if now is not None:
+            clock = parse_clock(now)
+            if isinstance(clock, str):
+                return {'decision': decision or '', 'status': 'error', 'problems': [clock]}
+            rt = Rt(clock[0], clock[1])
+        else:
+            rt = Rt()
+        item = self._find(decision)
+        if isinstance(item, str):
+            return {'decision': decision or '', 'status': 'error', 'problems': [item]}
+        name = item['info']['name']
+        if not isinstance(inputs, dict):
+            return {'decision': name, 'status': 'error', 'problems': ['The inputs must be a JSON object with a value for each input, by input name.']}
+        if explain not in ('none', 'brief', 'full'):
+            return {'decision': name, 'status': 'error', 'problems': ['"explain" must be none, brief or full, not %s.' % _json.dumps(explain)]}
+        if item.get('service'):
+            return self._call_service(item, inputs, rt, explain, allow_missing)
+        known = item['info']['inputs']
+        ids = item['inputIds']
+        problems = []
+        known_names = set(i['name'] for i in known)
+        for key in inputs:
+            if key in known_names:
+                continue
+            if key in self.facts['modelInputs']:
+                problems.append('"%s" is an input of the model, but "%s" does not use it.' % (key, name))
+            elif key in self.facts['elementNames']:
+                problems.append('"%s" is a decision of the model, not an input: the model makes its value, so the value given for it is not used.' % key)
+        run = Run(self.model, rt)
+        issues = []
+        run.load_inputs(inputs, issues)
+        missing = [i for i in known if ids[i['name']] in run.missing]
+        missing_names = set(i['name'] for i in missing)
+        unknown = ['The input value "%s" is not used: the model has no input data element with this name.%s' % (k, self._wrap_hint(k, inputs)) for k in run.unknown]
+        absent = []
+        for i in known:
+            if i['name'] not in missing_names:
+                _absent_fields(i['schema'], run.given.get(i['name']), i['name'], absent)
+        known_ids = set(ids.values())
+        wrong = _dedupe(issue_text(x) for x in issues if x.get('input') in known_ids)
+        if (missing or absent) and not allow_missing:
+            out = {'decision': name, 'status': 'needs-input', 'needs': missing + absent}
+            if problems or unknown or wrong:
+                out['problems'] = problems + unknown + wrong
+            return out
+        refused = _dedupe(issue_text(x) for x in issues if x['severity'] == 'error')
+        if refused:
+            return {'decision': name, 'status': 'error', 'problems': problems + unknown + refused}
+        empty = [i['name'] for i in missing] + [a['name'] for a in absent]
+        if empty:
+            problems.append('No value for %s: read as null.' % ', '.join('"%s"' % n for n in empty))
+        for did, _ in item['targets']:
+            run.decision(self.model.el[did])
+        all_issues = issues + list(run.structural) + [_issue(w[0], w[1], w[2]) for w in rt.warnings]
+        result = {}
+        for did, rname in item['targets']:
+            r = run.results.get(did)
+            result[rname] = to_json(r['value']) if r else None
+        for x in all_issues:
+            text = issue_text(x)
+            if text not in problems:
+                problems.append(text)
+        failed = any(_is_fault(x) for x in all_issues)
+        out = {'decision': name, 'status': 'decided', 'result': result}
+        if explain != 'none':
+            out['why'] = self._brief_why([t[0] for t in item['targets']], run.results)
+        return self._finish(out, failed, problems)
+
+    @staticmethod
+    def _wrap_hint(key, inputs):
+        if key == 'inputs' and isinstance(inputs.get('inputs'), dict):
+            return ' Give the input values at the top level of the case ({"<input name>": <value>, …}), not inside "inputs". The "example" of describe has them in its "inputs".'
+        return ''
+
+    @staticmethod
+    def _finish(out, failed, problems):
+        if failed:
+            out['status'] = 'error'
+            out.pop('result', None)
+            out.pop('why', None)
+        if problems:
+            out['problems'] = problems
+        return out
+
+    def _call_service(self, item, inputs, rt, explain, allow_missing):
+        info = item['info']
+        params = info['inputs']
+        name = info['name']
+        problems = []
+        names = set(p['name'] for p in params)
+        for key in inputs:
+            if key in names:
+                continue
+            via = [p['fromDecision']['name'] for p in params if p.get('fromDecision') and key in p['fromDecision']['inputs']]
+            if via:
+                hint = ' It is an input of %s: make %s first with decide --decision "%s", and give the result as the value of "%s".' % (' and '.join('"%s"' % v for v in via), 'these decisions' if len(via) > 1 else 'that decision', via[0], via[0])
+            else:
+                hint = self._wrap_hint(key, inputs)
+            problems.append('"%s" is not a parameter of "%s": it is not used.%s' % (key, name, hint))
+        input_keys = set(item['inputKeys'])
+        probe = Run(self.model, Rt())
+        read = []
+        probe.load_inputs(inputs, read)
+        wrong = _dedupe(issue_text(x) for x in read if x['severity'] == 'error' and x.get('input') in input_keys)
+        missing = [p for p in params if p['name'] not in inputs]
+        for p in params:
+            _absent_fields(p['schema'], inputs.get(p['name']), p['name'], missing)
+        if missing and not allow_missing:
+            out = {'decision': name, 'status': 'needs-input', 'needs': missing}
+            if problems or wrong:
+                out['problems'] = problems + wrong
+            return out
+        if missing:
+            problems.append('No value for %s: read as null.' % ', '.join('"%s"' % m['name'] for m in missing))
+        # one call of the service, as the engine makes it (the values in the types of the parameters)
+        ds = self.model.el[item['service']]
+        run = Run(self.model, rt)
+        issues = []
+        run.load_inputs({}, issues)
+        fn = run.callable(ds)
+        refs = list(ds['in']) + list(ds['dec'])
+        values = []
+        for i, p in enumerate(fn.params):
+            target = self.model.el[refs[i]]
+
+            def report(code, message, path=None):
+                issues.append(_issue(code, message, ds['name'], 'warning' if code == 'INPUT_FIELD' else 'error'))
+            values.append(self.model.coerce(inputs.get(params[i]['name']) if i < len(params) else None, target.get('t'), p, report, rt))
+        value = fn.invoke(values)
+        all_issues = issues + list(run.structural) + [_issue(w[0], w[1], w[2]) for w in rt.warnings]
+        targets = item['targets']
+        one = value[0] if len(targets) > 1 and isinstance(value, list) and len(value) == 1 else value
+        result = {}
+        if len(targets) == 1:
+            result[targets[0][1]] = to_json(value)
+        else:
+            for did, rname in targets:
+                result[rname] = to_json(one.get(self.model.el[did]['name'])) if isinstance(one, dict) else None
+        for text in wrong + [issue_text(x) for x in all_issues]:
+            if text not in problems:
+                problems.append(text)
+        failed = bool(wrong) or any(_is_fault(x) for x in all_issues)
+        out = {'decision': name, 'status': 'decided', 'result': result}
+        if explain != 'none':
+            given = [self.model.el[i]['name'] for i in ds['dec']]
+            inside = run.last_service or {}
+            reasons = self._brief_why([t[0] for t in targets], inside)
+            head = '"%s" is a decision service: it ran as one call%s.' % (name, ', with the values given for %s' % ', '.join('"%s"' % n for n in given) if given else '')
+            out['why'] = [head] + (reasons or ['%s is %s.' % (rname, show(from_json(result[rname]), 200)) for _, rname in targets])
+        return self._finish(out, failed, problems)
+
+    def _reason(self, did, results):
+        r = results.get(did)
+        if r is None:
+            return None
+        d = self.model.el[did]
+        x = d.get('x') or {}
+        notes = ''
+        if x.get('k') == 'table' and r.get('table'):
+            logic = why_text(x, r['table'], r['value'])
+            n = rule_notes(x, r['table'])
+            if n:
+                notes = ' Notes: %s' % ' | '.join(n)
+        elif x.get('k') == 'lit':
+            text = 'FEEL: %s' % (x.get('text') or '').strip()
+            logic = text[:199] + '…' if len(text) > 200 else text
+        else:
+            logic = ''
+        return ('%s is %s. %s%s' % (d['name'], show(r['value'], 200), logic, notes)).strip()
+
+    def _brief_why(self, targets, results):
+        lines = []
+        seen = set()
+
+        def add(did):
+            if did is None or did in seen or len(lines) >= MAX_WHY:
+                return False
+            line = self._reason(did, results)
+            if not line:
+                return False
+            seen.add(did)
+            lines.append(line)
+            return True
+        for did in targets:
+            add(did)
+
+        def is_table(did):
+            return (self.model.el[did].get('x') or {}).get('k') == 'table'
+        queue = [did for did in targets if not is_table(did)]
+        while queue and len(lines) < MAX_WHY:
+            did = queue.pop(0)
+            for rid in self.model.el[did]['req']:
+                if self.model.el[rid]['k'] == 'd' and add(rid) and not is_table(rid):
+                    queue.append(rid)
+        return lines
+
+
+# ---------------------------------------------------------------- the API of the module
+
+MODEL = None
+# The name and version of the module, and where it comes from (the build sets them below the runtime).
+PACKAGE = None
+IDENTITY = None
+
+
+def load(data):
+    """Reads the model data (the build puts it at the end of this file)."""
+    global MODEL
+    MODEL = Decider(data)
+    return MODEL
+
+
+def decide(inputs, decision=None, explain='brief', allow_missing=False, now=None):
+    """Makes a decision. `inputs`: a dict with a value for each input, by name (as JSON gives them).
+
+    Returns a dict: "decision", "status" (decided, needs-input or error), "result" (the value of each result, by
+    name), "why" (the reason lines), "needs" (the inputs to give), "problems". Numbers are Decimal: json_text()
+    writes them exactly.
+    """
+    return MODEL.decide(inputs, decision, explain, allow_missing, now)
+
+
+def describe():
+    """The decisions that the model offers: for each one its inputs and results, with a JSON Schema each."""
+    out = {'model': MODEL.model.data['model'], 'decisions': MODEL.decisions, 'otherDecisions': MODEL.facts.get('others', [])}
+    if IDENTITY:
+        out = dict([('package', PACKAGE), ('identity', IDENTITY)] + list(out.items()))
+    return out
+
+
+def _read_json(text):
+    return _json.loads(text, parse_float=Decimal)
+
+
+# ---------------------------------------------------------------- Excel: the helpers of =PY cells
+#
+# In a workbook with Python in Excel, a row of cases gives its inputs as cells under a header row of input names
+# ("Request.amount" for a field of a structure). A blank cell: the value is missing. "#null": null. A list: a;b;c, or
+# JSON text. assess(header, row) gives one row: the status, the value of each result, a message and the reason.
+
+def _plain(v):
+    """A cell value as pandas or numpy gives it, as a plain Python value. None for a blank cell."""
+    if v is None:
+        return None
+    if type(v).__name__ in ('NaTType', 'NAType'):
+        return None
+    if hasattr(v, 'to_pydatetime'):
+        try:
+            return v.to_pydatetime()
+        except Exception:
+            return None
+    if hasattr(v, 'item') and not isinstance(v, (str, bytes, list, dict)):
+        try:
+            v = v.item()
+        except Exception:
+            pass
+    if isinstance(v, float) and v != v:
+        return None
+    return v
+
+
+def _cells(x):
+    """The cells of one row: a DataFrame or Series of one row, a list, or one value."""
+    if x is None:
+        return []
+    if hasattr(x, 'columns') and hasattr(x, 'values'):
+        rows = x.values.tolist()
+        return [_plain(v) for v in (rows[0] if rows else [])]
+    if hasattr(x, 'tolist'):
+        x = x.tolist()
+    if isinstance(x, (list, tuple)):
+        if x and isinstance(x[0], (list, tuple)):
+            x = x[0]
+        return [_plain(v) for v in x]
+    return [_plain(x)]
+
+
+def _schema_type(schema):
+    if not isinstance(schema, dict):
+        return None
+    if isinstance(schema.get('type'), str):
+        return schema['type']
+    enum = schema.get('enum')
+    if isinstance(enum, list) and enum:
+        return 'number' if isinstance(enum[0], (int, float)) and not isinstance(enum[0], bool) else 'string'
+    return None
+
+
+def _cell_value(v, schema, separator=';'):
+    """The value of a cell by the type of its input: _MISSING for a blank cell, None for #null."""
+    import datetime as _dt
+    kind = _schema_type(schema)
+    if v is None:
+        return _MISSING
+    if isinstance(v, str):
+        t = v.strip()
+        if t == '':
+            return _MISSING
+        if t.lower() == '#null':
+            return None
+        if kind in ('array', 'object', None) and t[:1] in ('[', '{'):
+            try:
+                return _json.loads(t, parse_float=Decimal)
+            except ValueError:
+                return t
+        if kind in ('number', 'integer'):
+            return Decimal(t) if _NUM_TEXT.match(t) else t
+        if kind == 'boolean':
+            return True if t.lower() == 'true' else (False if t.lower() == 'false' else t)
+        if kind == 'array':
+            items = schema.get('items') if isinstance(schema.get('items'), dict) else {}
+            out = [_cell_value(x, items, separator) for x in t.split(separator)]
+            return [x for x in out if x is not _MISSING]
+        return t
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        if kind == 'string':
+            return num_text(float_num(float(v)))
+        if kind == 'array':
+            return [v]
+        return v
+    if isinstance(v, _dt.datetime):
+        if kind == 'string':
+            # a date cell: the text of a date for a date input, of a date and time for a date and time input
+            midnight = (v.hour, v.minute, v.second, v.microsecond) == (0, 0, 0, 0)
+            if schema.get('format') == 'date' or (midnight and 'T' not in str(schema.get('pattern', ''))):
+                return v.date().isoformat()
+            return v.replace(microsecond=0).isoformat() if not v.microsecond else v.isoformat()
+        return v
+    return v
+
+
+def _input_of(path, info):
+    """The input and the fields of a column name: "Request.amount" is the field amount of the input Request."""
+    best = None
+    for i in info['inputs']:
+        if (path == i['name'] or path.startswith(i['name'] + '.')) and (best is None or len(i['name']) > len(best['name'])):
+            best = i
+    if best is None:
+        return None
+    fields = [] if path == best['name'] else [f.strip() for f in path[len(best['name']) + 1:].split('.')]
+    schema = best['schema']
+    for f in fields:
+        props = schema.get('properties') if isinstance(schema, dict) else None
+        if not isinstance(props, dict) or f not in props:
+            return None
+        schema = props[f]
+    return best['name'], fields, schema
+
+
+def case_inputs(header, row, decision=None):
+    """The inputs of a row of cells, by the names in the header row. Columns that are not inputs are not read."""
+    item = MODEL._find(decision)
+    if isinstance(item, str):
+        raise ValueError(item)
+    info = item['info']
+    names = _cells(header)
+    values = _cells(row)
+    inputs = {}
+    for i, name in enumerate(names):
+        if name is None or i >= len(values):
+            continue
+        target = _input_of(str(name).strip(), info)
+        if target is None:
+            continue
+        input_name, fields, schema = target
+        value = _cell_value(values[i], schema)
+        if value is _MISSING:
+            continue
+        if not fields:
+            inputs[input_name] = value
+            continue
+        node = inputs.setdefault(input_name, {})
+        if not isinstance(node, dict):
+            continue
+        for f in fields[:-1]:
+            node = node.setdefault(f, {})
+            if not isinstance(node, dict):
+                break
+        else:
+            node[fields[-1]] = value
+    return inputs
+
+
+def _excel_value(v):
+    """A result value for a cell: a number, a text, true or false; a list or a structure as JSON text."""
+    if v is None:
+        return ''
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, Decimal):
+        return int(v) if v == v.to_integral_value() and abs(v) < Decimal(10) ** 15 else float(v)
+    if isinstance(v, (int, float, str)):
+        return v
+    return json_text(v)
+
+
+_STATUS_WORDS = {'decided': 'decided', 'needs-input': 'needs input', 'error': 'error'}
+
+
+def columns(decision=None):
+    """The header of the columns that assess() fills: Status, each result, Message, Why."""
+    item = MODEL._find(decision)
+    if isinstance(item, str):
+        raise ValueError(item)
+    return [['Status'] + [r['name'] for r in item['info']['results']] + ['Message', 'Why']]
+
+
+def assess(header, row, decision=None, now=None):
+    """One row of cases: [[status, result 1, result 2, ..., message, why]]. A row with no input values stays blank."""
+    item = MODEL._find(decision)
+    if isinstance(item, str):
+        return [['error', item, '']]
+    results = item['info']['results']
+    inputs = case_inputs(header, row, decision)
+    # a row with no values stays blank; a decision with no inputs is made at once
+    if not inputs and item['info']['inputs']:
+        return [[''] * (len(results) + 3)]
+    out = decide(inputs, decision, 'brief', False, now)
+    status = out['status']
+    values = [_excel_value(out['result'].get(r['name'])) if status == 'decided' else '' for r in results]
+    if status == 'needs-input':
+        message = 'Give a value for: %s.' % ', '.join(n['name'] for n in out.get('needs', []))
+        if out.get('problems'):
+            message += ' ' + ' '.join(out['problems'])
+    elif status == 'error':
+        message = ' '.join(out.get('problems') or [])
+    else:
+        message = ''
+    return [[_STATUS_WORDS.get(status, status)] + values + [message[:30000], '\n'.join(out.get('why') or [])[:30000]]]
+
+
+def why(header, row, decision=None, now=None):
+    """The reason of the decision of a row, one line for each step."""
+    out = decide(case_inputs(header, row, decision), decision, 'brief', False, now)
+    return '\n'.join(out.get('why') or out.get('problems') or [])
+
+
+def assess_table(table, decision=None, now=None):
+    """All rows of a table with a header row (xl("A1:H20", headers=True)): a header row and one row for each case."""
+    rows = [columns(decision)[0]]
+    names = list(table.columns) if hasattr(table, 'columns') else list(table[0])
+    data = table.values.tolist() if hasattr(table, 'values') else [list(r) for r in table[1:]]
+    for r in data:
+        rows.append(assess([names], [r], decision, now)[0])
+    return rows
+
+
+_USAGE = '''Usage:
+  python %(file)s decide [inputs.json | -] [--decision NAME] [--explain none|brief|full] [--allow-missing] [--now TIME]
+  python %(file)s describe
+
+decide reads the inputs as one JSON object (a file, or - for standard input) and writes the outcome as JSON.
+TIME is a date and time with a time zone offset, for example 2026-12-11T10:00:00Z.
+Exit code: 0 decided, 1 needs inputs or an error of the decision, 2 a wrong command line or file.'''
+
+
+def main(argv=None):
+    import sys
+    argv = list(sys.argv[1:] if argv is None else argv)
+    usage = _USAGE % {'file': (sys.argv[0].replace('\\', '/').split('/')[-1] if sys.argv and sys.argv[0] else 'model.py')}
+
+    def fail(message):
+        sys.stderr.write(message + '\n')
+        return 2
+    if not argv or argv[0] in ('-h', '--help', 'help'):
+        sys.stdout.write(usage + '\n')
+        return 0 if argv else 2
+    command, rest = argv[0], argv[1:]
+    if command == 'describe':
+        sys.stdout.write(json_text(describe(), 2) + '\n')
+        return 0
+    if command == 'cases':
+        # the check of the build: a JSON list of {"inputs", "decision", "now", "allowMissing", "explain"}
+        if len(rest) != 1:
+            return fail('cases takes one file.')
+        with open(rest[0], encoding='utf-8') as f:
+            cases = _read_json(f.read())
+        out = []
+        for c in cases:
+            try:
+                out.append(decide(c.get('inputs'), c.get('decision'), c.get('explain', 'none'), bool(c.get('allowMissing')), c.get('now')))
+            except Exception as e:  # a fault of the port: the check shows it
+                out.append({'status': 'crash', 'problems': ['%s: %s' % (type(e).__name__, e)]})
+        sys.stdout.write(json_text(out) + '\n')
+        return 0
+    if command != 'decide':
+        return fail('Unknown command "%s".\n%s' % (command, usage))
+    opts = {'decision': None, 'explain': 'brief', 'allow_missing': False, 'now': None}
+    source = None
+    i = 0
+    while i < len(rest):
+        a = rest[i]
+        key, _, value = a.partition('=')
+        if key in ('--decision', '--explain', '--now'):
+            if not _:
+                i += 1
+                if i >= len(rest):
+                    return fail('%s needs a value.' % key)
+                value = rest[i]
+            opts[key[2:]] = value
+        elif a == '--allow-missing':
+            opts['allow_missing'] = True
+        elif a.startswith('--'):
+            return fail('Unknown option %s.\n%s' % (a, usage))
+        elif source is None:
+            source = a
+        else:
+            return fail('decide takes one file of inputs.')
+        i += 1
+    try:
+        if source is None or source == '-':
+            text = sys.stdin.read()
+        else:
+            with open(source, encoding='utf-8-sig') as f:
+                text = f.read()
+        inputs = _read_json(text)
+    except (OSError, ValueError) as e:
+        return fail('The inputs are not a JSON object: %s' % e)
+    out = decide(inputs, opts['decision'], opts['explain'], opts['allow_missing'], opts['now'])
+    sys.stdout.write(json_text(out, 2) + '\n')
+    return 0 if out['status'] == 'decided' else 1

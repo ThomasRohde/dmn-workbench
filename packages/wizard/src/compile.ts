@@ -22,6 +22,8 @@ import { DEFAULT_TARGET, WIZARD_TARGETS, quotedList, targetNames, type WizardTar
 import { buildDecisionPackage, textHash, type DecisionPackageInput, type DecisionPackageResult } from './decision/package';
 import { buildJsPackage, type JsPackageInput, type JsPackageResult } from './decision/js-package';
 import { buildBatchPackage, type BatchPackageInput, type BatchPackageResult } from './decision/batch-package';
+import { buildExcelWorkbook, type ExcelWorkbookInput, type ExcelWorkbookResult } from './decision/excel-workbook';
+import { buildPythonPackage, type PythonPackageInput, type PythonPackageResult } from './decision/python-package';
 import { readServiceFile, serviceFileOf } from './decision/build-core';
 import { pageCss } from './theme';
 import type { EngineApi, Problem, Sidecar, WizardBundle, WizardMode } from './types';
@@ -406,17 +408,30 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
 
 /**
  * The input of `buildTarget`: a wizard target with the input of `compileWizard`, `apm` with the input of
- * `buildDecisionPackage`, `js` with the input of `buildJsPackage`, or `batch` with the input of `buildBatchPackage`.
+ * `buildDecisionPackage`, `js` with the input of `buildJsPackage`, `batch` with the input of `buildBatchPackage`,
+ * `python` with the input of `buildPythonPackage`, or `excel` with the input of `buildExcelWorkbook`.
  */
-export type BuildTargetInput = CompileInput | (DecisionPackageInput & { target: 'apm' }) | (JsPackageInput & { target: 'js' }) | (BatchPackageInput & { target: 'batch' });
+export type BuildTargetInput =
+  | CompileInput
+  | (DecisionPackageInput & { target: 'apm' })
+  | (JsPackageInput & { target: 'js' })
+  | (BatchPackageInput & { target: 'batch' })
+  | (PythonPackageInput & { target: 'python' })
+  | (ExcelWorkbookInput & { target: 'excel' });
 
 /** The result of `buildTarget`: the result of the build function of the target, with the target. */
-export type BuildTargetResult = (CompileResult & { target: WizardTarget }) | (DecisionPackageResult & { target: 'apm' }) | (JsPackageResult & { target: 'js' }) | (BatchPackageResult & { target: 'batch' });
+export type BuildTargetResult =
+  | (CompileResult & { target: WizardTarget })
+  | (DecisionPackageResult & { target: 'apm' })
+  | (JsPackageResult & { target: 'js' })
+  | (BatchPackageResult & { target: 'batch' })
+  | (PythonPackageResult & { target: 'python' })
+  | (ExcelWorkbookResult & { target: 'excel' });
 
 /**
  * Builds any target of the list (`listTargets`) by its name (since 1.19). The same as `compileWizard` for a wizard
- * `buildDecisionPackage` for `apm`, `buildJsPackage` for `js` and `buildBatchPackage` for `batch`; a host needs no
- * `if` of its own for each target.
+ * `buildDecisionPackage` for `apm`, `buildJsPackage` for `js`, `buildBatchPackage` for `batch`, `buildPythonPackage`
+ * for `python` and `buildExcelWorkbook` for `excel`; a host needs no `if` of its own for each target.
  */
 export async function buildTarget(input: BuildTargetInput): Promise<BuildTargetResult> {
   const target = (input as { target?: unknown }).target ?? DEFAULT_TARGET;
@@ -431,6 +446,14 @@ export async function buildTarget(input: BuildTargetInput): Promise<BuildTargetR
   if (target === 'batch') {
     const { target: _t, ...rest } = input as BatchPackageInput & { target: 'batch' };
     return { target: 'batch', ...(await buildBatchPackage(rest)) };
+  }
+  if (target === 'python') {
+    const { target: _t, ...rest } = input as PythonPackageInput & { target: 'python' };
+    return { target: 'python', ...(await buildPythonPackage(rest)) };
+  }
+  if (target === 'excel') {
+    const { target: _t, ...rest } = input as ExcelWorkbookInput & { target: 'excel' };
+    return { target: 'excel', ...(await buildExcelWorkbook(rest)) };
   }
   if (!(WIZARD_TARGETS as readonly unknown[]).includes(target))
     return { target: target as WizardTarget, ok: false, mode: 'form', problems: [{ severity: 'error', path: 'target', message: `"target" must be ${quotedList(targetNames())}, but it is ${JSON.stringify(target)}.` }] };
@@ -471,6 +494,10 @@ export { buildJsPackage } from './decision/js-package';
 export type { JsPackageInput, JsPackageResult } from './decision/js-package';
 export { buildBatchPackage } from './decision/batch-package';
 export type { BatchPackageInput, BatchPackageResult } from './decision/batch-package';
+export { buildPythonPackage } from './decision/python-package';
+export type { PythonPackageInput, PythonPackageResult, TranslationCheck } from './decision/python-package';
+export { buildExcelWorkbook } from './decision/excel-workbook';
+export type { ExcelWorkbookInput, ExcelWorkbookResult } from './decision/excel-workbook';
 export { testModel, textReport, junitReport, errorReport } from './decision/test-run';
 export type { ModelTestInput, ModelTestResult } from './decision/test-run';
 export { createDecider } from './decision/decider';

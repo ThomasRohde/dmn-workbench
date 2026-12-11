@@ -244,6 +244,68 @@ export type BatchPackageResult = DecisionPackageResult;
  */
 export declare function buildBatchPackage(input: BatchPackageInput): Promise<BatchPackageResult>;
 
+// ------------------------------------------------------------------ a Python module and an Excel workbook (since 1.22)
+
+export interface PythonPackageInput {
+  /** The DMN file. */
+  dmnPath: string;
+  /** The DMN XML text, when it must not be read from `dmnPath`. */
+  dmnText?: string;
+  /** The imported models. The Python target does not take a model with DMN imports yet. */
+  imports?: { path?: string; text: string }[];
+  /** The folder of the module. Default: `<name of the model file>-python` next to the model. */
+  outDir?: string;
+  /** The name of the module: small letters, digits and _, not a digit first. Default: `targets.python.name` of the service file, else from the file name. */
+  name?: string;
+  /** The version of the module. Default: `version` of the service file, else the version of the module that is there, else 1.0.0. */
+  version?: string;
+  /** The test file. Default: `<name>.tests.yaml` next to the model, when it exists. All cases must pass, in the engine and in Python. `false`: no test cases, and no check. */
+  tests?: string | false;
+  /** The time for `now()` and `today()` in the test cases. Default: `now` of the test file, else the time of the build. */
+  now?: string;
+  /** The decisions or decision services that the module makes, by name. Default: the decision services of the model, else its top decisions. */
+  decisions?: string[];
+  /** The one decision service that the module makes, instead of `decisions`. Default: `service` of the service file. */
+  service?: string;
+  /** `false`: do not read the service file `<name>.service.yaml` next to the model. */
+  serviceFile?: false;
+}
+
+/** The check of a translated target against the engine: the calls that ran in both, and the version of Python. */
+export interface TranslationCheck {
+  calls: number;
+  python: string;
+}
+
+/** The result of `buildPythonPackage`: the fields of the result of `buildDecisionPackage`, and the check. */
+export interface PythonPackageResult extends DecisionPackageResult {
+  /** The check against the engine. Left out when there was none (no test cases, or no Python 3.9 or later: then a warning says so). */
+  checked?: TranslationCheck;
+}
+
+/**
+ * Writes a Python module (a folder with one .py file, Python 3.9 or later, standard library only) that makes the
+ * decisions of the model, with README.md. The build runs the test cases in the module and in the engine, and stops
+ * when a status, result, missing input or reason is not the same. See docs/python-excel.md. It does not throw for a
+ * problem in the model or the test cases: read `ok` and `problems`.
+ */
+export declare function buildPythonPackage(input: PythonPackageInput): Promise<PythonPackageResult>;
+
+export interface ExcelWorkbookInput extends Omit<PythonPackageInput, 'outDir'> {
+  /** The workbook (.xlsx). Default: `<name of the model file>.xlsx` next to the model. A folder: the workbook goes into it. */
+  outFile?: string;
+}
+
+/** The result of `buildExcelWorkbook`: `files` has the one workbook, `outDir` its folder. */
+export type ExcelWorkbookResult = PythonPackageResult;
+
+/**
+ * Writes an Excel workbook with Python in Excel: a sheet of cases for each decision, where a =PY cell in each row
+ * makes the decision, and a sheet that holds the Python code. No add-in. The build checks the code against the
+ * engine as `buildPythonPackage` does. See docs/python-excel.md.
+ */
+export declare function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<ExcelWorkbookResult>;
+
 // ------------------------------------------------------------------ all targets (since 1.19)
 
 /** A target of `build`, as `listTargets` and `dmn targets --json` give it. */
@@ -269,12 +331,25 @@ export declare function listTargets(): TargetDescription[];
 
 /**
  * The input of `buildTarget`: the input of `compileWizard` for a wizard target, of `buildDecisionPackage` with
- * `target: 'apm'`, of `buildJsPackage` with `target: 'js'` (since 1.20), or of `buildBatchPackage` with `target: 'batch'`
- * (since 1.21).
+ * `target: 'apm'`, of `buildJsPackage` with `target: 'js'` (since 1.20), of `buildBatchPackage` with `target: 'batch'`
+ * (since 1.21), of `buildPythonPackage` with `target: 'python'` or of `buildExcelWorkbook` with `target: 'excel'`
+ * (since 1.22).
  */
-export type BuildTargetInput = CompileInput | (DecisionPackageInput & { target: 'apm' }) | (JsPackageInput & { target: 'js' }) | (BatchPackageInput & { target: 'batch' });
-/** The result of the build function of the target (`compileWizard`, `buildDecisionPackage`, `buildJsPackage`, `buildBatchPackage`), with the target. */
-export type BuildTargetResult = (CompileResult & { target: 'standard' | 'confluence' }) | (DecisionPackageResult & { target: 'apm' }) | (JsPackageResult & { target: 'js' }) | (BatchPackageResult & { target: 'batch' });
+export type BuildTargetInput =
+  | CompileInput
+  | (DecisionPackageInput & { target: 'apm' })
+  | (JsPackageInput & { target: 'js' })
+  | (BatchPackageInput & { target: 'batch' })
+  | (PythonPackageInput & { target: 'python' })
+  | (ExcelWorkbookInput & { target: 'excel' });
+/** The result of the build function of the target (`compileWizard`, `buildDecisionPackage`, `buildJsPackage`, `buildBatchPackage`, `buildPythonPackage`, `buildExcelWorkbook`), with the target. */
+export type BuildTargetResult =
+  | (CompileResult & { target: 'standard' | 'confluence' })
+  | (DecisionPackageResult & { target: 'apm' })
+  | (JsPackageResult & { target: 'js' })
+  | (BatchPackageResult & { target: 'batch' })
+  | (PythonPackageResult & { target: 'python' })
+  | (ExcelWorkbookResult & { target: 'excel' });
 
 /** Builds any target of `listTargets` by its name. Default target: `standard`. It does not throw for a problem in the model: read `ok` and `problems`. */
 export declare function buildTarget(input: BuildTargetInput): Promise<BuildTargetResult>;
