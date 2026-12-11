@@ -62,6 +62,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
 ::selection { background: var(--color-sky-100); color: var(--color-navy-500); }
+/* The workbench is an app, not a page: a drag, a double-click or Ctrl A does not select the text of buttons, tabs, labels,
+   headings and lists. Text that a user reads or copies keeps the selection: fields, the code editors, notes and
+   descriptions, the Help, the answers of the assistant, values in the value viewer and problem messages.
+   Add the class `selectable` to other text that a user can want to copy. */
+body { -webkit-user-select: none; user-select: none; }
+input, textarea, [contenteditable="true"], [contenteditable=""], .cm-editor, .cm-tooltip, .selectable, .md, .hp-doc, .answer-body,
+.value-viewer .dialog-body, .issues, .expect-fail, .dt-issue, .case-notes, .sc-diff, .toast { -webkit-user-select: text; user-select: text; }
+/* A note on the Map is a node: a drag moves it. A list box and the line numbers of an editor are not text. */
+.map-svg :not(input), select, .cm-gutters { -webkit-user-select: none; user-select: none; }
 :focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; border-radius: var(--radius-xs); }
 kbd { font: 11px/1 var(--font-sans); color: var(--fg-3); border: 1px solid var(--border-2); border-radius: 3px; padding: 2px 5px; margin-left: 8px; background: var(--bg-surface); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -207,6 +216,12 @@ textarea.input { height: auto; padding: 8px 12px; resize: vertical; line-height:
 .node-label { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px 12px; text-align: center; color: var(--fg-brand); font: 14px/18px var(--font-sans); overflow: hidden; pointer-events: none; }
 .node-label span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .node-label small { font-size: 11px; line-height: 14px; color: var(--fg-2); }
+/* The icon of what is in a node (node-icons.ts), and the room that the label keeps for it (labelInset). */
+.node.has-icon .node-label { padding-left: 26px; padding-right: 10px; }
+.node-icon path { fill: none; stroke: var(--color-navy-300); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.node-icon-hit { fill: transparent; stroke: none; }
+.node.selected .node-icon path { stroke: var(--color-sky-700); }
+.node.ghost .node-icon path, .node.gone .node-icon path, .node.imported .node-icon path { stroke: var(--fg-3); }
 .kind-decision .node-label { font-size: 15px; font-weight: 500; }
 .kind-textAnnotation .node-label { align-items: flex-start; justify-content: safe center; text-align: left; font-size: 13px; color: var(--fg-2); padding-left: 16px; }
 /* a note shows all of its text that has room, not two lines only */
@@ -432,6 +447,11 @@ button.crumb:hover { background: var(--color-sky-50); border-color: var(--color-
 .expect-row { display: flex; gap: 8px; } .expect-row .btn { height: 40px; max-width: 46%; overflow: hidden; text-overflow: ellipsis; flex: none; justify-content: flex-start; }
 .goto { width: min(640px, 100%); } .goto-form { display: contents; }
 .goto-input { border: 0; border-bottom: 1px solid var(--border-1); outline: none; height: 56px; padding: 0 20px; font-size: 16px; width: 100%; background: transparent; }
+.goto-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--border-1); }
+.goto-filter { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--border-2); border-radius: var(--radius-pill); background: var(--bg-surface); color: var(--fg-2); font-size: 13px; white-space: nowrap; }
+.goto-filter:hover { border-color: var(--color-navy-300); color: var(--fg-brand); }
+.goto-filter[aria-pressed="true"] { border-color: var(--color-sky-500); background: var(--color-sky-50); color: var(--fg-brand); font-weight: 500; }
+.goto-count { font-size: 12px; font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .goto-list { list-style: none; overflow: auto; max-height: min(52vh, 440px); padding: 6px; }
 .goto-list li { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 0 12px; border-radius: var(--radius-sm); cursor: pointer; }
 .goto-list li.on { background: var(--color-sky-50); }

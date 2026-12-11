@@ -352,6 +352,10 @@ const documentGuidedUrl = await build({ sidecarPath: themeOf('example-report-del
 const travelUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml'), sidecarOverrides: { navigation: { style: 'outline' } } }, 'travel-claim.html');
 const travelBoardUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml') }, 'travel-claim-board.html');
 // all stages in one part: a column of the board with more than 4 answers
+// look.buttons: the buttons of the result page under the result, or at the end of the page
+const travelButtonsTopUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml'), sidecarOverrides: { look: { buttons: 'top' } } }, 'travel-claim-buttons-top.html');
+const fleetButtonsTopUrl = await build({ sidecarPath: resolve(root, 'examples/fleet-insurance.wizard.yaml'), sidecarOverrides: { look: { buttons: 'top' } } }, 'fleet-buttons-top.html');
+const fleetButtonsEndUrl = await build({ sidecarPath: resolve(root, 'examples/fleet-insurance.wizard.yaml'), sidecarOverrides: { look: { buttons: 'end' } } }, 'fleet-buttons-end.html');
 const travelOnePartUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml'), sidecarOverrides: { navigation: { parts: [{ title: 'All', stages: ['The trip', 'Receipts', 'About the claim'] }] } } }, 'travel-claim-one-part.html');
 // the travel claim as a chat (the look of the example, with its logo, is replaced)
 writeFileSync(resolve(out, 'nav/travel-claim.dmn'), text('travel-claim.dmn'));
@@ -1294,6 +1298,36 @@ try {
       assert.match(result, /At least one cost of the trip has no receipt\./);
       assert.doesNotMatch(result, /Preferred design|Designs/);
       await shot(p, 'travel-claim-result-1280');
+    });
+    await step('look.buttons: the default bar sticks to the bottom; "top" puts Back, Copy and Download under the result', async () => {
+      const bar = p.locator('.wz-result-bar');
+      assert.equal(await bar.getAttribute('data-buttons'), 'bar');
+      assert.equal(await bar.evaluate((el) => getComputedStyle(el).position), 'sticky');
+      assert.equal(await p.locator('.wz-result > .wz-result-bar [data-action="back"]').count(), 1, 'the bar is the end of the card, with Back');
+      // in a low window the result is taller than the window: the bar stays at the bottom of the window, not at the end of the card
+      const size = p.viewportSize();
+      await p.setViewportSize({ width: size.width, height: 420 });
+      await p.evaluate(() => window.scrollTo(0, 0));
+      const where = await bar.evaluate((el) => ({ bottom: Math.round(el.getBoundingClientRect().bottom), window: innerHeight, page: document.documentElement.scrollHeight }));
+      await p.setViewportSize(size);
+      assert.ok(where.page > where.window + 100, `the result is taller than the window: ${JSON.stringify(where)}`);
+      assert.ok(Math.abs(where.bottom - where.window) <= 2, `the bar is at the bottom of the window: ${JSON.stringify(where)}`);
+      const q = await ctx.newPage();
+      watch(q, 'travel claim, buttons top');
+      await q.goto(travelButtonsTopUrl);
+      for (const option of ['yes', 'international', 'yes', 'no', 'yes', 'yes']) await q.locator(`[data-option="${option}"]`).click();
+      const top = q.locator('.wz-result .wz-card-body > .wz-result-bar');
+      assert.equal(await top.getAttribute('data-buttons'), 'top');
+      assert.equal(await top.evaluate((el) => getComputedStyle(el).position), 'static');
+      // under the title, before the callout and the reasons
+      assert.equal(await top.evaluate((el) => {
+        const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+        return follows(document.querySelector('.wz-result .wz-title'), el) && follows(el, document.querySelector('.wz-result .wz-callout'));
+      }), true);
+      assert.ok(await top.locator('[data-action="copy"]').isVisible());
+      assert.ok(await top.locator('[data-action="back"]').isVisible());
+      await shot(q, 'travel-claim-buttons-top-1280', false);
+      await q.close();
     });
     await step('typed answers: a date, a number with its unit and a text, each with its check', async () => {
       // back to the answer No for the hotel, then Yes: the route goes on to the typed questions
@@ -2970,6 +3004,33 @@ try {
     for (let i = 0; i < 3; i++) await fleet.locator('[data-action="next"]').click();
     assert.equal(await fleet.locator('.wz-result').getAttribute('data-result'), fleetCases[0].expect['Quote decision']);
     assert.equal(await fleet.evaluate(() => window.dmnWizard.wizard.result().reasons.find((r) => r.name === 'Gross premium').json), fleetCases[0].expect['Gross premium']);
+  });
+
+  await step('fleet, look.buttons top and end: the buttons are under the answer, or after the details', async () => {
+    const p = await fleetContext.newPage();
+    watch(p, 'fleet buttons');
+    for (const [url, place] of [[fleetButtonsTopUrl, 'top'], [fleetButtonsEndUrl, 'end']]) {
+      await p.goto(url);
+      await p.evaluate((c) => window.dmnWizard.setExample({ name: c.name, values: c.inputs }), fleetCases[0]);
+      await p.locator('.wz-start [data-action="example"]').click();
+      for (let i = 0; i < 3; i++) await p.locator('[data-action="next"]').click();
+      const bar = p.locator(`.wz-result-bar[data-buttons="${place}"]`);
+      assert.equal(await bar.count(), 1, place);
+      assert.equal(await bar.evaluate((el) => getComputedStyle(el).position), 'static', place);
+      const box = await bar.boundingBox();
+      if (place === 'top') {
+        // in the first view, without a scroll: under the answer, before the reasons
+        assert.ok(box.y + box.height <= 900, `the bar is at ${box.y}px`);
+        assert.equal(await bar.evaluate((el) => !!(el.compareDocumentPosition(document.querySelector('.wz-reasons')) & Node.DOCUMENT_POSITION_FOLLOWING)), true);
+        await shot(p, 'fleet-buttons-top-1280', false);
+      } else {
+        // the last part of the card, after the reasons and the inputs
+        assert.equal(await bar.evaluate((el) => el.parentElement?.classList.contains('wz-result') && !el.nextElementSibling), true);
+        const card = await p.locator('.wz-result').boundingBox();
+        assert.ok(Math.abs(card.y + card.height - (box.y + box.height)) <= 2);
+      }
+    }
+    await p.close();
   });
 
   await step('fleet: 30 vehicles stay usable, as rows on a wide screen', async () => {

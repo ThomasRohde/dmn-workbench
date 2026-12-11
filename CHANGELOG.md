@@ -6,6 +6,34 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-11
+
+### Added
+
+- **Icons in the nodes of the Map.** A small icon at the left of a node tells what is in it: the kind of logic of a
+  decision or a business knowledge model (a decision table, a FEEL expression, a boxed context, list, relation,
+  invocation, function, if, filter, for, some or every, or no logic yet), the kind of data type of an input (a
+  number, a text, yes or no, a date, a time, a duration, a structure, a list, or any value), and a document for a
+  knowledge source. Point at an icon to read it, for example "Decision table, 4 rules". A screen reader hears it
+  with the name of the node. The exported picture of the diagram has the same icons. The shapes do not change.
+  Help: "The icons in the nodes".
+- **Filters in Go to (Ctrl K).** Buttons under the search box show one kind of item: decisions, input data,
+  knowledge (functions and knowledge sources), types, test cases, models, the actions of the assistant, commands
+  or the Help. Each button shows how many items match the text. Tab and Shift Tab go to the next and the previous
+  filter. A click on the name of the model in the top bar opens Go to with the models.
+- **The place of the buttons of the result page in a wizard** (`look.buttons`): `bar` (default) keeps Back, Copy,
+  Download, Print and Submit in a bar at the bottom of the window, `top` puts them under the result, and `end` at
+  the end of the page. The Look tab of the Wizard view has the choice "Buttons" in the group "Result page".
+
+### Changed
+
+- The workbench is an app, not a page: a drag, a double-click or Ctrl A no longer selects the text of buttons, tabs,
+  labels, headings and lists. Fields, the code editors, notes and descriptions, the Help, the answers of the
+  assistant, the value viewer and problem messages keep the selection. The pages of the desktop app do the same.
+- The result page of a guided wizard has its buttons in the bar at the bottom of the window, as a form has. Use
+  `look.buttons: end` for the place of before.
+- Go to says "1 type", not "1 types".
+
 ## [1.22.1] - 2026-12-11
 
 ### Fixed

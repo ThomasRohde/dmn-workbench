@@ -40,6 +40,14 @@ describe('the key look', () => {
     expect(issues(guided({ fields: 'single' }))).toEqual(['warning look.fields: The fields are for forms. A guided wizard has one question on each page, so "fields" has no effect. Remove it.']);
   });
 
+  it('takes bar, top or end for the buttons of the result page, in both modes', () => {
+    for (const buttons of ['bar', 'top', 'end']) {
+      expect(issues(form({ buttons })), buttons).toEqual([]);
+      expect(issues(guided({ buttons })), buttons).toEqual([]);
+    }
+    expect(issues(form({ buttons: 'bottom' }))).toEqual(['error look.buttons: "bottom" is not a place for the buttons. Use bar, top, end.']);
+  });
+
   it('must be a map, and warns about a key that it does not know', () => {
     expect(issues(form('tips')).map((i) => i.split(':')[0])).toEqual(['error look']);
     expect(issues(guided({ help: 'tips', shape: 'round' }))).toEqual([expect.stringMatching(/^warning look\.shape: /)]);

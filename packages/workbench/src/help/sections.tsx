@@ -11,6 +11,7 @@ import { hasChat, Who } from '../assistant';
 import { BUILTIN_GROUPS, EXAMPLE_CONTEXT_TEXT, FEEL_GROUPS, HIT_POLICY_DEMOS, PROBLEM_EXAMPLES, type BuiltinGroup } from './feel-data';
 import { FeelTry, HitPolicyList, ProblemTry } from './FeelTry';
 import { HitDemoTable, Keys, LinePicture, MapPicture, NodePicture, ScreenPicture, TinyTable, type LineKindName, type NodeKindName } from './pictures';
+import { NODE_ICON_PATHS, type NodeIconName } from '../node-icons';
 
 export interface HelpSection {
   id: string;
@@ -35,6 +36,38 @@ const NODE_KINDS: { kind: NodeKindName; name: string; label: string; text: strin
   { kind: 'decisionService', name: 'Decision service', label: 'Pricing', text: 'A group of decisions that can be called as one function. A frame with round corners around its decisions.' },
   { kind: 'textAnnotation', name: 'Note', label: 'A note for the reader', text: 'Free text for people. It changes no result. Text with a bracket on its left.' },
 ];
+/** The icons in the nodes (node-icons.ts), in three groups. */
+const NODE_ICONS: { title: string; items: [NodeIconName, string][] }[] = [
+  { title: 'The logic of a decision or a business knowledge model', items: [
+    ['table', 'Decision table'], ['feel', 'FEEL expression'], ['context', 'Boxed context'], ['list', 'Boxed list'], ['relation', 'Boxed relation'],
+    ['invocation', 'Invocation: a call of a function'], ['function', 'Function'], ['conditional', 'If'], ['filter', 'Filter'], ['loop', 'For'],
+    ['some', 'Some'], ['every', 'Every'], ['other', 'A boxed expression that the workbench keeps as it is'], ['empty', 'No logic yet'],
+  ] },
+  { title: 'The data type of an input', items: [
+    ['number', 'Number'], ['text', 'Text (string)'], ['boolean', 'Yes or no (boolean)'], ['date', 'Date, or date and time'], ['time', 'Time'],
+    ['duration', 'Duration'], ['structure', 'Structure: a type with fields'], ['list', 'List'], ['any', 'No data type, or a type that is not known'],
+  ] },
+  { title: 'A knowledge source', items: [['document', 'A document: a policy, a law or a rule book']] },
+];
+function NodeIconList() {
+  return (
+    <div class="hp-icon-groups">
+      {NODE_ICONS.map(g => (
+        <div class="hp-icon-group">
+          <p class="hp-icon-title">{g.title}</p>
+          <ul class="hp-icons">
+            {g.items.map(([name, text]) => (
+              <li data-node-icon={name}>
+                <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true">{NODE_ICON_PATHS[name].map(d => <path d={d} />)}</svg>
+                <span>{text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
 const LINE_KINDS: { kind: LineKindName; name: string; text: string }[] = [
   { kind: 'information', name: 'Information', text: 'A decision reads an input or another decision. A solid line with a filled arrow.' },
   { kind: 'knowledge', name: 'Knowledge', text: 'A decision or a function calls a function (a BKM or a decision service). A dashed line with an open arrow.' },
@@ -143,7 +176,7 @@ const SECTIONS: HelpSection[] = [
           <div><dt>Wizard</dt><dd>A questionnaire made from the model.</dd></div>
           <div><dt>Help</dt><dd>This page.</dd></div>
         </dl>
-        <Note>Press <Keys k="Ctrl|K" /> for <Ui>Go to</Ui>. It finds a decision, a data type, a test case, a model, a command or a part of this help. Press <Keys k="?" /> for the keyboard shortcuts.</Note>
+        <Note>Press <Keys k="Ctrl|K" /> for <Ui>Go to</Ui>. It finds a decision, a data type, a test case, a model, a command or a part of this help. The buttons under the search box show one kind only, for example <Ui>Models</Ui> or <Ui>Commands</Ui>, and each button shows how many items match. Press <Keys k="Tab" /> for the next button. A click on the name of the model opens Go to with the models. Press <Keys k="?" /> for the keyboard shortcuts.</Note>
       </>
     ),
   },
@@ -175,7 +208,7 @@ const SECTIONS: HelpSection[] = [
   {
     id: 'map', title: 'The Map', about: 'Nodes, lines, adding, connecting, moving, selecting, bends, layout and decision services.',
     subs: [
-      { id: 'map-nodes', title: 'The kinds of nodes' }, { id: 'map-lines', title: 'The kinds of lines' }, { id: 'map-add', title: 'Add and connect' }, { id: 'map-notes', title: 'Notes' },
+      { id: 'map-nodes', title: 'The kinds of nodes' }, { id: 'map-icons', title: 'The icons in the nodes' }, { id: 'map-lines', title: 'The kinds of lines' }, { id: 'map-add', title: 'Add and connect' }, { id: 'map-notes', title: 'Notes' },
       { id: 'map-select', title: 'Select and move' }, { id: 'map-bends', title: 'Bend a line' }, { id: 'map-layout', title: 'Layout and zoom' },
       { id: 'map-values', title: 'Values on the Map' }, { id: 'map-services', title: 'Decision services' }, { id: 'map-keys', title: 'Shortcuts on the Map' },
     ],
@@ -187,6 +220,9 @@ const SECTIONS: HelpSection[] = [
         <div class="hp-kinds">
           {NODE_KINDS.map(k => <div class="hp-kind wide" data-node-kind={k.kind}><NodePicture kind={k.kind} label={k.label} /><div><b>{k.name}</b><span>{k.text}</span></div></div>)}
         </div>
+        <Sub id="map-icons">The icons in the nodes</Sub>
+        <p>The shape of a node tells its kind. A small icon at its left tells what is in it: the logic of a decision or a function, the data type of an input, or a document for a knowledge source. Point at the icon to read it, for example “Decision table, 4 rules”. The exported picture of the diagram has the same icons.</p>
+        <NodeIconList />
         <Sub id="map-lines">The kinds of lines</Sub>
         <p>A line goes from the node that is used to the node that uses it. You do not choose the kind of a line. The workbench takes the kind that fits the two nodes. If you drag the wrong way, it turns the line around.</p>
         <div class="hp-kinds">

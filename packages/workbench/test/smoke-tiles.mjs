@@ -102,7 +102,7 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
       await page.keyboard.press('Control+k');
       await page.locator('.goto-input').fill('Copilot:');
       await page.waitForTimeout(300);
-      const text = await page.locator('.overlay.top').innerText();
+      const text = await page.locator('.overlay.top .goto-list').innerText();
       await page.locator('.goto-input').press('Escape');
       await page.waitForSelector('.overlay.top', { state: 'detached' });
       return text;

@@ -286,6 +286,13 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await frame.locator('.wz.wz-fields-single').waitFor({ timeout: 8000 }).then(() => check('one field in each row shows in the preview', true), () => check('one field in each row shows in the preview', false));
   await page.click('[data-look="fields"] button[data-value="columns"]');
   await page.waitForFunction(() => !/\n  fields:/.test(window.__workbench.getState().sidecar)).then(() => check('the default fields take the key out again', true), () => check('the default fields take the key out again', false));
+  // look.buttons: the place of the buttons of the result page, then back to the default bar
+  check('the buttons of the result page are in the bar by default', (await page.getAttribute('[data-look="buttons"] button[data-value="bar"]', 'aria-pressed')) === 'true');
+  await page.click('[data-look="buttons"] button[data-value="top"]');
+  await page.waitForFunction(() => /\n  buttons: top\n/.test(window.__workbench.getState().sidecar)).then(() => check('look.buttons is in the sidecar text', true), () => check('look.buttons is in the sidecar text', false));
+  check('the note says where the buttons are', /under the result/.test(await text('[data-look="buttons"] .wl-note')), await text('[data-look="buttons"] .wl-note'));
+  await page.click('[data-look="buttons"] button[data-value="bar"]');
+  await page.waitForFunction(() => !/\n  buttons:/.test(window.__workbench.getState().sidecar)).then(() => check('the default bar takes the key out again', true), () => check('the default bar takes the key out again', false));
   // the language of the built-in words, and the Print button of the result page
   await page.click('[data-look="language"] button[data-value="da"]');
   await page.waitForFunction(() => /\nlanguage: da\n/.test(window.__workbench.getState().sidecar)).then(() => check('the language is in the sidecar text', true), () => check('the language is in the sidecar text', false));

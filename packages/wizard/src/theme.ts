@@ -4,9 +4,11 @@
  * the corners and the font are CSS variables on the root element of the wizard: the page sets them
  * through the CSSOM, which the content security policy of the built file allows (no style text).
  */
-import type { LookCopy, WizardLayout } from './types';
+import type { LookCopy, ResultButtons, WizardLayout } from './types';
 
 export const LAYOUTS = ['card', 'focus', 'document', 'conversation'] as const;
+/** The places of the buttons of the result page (`look.buttons`). The first is the default. */
+export const RESULT_BUTTONS = ['bar', 'top', 'end'] as const;
 export const THEME_MODES = ['light', 'dark', 'auto'] as const;
 export const SURFACES = ['sand', 'white'] as const;
 export const DENSITIES = ['comfortable', 'compact'] as const;
@@ -86,6 +88,12 @@ export function fontProblem(name: string): string | null {
 export function layoutOf(look: LookCopy | undefined): WizardLayout {
   const layout = look?.layout;
   return (LAYOUTS as readonly unknown[]).includes(layout) ? (layout as WizardLayout) : 'card';
+}
+
+/** The place of the buttons of the result page: `look.buttons`, or `bar` when it is not one of the places. */
+export function buttonsOf(look: LookCopy | undefined): ResultButtons {
+  const place = look?.buttons;
+  return (RESULT_BUTTONS as readonly unknown[]).includes(place) ? (place as ResultButtons) : 'bar';
 }
 
 /** The classes for the root element (after `wz wz-mode-…`). */

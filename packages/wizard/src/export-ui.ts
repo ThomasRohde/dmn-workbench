@@ -44,12 +44,10 @@ export interface ExportParts {
   panel: HTMLElement;
 }
 
-export function exportActions(options: ExportOptions): HTMLElement {
-  const parts = exportParts(options);
-  return h('section', { class: 'wz-export', 'aria-label': options.labels.record }, parts.buttons, parts.note, parts.status, parts.panel);
-}
-
-/** The same actions as separate parts, for a page that puts the buttons in a bar of their own. */
+/**
+ * The actions as separate parts: the result page puts the buttons in a bar of their own (`look.buttons` says where),
+ * and the note, the status and the record text in the page.
+ */
 export function exportParts(options: ExportOptions): ExportParts {
   const L = options.labels;
   const sandboxed = isSandboxedFrame();

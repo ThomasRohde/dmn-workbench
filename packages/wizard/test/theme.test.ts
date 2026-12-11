@@ -7,7 +7,7 @@ import { parse, stringify } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { validateWizard } from '../src/sidecar';
 import { buildWizardHtml } from '../src/compile';
-import { accentProblem, contrast, layoutOf, lookClasses, pageCss, parseHex, themeVariables } from '../src/theme';
+import { accentProblem, buttonsOf, contrast, layoutOf, lookClasses, pageCss, parseHex, themeVariables } from '../src/theme';
 import { LOAN_DMN, LOAN_YAML, REPORT_DMN, REPORT_YAML, api } from './helpers';
 
 const WHITE = [255, 255, 255] as [number, number, number];
@@ -63,6 +63,13 @@ describe('the classes and the variables of the root element', () => {
     expect(lookClasses({ theme: { surface: 'sand' }, density: 'comfortable' })).toEqual([]);
     expect(lookClasses({ fields: 'single' })).toEqual(['wz-fields-single']);
     expect(lookClasses({ fields: 'columns' })).toEqual([]);
+  });
+
+  it('puts the buttons of the result page in the bar, unless look.buttons says top or end', () => {
+    expect(buttonsOf(undefined)).toBe('bar');
+    expect(buttonsOf({ buttons: 'top' })).toBe('top');
+    expect(buttonsOf({ buttons: 'end' })).toBe('end');
+    expect(buttonsOf({ buttons: 'side' as never })).toBe('bar');
   });
 
   it('gives a class for the layouts focus, document and conversation, and none for card or a layout it does not know', () => {

@@ -1,5 +1,6 @@
 /**
- * The Look tab of the Wizard view: the keys of `look` as controls, and the other keys of the page: the steps or
+ * The Look tab of the Wizard view: the keys of `look` as controls (with `look.buttons`, the place of the buttons of the
+ * result page), and the other keys of the page: the steps or
  * the route (`navigation.style`, `navigation.progress`), the language of the built-in words (`language`) and the
  * Print button (`export.explicitActions`). Each change writes the key into the sidecar text (a value that is the
  * default removes the key), and the preview shows it a moment later, with the answers it had. The text stays the
@@ -30,6 +31,13 @@ const MODES: Option[] = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'As the 
 const SURFACES: Option[] = [['sand', 'Sand'], ['white', 'White']];
 const LANGUAGE_NAMES: Option[] = [['en', 'English'], ['da', 'Dansk'], ['sv', 'Svenska'], ['nb', 'Norsk'], ['de', 'Deutsch']];
 const PRINT: Option[] = [['off', 'No'], ['on', 'Yes']];
+// look.buttons: where Back, Copy, Download, Print and Submit are on the result page
+const BUTTON_PLACES: Option[] = [['bar', 'Bar at the bottom'], ['top', 'Under the result'], ['end', 'At the end']];
+const BUTTON_PLACE_NOTE: Record<string, string> = {
+  bar: 'The buttons are in a bar at the bottom of the window. The bar stays in view when the user scrolls.',
+  top: 'The buttons are under the result, above the reasons and the details. The user sees them at once.',
+  end: 'The buttons are at the end of the page, after the reasons and the details. The user scrolls to them.',
+};
 // navigation.style: what each layout can do with it
 const FORM_STYLES: Option[] = [['tabs', 'Tabs'], ['columns', 'Columns'], ['overview', 'Overview'], ['outline', 'At the left'], ['none', 'None']];
 const FORM_STYLE_NOTE: Record<string, string> = {
@@ -263,6 +271,7 @@ export function WizardLook({ text, mode, formSteps, readOnly, onEdit }: { text: 
       </fieldset>
       <fieldset class="wl-group" disabled={off}>
         <legend class="wl-title">Result page</legend>
+        <Choice id="buttons" label="Buttons" options={BUTTON_PLACES} value={textOf(get('buttons')) || undefined} onPick={pick(['buttons'], BUTTON_PLACES, 'buttons')} note={BUTTON_PLACE_NOTE[textOf(get('buttons')) || 'bar'] ?? `"${textOf(get('buttons'))}" is not a place for the buttons.`} />
         <Choice id="print" label="Print button" options={PRINT} value={print} onPick={v => write(t => setPrint(t, v === 'on'), 'Print button', 'export.print')} note="Copy and Download are always on the result page." />
       </fieldset>
     </div>

@@ -110,6 +110,9 @@ export interface WizardPlace {
   cursor: string | null;
 }
 
+/** The filters of Go to: the kinds of items that it lists. */
+export type GoToGroup = 'all' | 'decision' | 'input' | 'knowledge' | 'type' | 'case' | 'file' | 'assistant' | 'command' | 'help';
+
 export interface State {
   ready: boolean;
   info: api.ServerInfo | null;
@@ -153,7 +156,8 @@ export interface State {
   /** All choices, when Copilot proposed more than one way. `proposal` is the one that is shown. */
   proposalOptions: Proposal[];
   decided: { id: string; title: string; status: 'accepted' | 'rejected' }[];
-  goTo: boolean;
+  /** Go to (Ctrl K) is open. A group opens it with that filter, for example `file` from the name of the model. */
+  goTo: boolean | GoToGroup;
   /** The Export dialog is open. */
   exportOpen: boolean;
   /** The Coverage view is open. */

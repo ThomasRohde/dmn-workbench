@@ -25,7 +25,7 @@ import { buildFormPlan, fieldNames, ownerOf, sectionFieldOf, type FormField, typ
 import { BLOCK_KEYS, BLOCK_KINDS, NOTE_TONES, kindsOf } from './blocks';
 import { templateFields } from './format';
 import { linksIn } from './md';
-import { DENSITIES, LAYOUTS, MAX_CORNERS, SURFACES, THEME_MODES, accentProblem, fontProblem } from './theme';
+import { DENSITIES, LAYOUTS, MAX_CORNERS, RESULT_BUTTONS, SURFACES, THEME_MODES, accentProblem, fontProblem } from './theme';
 import { CHOICE_DISPLAYS, displayMisfit } from './choices';
 import { ICON_NAMES, isIconName } from './icons';
 import { imageNameProblem, isImageFile } from './images';
@@ -421,7 +421,7 @@ const COLUMNS_WARN_FROM = 8;
 function lookShape(d: Obj, c: Check, guided: boolean) {
   const look = c.map(d, 'look', '', false);
   if (!look) return;
-  c.unknownKeys(look, ['layout', 'help', 'density', 'fields', 'theme', 'logo'], 'look');
+  c.unknownKeys(look, ['layout', 'help', 'density', 'fields', 'buttons', 'theme', 'logo'], 'look');
   const layout = c.text(look, 'layout', 'look', false);
   if (layout && !(LAYOUTS as readonly string[]).includes(layout)) c.error('look.layout', `"${layout}" is not a layout. Use ${LAYOUTS.join(', ')}.`);
   const help = c.text(look, 'help', 'look', false);
@@ -446,6 +446,8 @@ function lookShape(d: Obj, c: Check, guided: boolean) {
   const fields = c.text(look, 'fields', 'look', false);
   if (fields && !FIELD_LAYOUTS.includes(fields)) c.error('look.fields', `"${fields}" is not a way to put the fields. Use columns or single.`);
   else if (fields && guided) c.warn('look.fields', 'The fields are for forms. A guided wizard has one question on each page, so "fields" has no effect. Remove it.');
+  const buttons = c.text(look, 'buttons', 'look', false);
+  if (buttons && !(RESULT_BUTTONS as readonly string[]).includes(buttons)) c.error('look.buttons', `"${buttons}" is not a place for the buttons. Use ${RESULT_BUTTONS.join(', ')}.`);
   themeShape(look, c);
   logoShape(look, c);
 }
