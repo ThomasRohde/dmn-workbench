@@ -1,0 +1,10 @@
+{
+  "id": "Case",
+  "inputs": {
+    "Applicant.income": "Income",
+    "Applicant.score": "Score",
+    "Applicant.segment": "Segment",
+    "Requested amount": "Amount",
+    "Flags": { "column": "Flags", "separator": ";" }
+  }
+}

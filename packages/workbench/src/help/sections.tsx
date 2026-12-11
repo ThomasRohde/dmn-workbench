@@ -741,7 +741,7 @@ results:
         </ul>
         <p>An export shows the model as it is now, with the changes that are not saved.</p>
         <p>The picture shows the model as it is now, also with changes that are not saved. It is always in the light colours. The values of a test case and the selection are not in it.</p>
-        <p>The decision service is for a program or an agent. A build on the command line (for example <Code>npx @trohde/dmn build name.dmn --target apm</Code>) makes the decisions of one decision service with the engine. The target <Code>apm</Code> makes an APM package with a skill for an agent. The target <Code>js</Code> makes a JavaScript package, with TypeScript types, for a web page or a program.</p>
+        <p>The decision service is for a program or an agent. A build on the command line (for example <Code>npx @trohde/dmn build name.dmn --target apm</Code>) makes the decisions of one decision service with the engine. The target <Code>apm</Code> makes an APM package with a skill for an agent. The target <Code>js</Code> makes a JavaScript package, with TypeScript types, for a web page or a program. The target <Code>batch</Code> makes a script that decides each case of a CSV file, and compares two versions of the model on the same cases.</p>
         <ul>
           <li><Ui>Service</Ui> chooses the decision service. The part shows its inputs, the input decisions that the caller gives, and its results.</li>
           <li><Ui>Save the choice</Ui> writes the service and the <Ui>Version of the model</Ui> into <File>name.service.yaml</File> next to the model. A build on the command line reads it, so it makes the same. The file is saved at once: it is not a part of Undo or Save.</li>

@@ -13,6 +13,7 @@ This document is the reference of its public interface. The interface has a vers
   [apm-package.md](apm-package.md).
 - How to make a JavaScript package that makes the decisions of the model in a browser or in Node:
   [js-package.md](js-package.md).
+- How to decide the cases of a file, and compare two versions of a model on them: [batch.md](batch.md).
 - The format of the sidecar: [wizard-sidecar.md](wizard-sidecar.md).
 
 ## Where to get it
@@ -36,6 +37,7 @@ dmn build <model.dmn | sidecar.yaml> [options]   build the wizard
 dmn check <model.dmn | sidecar.yaml> [options]   only check; write nothing
 dmn build <model.dmn> --target apm [options]     build an APM package with a decision skill (since 1.17)
 dmn build <model.dmn> --target js [options]      build a JavaScript package with types (since 1.20)
+dmn build <model.dmn> --target batch [options]   build a batch runner that also compares versions (since 1.21)
 dmn test <model.dmn> [options]                   run the test cases of the model (since 1.17)
 dmn targets [--json]                             list the targets of "build" (since 1.19)
 dmn --version
@@ -59,7 +61,7 @@ From the folder of the extension, the same command is `node <folder>/wizard/cli.
 | `-o`, `--out <file>` | The HTML file to write. | `<name>.wizard.html` next to the input |
 | `--scripts <inline or external>` | `external`: the engine and the wizard program are two `.js` files next to the HTML file. See [wizard-embedding.md](wizard-embedding.md). | `inline` |
 | `--script-base <address>` | With `--scripts external`: the address of the folder that will hold the two script files, or a placeholder such as `__SCRIPT_BASE__`. | The folder of the HTML file |
-| `--target <standard, confluence, apm or js>` | `confluence`: a file for the HTML macro "HTML Just Add+" of Confluence Cloud. See [wizard-confluence.md](wizard-confluence.md). `apm`: not a wizard but an APM package (a folder), with its own options. See [apm-package.md](apm-package.md). `js` (since 1.20): not a wizard but a JavaScript package (a folder) with TypeScript types, with the options of `apm`. See [js-package.md](js-package.md). | `standard` |
+| `--target <standard, confluence, apm, js or batch>` | `confluence`: a file for the HTML macro "HTML Just Add+" of Confluence Cloud. See [wizard-confluence.md](wizard-confluence.md). `apm`: not a wizard but an APM package (a folder), with its own options. See [apm-package.md](apm-package.md). `js` (since 1.20): not a wizard but a JavaScript package (a folder) with TypeScript types, with the options of `apm`. See [js-package.md](js-package.md). `batch` (since 1.21): not a wizard but a folder with a script that decides each case of a CSV or JSON Lines file and compares two versions of the model, with the options of `apm` but `--description`. See [batch.md](batch.md). | `standard` |
 | `--built-at <value>` | The build time in the file: `inputs`, `now`, `none`, or a text of your own. | `inputs` |
 | `--overrides <file or JSON>` | Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts with `{`. | |
 | `--json` | Print the result as JSON. | |
@@ -73,8 +75,8 @@ The exit code:
 | Code | Meaning |
 |---|---|
 | `0` | It worked. Warnings do not change the code. |
-| `1` | The model or the sidecar has an error, or (for `--target apm`, `--target js` and `test`) a test case fails. Nothing was written. Also a program fault: one line "dmn stopped: …" (since 1.17.5, before 1.18 "dmn-wizard stopped: …"; with `--json`, a JSON value with `ok: false`). |
-| `2` | The command line is wrong, or a file does not exist. Since 1.17.5 also: an option that takes no value given one (`--no-tests=yes`), `--out` that is a folder where a file is needed (or a file where `--target apm` or `js` needs a folder), a wrong `--name`, `--package-version` or `--now`, a `--decision` that the model does not have, and for `test` a missing test file or `--json` together with `--reporter`. |
+| `1` | The model or the sidecar has an error, or (for `--target apm`, `--target js`, `--target batch` and `test`) a test case fails. Nothing was written. Also a program fault: one line "dmn stopped: …" (since 1.17.5, before 1.18 "dmn-wizard stopped: …"; with `--json`, a JSON value with `ok: false`). |
+| `2` | The command line is wrong, or a file does not exist. Since 1.17.5 also: an option that takes no value given one (`--no-tests=yes`), `--out` that is a folder where a file is needed (or a file where `--target apm`, `js` or `batch` needs a folder), a wrong `--name`, `--package-version` or `--now`, a `--decision` that the model does not have, and for `test` a missing test file or `--json` together with `--reporter`. |
 
 Without `--json`, the problems go to the error output, one on each line:
 `file:line:column  error  path: message`. With `--json`, the output is one JSON value:
@@ -99,7 +101,7 @@ Without `--json`, the problems go to the error output, one on each line:
 
 The options of `--target apm` (also `--service` and the service file `<name>.service.yaml`, since 1.19) and of
 `test`, and their output, are in [apm-package.md](apm-package.md). `--target js` takes the same options; see
-[js-package.md](js-package.md).
+[js-package.md](js-package.md). `--target batch` takes them too, but not `--description`; see [batch.md](batch.md).
 
 `dmn targets` (since 1.19) lists the targets of `build`, with the options that each one takes. With `--json`, the
 output is `{ "ok": true, "apiVersion": 1, "version": "…", "targets": [ … ] }`, each target as `listTargets` gives
@@ -158,11 +160,12 @@ Give at least a sidecar or a DMN file.
 | `WIZARD_VERSION` | The version of DMN Workbench that the compiler belongs to, for example `1.6.0`. |
 | `buildDecisionPackage(input)` | Since 1.17. Writes an APM package with a decision skill: the function of `--target apm`. See [apm-package.md](apm-package.md). |
 | `buildJsPackage(input)` | Since 1.20. Writes a JavaScript package with TypeScript types: the function of `--target js`. The input has the fields of `buildDecisionPackage`, and the result too. See [js-package.md](js-package.md). |
+| `buildBatchPackage(input)` | Since 1.21. Writes a batch export with the runner `batch.mjs`: the function of `--target batch`. The input has the fields of `buildDecisionPackage` but `description`; the result has its fields. See [batch.md](batch.md). |
 | `testModel({ dmnPath, testsPath?, now?, service?, decisions?, serviceFile? })` | Since 1.17. Runs the test cases of a model: the function of `dmn test`. Since 1.19 it runs them as the service of the service file (or `service`, or `decisions`), as a build does. |
 | `junitReport(result, fileName)`, `textReport(result)` | Since 1.17. The result of `testModel` as JUnit XML or as text. |
 | `errorReport(reporter, problems, fileName)` | Since 1.17.1. The report when the tests did not run: JUnit XML with one error, JSON or text. |
 | `listTargets()` | Since 1.19. The targets of `build`: `name`, `summary`, `from` (`wizard` or `decisions`), `output` (`file` or `folder`), `evaluator` (`engine` or `translated`), `default`, and `options` (the options of `dmn build` that the target takes). |
-| `buildTarget(input)` | Since 1.19. Builds any target by its name: `compileWizard(input)` for `standard` and `confluence`, `buildDecisionPackage(input)` for `target: 'apm'`, `buildJsPackage(input)` for `target: 'js'` (since 1.20). The result is that of the function, with `target`. |
+| `buildTarget(input)` | Since 1.19. Builds any target by its name: `compileWizard(input)` for `standard` and `confluence`, `buildDecisionPackage(input)` for `target: 'apm'`, `buildJsPackage(input)` for `target: 'js'` (since 1.20), `buildBatchPackage(input)` for `target: 'batch'` (since 1.21). The result is that of the function, with `target`. |
 | `@trohde/dmn/runtime` | Since 1.19. A second entry of the package, for a browser and for Node: `createDecider` (the evaluator of the APM script and of the build gate), its types and `VERSION`. No file access. See [targets.md](targets.md#the-runtime). |
 
 The file `compile.mjs` has more functions than these. They are internal: the hosts of the workbench use
