@@ -3731,6 +3731,91 @@ def assess(header, row, decision=None, now=None):
     return [[_STATUS_WORDS.get(status, status)] + values + [message[:30000], '\n'.join(out.get('why') or [])[:30000]]]
 
 
+_YM_TEXT = _re.compile(r'^(-?)P(?:(\d+)Y)?(?:(\d+)M)?$')
+_DT_TEXT = _re.compile(r'^(-?)P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$')
+
+
+def _same_text(e, a):
+    """A text result: equal, or the same duration or time in another form ("PT36H" and "P1DT12H", "+00:00" and "Z")."""
+    if e == a:
+        return True
+    m, n = _YM_TEXT.match(e), _YM_TEXT.match(a)
+    if m and n and (m.group(2) or m.group(3)) and (n.group(2) or n.group(3)):
+        months = lambda x: (-1 if x.group(1) else 1) * (int(x.group(2) or 0) * 12 + int(x.group(3) or 0))
+        return months(m) == months(n)
+    m, n = _DT_TEXT.match(e), _DT_TEXT.match(a)
+    if m and n and any(m.group(i) for i in range(2, 6)) and any(n.group(i) for i in range(2, 6)):
+        secs = lambda x: (-1 if x.group(1) else 1) * (int(x.group(2) or 0) * 86400 + int(x.group(3) or 0) * 3600 + int(x.group(4) or 0) * 60 + Decimal(x.group(5) or 0))
+        return secs(m) == secs(n)
+    utc = lambda t: t[:-6] + 'Z' if _re.search(r'\d{2}:\d{2}(:\d{2}(\.\d+)?)?[+-]00:00$', t) else t
+    return utc(e) == utc(a)
+
+
+def _same(a, e):
+    """Is the actual value what the test case expects? The rule of `dmn test`: a number at the precision of the
+    expected number, a structure by the fields that the test case gives, a list item by item."""
+    if isinstance(e, bool) or isinstance(a, bool):
+        return isinstance(a, bool) and isinstance(e, bool) and a == e
+    if isinstance(e, (int, float, Decimal)):
+        if isinstance(a, str) and _NUM_TEXT.match(a.strip()):
+            a = Decimal(a.strip())
+        if not isinstance(a, (int, float, Decimal)):
+            return False
+        x, y = _num(a), _num(e)
+        if x is None or y is None:
+            return x is y
+        if x == y or abs(x - y) <= Decimal('1e-9') * abs(y):
+            return True
+        exponent = y.normalize().as_tuple().exponent
+        places = -exponent if isinstance(exponent, int) and exponent < 0 else 0
+        try:
+            return places > 0 and x.quantize(Decimal(1).scaleb(-places), rounding=_decimal.ROUND_HALF_UP) == y
+        except ArithmeticError:
+            return False
+    if isinstance(e, list):
+        return isinstance(a, list) and len(a) == len(e) and all(_same(x, y) for x, y in zip(a, e))
+    if isinstance(e, dict):
+        return isinstance(a, dict) and all(_same(a.get(k, _MISSING), e[k]) for k in e)
+    if isinstance(e, str) and isinstance(a, str):
+        return _same_text(e, a)
+    return e == a or (e is None and a is _MISSING)
+
+
+def test(header, row, expect_header, expect_row, decision=None, now=None):
+    """One test case of the sheet "Test cases": [[pass or fail, status, result 1, ..., message, why]]. The case runs
+    as `dmn test` runs it (a missing input is read as null); each result with a value in the expected cells must be
+    the same."""
+    item = MODEL._find(decision)
+    if isinstance(item, str):
+        return [['fail', 'error', item, '']]
+    results = item['info']['results']
+    schemas = dict((r['name'], r.get('schema') or {}) for r in results)
+    expected = {}
+    names = _cells(expect_header)
+    values = _cells(expect_row)
+    for i, name in enumerate(names):
+        if name is None or i >= len(values) or str(name).strip() not in schemas:
+            continue
+        value = _cell_value(values[i], schemas[str(name).strip()])
+        if value is not _MISSING:
+            expected[str(name).strip()] = value
+    out = decide(case_inputs(header, row, decision), decision, 'brief', True, now)
+    status = out['status']
+    got = out.get('result') or {}
+    wrong = []
+    if status != 'decided':
+        wrong.append(' '.join(out.get('problems') or ['The status is "%s".' % status]))
+    else:
+        for name, value in expected.items():
+            if not _same(got.get(name), value):
+                wrong.append('%s: expected %s, got %s.' % (name, json_text(value), json_text(got.get(name))))
+    if not expected:
+        wrong.append('The row has no expected value.')
+    values_out = [_excel_value(got.get(r['name'])) if status == 'decided' else '' for r in results]
+    check = 'fail' if wrong else 'pass'
+    return [[check, _STATUS_WORDS.get(status, status)] + values_out + [' '.join(wrong)[:30000], '\n'.join(out.get('why') or [])[:30000]]]
+
+
 def why(header, row, decision=None, now=None):
     """The reason of the decision of a row, one line for each step."""
     out = decide(case_inputs(header, row, decision), decision, 'brief', False, now)

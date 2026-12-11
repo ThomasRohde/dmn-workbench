@@ -3,11 +3,13 @@
  * Each row of a sheet of cases is a case: the inputs in cells, and a =PY cell that makes the decision and fills
  * the status, the results, a message and the reason. No add-in and no macro.
  *
- *   sheet "Python"    A1: the =PY cell that loads the program; A2 and down: the program, one line in each cell
- *                     (the FEEL runtime of DMN Workbench in Python, and the model as data)
- *   sheet "Cases"     one sheet for each decision ("Cases" when there is one): a header row, the test cases of the
- *                     model as examples, and empty rows to fill in
- *   sheet "About"     how to use it, where the data goes, and the identity of the model
+ *   sheet "Python"      (hidden) A1: the =PY cell that loads the program; A2 and down: the program, one line in
+ *                       each cell (the FEEL runtime of DMN Workbench in Python, and the model as data)
+ *   sheet "Cases"       one sheet for each decision ("Cases" when there is one): a header row, the test cases of the
+ *                       model as examples, and empty rows to fill in
+ *   sheet "Test cases"  each test case of the model: its inputs, the expected results, and the results in Excel,
+ *                       with pass or fail
+ *   sheet "About"       how to use it, where the data goes, and the identity of the model
  *
  * Python in Excel runs the code in the Microsoft cloud, and runs =PY cells row by row, sheet by sheet: so the sheet
  * "Python" is the first sheet. The code of one =PY cell has a limit of some thousand characters, so the program is
@@ -19,6 +21,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { WIZARD_VERSION } from '../version';
 import { cellValue, columnMapFor, resolvePath } from './batch';
 import type { DecisionInfo, TestCaseLike } from './decider';
+import type { JsonSchema } from './schema';
 import { checkTranslated, moduleNameFor, prepareTranslated, PYTHON_NAME, pyString, pythonModuleText, loadPythonRuntime, rebuildCommand, type PythonPackageInput, type PythonPackageResult } from './python-package';
 import { zipFiles } from './zip';
 
@@ -35,6 +38,8 @@ const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?
 const EXAMPLE_ROWS = 25;
 /** The empty rows with a =PY cell under the examples. */
 const EMPTY_ROWS = 10;
+/** The rows of the sheet "Test cases", at most. */
+const TEST_ROWS = 500;
 const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
@@ -67,7 +72,7 @@ function cellXml(ref: string, cell: Cell, style = 0): string {
   return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xml(cell.value)}</t></is></c>`;
 }
 
-const pyCell = (ref: string, script: number, ranges: string[]) => `<c r="${ref}" cm="1"><f t="array" ref="${ref}">_xlfn._xlws.PY(${script},0,${ranges.join(',')})</f></c>`;
+const pyCell = (ref: string, script: number, ranges: string[], style = 0) => `<c r="${ref}"${style ? ` s="${style}"` : ''} cm="1"><f t="array" ref="${ref}">_xlfn._xlws.PY(${script},0,${ranges.join(',')})</f></c>`;
 
 type Schema = Record<string, unknown>;
 
@@ -134,50 +139,116 @@ interface CaseSheet {
   rows: { name: string; cells: (Cell | undefined)[] }[];
 }
 
+type Columns = CaseSheet['columns'];
+
+const columnsOf = (info: DecisionInfo): Columns => Object.entries(columnMapFor(info).inputs).map(([path, spec]) => ({ path, ...(typeof spec === 'string' ? {} : { separator: spec.separator }) }));
+
+/**
+ * The input cells of a case: undefined when a row cannot hold its inputs exactly (a value that no cell gives back,
+ * the facts of an input decision in place of its value, an empty structure).
+ */
+function inputCells(c: TestCaseLike, info: DecisionInfo, columns: Columns): (Cell | undefined)[] | undefined {
+  const names = new Set(info.inputs.map((i) => i.name));
+  if (!c.inputs) return undefined;
+  // a row has the value of each input decision, not the facts that make it
+  if (info.inputs.some((i) => i.fromDecision && c.inputs[i.name] === undefined)) return undefined;
+  const cells: (Cell | undefined)[] = [];
+  for (const col of columns) {
+    const at = atPath(c.inputs, info, col.path);
+    // a field of a structure that is null: a row cannot say that the structure is null
+    const cell = at.underNull ? false : cellOf(at.value, at.schema, col.separator);
+    if (cell === false) return undefined;
+    cells.push(cell);
+  }
+  // the row must give the inputs of the case back exactly (an empty structure, for example, has no cells)
+  const back: Record<string, unknown> = {};
+  columns.forEach((col, i) => {
+    const cell = cells[i];
+    const target = resolvePath(col.path, info);
+    if (!cell || !target) return;
+    const value = cell.kind === 's' ? cellValue(cell.value, target.schema, col.separator ?? ';') : cell.value;
+    if (value === undefined) return;
+    if (!target.fields.length) { back[target.input] = value; return; }
+    let node = (back[target.input] ??= {}) as Record<string, unknown>;
+    for (const f of target.fields.slice(0, -1)) node = (node[f] ??= {}) as Record<string, unknown>;
+    node[target.fields[target.fields.length - 1]] = value;
+  });
+  const given = Object.fromEntries(Object.entries(c.inputs).filter(([k]) => names.has(k)));
+  return canonical(back) === canonical(given) ? cells : undefined;
+}
+
 /** The sheet of one decision: a column for each input or field, and the test cases that a row can hold exactly. */
 function caseSheet(info: DecisionInfo, cases: TestCaseLike[], name: string): CaseSheet {
-  const map = columnMapFor(info);
-  const columns = Object.entries(map.inputs).map(([path, spec]) => ({ path, ...(typeof spec === 'string' ? {} : { separator: spec.separator }) }));
-  const names = new Set([...info.inputs.map((i) => i.name)]);
+  const columns = columnsOf(info);
+  const names = new Set(info.inputs.map((i) => i.name));
   const rows: CaseSheet['rows'] = [];
   for (const c of cases) {
     if (rows.length >= EXAMPLE_ROWS) break;
     if (!c.inputs || !Object.keys(c.inputs).some((k) => names.has(k))) continue;
-    // a row has the value of each input decision, not the facts that make it
-    if (info.inputs.some((i) => i.fromDecision && c.inputs[i.name] === undefined)) continue;
-    const cells: (Cell | undefined)[] = [];
-    let fits = true;
-    for (const col of columns) {
-      const at = atPath(c.inputs, info, col.path);
-      // a field of a structure that is null: a row cannot say that the structure is null
-      const cell = at.underNull ? false : cellOf(at.value, at.schema, col.separator);
-      if (cell === false) { fits = false; break; }
-      cells.push(cell);
-    }
-    if (!fits || !cells.some((x) => x !== undefined)) continue;
-    // the row must give the inputs of the case back exactly (an empty structure, for example, has no cells)
-    const back: Record<string, unknown> = {};
-    columns.forEach((col, i) => {
-      const cell = cells[i];
-      const target = resolvePath(col.path, info);
-      if (!cell || !target) return;
-      const value = cell.kind === 's' ? cellValue(cell.value, target.schema, col.separator ?? ';') : cell.value;
-      if (value === undefined) return;
-      if (!target.fields.length) { back[target.input] = value; return; }
-      let node = (back[target.input] ??= {}) as Record<string, unknown>;
-      for (const f of target.fields.slice(0, -1)) node = (node[f] ??= {}) as Record<string, unknown>;
-      node[target.fields[target.fields.length - 1]] = value;
-    });
-    const given = Object.fromEntries(Object.entries(c.inputs).filter(([k]) => names.has(k)));
-    if (canonical(back) === canonical(given)) rows.push({ name: c.name, cells });
+    const cells = inputCells(c, info, columns);
+    if (cells?.some((x) => x !== undefined)) rows.push({ name: c.name, cells });
   }
   return { name, decision: info.name, info, columns, rows };
+}
+
+/**
+ * The cell of an expected result, so that runtime.py reads the same value back: a list or a structure as JSON text
+ * (as the results in Excel are written). False when a cell cannot hold the value exactly.
+ */
+function expectedCell(value: unknown, schema: Schema | undefined): Cell | undefined | false {
+  const kind = kindOf(schema);
+  if (value === undefined) return undefined;
+  if (value === null) return { kind: 's', value: '#null' };
+  let cell: Cell | false;
+  if (typeof value === 'number') {
+    // Excel keeps 15 digits of a number
+    const digits = String(Math.abs(value)).replace(/e.*$/i, '').replace('.', '').replace(/^0+/, '').length;
+    cell = Number.isFinite(value) && digits <= 15 && kind !== 'string' ? { kind: 'n', value } : false;
+  } else if (typeof value === 'boolean') cell = kind === undefined || kind === 'boolean' ? { kind: 'b', value } : false;
+  else if (typeof value === 'string') cell = (kind === undefined || kind === 'string') && plainText(value) && !/^[[{]/.test(value) ? { kind: 's', value } : false;
+  else if (Array.isArray(value) || isMap(value)) cell = kind === undefined || kind === (Array.isArray(value) ? 'array' : 'object') ? { kind: 's', value: JSON.stringify(value) } : false;
+  else cell = false;
+  if (!cell || cell.kind !== 's') return cell;
+  return canonical(cellValue(cell.value, (schema ?? {}) as JsonSchema, ';')) === canonical(value) ? cell : false;
+}
+
+interface TestSection {
+  decision: string;
+  info: DecisionInfo;
+  columns: Columns;
+  /** The results with an expected value in a row. */
+  expected: string[];
+  rows: { name: string; cells: (Cell | undefined)[]; expected: (Cell | undefined)[] }[];
+}
+
+/** The test cases of one decision: each case with an expected value of one of its results. */
+function testSection(info: DecisionInfo, cases: TestCaseLike[], room: number, used: Set<TestCaseLike>): TestSection {
+  const columns = columnsOf(info);
+  const results = info.results.map((r) => r.name);
+  const rows: TestSection['rows'] = [];
+  const kept: TestCaseLike[] = [];
+  for (const c of cases) {
+    if (rows.length >= room) break;
+    const keys = Object.keys(c.expect ?? {}).filter((k) => results.includes(k));
+    if (!keys.length) continue;
+    const cells = inputCells(c, info, columns);
+    if (!cells) continue;
+    const expected = info.results.map((r) => expectedCell(c.expect[r.name], r.schema as Schema));
+    if (expected.some((e) => e === false)) continue;
+    rows.push({ name: c.name, cells, expected: expected as (Cell | undefined)[] });
+    kept.push(c);
+  }
+  // only the results that a row expects get a column
+  const expectedNames = results.filter((_, i) => rows.some((r) => r.expected[i] !== undefined));
+  for (const r of rows) r.expected = info.results.map((_, i) => i).filter((i) => expectedNames.includes(results[i])).map((i) => r.expected[i]);
+  for (const c of kept) used.add(c);
+  return { decision: info.name, info, columns, expected: expectedNames, rows };
 }
 
 /** A name of a sheet: at most 31 characters, none of : \ / ? * [ ], and not the name of another sheet. */
 function sheetNames(decisions: string[]): string[] {
   if (decisions.length === 1) return ['Cases'];
-  const used = new Set(['python', 'about']);
+  const used = new Set(['python', 'about', 'test cases']);
   return decisions.map((d) => {
     const base = d.replace(/[:\\/?*[\]]/g, ' ').replace(/^'+|'+$/g, '').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Cases';
     let name = base;
@@ -193,20 +264,59 @@ function sheetNames(decisions: string[]): string[] {
 interface SheetPart {
   name: string;
   xml: string;
+  hidden?: boolean;
 }
 
-/** The styles of styles.xml: 1 bold (a header), 2 a code font (the program), 3 wrapped text at the top (Why). */
+/** The cell styles of styles.xml (the index in cellXfs). */
 const BOLD = 1;
+/** The program: a code font. */
 const CODE = 2;
-const WRAP = 3;
+/** A header: white bold text on dark blue, with a border. */
+const HEAD = 3;
+/** A cell to type an input into: light blue, with a border. */
+const INPUT = 4;
+/** A cell of a result, with a border, at the top. */
+const CELL = 5;
+/** The reason (Why): wrapped text, with a border. */
+const WRAP = 6;
+/** The title of a sheet. */
+const TITLE = 7;
+/** A note under a title: small grey text. */
+const NOTE = 8;
+/** An expected result: light grey, with a border. */
+const EXPECT = 9;
+/** A group of columns over the header: white bold text on blue, centred. */
+const GROUP = 10;
+/** The differential styles of conditional formats (dxfs): green, red, amber. */
+const GOOD = 0;
+const BAD = 1;
+const WAIT = 2;
 
-function sheetXml(rows: string[], options: { widths?: number[]; styles?: Record<number, number>; freeze?: boolean; selected?: boolean; protect?: boolean }): string {
-  const view = `<sheetViews><sheetView workbookViewId="0"${options.selected ? ' tabSelected="1"' : ''}>${options.freeze ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ''}</sheetView></sheetViews>`;
-  const cols = options.widths?.length ? `<cols>${options.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}"${options.styles?.[i] ? ` style="${options.styles[i]}"` : ''} customWidth="1"/>`).join('')}</cols>` : '';
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${MAIN}" xmlns:r="${REL}">${view}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows.join('')}</sheetData>${options.protect ? '<sheetProtection sheet="1" objects="1" scenarios="1"/>' : ''}</worksheet>`;
+interface ConditionalFormat {
+  range: string;
+  rules: { text: string; style: number }[];
 }
 
-const row = (r: number, cells: string[]) => `<row r="${r}">${cells.join('')}</row>`;
+function sheetXml(
+  rows: string[],
+  options: { widths?: number[]; styles?: Record<number, number>; freeze?: { rows: number; columns?: number }; selected?: boolean; protect?: boolean; filter?: string; merges?: string[]; formats?: ConditionalFormat[] },
+): string {
+  const f = options.freeze;
+  const cols = f?.columns ?? 0;
+  const pane = f ? `<pane${cols ? ` xSplit="${cols}"` : ''} ySplit="${f.rows}" topLeftCell="${columnName(cols)}${f.rows + 1}" activePane="${cols ? 'bottomRight' : 'bottomLeft'}" state="frozen"/>` : '';
+  const view = `<sheetViews><sheetView workbookViewId="0"${options.selected ? ' tabSelected="1"' : ''}>${pane}</sheetView></sheetViews>`;
+  const widths = options.widths?.length ? `<cols>${options.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}"${options.styles?.[i] ? ` style="${options.styles[i]}"` : ''} customWidth="1"/>`).join('')}</cols>` : '';
+  let priority = 0;
+  const formats = (options.formats ?? []).map((c) => `<conditionalFormatting sqref="${c.range}">${c.rules.map((r) => `<cfRule type="cellIs" dxfId="${r.style}" priority="${++priority}" operator="equal"><formula>${xml(JSON.stringify(r.text))}</formula></cfRule>`).join('')}</conditionalFormatting>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${MAIN}" xmlns:r="${REL}">${view}<sheetFormatPr defaultRowHeight="15"/>${widths}<sheetData>${rows.join('')}</sheetData>${options.protect ? '<sheetProtection sheet="1" objects="1" scenarios="1"/>' : ''}${options.filter ? `<autoFilter ref="${options.filter}"/>` : ''}${options.merges?.length ? `<mergeCells count="${options.merges.length}">${options.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${formats}</worksheet>`;
+}
+
+const row = (r: number, cells: string[], height?: number) => `<row r="${r}"${height ? ` ht="${height}" customHeight="1"` : ''}>${cells.join('')}</row>`;
+/**
+ * The height of a row of a case: three lines of the reason. A fixed height, as Excel makes a row with wrapped text as
+ * high as all its text when it saves the workbook (up to 409 points).
+ */
+const CASE_ROW = 45;
 
 const LOADER = (name: string) =>
   [
@@ -221,8 +331,27 @@ const LOADER = (name: string) =>
     `${pyString(`${name} `)} + PACKAGE["version"] + ": ready"`,
   ].join('\n');
 
+const font = (inner: string) => `<font>${inner}<name val="Calibri"/><family val="2"/></font>`;
+const solid = (rgb: string) => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor indexed="64"/></patternFill></fill>`;
+const LINE = '<left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/>';
+const xf = (fontId: number, fillId: number, borderId: number, alignment = '') =>
+  `<xf numFmtId="0" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"${fontId ? ' applyFont="1"' : ''}${fillId ? ' applyFill="1"' : ''}${borderId ? ' applyBorder="1"' : ''}${alignment ? ` applyAlignment="1"><alignment ${alignment}/></xf>` : '/>'}`;
+const dxf = (text: string, fill: string) => `<dxf><font><color rgb="${text}"/></font><fill><patternFill><bgColor rgb="${fill}"/></patternFill></fill></dxf>`;
+const CELL_XFS = [
+  xf(0, 0, 0),
+  xf(1, 0, 0), // BOLD
+  `<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>`, // CODE
+  xf(3, 2, 1, 'vertical="center" wrapText="1"'), // HEAD
+  xf(0, 3, 1, 'vertical="top"'), // INPUT
+  xf(0, 0, 1, 'vertical="top"'), // CELL
+  xf(0, 0, 1, 'vertical="top" wrapText="1"'), // WRAP
+  xf(4, 0, 0), // TITLE
+  xf(5, 0, 0), // NOTE
+  xf(0, 4, 1, 'vertical="top"'), // EXPECT
+  xf(3, 5, 1, 'horizontal="center" vertical="center"'), // GROUP
+];
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="${MAIN}"><fonts count="3"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><sz val="10"/><name val="Consolas"/><family val="3"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+<styleSheet xmlns="${MAIN}"><fonts count="6">${font('<sz val="11"/>')}${font('<b/><sz val="11"/>')}<font><sz val="10"/><name val="Consolas"/><family val="3"/></font>${font('<b/><sz val="11"/><color rgb="FFFFFFFF"/>')}${font('<b/><sz val="14"/><color rgb="FF1F4E79"/>')}${font('<i/><sz val="10"/><color rgb="FF595959"/>')}</fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${solid('FF1F4E79')}${solid('FFDDEBF7')}${solid('FFF2F2F2')}${solid('FF2E75B6')}</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${LINE}</border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${CELL_XFS.length}">${CELL_XFS.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="3">${dxf('FF006100', 'FFC6EFCE')}${dxf('FF9C0006', 'FFFFC7CE')}${dxf('FF9C5700', 'FFFFEB9C')}</dxfs></styleSheet>`;
 
 const METADATA = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <metadata xmlns="${MAIN}" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray"><metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/></metadataTypes><futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata><cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>`;
@@ -250,6 +379,7 @@ function pythonXml(scripts: string[]): string {
 }
 
 function workbookFiles(sheets: SheetPart[], scripts: string[], active: number): { name: string; data: string }[] {
+  const first = sheets.findIndex((s) => !s.hidden);
   const sheetFile = (i: number) => `worksheets/sheet${i + 1}.xml`;
   const n = sheets.length;
   return [
@@ -260,7 +390,7 @@ function workbookFiles(sheets: SheetPart[], scripts: string[], active: number): 
     { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
     {
       name: 'xl/workbook.xml',
-      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="${MAIN}" xmlns:r="${REL}"><bookViews><workbookView activeTab="${active}"/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`,
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="${MAIN}" xmlns:r="${REL}"><bookViews><workbookView${first > 0 ? ` firstSheet="${first}"` : ''} activeTab="${active}"/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`,
     },
     {
       name: 'xl/_rels/workbook.xml.rels',
@@ -322,11 +452,13 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
   const pyRows = [row(1, [pyCell('A1', 0, [`A2:A${lines.length + 1}`]), cellXml('B1', str('The program of the decisions (protected, with no password): do not change it. Build the workbook again when the model changes.'))])];
   lines.forEach((l, i) => pyRows.push(row(i + 2, l ? [cellXml(`A${i + 2}`, str(l), CODE)] : [])));
   // protected (with no password): a line typed by mistake must not change the program
-  sheets.push({ name: 'Python', xml: sheetXml(pyRows, { widths: [120], styles: { 0: CODE }, protect: true }) });
+  // hidden, as the users of the workbook need the cases, not the code (Unhide shows it)
+  sheets.push({ name: 'Python', xml: sheetXml(pyRows, { widths: [120], styles: { 0: CODE }, protect: true }), hidden: true });
 
   // a sheet of cases for each decision
   const names = sheetNames(decisions);
   const caseSheets = decider.decisions.map((info, i) => caseSheet(info, prepared.cases, names[i]));
+  const statusFormats = (range: string): ConditionalFormat => ({ range, rules: [{ text: 'decided', style: GOOD }, { text: 'needs input', style: WAIT }, { text: 'error', style: BAD }] });
   for (const sheet of caseSheets) {
     const n = sheet.columns.length;
     // a decision with no inputs reads the column Case (no input), so that its =PY cell does not read itself
@@ -334,26 +466,133 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     const last = n ? n : 0;
     const results = sheet.info.results.map((r) => r.name);
     const statusCol = n + 1;
-    const head = [cellXml('A1', str('Case'), BOLD), ...sheet.columns.map((c, i) => cellXml(`${columnName(first + i)}1`, str(c.path), BOLD)), ...['Status', ...results, 'Message', 'Why'].map((t, i) => cellXml(`${columnName(statusCol + i)}1`, str(t), BOLD))];
+    const whyCol = statusCol + results.length + 2;
+    const head = [cellXml('A1', str('Case'), HEAD), ...sheet.columns.map((c, i) => cellXml(`${columnName(first + i)}1`, str(c.path), HEAD)), ...['Status', ...results, 'Message', 'Why'].map((t, i) => cellXml(`${columnName(statusCol + i)}1`, str(t), HEAD))];
     const rows = [row(1, head)];
     const call = decisions.length === 1 ? 'assess(xl(%P2%), xl(%P3%))' : `assess(xl(%P2%), xl(%P3%), ${pyString(sheet.decision)})`;
     // a decision with no inputs has one result: one row
     const all = n ? [...sheet.rows, ...Array.from({ length: EMPTY_ROWS }, () => undefined)] : [undefined];
     all.forEach((r, k) => {
       const at = k + 2;
-      const cells: string[] = [];
-      if (r) {
-        cells.push(cellXml(`A${at}`, str(r.name)));
-        r.cells.forEach((c, i) => { if (c) cells.push(cellXml(`${columnName(first + i)}${at}`, c)); });
-      }
+      const cells: string[] = [r ? cellXml(`A${at}`, str(r.name), CELL) : `<c r="A${at}" s="${CELL}"/>`];
+      // the cells of the inputs are blue, also when empty: there a user types a case
+      sheet.columns.forEach((_, i) => {
+        const ref = `${columnName(first + i)}${at}`;
+        const c = r?.cells[i];
+        cells.push(c ? cellXml(ref, c, INPUT) : `<c r="${ref}" s="${INPUT}"/>`);
+      });
       const range = (rr: string) => `${columnName(first)}${rr}:${columnName(last)}${rr}`;
-      cells.push(pyCell(`${columnName(statusCol)}${at}`, scripts.length, [`$${columnName(first)}$1:$${columnName(last)}$1`, range(String(at))]));
+      cells.push(pyCell(`${columnName(statusCol)}${at}`, scripts.length, [`$${columnName(first)}$1:$${columnName(last)}$1`, range(String(at))], CELL));
+      // the cells that the =PY cell fills: a border, and the reason wraps
+      for (let col = statusCol + 1; col <= whyCol; col++) cells.push(`<c r="${columnName(col)}${at}" s="${col === whyCol ? WRAP : CELL}"/>`);
       scripts.push(call);
-      rows.push(row(at, cells));
+      rows.push(row(at, cells, CASE_ROW));
     });
-    const widths = [18, ...sheet.columns.map(() => 16), 13, ...results.map(() => 20), 32, 80];
-    // the reason has a line for each step: the column Why wraps its text
-    sheets.push({ name: sheet.name, xml: sheetXml(rows, { widths, styles: { [widths.length - 1]: WRAP }, freeze: true, selected: sheet === caseSheets[0] }) });
+    const widths = [22, ...sheet.columns.map(() => 16), 13, ...results.map(() => 20), 32, 80];
+    const lastRow = all.length + 1;
+    sheets.push({
+      name: sheet.name,
+      xml: sheetXml(rows, { widths, freeze: { rows: 1, columns: 1 }, selected: sheet === caseSheets[0], formats: [statusFormats(`${columnName(statusCol)}2:${columnName(statusCol)}${lastRow}`)] }),
+    });
+  }
+
+  // the sheet "Test cases": each test case, its expected results and the results in Excel, with pass or fail
+  const used = new Set<TestCaseLike>();
+  const sections: TestSection[] = [];
+  const room = () => TEST_ROWS - sections.reduce((t, x) => t + x.rows.length, 0);
+  for (const info of decider.decisions) {
+    const section = testSection(info, prepared.cases, room(), used);
+    if (section.rows.length) sections.push(section);
+  }
+  // a test case that expects only decisions inside a service: a section of such a decision (the program makes it too)
+  for (const other of decider.otherDecisions) {
+    const info = decider.info(other);
+    const section = info ? testSection(info, prepared.cases.filter((c) => !used.has(c)), room(), used) : undefined;
+    if (section?.rows.length) sections.push(section);
+  }
+  const withExpect = prepared.cases.filter((c) => Object.keys(c.expect ?? {}).length).length;
+  if (sections.length) {
+    const rows: string[] = [];
+    const merges: string[] = [];
+    const formats: ConditionalFormat[] = [];
+    const checks: string[] = [];
+    let at = 5;
+    let widths: number[] = [];
+    let freeze: { rows: number; columns: number } | undefined;
+    let filter: string | undefined;
+    const total = sections.reduce((t, x) => t + x.rows.length, 0);
+    for (const sec of sections) {
+      const n = sec.columns.length;
+      const first = n ? 1 : 0;
+      const last = n ? n : 0;
+      const e0 = n + 1;
+      const e1 = e0 + sec.expected.length - 1;
+      const checkCol = e1 + 1;
+      const results = sec.info.results.map((r) => r.name);
+      const whyCol = checkCol + 1 + results.length + 2;
+      if (sections.length > 1) {
+        const inside = !decisions.includes(sec.decision);
+        rows.push(row(at, [cellXml(`A${at}`, str(sec.decision), BOLD), ...(inside ? [cellXml(`B${at}`, str('A decision inside the service: the test cases that expect only its results.'), NOTE)] : [])]));
+        at++;
+      }
+      // the groups over the columns: the inputs, the expected results, the results in Excel
+      const groups: [number, number, string][] = [[0, 0, ''], ...(n ? ([[1, n, 'Inputs']] as [number, number, string][]) : []), [e0, e1, 'Expected'], [checkCol, whyCol, 'In Excel']];
+      const groupCells: string[] = [];
+      for (const [a, b, text] of groups) {
+        for (let col = a; col <= b; col++) groupCells.push(col === a && text ? cellXml(`${columnName(col)}${at}`, str(text), GROUP) : `<c r="${columnName(col)}${at}" s="${GROUP}"/>`);
+        if (b > a) merges.push(`${columnName(a)}${at}:${columnName(b)}${at}`);
+      }
+      rows.push(row(at++, groupCells));
+      const headRow = at;
+      const heads = ['Test case', ...sec.columns.map((c) => c.path), ...sec.expected, 'Check', 'Status', ...results, 'Message', 'Why'];
+      rows.push(row(at++, heads.map((t, i) => cellXml(`${columnName(i)}${headRow}`, str(t), HEAD))));
+      const call = decisions.length === 1 && sec.decision === decisions[0] ? 'test(xl(%P2%), xl(%P3%), xl(%P4%), xl(%P5%))' : `test(xl(%P2%), xl(%P3%), xl(%P4%), xl(%P5%), ${pyString(sec.decision)})`;
+      const firstRow = at;
+      for (const r of sec.rows) {
+        const cells: string[] = [cellXml(`A${at}`, str(r.name), CELL)];
+        sec.columns.forEach((_, i) => {
+          const ref = `${columnName(first + i)}${at}`;
+          cells.push(r.cells[i] ? cellXml(ref, r.cells[i]!, INPUT) : `<c r="${ref}" s="${INPUT}"/>`);
+        });
+        r.expected.forEach((c, i) => {
+          const ref = `${columnName(e0 + i)}${at}`;
+          cells.push(c ? cellXml(ref, c, EXPECT) : `<c r="${ref}" s="${EXPECT}"/>`);
+        });
+        const inputs = [`$${columnName(first)}$${headRow}:$${columnName(last)}$${headRow}`, `${columnName(first)}${at}:${columnName(last)}${at}`];
+        const expected = [`$${columnName(e0)}$${headRow}:$${columnName(e1)}$${headRow}`, `${columnName(e0)}${at}:${columnName(e1)}${at}`];
+        cells.push(pyCell(`${columnName(checkCol)}${at}`, scripts.length, [...inputs, ...expected], CELL));
+        scripts.push(call);
+        for (let col = checkCol + 1; col <= whyCol; col++) cells.push(`<c r="${columnName(col)}${at}" s="${col === whyCol ? WRAP : CELL}"/>`);
+        rows.push(row(at++, cells, CASE_ROW));
+      }
+      const lastRow = at - 1;
+      const checkRange = `${columnName(checkCol)}${firstRow}:${columnName(checkCol)}${lastRow}`;
+      checks.push(checkRange);
+      formats.push({ range: checkRange, rules: [{ text: 'pass', style: GOOD }, { text: 'fail', style: BAD }] }, statusFormats(`${columnName(checkCol + 1)}${firstRow}:${columnName(checkCol + 1)}${lastRow}`));
+      const w = [28, ...sec.columns.map(() => 16), ...sec.expected.map(() => 18), 9, 13, ...results.map(() => 20), 40, 80];
+      widths = Array.from({ length: Math.max(w.length, widths.length) }, (_, i) => Math.max(w[i] ?? 0, widths[i] ?? 0));
+      if (sections.length === 1) {
+        freeze = { rows: headRow, columns: 1 };
+        filter = `A${headRow}:${columnName(whyCol)}${lastRow}`;
+      }
+      at++;
+    }
+    const left = withExpect - used.size;
+    const top = [
+      row(1, [cellXml('A1', str('Test cases'), TITLE)]),
+      // the count of the rows that pass: Excel counts them when the =PY cells are done
+      row(2, [`<c r="A2" s="${BOLD}" t="str"><f>${xml(`SUM(${checks.map((c) => `COUNTIF(${c},"pass")`).join(',')})&" of ${total} test cases pass in Excel."`)}</f></c>`]),
+      row(3, [
+        cellXml(
+          'A3',
+          str(
+            `Each row is a test case of the model, run as "dmn test" runs it: a blank input is read as null. Check is pass when each expected result (grey) is the same. The build ran the same cases in Python and in the engine.${left > 0 ? ` ${left} test case${left === 1 ? ' is' : 's are'} not on this sheet: a row cannot hold its inputs or results exactly, it gives the facts of an input decision, or the sheet has its ${TEST_ROWS} rows.` : ''}`,
+          ),
+          NOTE,
+        ),
+      ]),
+    ];
+    sheets.push({ name: 'Test cases', xml: sheetXml([...top, ...rows], { widths, freeze, filter, merges, formats }) });
   }
 
   // the sheet "About"
@@ -364,17 +603,19 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     [`The ${decisions.length === 1 ? 'decision' : 'decisions'} ${decisions.map((d) => `"${d}"`).join(', ')} of the DMN model "${decider.model.name}", made with Python in Excel.`],
     [''],
     ['How to use it'],
-    [`On the sheet "${first}"${names.length > 1 ? ' (and each sheet of a decision)' : ''}, type the inputs of a case in a row: one column for each input, or for each field of an input structure. The cell in the column Status then shows the decision, and the cells next to it the results, a message and the reason (Why).`],
+    [`On the sheet "${first}"${names.length > 1 ? ' (and each sheet of a decision)' : ''}, type the inputs of a case in a row, in the blue cells: one column for each input, or for each field of an input structure. The cell in the column Status then shows the decision, and the cells next to it the results, a message and the reason (Why).`],
     ['A blank cell: the value is missing. #null: null ("does not apply"). TRUE and FALSE: true and false. A list: a;b;c, or JSON text. A structure, or a list of structures: JSON text. A date: an Excel date, or ISO text such as 2026-12-11.'],
-    ['For more rows, copy the last row down: the =PY cell in the column Status goes with it.'],
+    ['For more rows, copy the last row down: the =PY cell in the column Status goes with it. A row shows the first lines of the reason: make the row higher to see all of it.'],
+    ['A saved workbook opens with the results of its last calculation. A result that uses the date of today is calculated again with Ctrl+Alt+F9 (calculate all), or when you change an input of its row.'],
     [`The first rows are test cases of the model${prepared.cases.length > EXAMPLE_ROWS ? ` (the first ${EXAMPLE_ROWS} that a row can hold)` : ''}.`],
+    ...(sections.length ? ([['The sheet "Test cases" runs each test case of the model in Excel and compares the results with the expected results (grey): Check is pass or fail. Its second row counts the test cases that pass.']] as [string][]) : []),
     [''],
     ['Where the data goes'],
     ['Python in Excel runs the Python code of this workbook in the Microsoft cloud. So the inputs of each case go to the Microsoft cloud to be calculated. Use it only for data that your organisation allows there.'],
     ['If your organisation uses sensitivity labels, Excel does not calculate =PY cells until the workbook has a label: apply a label and save the workbook.'],
     [''],
     ['The program'],
-    ['The sheet "Python" holds the program: the FEEL runtime of DMN Workbench in Python, and the model as data. Its first cell loads the program. Do not change the sheet, and keep it as the first sheet: Excel runs =PY cells sheet by sheet.'],
+    ['The hidden sheet "Python" holds the program: the FEEL runtime of DMN Workbench in Python, and the model as data. To see it, right-click a sheet tab and choose Unhide. Its first cell loads the program. Do not change the sheet, and keep it as the first sheet: Excel runs =PY cells sheet by sheet.'],
     ['The runtime is a port of the DMN engine of DMN Workbench. Each build runs the test cases of the model in the program and in the engine (when the computer of the build has Python), and stops when a result is not the same.'],
     [`When the model changes, build the workbook again. In the folder of this workbook, run: ${rebuild}`],
     [''],

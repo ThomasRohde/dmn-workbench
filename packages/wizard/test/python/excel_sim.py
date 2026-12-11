@@ -112,6 +112,8 @@ def main():
         values = out.setdefault(name, {})
         for ref, formula in sorted(formulas, key=lambda f: (int(REF.match(f[0]).group(2)), col_index(REF.match(f[0]).group(1)))):
             m = re.match(r'^_xlfn\._xlws\.PY\((\d+),(\d),(.*)\)$', formula)
+            if m is None:  # a formula of Excel (COUNTIF): not Python
+                continue
             index, ranges = int(m.group(1)), m.group(3).split(',')
             code = scripts[index]
             for k, rng in enumerate(ranges):
