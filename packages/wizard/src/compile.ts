@@ -21,6 +21,7 @@ import { WIZARD_CSS } from './styles';
 import { DEFAULT_TARGET, WIZARD_TARGETS, quotedList, targetNames, type WizardTarget } from './targets';
 import { buildDecisionPackage, textHash, type DecisionPackageInput, type DecisionPackageResult } from './decision/package';
 import { buildJsPackage, type JsPackageInput, type JsPackageResult } from './decision/js-package';
+import { buildBatchPackage, type BatchPackageInput, type BatchPackageResult } from './decision/batch-package';
 import { readServiceFile, serviceFileOf } from './decision/build-core';
 import { pageCss } from './theme';
 import type { EngineApi, Problem, Sidecar, WizardBundle, WizardMode } from './types';
@@ -405,16 +406,17 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
 
 /**
  * The input of `buildTarget`: a wizard target with the input of `compileWizard`, `apm` with the input of
- * `buildDecisionPackage`, or `js` with the input of `buildJsPackage`.
+ * `buildDecisionPackage`, `js` with the input of `buildJsPackage`, or `batch` with the input of `buildBatchPackage`.
  */
-export type BuildTargetInput = CompileInput | (DecisionPackageInput & { target: 'apm' }) | (JsPackageInput & { target: 'js' });
+export type BuildTargetInput = CompileInput | (DecisionPackageInput & { target: 'apm' }) | (JsPackageInput & { target: 'js' }) | (BatchPackageInput & { target: 'batch' });
 
-/** The result of `buildTarget`: the result of `compileWizard`, `buildDecisionPackage` or `buildJsPackage`, with the target. */
-export type BuildTargetResult = (CompileResult & { target: WizardTarget }) | (DecisionPackageResult & { target: 'apm' }) | (JsPackageResult & { target: 'js' });
+/** The result of `buildTarget`: the result of the build function of the target, with the target. */
+export type BuildTargetResult = (CompileResult & { target: WizardTarget }) | (DecisionPackageResult & { target: 'apm' }) | (JsPackageResult & { target: 'js' }) | (BatchPackageResult & { target: 'batch' });
 
 /**
  * Builds any target of the list (`listTargets`) by its name (since 1.19). The same as `compileWizard` for a wizard
- * `buildDecisionPackage` for `apm` and `buildJsPackage` for `js`; a host needs no `if` of its own for each target.
+ * `buildDecisionPackage` for `apm`, `buildJsPackage` for `js` and `buildBatchPackage` for `batch`; a host needs no
+ * `if` of its own for each target.
  */
 export async function buildTarget(input: BuildTargetInput): Promise<BuildTargetResult> {
   const target = (input as { target?: unknown }).target ?? DEFAULT_TARGET;
@@ -425,6 +427,10 @@ export async function buildTarget(input: BuildTargetInput): Promise<BuildTargetR
   if (target === 'js') {
     const { target: _t, ...rest } = input as JsPackageInput & { target: 'js' };
     return { target: 'js', ...(await buildJsPackage(rest)) };
+  }
+  if (target === 'batch') {
+    const { target: _t, ...rest } = input as BatchPackageInput & { target: 'batch' };
+    return { target: 'batch', ...(await buildBatchPackage(rest)) };
   }
   if (!(WIZARD_TARGETS as readonly unknown[]).includes(target))
     return { target: target as WizardTarget, ok: false, mode: 'form', problems: [{ severity: 'error', path: 'target', message: `"target" must be ${quotedList(targetNames())}, but it is ${JSON.stringify(target)}.` }] };
@@ -463,6 +469,8 @@ export type { TargetDescription } from './targets';
 export type { DecisionPackageInput, DecisionPackageResult, DecisionPackageFile } from './decision/package';
 export { buildJsPackage } from './decision/js-package';
 export type { JsPackageInput, JsPackageResult } from './decision/js-package';
+export { buildBatchPackage } from './decision/batch-package';
+export type { BatchPackageInput, BatchPackageResult } from './decision/batch-package';
 export { testModel, textReport, junitReport, errorReport } from './decision/test-run';
 export type { ModelTestInput, ModelTestResult } from './decision/test-run';
 export { createDecider } from './decision/decider';

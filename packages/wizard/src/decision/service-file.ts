@@ -19,12 +19,12 @@ export interface ServiceFile {
   service?: string;
   /** The version of the model: it goes into the identity of each target, into apm.yml and into package.json. */
   version?: string;
-  /** The settings of each target, by target name: `apm: { name, description }`, `js: { name, description }`. */
+  /** The settings of each target, by target name: `apm: { name, description }`, `js: { name, description }`, `batch: { name }`. */
   targets?: Record<string, Record<string, string>>;
 }
 
 /** The settings of each target in the service file. A target that is not here takes none. */
-export const SERVICE_TARGET_KEYS: Readonly<Record<string, readonly string[]>> = { apm: ['name', 'description'], js: ['name', 'description'] };
+export const SERVICE_TARGET_KEYS: Readonly<Record<string, readonly string[]>> = { apm: ['name', 'description'], js: ['name', 'description'], batch: ['name'] };
 /** SemVer 2.0: three numbers with no leading zero, and an optional pre-release and build part. */
 export const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 

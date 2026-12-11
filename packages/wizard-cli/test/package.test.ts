@@ -24,7 +24,7 @@ const dataOf = (html: string) => JSON.parse(/id="wizard-data">([\s\S]*?)<\/scrip
 describe('the npm package @trohde/dmn', () => {
   it('packs the compiler, the command, the scripts, the types, the readme and the licence, and nothing else', () => {
     const [packed] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' }));
-    expect(packed.files.map((f: { path: string }) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/assets.json', 'dist/cli.mjs', 'dist/compile.mjs', 'dist/decide.mjs', 'dist/runtime.mjs', 'index.d.ts', 'package.json', 'runtime.d.ts']);
+    expect(packed.files.map((f: { path: string }) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/assets.json', 'dist/batch.mjs', 'dist/cli.mjs', 'dist/compile.mjs', 'dist/decide.mjs', 'dist/runtime.mjs', 'index.d.ts', 'package.json', 'runtime.d.ts']);
     expect(pack.dependencies).toBeUndefined();
     expect(pack.private).toBeUndefined();
   });
@@ -45,7 +45,7 @@ describe('the npm package @trohde/dmn', () => {
 
   it('lists its targets and builds by target name, in the API and in the command (since 1.19)', async () => {
     const targets: Api.TargetDescription[] = api.listTargets();
-    expect(targets.map((t) => t.name)).toEqual(['standard', 'confluence', 'apm', 'js']);
+    expect(targets.map((t) => t.name)).toEqual(['standard', 'confluence', 'apm', 'js', 'batch']);
     const listed = cli('targets', '--json');
     expect(listed.status, listed.stderr).toBe(0);
     expect(JSON.parse(listed.stdout)).toMatchObject({ ok: true, apiVersion: 1, version: pack.version, targets: targets.map((t) => ({ name: t.name })) });
@@ -53,6 +53,17 @@ describe('the npm package @trohde/dmn', () => {
     expect(built).toMatchObject({ ok: true, target: 'standard' });
     const wrong = await api.buildTarget({ target: 'excel' as Api.BuildTargetInput['target'], dmnPath: join(examples, 'loan-pre-approval.dmn') });
     expect(wrong.ok).toBe(false);
+  });
+
+  it('builds a batch runner that runs from the package files alone (since 1.21)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-batch-'));
+    const built: Api.BatchPackageResult = await api.buildBatchPackage({ dmnPath: join(examples, 'fleet-insurance.dmn'), outDir: dir });
+    expect(built.ok, JSON.stringify(built.problems)).toBe(true);
+    const run = spawnSync(process.execPath, [join(dir, 'batch.mjs'), 'run', join(dir, 'examples', 'cases.jsonl'), '--decision', built.decisions![0], '--now', '2026-12-11T10:00:00Z', '--format', 'json'], { encoding: 'utf8' });
+    expect([0, 1], run.stderr).toContain(run.status);
+    const result = JSON.parse(run.stdout);
+    expect(result).toMatchObject({ type: 'dmn-batch-result', identity: { builtWith: pack.version } });
+    expect(result.counts.total).toBeGreaterThan(0);
   });
 
   it('has the public runtime of runtime.d.ts: createDecider, with no Node (since 1.19)', () => {

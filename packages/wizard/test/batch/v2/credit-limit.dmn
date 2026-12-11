@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="credit_limit" name="Credit limit" namespace="https://example.org/dmn/credit-limit">
+  <description>A small model for the batch runner: the limit and the approval of a credit request.</description>
+  <itemDefinition name="tApplicant">
+    <itemComponent name="income"><typeRef>number</typeRef></itemComponent>
+    <itemComponent name="score"><typeRef>number</typeRef></itemComponent>
+    <itemComponent name="segment"><typeRef>string</typeRef><allowedValues><text>"Retail","Business"</text></allowedValues></itemComponent>
+  </itemDefinition>
+  <itemDefinition name="tFlags" isCollection="true">
+    <typeRef>string</typeRef>
+    <allowedValues><text>"Arrears","Fraud alert","New customer"</text></allowedValues>
+  </itemDefinition>
+  <inputData id="in_applicant" name="Applicant"><variable name="Applicant" typeRef="tApplicant"/></inputData>
+  <inputData id="in_amount" name="Requested amount"><variable name="Requested amount" typeRef="number"/></inputData>
+  <inputData id="in_flags" name="Flags"><variable name="Flags" typeRef="tFlags"/></inputData>
+  <decision id="d_limit" name="Limit">
+    <question>What is the highest amount that the applicant can get?</question>
+    <variable name="Limit" typeRef="number"/>
+    <informationRequirement id="ir1"><requiredInput href="#in_applicant"/></informationRequirement>
+    <literalExpression><text>if Applicant.segment = "Business" then Applicant.income * 0.5 else Applicant.income * 0.3</text></literalExpression>
+  </decision>
+  <decision id="d_approved" name="Approved">
+    <question>Is the request approved?</question>
+    <variable name="Approved" typeRef="boolean"/>
+    <informationRequirement id="ir2"><requiredInput href="#in_applicant"/></informationRequirement>
+    <informationRequirement id="ir3"><requiredInput href="#in_amount"/></informationRequirement>
+    <informationRequirement id="ir4"><requiredInput href="#in_flags"/></informationRequirement>
+    <informationRequirement id="ir5"><requiredDecision href="#d_limit"/></informationRequirement>
+    <decisionTable id="dt_approved" hitPolicy="FIRST">
+      <input id="i1" label="Fraud alert"><inputExpression typeRef="boolean"><text>list contains(Flags, "Fraud alert")</text></inputExpression></input>
+      <input id="i2" label="Score"><inputExpression typeRef="number"><text>Applicant.score</text></inputExpression></input>
+      <input id="i3" label="Within the limit"><inputExpression typeRef="boolean"><text>Requested amount &lt;= Limit</text></inputExpression></input>
+      <output id="o1" name="Approved" typeRef="boolean"/>
+      <rule id="r1"><inputEntry><text>true</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>false</text></outputEntry></rule>
+      <rule id="r2"><inputEntry><text>-</text></inputEntry><inputEntry><text>&gt;= 620</text></inputEntry><inputEntry><text>true</text></inputEntry><outputEntry><text>true</text></outputEntry></rule>
+      <rule id="r3"><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>false</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decisionService id="ds_credit" name="Credit check">
+    <variable name="Credit check"/>
+    <outputDecision href="#d_approved"/>
+    <outputDecision href="#d_limit"/>
+    <inputData href="#in_applicant"/>
+    <inputData href="#in_amount"/>
+    <inputData href="#in_flags"/>
+  </decisionService>
+</definitions>

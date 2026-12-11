@@ -6,6 +6,34 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-11
+
+### Added
+
+- **A DMN model as a batch runner** (issue 213). `dmn build <model.dmn> --target batch` writes a folder with the
+  script `batch.mjs` and the model files. `node batch.mjs run cases.csv --map map.json` makes the decision for each
+  case of a CSV or JSON Lines file, with one time for `now()` for all cases, and gives a summary, one JSON document
+  or one JSON line for each case. Each result names the model, its version and its SHA-256. A case that cannot be
+  read is an error for that case only. In a CSV cell, empty is a missing value, `#null` is null, and `0` and
+  `FALSE` are values. `node batch.mjs map` writes a column map to start from.
+- **Compare two versions of a model.** `node v1/batch.mjs compare v2 cases.csv --map map.json` runs the same cases
+  in two exports at the same time, and shows the cases whose status or results changed, with the values before
+  and after, and the inputs and results that were added, removed or have another type. The exit code is 1 when a
+  case changed, so a pipeline can stop a release. The function is `buildBatchPackage` (also
+  `buildTarget({ target: 'batch' })`); the service file takes `targets.batch.name`. Guide: `docs/batch.md`.
+
+### Fixed
+
+- **A decision service with two output decisions of the same name** (a decision of the model and a decision of an
+  imported model, both named `Out`) gave null for both, with the status `decided` (found by Spot). Now the output
+  of the imported model has the name with the import name (`other.Out`) in the result of the call, also in FEEL,
+  and `decide`, `check`, the APM and JS packages and the batch runner give both values. A service with no two
+  outputs of the same name gives its result as before.
+- The APM guide said that a table with no matching rule and no default is an error. It is not: the status is
+  `decided`, the result is null, and `problems` says that no rule matched (found by Spot).
+- The guide to move from `dmn-wizard` to `@trohde/dmn` now says to remove a global install of `dmn-wizard` first:
+  both packages have the command `dmn-wizard`, so npm stops with `EEXIST` (found by Spot).
+
 ## [1.20.0] - 2026-12-11
 
 ### Added

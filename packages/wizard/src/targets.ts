@@ -55,6 +55,13 @@ export const TARGETS: readonly TargetInfo[] = [
     evaluator: 'engine',
     summary: 'Not a wizard but a JavaScript package (a folder) for a program or a web page: the decisions of the model with the engine, with TypeScript types. No server and no network.',
   },
+  {
+    name: 'batch',
+    from: 'decisions',
+    output: 'folder',
+    evaluator: 'engine',
+    summary: 'Not a wizard but a batch runner (a folder) for Node: it makes the decisions for each case of a file (JSON Lines, or CSV with a column map), and compares two versions of the model on the same cases.',
+  },
 ];
 
 /** The default target of `build` and `check`. */
@@ -102,7 +109,7 @@ export const BUILD_OPTIONS: readonly BuildOption[] = [
   { name: '--overrides', value: '<value>', targets: ['wizard'] },
   { name: '--name', value: '<name>', targets: ['decisions'] },
   { name: '--package-version', value: '<v>', targets: ['decisions'] },
-  { name: '--description', value: '<text>', targets: ['decisions'] },
+  { name: '--description', value: '<text>', targets: ['apm', 'js'] },
   { name: '--service', value: '<name>', targets: ['decisions'], test: true },
   { name: '--decision', value: '<name>', repeat: true, targets: ['decisions'], test: true },
   { name: '--tests', value: '<file>', targets: ['decisions'], test: true },

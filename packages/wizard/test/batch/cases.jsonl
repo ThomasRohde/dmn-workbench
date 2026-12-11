@@ -1,0 +1,4 @@
+{"id": "J-1", "inputs": {"Applicant": {"income": 100000, "score": 630, "segment": "Retail"}, "Requested amount": 20000, "Flags": []}}
+{"id": "J-2", "inputs": {"Applicant": {"income": 100000, "score": 700, "segment": "Retail"}, "Requested amount": 20000, "Flags": ["New customer"]}}
+{"id": "J-3", "inputs": {"Applicant": {"income": 100000, "score": 700, "segment": "Retail"}
+{"id": "J-4", "inputs": {"Applicant": {"income": 100000, "score": 700, "segment": "Retail"}, "Flags": []}}

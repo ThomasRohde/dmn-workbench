@@ -207,6 +207,43 @@ export type JsPackageResult = DecisionPackageResult;
  */
 export declare function buildJsPackage(input: JsPackageInput): Promise<JsPackageResult>;
 
+// ------------------------------------------------------------------ a batch runner (since 1.21)
+
+export interface BatchPackageInput {
+  /** The DMN file. */
+  dmnPath: string;
+  /** The DMN XML text, when it must not be read from `dmnPath`. */
+  dmnText?: string;
+  /** The imported models. Default: the files next to the model. */
+  imports?: { path?: string; text: string }[];
+  /** The folder of the export. Default: `<name of the model file>-batch` next to the model. */
+  outDir?: string;
+  /** The name of the export: small letters, digits and - . _. Default: `targets.batch.name` of the service file, else from the file name. */
+  name?: string;
+  /** The version of the export. Default: `version` of the service file, else the version of the export that is there, else 1.0.0. */
+  version?: string;
+  /** The test file. Default: `<name>.tests.yaml` next to the model, when it exists. All cases must pass. `false`: no test cases. */
+  tests?: string | false;
+  /** The time for `now()` and `today()` in the test cases. Default: `now` of the test file, else the time of the build. */
+  now?: string;
+  /** The decisions or decision services that the export makes, by name. Default: the decision services of the model, else its top decisions. */
+  decisions?: string[];
+  /** The one decision service that the export makes, instead of `decisions`. Default: `service` of the service file. */
+  service?: string;
+  /** `false`: do not read the service file `<name>.service.yaml` next to the model. */
+  serviceFile?: false;
+}
+
+/** The result of `buildBatchPackage`: the same fields as the result of `buildDecisionPackage`. */
+export type BatchPackageResult = DecisionPackageResult;
+
+/**
+ * Writes a batch export (a folder) with the runner `batch.mjs`: it makes the decisions for each case of a file (JSON
+ * Lines, or CSV with a column map) and compares two exports on the same cases at one time, with Node and no install.
+ * See docs/batch.md. It does not throw for a problem in the model or the test cases: read `ok` and `problems`.
+ */
+export declare function buildBatchPackage(input: BatchPackageInput): Promise<BatchPackageResult>;
+
 // ------------------------------------------------------------------ all targets (since 1.19)
 
 /** A target of `build`, as `listTargets` and `dmn targets --json` give it. */
@@ -232,11 +269,12 @@ export declare function listTargets(): TargetDescription[];
 
 /**
  * The input of `buildTarget`: the input of `compileWizard` for a wizard target, of `buildDecisionPackage` with
- * `target: 'apm'`, or of `buildJsPackage` with `target: 'js'` (since 1.20).
+ * `target: 'apm'`, of `buildJsPackage` with `target: 'js'` (since 1.20), or of `buildBatchPackage` with `target: 'batch'`
+ * (since 1.21).
  */
-export type BuildTargetInput = CompileInput | (DecisionPackageInput & { target: 'apm' }) | (JsPackageInput & { target: 'js' });
-/** The result of `compileWizard`, `buildDecisionPackage` or `buildJsPackage`, with the target. */
-export type BuildTargetResult = (CompileResult & { target: 'standard' | 'confluence' }) | (DecisionPackageResult & { target: 'apm' }) | (JsPackageResult & { target: 'js' });
+export type BuildTargetInput = CompileInput | (DecisionPackageInput & { target: 'apm' }) | (JsPackageInput & { target: 'js' }) | (BatchPackageInput & { target: 'batch' });
+/** The result of the build function of the target (`compileWizard`, `buildDecisionPackage`, `buildJsPackage`, `buildBatchPackage`), with the target. */
+export type BuildTargetResult = (CompileResult & { target: 'standard' | 'confluence' }) | (DecisionPackageResult & { target: 'apm' }) | (JsPackageResult & { target: 'js' }) | (BatchPackageResult & { target: 'batch' });
 
 /** Builds any target of `listTargets` by its name. Default target: `standard`. It does not throw for a problem in the model: read `ok` and `problems`. */
 export declare function buildTarget(input: BuildTargetInput): Promise<BuildTargetResult>;
