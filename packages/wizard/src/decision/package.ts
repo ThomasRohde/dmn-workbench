@@ -450,7 +450,8 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
     if (other === skill) continue;
     let old: Partial<SkillManifest> | undefined;
     try { old = JSON.parse(readFileSync(resolve(skillsDir, other, 'assets', 'manifest.json'), 'utf8')) as Partial<SkillManifest>; } catch { continue; }
-    if (old?.format !== 'dmn-decision-skill' || old.model?.namespace !== decider.model.namespace) continue;
+    // the same model: the same namespace, name and file (two models can share a namespace)
+    if (old?.format !== 'dmn-decision-skill' || old.model?.namespace !== decider.model.namespace || old.model?.name !== decider.model.name || old.model?.file !== modelFile) continue;
     rmSync(resolve(skillsDir, other), { recursive: true, force: true });
     rmSync(resolve(outDir, '.apm', 'instructions', `${other}.instructions.md`), { force: true });
     problems.push({ severity: 'warning', path: 'name', message: `The skill "${other}" of the same model was removed: the skill of this model is now "${skill}".` });

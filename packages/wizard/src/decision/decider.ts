@@ -283,7 +283,8 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
         const type = typeName(engine, typeRef);
         const description = el.description?.trim() || (el.kind === 'decision' ? el.question?.trim() : undefined) || el.label?.trim() || undefined;
         // an input decision: the value of a decision, that the caller gives or makes with that decision first
-        const node = el.kind === 'decision' ? resolveRef(ref, '') : undefined;
+        // (only a decision of the main model: `decide --decision` does not make a decision of an imported model)
+        const node = el.kind === 'decision' && !importName ? resolveRef(ref, '') : undefined;
         const fromDecision = node ? { name, inputs: inputsOf([node]).map((i) => i.name) } : undefined;
         return { name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, typeRef), ...(fromDecision ? { fromDecision } : {}) };
       });

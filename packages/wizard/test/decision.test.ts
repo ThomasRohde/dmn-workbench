@@ -1,7 +1,7 @@
 // The decision skill of an APM package: the type schemas, the decider, the package writer, the decision script
 // and the commands `dmn-wizard build --target apm` and `dmn-wizard test`.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -328,7 +328,8 @@ describe('the decider', () => {
     expect(service.decisions.map((d) => d.name)).toEqual(['Next', 'Ask']);
     expect(service.decisions[0].inputs).toEqual([
       { name: 'other.Day', type: 'date', schema: expect.objectContaining({ type: 'string' }) },
-      { name: 'other.Base', type: 'other.tAmount', schema: { type: 'number', minimum: 0 }, fromDecision: { name: 'other.Base', inputs: [] } },
+      // a decision of an imported model: decide --decision cannot make it, so no fromDecision
+      { name: 'other.Base', type: 'other.tAmount', schema: { type: 'number', minimum: 0 } },
     ]);
     const out = service.decide({ 'other.Day': '2026-12-09', 'other.Base': 1 }, { decision: 'Next' });
     expect(out).toMatchObject({ status: 'decided', result: { Out: 2027, 'other.Answer': 42 } });
@@ -674,6 +675,13 @@ describe('the command', () => {
     const renamed = await buildDecisionPackage({ dmnPath: loanPath, outDir: dir, tests: false, name: 'loan-check', decideJs });
     expect(renamed.problems).toEqual([expect.objectContaining({ severity: 'warning', path: 'name', message: expect.stringMatching(/The skill "loan-pre-approval" of the same model was removed/) })]);
     expect(readdirSync(join(dir, '.apm/skills')).sort()).toEqual(['fleet', 'loan-check']);
+    // another model in the same namespace stays
+    const twin = join(mkdtempSync(join(tmpdir(), 'dmn-twin-')), 'twin.dmn');
+    writeFileSync(twin, readFileSync(loanPath, 'utf8').replace(/name="Loan pre-approval"/, 'name="Loan twin"'));
+    expect((await buildDecisionPackage({ dmnPath: twin, outDir: dir, tests: false, decideJs })).problems).toEqual([]);
+    expect(readdirSync(join(dir, '.apm/skills')).sort()).toEqual(['fleet', 'loan-check', 'twin']);
+    rmSync(join(dir, '.apm/skills/twin'), { recursive: true });
+    rmSync(join(dir, '.apm/instructions/twin.instructions.md'));
     expect(readdirSync(join(dir, '.apm/instructions')).sort()).toEqual(['fleet.instructions.md', 'loan-check.instructions.md']);
     expect(readFileSync(join(dir, 'apm.yml'), 'utf8')).toMatch(/^name: loan-check$/m);
   });
