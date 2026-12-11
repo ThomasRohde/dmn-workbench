@@ -11,6 +11,7 @@ import math as _math
 import re as _re
 import sys as _sys
 import time as _time
+import unicodedata as _unicodedata
 from decimal import Decimal
 
 D = Decimal
@@ -79,16 +80,19 @@ class FDT(object):
         self.seconds = _num(seconds)
 
     def __str__(self):
-        s = abs(self.seconds)
-        d = int(s // 86400)
-        s -= d * 86400
-        h = int(s // 3600)
-        s -= h * 3600
-        mi = int(s // 60)
-        s = _round15(s - mi * 60)
+        # as the engine: the seconds as decimal text first (15 digits at most), then the parts
+        w, _, f = num_text(_js_round(float(abs(self.seconds)))).partition('.')
+        whole = int(w)
+        d = whole // 86400
+        whole -= d * 86400
+        h = whole // 3600
+        whole -= h * 3600
+        mi = whole // 60
+        whole -= mi * 60
+        s = '%d.%s' % (whole, f) if f else str(whole)
         out = ('-' if self.seconds < 0 else '') + 'P' + ('%dD' % d if d else '')
-        if h or mi or s or not d:
-            out += 'T' + ('%dH' % h if h else '') + ('%dM' % mi if mi else '') + ((num_text(s) + 'S') if (s or (not h and not mi and not d)) else '')
+        if h or mi or s != '0' or not d:
+            out += 'T' + ('%dH' % h if h else '') + ('%dM' % mi if mi else '') + ((s + 'S') if (s != '0' or (not h and not mi and not d)) else '')
         return out
 
 
@@ -299,12 +303,15 @@ def _pad_year(y):
 
 
 def _clock(h, m, s):
-    whole = int(s)
-    frac = s - whole
-    text = '%02d:%02d:%02d' % (h, m, whole)
-    if frac:
-        text += num_text(frac)[1:] if not num_text(frac).startswith('-') else ''
-    return text
+    # as the engine writes the seconds (a binary number): nine digits after the point at most (toFixed(9), half
+    # up), and a fraction that rounds up to 1 stays .999999999
+    sf = float(s)
+    whole = _math.floor(sf)
+    frac = format(Decimal(sf - whole).quantize(Decimal('1e-9'), rounding=_decimal.ROUND_HALF_UP), 'f')
+    if frac.startswith('1'):
+        frac = '0.999999999'
+    frac = _re.sub(r'\.?0+$', '', frac)
+    return '%02d:%02d:%02d%s' % (h, m, whole, '' if frac == '0' else frac[1:])
 
 
 def _zone_text(offset, zone):
@@ -407,26 +414,70 @@ def epoch_seconds(v):
 
 
 def datetime_from_local(total, offset, zone):
-    total = _num(total)
-    days = int(_math.floor(total / 86400))
-    rest = _round15(total - days * 86400)
-    y, m, d = civil_from_days(days)
-    h = int(rest // 3600)
-    rest -= h * 3600
-    mi = int(rest // 60)
-    return FDateTime(y, m, d, h, mi, _round15(rest - mi * 60), offset, zone)
+    f = float(total)
+    whole = _math.floor(f)
+    return _datetime_from_parts(whole, f - whole, offset, zone)
 
 
 def time_seconds(t):
     return t.hour * 3600 + t.minute * 60 + t.second
 
 
-def time_from_seconds(total, offset, zone):
-    s = _round15(((_num(total) % 86400) + 86400) % 86400)
-    h = int(s // 3600)
+# Seconds as (whole seconds, fraction), as the engine counts them: a time since 1970 (about 1.8e9 seconds) in one
+# binary number keeps only about 7 digits of a fraction of a second, so the engine keeps the two apart. The
+# fraction is a binary number, as in the engine.
+def _second_parts(whole, second, offset):
+    sec = float(second)
+    off = float(offset)
+    s = _math.floor(sec)
+    o = _math.floor(off)
+    return whole + s - o, (sec - s) - (off - o)
+
+
+def _epoch_parts(v):
+    days = days_from_civil(v.year, v.month, v.day) * 86400
+    if isinstance(v, FDateTime):
+        return _second_parts(days + v.hour * 3600 + v.minute * 60, v.second, offset_of(v))
+    return days, 0.0
+
+
+def _time_parts(t):
+    return _second_parts(t.hour * 3600 + t.minute * 60, t.second, offset_of(t))
+
+
+def _seconds_between(a, b):
+    return float(a[0] - b[0]) + (a[1] - b[1])
+
+
+def _millis(p):
+    return p[0] * 1000 + _math.floor(p[1] * 1000 + 0.001)
+
+
+def _datetime_from_parts(whole, fraction, offset, zone):
+    carry = _math.floor(fraction)
+    total = whole + carry
+    days = total // 86400
+    rest = total - days * 86400
+    y, m, d = civil_from_days(days)
+    h = rest // 3600
+    rest -= h * 3600
+    mi = rest // 60
+    return FDateTime(y, m, d, h, mi, _js_round(float(rest - mi * 60) + (fraction - carry)), offset, zone)
+
+
+def _time_from_parts(whole, fraction, offset, zone):
+    carry = _math.floor(fraction)
+    s = (whole + carry) % 86400
+    h = s // 3600
     s -= h * 3600
-    mi = int(s // 60)
-    return FTime(h, mi, _round15(s - mi * 60), offset, zone)
+    mi = s // 60
+    return FTime(h, mi, _js_round(float(s - mi * 60) + (fraction - carry)), offset, zone)
+
+
+def time_from_seconds(total, offset, zone):
+    f = float(total)
+    whole = _math.floor(f)
+    return _time_from_parts(whole, f - whole, offset, zone)
 
 
 _DATE_RE = _re.compile(r'^(-?(?:[0-9]{4}|[1-9][0-9]{4,8}))-([0-9]{2})-([0-9]{2})\Z')
@@ -565,8 +616,8 @@ def feel_equals(a, b):
             return True
 
         def ms(v):
-            return (epoch_seconds(v) if isinstance(v, FDateTime) else time_seconds(v) - offset_of(v)) * 1000
-        return abs(c) < Decimal('0.001') and _math.floor(ms(a) + Decimal('0.001')) == _math.floor(ms(b) + Decimal('0.001'))
+            return _millis(_epoch_parts(v) if isinstance(v, FDateTime) else _time_parts(v))
+        return abs(c) < 0.001 and ms(a) == ms(b)
     c = feel_compare(a, b)
     return None if c is None else c == 0
 
@@ -587,10 +638,12 @@ def feel_compare(a, b):
         return -1 if a < b else (1 if a > b else 0)
     if ta == 'string':
         return 0 if a == b else (-1 if _text_less(a, b) else 1)
-    if ta in ('date', 'date and time'):
+    if ta == 'date':
         return epoch_seconds(a) - epoch_seconds(b)
+    if ta == 'date and time':
+        return _seconds_between(_epoch_parts(a), _epoch_parts(b))
     if ta == 'time':
-        return (time_seconds(a) - offset_of(a)) - (time_seconds(b) - offset_of(b))
+        return _seconds_between(_time_parts(a), _time_parts(b))
     if ta == 'years and months duration':
         return a.months - b.months
     if ta == 'days and time duration':
@@ -998,6 +1051,9 @@ def _apply_binary(node, l, scope, rt):
     v = arithmetic(op, l, r)
     if isinstance(v, (FYM, FDT)):
         v = _fit_duration(v)
+    # a date has a year of at most 9 digits, as in date()
+    if isinstance(v, (FDate, FDateTime)) and abs(v.year) > 999999999:
+        v = None
     if v is _NO_FIT:
         return rt.warn('BAD_OPERAND', "'%s' cannot %s %s and %s." % (op, _WORDS[op], describe_value(l), describe_value(r)), node)
     if v is None:
@@ -1034,14 +1090,21 @@ def add_seconds(d, seconds):
     if isinstance(d, FDate):
         y, m, dd = civil_from_days(days_from_civil(d.year, d.month, d.day) + int(_math.floor(seconds / 86400)))
         return FDate(y, m, dd)
+    # the whole seconds and the fractions apart, as the engine (see _second_parts)
+    f = float(seconds)
+    ws = _math.floor(f)
+    sec = float(d.second)
+    s0 = _math.floor(sec)
+    fraction = (sec - s0) + (f - ws)
     if isinstance(d, FTime):
-        return time_from_seconds(time_seconds(d) + seconds, d.offset, d.zone)
+        return _time_from_parts(d.hour * 3600 + d.minute * 60 + s0 + ws, fraction, d.offset, d.zone)
+    local = days_from_civil(d.year, d.month, d.day) * 86400 + d.hour * 3600 + d.minute * 60 + s0
     if d.zone:
-        instant = local_seconds(d) - offset_of(d) + seconds
-        offset = zone_offset(d.zone, int(_math.floor(instant)), True)
+        instant = local - offset_of(d) + ws
+        offset = zone_offset(d.zone, int(instant + _math.floor(fraction)), True)
         if offset is not None:
-            return datetime_from_local(instant + offset, d.offset, d.zone)
-    return datetime_from_local(local_seconds(d) + seconds, d.offset, d.zone)
+            return _datetime_from_parts(instant + offset, fraction, d.offset, d.zone)
+    return _datetime_from_parts(local + ws, fraction, d.offset, d.zone)
 
 
 _NO_FIT = object()
@@ -1137,9 +1200,9 @@ def arithmetic(op, l, r):
             if isinstance(l, FDateTime) or isinstance(r, FDateTime):
                 if zoned(l) != zoned(r):
                     return None
-            return FDT(_round15(epoch_seconds(l) - epoch_seconds(r)))
+            return FDT(_js_round(_seconds_between(_epoch_parts(l), _epoch_parts(r))))
         if isinstance(l, FTime) and isinstance(r, FTime):
-            return FDT(_round15(time_seconds(l) - offset_of(l) - (time_seconds(r) - offset_of(r))))
+            return FDT(_js_round(_seconds_between(_time_parts(l), _time_parts(r))))
         if is_date(l) and isinstance(r, FYM):
             return add_months(l, -r.months)
         if (is_date(l) or isinstance(l, FTime)) and isinstance(r, FDT):
@@ -2745,7 +2808,8 @@ def _b_range(a, rt, names=None):
         return None
     if not isinstance(text, str):
         return _bad(rt, 'range', 'needs a text such as "[1..5)", but got %s.' % describe_value(text))
-    made = _parse_range(text)
+    t = _js_trim(text)
+    made = _parse_range(text, rt) if t[:1] in ('[', '(', ']') else None
     if not isinstance(made, FRange):
         return _bad(rt, 'range', '"%s" is not a valid range. Write it as "[1..5)" with fixed values.' % text)
     if made.low is not None and made.high is not None and (feel_compare(made.low, made.high) or 0) > 0:
@@ -2753,42 +2817,219 @@ def _b_range(a, rt, names=None):
     return made
 
 
-_END_RE = r'\s*(-?\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*"|@"[^"]*"|(?:date|time|date and time|duration)\(\s*"[^"]*"\s*\)|null)?\s*'
+# range() reads its text as the parser of the engine reads it: a range whose two ends are fixed values (a number,
+# a text, @"...", a negative number, or date, time, date and time or duration of texts). Any other text is no range.
+_RANGE_OPS = ('**', '<=', '>=', '!=', '..', '->', '+', '-', '*', '/', '(', ')', '[', ']', '{', '}', ',', ':', '.', '<',
+              '>', '=', '@')
+_NUM_TOKEN = _re.compile(r'([0-9]+(\.[0-9]+)?|\.[0-9]+)([eE][+-]?[0-9]+)?')
+_STRING_ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', '"': '"', "'": "'", '\\': '\\', '/': '/', 'b': '\b', 'f': '\f'}
+_HEX_TEXT = _re.compile(r'[0-9a-fA-F]+\Z')
 
 
-def _range_end(text):
-    t = _js_trim(text)
-    if t == '' or t == 'null':
-        return True, None
-    if _re.match(r'^-?[0-9]+(\.[0-9]+)?\Z', t):
-        return True, Decimal(t)
-    if t.startswith('"') and t.endswith('"'):
-        return True, _json.loads(t)
-    m = _re.match(r'^@"([^"]*)"\Z', t) or _re.match(r'^(?:date and time|date|time|duration)\(\s*"([^"]*)"\s*\)\Z', t)
-    if m:
-        s = m.group(1)
-        v = parse_date(s) or parse_datetime(s) or parse_time(s) or parse_duration(s)
-        return (v is not None), v
-    return False, None
+def _name_start(c):
+    return c.isalpha() or c in '_?'
 
 
-def _parse_range(text):
-    t = _js_trim(text)
-    if not t or t[0] not in '[(]':
+def _name_part(c):
+    return c.isalpha() or c in '_?' or _unicodedata.category(c)[0] == 'N'
+
+
+def _feel_string(src, q):
+    """A FEEL text from the quote at q, as the lexer of the engine reads it: (value, end) or None."""
+    p = q + 1
+    out = []
+    while True:
+        if p >= len(src):
+            return None
+        c = src[p]
+        if c == '"':
+            break
+        if c == '\\':
+            n = src[p + 1:p + 2]
+            if n in _STRING_ESCAPES and n:
+                out.append(_STRING_ESCAPES[n])
+                p += 2
+            elif n == 'u' and len(src[p + 2:p + 6]) == 4 and _HEX_TEXT.match(src[p + 2:p + 6]):
+                out.append(chr(int(src[p + 2:p + 6], 16)))
+                p += 6
+            elif n == 'U' and len(src[p + 2:p + 8]) == 6 and _HEX_TEXT.match(src[p + 2:p + 8]):
+                cp = int(src[p + 2:p + 8], 16)
+                if cp > 0x10FFFF:
+                    return None
+                out.append(chr(cp))
+                p += 8
+            else:
+                out.append(c)
+                p += 1
+        else:
+            out.append(c)
+            p += 1
+    return _utf16(''.join(out)), p + 1
+
+
+def _range_tokens(src):
+    """The tokens of a text, as the lexer of the engine makes them: (kind, value, start, end). None at a fault."""
+    toks = []
+    p, n = 0, len(src)
+    while True:
+        while True:
+            while p < n and _js_space(src[p]):
+                p += 1
+            if src.startswith('//', p):
+                while p < n and src[p] != '\n':
+                    p += 1
+            elif src.startswith('/*', p):
+                e = src.find('*/', p + 2)
+                if e < 0:
+                    return None
+                p = e + 2
+            else:
+                break
+        if p >= n:
+            toks.append(('eof', None, n, n))
+            return toks
+        c = src[p]
+        if '0' <= c <= '9' or (c == '.' and '0' <= src[p + 1:p + 2] <= '9' and src[p + 1:p + 2]):
+            text = _NUM_TOKEN.match(src[p:p + 400]).group(0)
+            v = num_parse(text)
+            if v is None:
+                return None
+            toks.append(('num', v, p, p + len(text)))
+            p += len(text)
+        elif c == '"' or (c == '@' and src[p + 1:p + 2] == '"'):
+            r = _feel_string(src, p if c == '"' else p + 1)
+            if r is None:
+                return None
+            toks.append(('str' if c == '"' else 'temporal', r[0], p, r[1]))
+            p = r[1]
+        elif _name_start(c):
+            e = p + 1
+            while e < n and _name_part(src[e]):
+                e += 1
+            toks.append(('name', src[p:e], p, e))
+            p = e
+        else:
+            op = next((o for o in _RANGE_OPS if src.startswith(o, p)), None)
+            if op is None:
+                return None
+            toks.append(('op', op, p, p + len(op)))
+            p += len(op)
+
+
+def _range_node(text):
+    """The parse tree of a range text with fixed ends (see above), or None."""
+    toks = _range_tokens(text)
+    if toks is None:
         return None
-    if t[-1] not in '])[':
+    at = [0]
+
+    def tok():
+        return toks[at[0]]
+
+    def is_op(s):
+        return tok()[0] == 'op' and tok()[1] == s
+
+    def known_name():
+        # the names of the engine: date and time, date, time, duration (words apart by white space)
+        t = tok()
+        if t[0] != 'name' or t[1] not in ('date', 'time', 'duration'):
+            return None
+        if t[1] == 'date' and at[0] + 2 < len(toks):
+            a, b = toks[at[0] + 1], toks[at[0] + 2]
+            if (a[0] == 'name' and a[1] == 'and' and b[0] == 'name' and b[1] == 'time' and a[2] > t[3] and b[2] > a[3]
+                    and all(_js_space(ch) for ch in text[t[3]:a[2]] + text[a[3]:b[2]])):
+                at[0] += 3
+                return 'date and time'
+        at[0] += 1
+        return t[1]
+
+    def end():
+        # a fixed end, or None
+        t = tok()
+        if is_op('('):
+            at[0] += 1
+            node = end()
+            if node is None or not is_op(')'):
+                return None
+            at[0] += 1
+            return node
+        if is_op('-'):
+            at[0] += 1
+            node = end()
+            return ['neg', node] if node is not None and node[0] == 'n' else None
+        if t[0] == 'num':
+            at[0] += 1
+            return ['n', t[1]]
+        if t[0] == 'str':
+            at[0] += 1
+            return ['s', t[1]]
+        if t[0] == 'temporal':
+            at[0] += 1
+            return ['@', t[1]]
+        name = known_name()
+        if name is None or not is_op('('):
+            return None
+        at[0] += 1
+        args, names = [], None
+        if not is_op(')'):
+            while True:
+                words = []
+                save = at[0]
+                while tok()[0] == 'name':
+                    words.append(tok()[1])
+                    at[0] += 1
+                if words and is_op(':'):
+                    at[0] += 1
+                    if names is None:
+                        if args:
+                            return None
+                        names = []
+                    names.append(' '.join(words))
+                else:
+                    at[0] = save
+                    if names is not None:
+                        return None
+                arg = end()
+                if arg is None or arg[0] != 's':
+                    return None
+                args.append(arg)
+                if not is_op(','):
+                    break
+                at[0] += 1
+        if not is_op(')'):
+            return None
+        at[0] += 1
+        return ['()', ['v', name], args, names]
+
+    opening = tok()
+    if opening[0] != 'op' or opening[1] not in ('[', '(', ']'):
         return None
-    body = t[1:-1]
-    parts = body.split('..')
-    if len(parts) != 2:
+    at[0] += 1
+    low = end()
+    if low is None or not is_op('..'):
         return None
-    ok1, low = _range_end(parts[0])
-    ok2, high = _range_end(parts[1])
-    if not ok1 or not ok2:
+    at[0] += 1
+    high = end()
+    if high is None or tok()[0] != 'op' or tok()[1] not in (']', ')', '['):
         return None
-    if low is not None and high is not None and feel_compare(low, high) is None:
+    closing = tok()[1]
+    at[0] += 1
+    if tok()[0] != 'eof':
         return None
-    return FRange(low, t[0] == '[', high, t[-1] == ']', 'null' if (low is None or high is None) else '')
+    return ['r', low, high, opening[1] == '[', closing == ']']
+
+
+def _parse_range(text, rt):
+    node = _range_node(text)
+    if node is None:
+        return None
+    rt.muted += 1
+    try:
+        return evaluate(node, Scope({}), rt)
+    except Exception:
+        return None
+    finally:
+        rt.muted -= 1
 
 
 def _b_get_value(a, rt, names=None):

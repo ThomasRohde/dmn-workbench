@@ -72,15 +72,19 @@ export class FeelYMDuration {
 export class FeelDTDuration {
   constructor(public seconds: number) {}
   toString(): string {
-    let s = Math.abs(this.seconds);
-    const d = Math.floor(s / 86400);
-    s -= d * 86400;
-    const h = Math.floor(s / 3600);
-    s -= h * 3600;
-    const mi = Math.floor(s / 60);
-    s = roundNumber(s - mi * 60);
+    // The seconds as decimal text first (15 digits at most), then the parts. In binary the parts would show
+    // noise: 172799.85 seconds is P1DT23H59M59.85S, not 59.8500000000058S.
+    const [w, f = ''] = numToString(roundNumber(Math.abs(this.seconds))).split('.');
+    let whole = Number(w);
+    const d = Math.floor(whole / 86400);
+    whole -= d * 86400;
+    const h = Math.floor(whole / 3600);
+    whole -= h * 3600;
+    const mi = Math.floor(whole / 60);
+    whole -= mi * 60;
+    const s = f ? `${whole}.${f}` : String(whole);
     let out = (this.seconds < 0 ? '-' : '') + 'P' + (d ? `${d}D` : '');
-    if (h || mi || s || !d) out += 'T' + (h ? `${h}H` : '') + (mi ? `${mi}M` : '') + (s || (!h && !mi && !d) ? `${s}S` : '');
+    if (h || mi || s !== '0' || !d) out += 'T' + (h ? `${h}H` : '') + (mi ? `${mi}M` : '') + (s !== '0' || (!h && !mi && !d) ? `${s}S` : '');
     return out;
   }
 }
@@ -131,8 +135,12 @@ function padYear(y: number): string {
 }
 function formatClock(h: number, m: number, s: number): string {
   const whole = Math.floor(s);
-  const frac = Number((s - whole).toFixed(9));
-  return `${pad2(h)}:${pad2(m)}:${pad2(whole)}${frac ? String(frac).slice(1) : ''}`;
+  // Nine digits after the point at most. A fraction that rounds up to 1 stays .999999999: the clock does not
+  // move to the next second. (Before, 1e-9 was written as "e-9".)
+  let frac = (s - whole).toFixed(9);
+  if (frac.startsWith('1')) frac = '0.999999999';
+  frac = frac.replace(/\.?0+$/, '');
+  return `${pad2(h)}:${pad2(m)}:${pad2(whole)}${frac === '0' ? '' : frac.slice(1)}`;
 }
 function formatOffset(offset: number): string {
   if (offset === 0) return 'Z';
@@ -239,14 +247,55 @@ export function epochSeconds(v: FeelDate | FeelDateTime): number {
   return v instanceof FeelDateTime ? localSeconds(v) - offsetOf(v) : localSeconds(v);
 }
 
-export function dateTimeFromLocalSeconds(total: number, offset: number | null, zone: string | null): FeelDateTime {
+/**
+ * Seconds as [whole seconds, fraction]. A time since 1970 (about 1.8e9 seconds) in one binary number keeps only
+ * about 7 digits of a fraction of a second, so the engine counts the whole seconds and the fraction apart.
+ */
+export type SecondParts = [number, number];
+
+function secondParts(whole: number, second: number, offset: number): SecondParts {
+  const s = Math.floor(second);
+  const o = Math.floor(offset);
+  return [whole + s - o, second - s - (offset - o)];
+}
+
+/** Seconds since the epoch in UTC, as [whole seconds, fraction]. A value without offset counts as UTC. */
+export function epochParts(v: FeelDate | FeelDateTime): SecondParts {
+  const days = daysFromCivil(v.year, v.month, v.day) * 86400;
+  return v instanceof FeelDateTime ? secondParts(days + v.hour * 3600 + v.minute * 60, v.second, offsetOf(v)) : [days, 0];
+}
+
+/** The seconds of a time in UTC, as [whole seconds, fraction]. */
+export function timeParts(t: FeelTime): SecondParts {
+  return secondParts(t.hour * 3600 + t.minute * 60, t.second, offsetOf(t));
+}
+
+/** a - b in seconds: the whole seconds, then the fractions. */
+export function secondsBetween(a: SecondParts, b: SecondParts): number {
+  return a[0] - b[0] + (a[1] - b[1]);
+}
+
+/** a and b in whole milliseconds, for equality to the millisecond. */
+function millis(p: SecondParts): number {
+  return p[0] * 1000 + Math.floor(p[1] * 1000 + 0.001);
+}
+
+/** The date and time of local seconds, given as whole seconds and a fraction (the fraction can be 1 or more). */
+export function dateTimeFromLocalParts(whole: number, fraction: number, offset: number | null, zone: string | null): FeelDateTime {
+  const carry = Math.floor(fraction);
+  const total = whole + carry;
   const days = Math.floor(total / 86400);
-  let rest = roundNumber(total - days * 86400);
+  let rest = total - days * 86400;
   const c = civilFromDays(days);
   const h = Math.floor(rest / 3600);
   rest -= h * 3600;
   const mi = Math.floor(rest / 60);
-  return new FeelDateTime(c.year, c.month, c.day, h, mi, roundNumber(rest - mi * 60), offset, zone);
+  return new FeelDateTime(c.year, c.month, c.day, h, mi, roundNumber(rest - mi * 60 + (fraction - carry)), offset, zone);
+}
+
+export function dateTimeFromLocalSeconds(total: number, offset: number | null, zone: string | null): FeelDateTime {
+  const whole = Math.floor(total);
+  return dateTimeFromLocalParts(whole, total - whole, offset, zone);
 }
 
 export function timeSeconds(t: FeelTime): number {
@@ -254,11 +303,18 @@ export function timeSeconds(t: FeelTime): number {
 }
 
 export function timeFromSeconds(total: number, offset: number | null, zone: string | null): FeelTime {
-  let s = roundNumber(((total % 86400) + 86400) % 86400);
+  const whole = Math.floor(total);
+  return timeFromParts(whole, total - whole, offset, zone);
+}
+
+/** The time of seconds of the day, given as whole seconds and a fraction (the fraction can be 1 or more). */
+export function timeFromParts(whole: number, fraction: number, offset: number | null, zone: string | null): FeelTime {
+  const carry = Math.floor(fraction);
+  let s = (((whole + carry) % 86400) + 86400) % 86400;
   const h = Math.floor(s / 3600);
   s -= h * 3600;
   const mi = Math.floor(s / 60);
-  return new FeelTime(h, mi, roundNumber(s - mi * 60), offset, zone);
+  return new FeelTime(h, mi, roundNumber(s - mi * 60 + (fraction - carry)), offset, zone);
 }
 
 // ---------------------------------------------------------------- parsing of literals
@@ -421,8 +477,8 @@ export function feelEquals(a: FeelValue, b: FeelValue): boolean | null {
       // Two times are equal when they are the same to the millisecond.
       const c = feelCompare(a, b);
       if (c === null || c === 0) return c === null ? null : true;
-      const ms = (v: FeelValue) => (v instanceof FeelDateTime ? epochSeconds(v) : timeSeconds(v as FeelTime) - offsetOf(v as FeelTime)) * 1000;
-      return Math.abs(c) < 0.001 && Math.floor(ms(a) + 0.001) === Math.floor(ms(b) + 0.001);
+      const ms = (v: FeelValue) => millis(v instanceof FeelDateTime ? epochParts(v) : timeParts(v as FeelTime));
+      return Math.abs(c) < 0.001 && ms(a) === ms(b);
     }
     default: {
       const c = feelCompare(a, b);
@@ -445,12 +501,9 @@ export function feelCompare(a: FeelValue, b: FeelValue): number | null {
     case 'date':
       return epochSeconds(a as FeelDate) - epochSeconds(b as FeelDate);
     case 'date and time':
-      return epochSeconds(a as FeelDateTime) - epochSeconds(b as FeelDateTime);
-    case 'time': {
-      const x = a as FeelTime;
-      const y = b as FeelTime;
-      return timeSeconds(x) - offsetOf(x) - (timeSeconds(y) - offsetOf(y));
-    }
+      return secondsBetween(epochParts(a as FeelDateTime), epochParts(b as FeelDateTime));
+    case 'time':
+      return secondsBetween(timeParts(a as FeelTime), timeParts(b as FeelTime));
     case 'years and months duration':
       return (a as FeelYMDuration).months - (b as FeelYMDuration).months;
     case 'days and time duration':
@@ -570,7 +623,9 @@ export function fromJson(v: unknown): FeelValue {
   if (v instanceof FeelDecimal || v instanceof FeelDate || v instanceof FeelTime || v instanceof FeelDateTime || v instanceof FeelYMDuration || v instanceof FeelDTDuration || v instanceof FeelRange || v instanceof FeelFunction)
     return v;
   if (v instanceof Date) {
-    return Number.isNaN(v.getTime()) ? null : dateTimeFromLocalSeconds(v.getTime() / 1000, 0, null);
+    if (Number.isNaN(v.getTime())) return null;
+    const whole = Math.floor(v.getTime() / 1000);
+    return dateTimeFromLocalParts(whole, (v.getTime() - whole * 1000) / 1000, 0, null);
   }
   const out: FeelContext = {};
   for (const k of Object.keys(v as object)) out[k] = fromJson((v as Record<string, unknown>)[k]);

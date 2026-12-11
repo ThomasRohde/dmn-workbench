@@ -335,6 +335,17 @@ Decider.decide = _wrong
       'time(12, 0, 0, duration("PT0.5S")).time offset = duration("PT0.5S")',
       'time(12, 0, 0, duration("PT0.5S")) = time(12, 0, 0, duration("PT0S"))',
       'string(time(12, 0, 0, duration("PT1H0.1S")))',
+      'date and time("2026-12-11T12:00:00.1") - date and time("2026-12-11T12:00:00") >= duration("PT0.1S")',
+      'date and time("2026-12-11T23:59:59.9@Europe/Copenhagen") + duration("PT0.2S")',
+      'time("23:59:59.9") + duration("PT0.2S")',
+      'duration("PT0.15S") + duration("-P2D")',
+      'date("2024-01-01") + duration("P750599937895082Y")',
+      'range("[\\"x\\\\q\\"..\\"z\\"]")',
+      'range("[\\"a\\\\\\"b\\"..\\"z\\"]")',
+      'range("[- 1..2e3) // c")',
+      'range("[date(from: \\"2024-01-01\\")..date and time(\\"2024-12-31T10:00:00\\")]")',
+      'range("[\\"..\\"..\\"z\\"]")',
+      'range("[1..null]")',
     ];
     const decisions = exprs.map((e, i) => `<decision id="d${i}" name="E${i}"><literalExpression><text>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></literalExpression></decision>`).join('\n  ');
     const xmlText = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Texts" namespace="urn:texts">\n  ${decisions}\n</definitions>`;

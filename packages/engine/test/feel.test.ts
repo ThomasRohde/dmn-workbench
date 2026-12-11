@@ -173,6 +173,18 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('duration("P1Y") / 0').issues[0].message).toBe('Division by zero.');
     expect(evaluateFeel('duration("P1Y") * 0.5').json).toBe('P6M');
     expect(evaluateFeel('duration("PT9007199254740991S")').value).not.toBe(null);
+    expect(evaluateFeel('date("2024-01-01") + duration("P750599937895082Y")').value).toBe(null);
+  });
+
+  it('keeps fractions of a second exact in date and time sums and in duration text', () => {
+    expect(evaluateFeel('date and time("2026-12-11T12:00:00.1") - date and time("2026-12-11T12:00:00")').json).toBe('PT0.1S');
+    expect(evaluateFeel('date and time("2026-12-11T12:00:00.1") - date and time("2026-12-11T12:00:00") >= duration("PT0.1S")').value).toBe(true);
+    expect(evaluateFeel('time("12:00:00.1") - time("12:00:00")').json).toBe('PT0.1S');
+    expect(evaluateFeel('date and time("2026-12-11T12:00:00") + duration("PT0.1S")').json).toBe('2026-12-11T12:00:00.1');
+    expect(evaluateFeel('time("12:00:00.3") + duration("PT0.1S") = time("12:00:00.4")').value).toBe(true);
+    expect(evaluateFeel('time("23:59:59.9") + duration("PT0.2S")').json).toBe('00:00:00.1');
+    expect(evaluateFeel('duration("PT0.15S") + duration("-P2D")').json).toBe('-P1DT23H59M59.85S');
+    expect(evaluateFeel('time("12:00:00.000000001")').json).toBe('12:00:00.000000001');
   });
 
   it('says when a number is too large or too small for a binary function', () => {

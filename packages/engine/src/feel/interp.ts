@@ -16,17 +16,19 @@ import {
   FeelTime,
   FeelValue,
   FeelYMDuration,
-  dateTimeFromLocalSeconds,
+  dateTimeFromLocalParts,
+  epochParts,
+  secondsBetween,
+  timeFromParts,
+  timeParts,
   daysInMonth,
   daysFromCivil,
   civilFromDays,
-  epochSeconds,
   feelCompare,
   feelEquals,
   fitDuration,
   formatValue,
   isContext,
-  localSeconds,
   offsetOf,
   zoneOffset,
   parseDate,
@@ -35,8 +37,6 @@ import {
   parseTime,
   rangeIncludes,
   roundNumber,
-  timeFromSeconds,
-  timeSeconds,
   typeOf,
 } from './values';
 import { BUILTINS } from './builtins';
@@ -310,6 +310,8 @@ function applyBinary(node: Node & { type: 'binary' }, l: FeelValue, scope: Scope
   }
   let v = arithmetic(op, l, r);
   if (v instanceof FeelYMDuration || v instanceof FeelDTDuration) v = fitDuration(v);
+  // A date has a year of at most 9 digits, as in date().
+  if ((v instanceof FeelDate || v instanceof FeelDateTime) && Math.abs(v.year) > 999999999) v = null;
   if (v === undefined) {
     const word = { '+': 'add', '-': 'subtract', '*': 'multiply', '/': 'divide', '**': 'raise to a power' }[op as '+'];
     return rt.warn('BAD_OPERAND', `'${op}' cannot ${word} ${describe(l)} and ${describe(r)}.`, node);
@@ -350,15 +352,20 @@ function addSeconds(d: FeelDate | FeelDateTime | FeelTime, seconds: number): Fee
     const c = civilFromDays(daysFromCivil(d.year, d.month, d.day) + Math.floor(seconds / 86400));
     return new FeelDate(c.year, c.month, c.day);
   }
-  if (d instanceof FeelTime) return timeFromSeconds(timeSeconds(d) + seconds, d.offset, d.zone);
+  // The whole seconds and the fractions apart (see epochParts).
+  const ws = Math.floor(seconds);
+  const s0 = Math.floor(d.second);
+  const fraction = d.second - s0 + (seconds - ws);
+  if (d instanceof FeelTime) return timeFromParts(d.hour * 3600 + d.minute * 60 + s0 + ws, fraction, d.offset, d.zone);
+  const local = daysFromCivil(d.year, d.month, d.day) * 86400 + d.hour * 3600 + d.minute * 60 + s0;
   // In a named time zone the duration is time that passes: over a change to or from summer time,
   // 24 hours later is not the same clock time on the next day.
   if (d.zone) {
-    const instant = localSeconds(d) - offsetOf(d) + seconds;
-    const offset = zoneOffset(d.zone, Math.floor(instant), true);
-    if (offset !== null) return dateTimeFromLocalSeconds(instant + offset, d.offset, d.zone);
+    const instant = local - offsetOf(d) + ws;
+    const offset = zoneOffset(d.zone, instant + Math.floor(fraction), true);
+    if (offset !== null) return dateTimeFromLocalParts(instant + offset, fraction, d.offset, d.zone);
   }
-  return dateTimeFromLocalSeconds(localSeconds(d) + seconds, d.offset, d.zone);
+  return dateTimeFromLocalParts(local + ws, fraction, d.offset, d.zone);
 }
 
 /** Returns undefined when the operand kinds do not fit, null when there is no valid result. */
@@ -398,9 +405,9 @@ function arithmetic(op: BinaryOp, l: FeelValue, r: FeelValue): FeelValue | undef
       // A date counts as midnight in UTC. A value with a time zone and a value without one have no difference.
       const zoned = (v: FeelDate | FeelDateTime) => !(v instanceof FeelDateTime) || v.offset !== null || v.zone !== null;
       if (l instanceof FeelDateTime || r instanceof FeelDateTime) if (zoned(l) !== zoned(r)) return null;
-      return new FeelDTDuration(roundNumber(epochSeconds(l) - epochSeconds(r)));
+      return new FeelDTDuration(roundNumber(secondsBetween(epochParts(l), epochParts(r))));
     }
-    if (l instanceof FeelTime && r instanceof FeelTime) return new FeelDTDuration(roundNumber(timeSeconds(l) - offsetOf(l) - (timeSeconds(r) - offsetOf(r))));
+    if (l instanceof FeelTime && r instanceof FeelTime) return new FeelDTDuration(roundNumber(secondsBetween(timeParts(l), timeParts(r))));
     if (isDate(l) && r instanceof FeelYMDuration) return addMonths(l, -r.months);
     if ((isDate(l) || l instanceof FeelTime) && r instanceof FeelDTDuration) return addSeconds(l, -r.seconds);
     return undefined;
