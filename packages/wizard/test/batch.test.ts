@@ -360,6 +360,8 @@ describe('the parts of the batch runner', () => {
     ]);
     expect(parseCsv('a;b\n1,5;2').rows[1].cells).toEqual(['1,5', '2']);
     expect(parseCsv('a\tb\n1\t2').delimiter).toBe('\t');
+    expect(parseCsv('"Amount;in;USD",id\n5,a').rows[1].cells).toEqual(['5', 'a']);
+    expect(parseCsv('"a\tb\nc",d\n1,2').delimiter).toBe(',');
     expect(parseCsv('a,b\n"open,1\n2,3').rows[1]).toMatchObject({ line: 2, open: true });
   });
 

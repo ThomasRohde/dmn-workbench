@@ -170,11 +170,22 @@ const quoted = (names: readonly string[]) => names.map((n) => `"${n}"`).join(', 
 // ---------------------------------------------------------------------------------------------------------------
 // Reading the cases
 
+/** Guesses the delimiter from the first record: a tab, else the more frequent of ";" and ",". Text in quotes does not count. */
+function guessDelimiter(text: string): string {
+  const seen: Record<string, number> = { '\t': 0, ';': 0, ',': 0 };
+  let inQuotes = false;
+  for (const c of text) {
+    if (c === '"') inQuotes = !inQuotes;
+    else if (inQuotes) continue;
+    else if (c === '\n' || c === '\r') break;
+    else if (c in seen) seen[c]++;
+  }
+  return seen['\t'] > 0 ? '\t' : seen[';'] > seen[','] ? ';' : ',';
+}
+
 /** Reads CSV text (RFC 4180: quotes, a quote as two quotes, line breaks in quotes). Each row has the line where it starts. */
 export function parseCsv(text: string, delimiter?: string): { delimiter: string; rows: { line: number; cells: string[]; open?: boolean }[] } {
-  const first = text.slice(0, Math.max(0, text.search(/\r?\n/)) || text.length);
-  const count = (c: string) => first.split(c).length - 1;
-  const d = delimiter ?? (count('\t') > 0 ? '\t' : count(';') > count(',') ? ';' : ',');
+  const d = delimiter ?? guessDelimiter(text);
   const rows: { line: number; cells: string[]; open?: boolean }[] = [];
   let cells: string[] = [];
   let cell = '';
