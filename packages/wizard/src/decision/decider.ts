@@ -316,6 +316,20 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
         return { name, ...(type ? { type } : {}), ...(description ? { description } : {}), schema: typeSchema(engine, typeRef), ...(fromDecision ? { fromDecision } : {}) };
       });
   /**
+   * The type of a result: the type of its decision. A decision service with a type gives its results in that type
+   * (since 1.19, as an engine call does): one result has the type of the service, more have the type of the
+   * component of the service type with the name of the decision.
+   */
+  const resultTypeOf = (e: Decision | DecisionService, count: number, d: Decision, importName: string): string | undefined => {
+    const own = qualifiedType(d.variable.typeRef, importName);
+    const service = e.kind === 'decisionService' ? e.variable.typeRef?.trim() : undefined;
+    if (!service) return own;
+    if (count === 1) return service;
+    const found = engine.findType(plain(service));
+    const part = found?.type.components.find((c) => c.name === d.name);
+    return part?.typeRef?.trim() ? qualifiedType(part.typeRef, found!.importName) : own;
+  };
+  /**
    * The schema of the result of a decision: its type; for a decision table with no type, the types of its output
    * columns (since 1.17.5): one column gives its type, more give an object with a field for each column.
    */
@@ -342,7 +356,7 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
       ...(question ? { question } : {}),
       ...(description ? { description } : {}),
       results: targets.map(({ d, ns, name }) => {
-        const typeRef = qualifiedType(d.variable.typeRef, importNameOf(ns));
+        const typeRef = resultTypeOf(e, targets.length, d, importNameOf(ns));
         const type = typeName(engine, typeRef);
         return {
           name,
