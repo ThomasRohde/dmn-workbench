@@ -24,7 +24,7 @@ const dataOf = (html: string) => JSON.parse(/id="wizard-data">([\s\S]*?)<\/scrip
 describe('the npm package @trohde/dmn', () => {
   it('packs the compiler, the command, the scripts, the types, the readme and the licence, and nothing else', () => {
     const [packed] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' }));
-    expect(packed.files.map((f: { path: string }) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/assets.json', 'dist/batch.mjs', 'dist/cli.mjs', 'dist/compile.mjs', 'dist/decide.mjs', 'dist/runtime.mjs', 'index.d.ts', 'package.json', 'runtime.d.ts']);
+    expect(packed.files.map((f: { path: string }) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/assets.json', 'dist/batch.mjs', 'dist/cli.mjs', 'dist/compile.mjs', 'dist/decide.mjs', 'dist/python-runtime.py', 'dist/runtime.mjs', 'index.d.ts', 'package.json', 'runtime.d.ts']);
     expect(pack.dependencies).toBeUndefined();
     expect(pack.private).toBeUndefined();
   });
@@ -45,13 +45,13 @@ describe('the npm package @trohde/dmn', () => {
 
   it('lists its targets and builds by target name, in the API and in the command (since 1.19)', async () => {
     const targets: Api.TargetDescription[] = api.listTargets();
-    expect(targets.map((t) => t.name)).toEqual(['standard', 'confluence', 'apm', 'js', 'batch']);
+    expect(targets.map((t) => t.name)).toEqual(['standard', 'confluence', 'apm', 'js', 'batch', 'python', 'excel']);
     const listed = cli('targets', '--json');
     expect(listed.status, listed.stderr).toBe(0);
     expect(JSON.parse(listed.stdout)).toMatchObject({ ok: true, apiVersion: 1, version: pack.version, targets: targets.map((t) => ({ name: t.name })) });
     const built: Api.BuildTargetResult = await api.buildTarget({ target: 'standard', dmnPath: join(examples, 'loan-pre-approval.dmn'), builtAt: 'none' });
     expect(built).toMatchObject({ ok: true, target: 'standard' });
-    const wrong = await api.buildTarget({ target: 'excel' as Api.BuildTargetInput['target'], dmnPath: join(examples, 'loan-pre-approval.dmn') });
+    const wrong = await api.buildTarget({ target: 'word' as Api.BuildTargetInput['target'], dmnPath: join(examples, 'loan-pre-approval.dmn') });
     expect(wrong.ok).toBe(false);
   });
 
@@ -64,6 +64,16 @@ describe('the npm package @trohde/dmn', () => {
     const result = JSON.parse(run.stdout);
     expect(result).toMatchObject({ type: 'dmn-batch-result', identity: { builtWith: pack.version } });
     expect(result.counts.total).toBeGreaterThan(0);
+  });
+
+  it('builds a Python module and an Excel workbook from the package files alone (since 1.22)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+    const module: Api.PythonPackageResult = await api.buildPythonPackage({ dmnPath: join(examples, 'fleet-insurance.dmn'), outDir: join(dir, 'py') });
+    expect(module.ok, JSON.stringify(module.problems)).toBe(true);
+    expect(module.files?.map((f) => f.path)).toContain('fleet_insurance.py');
+    const book: Api.ExcelWorkbookResult = await api.buildExcelWorkbook({ dmnPath: join(examples, 'fleet-insurance.dmn'), outFile: join(dir, 'fleet.xlsx') });
+    expect(book.ok, JSON.stringify(book.problems)).toBe(true);
+    expect(book.files).toEqual([{ path: 'fleet.xlsx', bytes: expect.any(Number) }]);
   });
 
   it('has the public runtime of runtime.d.ts: createDecider, with no Node (since 1.19)', () => {

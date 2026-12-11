@@ -16,7 +16,8 @@ export { parseDmn } from './dmn-read';
 export { serializeDmn, createModel, DMN16, expressionElement } from './dmn-write';
 export { serializeDmnInPlace } from './dmn-patch';
 export type { InPlaceOptions } from './dmn-patch';
-export { createEngine, validateModel, modelNames, typeWarnings, feelTypes, modelTypes } from './engine';
+export { createEngine, validateModel, modelNames, typeWarnings, feelTypes, modelTypes, feelTree } from './engine';
+export type { Node as FeelNode, TypeNode as FeelTypeNode } from './feel/parser';
 export { parseClock } from './clock';
 export type { ClockResult } from './clock';
 export { typeText, fieldsOfType } from './feel/types';
@@ -45,4 +46,4 @@ export {
 } from './feel/values';
 export type { FeelValue, FeelContext, FeelTypeName } from './feel/values';
 
-export const ENGINE_VERSION = '1.21.0';
+export const ENGINE_VERSION = '1.22.0';

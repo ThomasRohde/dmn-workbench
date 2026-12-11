@@ -29,6 +29,8 @@ dmn build model.dmn --target apm            # an APM package: a skill whose scri
 dmn build model.dmn --target apm --service "SCA check"   # offer one decision service (or: model.service.yaml)
 dmn build model.dmn --target js             # a JavaScript package (npm) with TypeScript types
 dmn build model.dmn --target batch          # a batch runner: decides each case of a CSV file, compares versions
+dmn build model.dmn --target python         # a Python module (one .py file, no install), checked against the engine
+dmn build model.dmn --target excel          # an Excel workbook: a =PY cell decides each row (Python in Excel)
 dmn test model.dmn --reporter junit         # run model.tests.yaml; JUnit XML for a CI system
 dmn targets                                 # the targets of "build", with their options
 ```
@@ -88,6 +90,7 @@ The full reference:
 - [A DMN model as an APM package](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/apm-package.md): the skill, its script, the record, the install with APM.
 - [A DMN model as a JavaScript package](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/js-package.md): `decide`, `describe`, the types, a browser and Node.
 - [A DMN model as a batch runner](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/batch.md): run the cases of a CSV or JSON Lines file, compare two versions.
+- [A DMN model as Python, and in Excel](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/python-excel.md): a Python module, and a workbook with Python in Excel.
 - [Build targets](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/targets.md): the decision service as the unit of export, the service file, the identity, the runtime.
 
 ## Move from dmn-wizard

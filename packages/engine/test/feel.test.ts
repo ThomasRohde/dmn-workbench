@@ -150,6 +150,43 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('stddev(2, 4, 7, 5)').json).toBe(2.08166599946613);
   });
 
+  it('refuses a number literal beyond 1e6000 or 1e-6000, and number() of such a text gives null', () => {
+    for (const text of ['1e6001 + 1', '1e-6001', '-1e6001 > 1']) {
+      const r = evaluateFeel(text);
+      expect(r.value).toBe(null);
+      expect(r.issues[0]).toMatchObject({ code: 'FEEL_SYNTAX' });
+      expect(r.issues[0].message).toContain('too large or too small');
+    }
+    expect(evaluateFeel('1e6000 * 10').value).toBe(null);
+    expect(evaluateFeel('number("1e1000000")').value).toBe(null);
+    expect(evaluateFeel('number("1e1000000")').issues).toEqual([]);
+  });
+
+  it('gives no duration beyond 2^53 - 1 months or seconds (no Infinity, no lost digits)', () => {
+    for (const text of ['duration("P1Y") * 1e400', 'duration("PT1S") * 1e400', 'duration("P1Y") * 123456789012345678', 'duration("PT1S") / 1e-400']) {
+      const r = evaluateFeel(text);
+      expect(r.value, text).toBe(null);
+      expect(r.issues[0]).toMatchObject({ code: 'NO_RESULT' });
+      expect(r.issues[0].message).not.toContain('Division by zero');
+    }
+    expect(evaluateFeel('duration("P99999999999999999Y")').value).toBe(null);
+    expect(evaluateFeel('duration("P1Y") / 0').issues[0].message).toBe('Division by zero.');
+    expect(evaluateFeel('duration("P1Y") * 0.5').json).toBe('P6M');
+    expect(evaluateFeel('duration("PT9007199254740991S")').value).not.toBe(null);
+    expect(evaluateFeel('date("2024-01-01") + duration("P750599937895082Y")').value).toBe(null);
+  });
+
+  it('keeps fractions of a second exact in date and time sums and in duration text', () => {
+    expect(evaluateFeel('date and time("2026-12-11T12:00:00.1") - date and time("2026-12-11T12:00:00")').json).toBe('PT0.1S');
+    expect(evaluateFeel('date and time("2026-12-11T12:00:00.1") - date and time("2026-12-11T12:00:00") >= duration("PT0.1S")').value).toBe(true);
+    expect(evaluateFeel('time("12:00:00.1") - time("12:00:00")').json).toBe('PT0.1S');
+    expect(evaluateFeel('date and time("2026-12-11T12:00:00") + duration("PT0.1S")').json).toBe('2026-12-11T12:00:00.1');
+    expect(evaluateFeel('time("12:00:00.3") + duration("PT0.1S") = time("12:00:00.4")').value).toBe(true);
+    expect(evaluateFeel('time("23:59:59.9") + duration("PT0.2S")').json).toBe('00:00:00.1');
+    expect(evaluateFeel('duration("PT0.15S") + duration("-P2D")').json).toBe('-P1DT23H59M59.85S');
+    expect(evaluateFeel('time("12:00:00.000000001")').json).toBe('12:00:00.000000001');
+  });
+
   it('says when a number is too large or too small for a binary function', () => {
     const r = evaluateFeel('sqrt(1e400)');
     expect(r.value).toBe(null);
@@ -157,6 +194,11 @@ describe('numbers have 34 digits', () => {
     expect(r.issues[0].message).toContain('too large or too small for this function');
     expect(evaluateFeel('log(1e400)').value).toBe(null);
     expect(evaluateFeel('exp(1e-400)').value).toBe(null);
+    // a result beyond the binary numbers (Infinity) is no value, with a message
+    const e = evaluateFeel('exp(1000)');
+    expect(e.value).toBe(null);
+    expect(e.issues[0]).toMatchObject({ code: 'BAD_ARGUMENT', message: 'exp: the result is too large for a number.' });
+    expect(evaluateFeel('exp(709)').json).toBe(8.21840746155497e307);
     expect(evaluateFeel('sqrt(0.25000000000000000000)').json).toBe(0.5);
     // the same for a power that is not a whole number
     const p = evaluateFeel('1e-400 ** 0.5');

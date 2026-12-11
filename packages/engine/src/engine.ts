@@ -28,7 +28,7 @@ import { parseDmn } from './dmn-read';
 import { boxedParts } from './model';
 import { DMN16 } from './dmn-write';
 import { XmlElement, el, isElement, writeXml } from './xml';
-import { normalizeName } from './feel/parser';
+import { normalizeName, type Node as FeelNode } from './feel/parser';
 import {
   FeelContext,
   FeelDate,
@@ -178,6 +178,16 @@ export function feelTypes(model: DmnModel, text: string, opts: FeelTypesOptions 
 /** The types of a model, for many questions about the same model (an editor asks on each key). */
 export function modelTypes(model: DmnModel, options: EngineOptions = {}): ModelTypes {
   return modelTypesOf(new EngineImpl(model, options), cellLabel);
+}
+
+/**
+ * The parse tree of a FEEL text of the model, as the engine reads it: with the names of the model (names with
+ * spaces) and of the models it imports. `error` is the message of a syntax error. Since 1.22, for the targets
+ * that write the logic of a model in another language (the Python of `--target python`).
+ */
+export function feelTree(engine: Engine, text: string, mode: FeelMode): { node?: FeelNode; error?: string } {
+  const c = (engine as EngineImpl).compile(text, mode);
+  return c.error ? { error: c.error.message } : { node: c.node };
 }
 
 export class EngineImpl implements Engine {

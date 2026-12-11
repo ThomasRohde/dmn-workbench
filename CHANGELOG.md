@@ -6,6 +6,58 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-11
+
+### Added
+
+- **A DMN model as a Python module** (issue 214). `dmn build <model.dmn> --target python` writes a folder with one
+  module, `<name>.py`: the FEEL runtime of DMN Workbench in Python (standard library only, Python 3.9 or later) and
+  the model as data. `decide`, `describe`, `IDENTITY` and `json_text` in a program, and
+  `python <name>.py decide inputs.json` from the command line. Numbers are exact (`Decimal`).
+- **A DMN model in Excel, with Python in Excel.** `dmn build <model.dmn> --target excel` writes a workbook
+  (`.xlsx`). On a sheet of cases, a user types the inputs of a case in a row, and a `=PY` cell gives the status,
+  the results, a message and the reason. The program is on the sheet `Python`, one readable line in each cell,
+  and its first cell runs it with `exec()`, because a formula of Excel has at most 8,192 characters; the sheet is
+  hidden. No add-in and no macro. The sheet `Test cases` runs each test case of the model in Excel, with its
+  inputs, the expected results and the results in Excel, and `pass` (green) or `fail` (red); its second row counts
+  the cases that pass (a test case of a decision inside the service is on the sheet `Test cases inside`). The
+  sheet `About` says that the inputs go to the Microsoft cloud, and what a sensitivity
+  label does. Tested in Excel on Windows: the results stay the same after a save and a new open.
+- **A check against the engine.** The Python code is a port of the engine, so each build runs every test case in
+  Python and in the engine (each decision, with and without missing inputs allowed) and stops when a status,
+  result, missing input, reason or step of the full trace (`--explain full`: each decision and each call of a
+  function) is not the same. With no Python on the computer of the build, a warning says
+  that there was no check. `--json` gives the check as `checked`. The functions are `buildPythonPackage` and
+  `buildExcelWorkbook` (also `buildTarget({ target: 'python' })` and `'excel'`); the service file takes
+  `targets.python.name`. Guide: `docs/python-excel.md`. A model with DMN imports cannot be built for Python yet.
+  The patterns of `matches`, `replace` and `split` match as the JavaScript patterns of the engine (ASCII `\w`,
+  the line ends and the case folding of JavaScript); a test compares 2,000 random patterns with the engine.
+  Python needs one length for a look-behind (`(?<=a+)` does not work): the build stops when the model writes such
+  a pattern as text. A back reference with the flag `i` on a text with a pair such as `i` and `İ` gives null with
+  a message in Python, and so does a use of the text of a group inside a repeated group (`(b)` in `(a|(b))+`)
+  or of a repeated group inside a look-behind (`(a|b)` in `(?<=(a|b){2})c`).
+  Python has no data of the Unicode scripts and binary properties (`\p{Script=Greek}`, `\p{Emoji}`; `\p{ASCII}`,
+  `\p{Any}` and `\p{Assigned}` work): such a pattern stops the build, or gives null with a message.
+  The module carries the Unicode data of the Node.js that built it (Python can know an older Unicode):
+  `\p{...}` takes its categories, and `upper case`, `lower case` and the flag `i` give null with a message for a
+  character whose case letters Python gives in another way. The first line of the module sets UTF-8, so a model
+  name with `coding: ascii` cannot choose the encoding of the file. Time zone names are found in any case of
+  letters, and offsets of zones beyond the years 1 to 9999 follow the rules of the zone, as in the engine; Python
+  reads the zone data of its own computer (see the limits in the guide).
+
+### Fixed
+
+- A number in FEEL text beyond about `1e6000` or `1e-6000` (for example `1e6001`) is now a syntax error
+  ("The number 1e6001 is too large or too small"). Before, it became Infinity or 0 with no word.
+- A duration of more than 2^53 - 1 months or seconds (for example `duration("P1Y") * 1e400`) is now null with a
+  problem. Before, it was `PInfinityY` or lost digits. "Division by zero." is now only for a division by zero.
+  A date beyond the year 999,999,999 after a sum is null too. `exp()` of more than about 709.78 is null with the
+  problem "the result is too large for a number" (before, it was Infinity, which no result can hold).
+- Fractions of a second stay exact in date and time sums: `date and time("2026-12-11T12:00:00.1") -
+  date and time("2026-12-11T12:00:00")` is `PT0.1S` (before: `PT0.0999999046325684S`), and `+ duration("PT0.1S")`
+  gives `12:00:00.1` (before: `12:00:00.099999905`). A duration such as `-P1DT23H59M59.85S` no longer shows
+  binary noise (`59.8500000000058S`), and a time of `12:00:00.000000001` is no longer written as `12:00:00e-9`.
+
 ## [1.21.0] - 2026-12-11
 
 ### Added
