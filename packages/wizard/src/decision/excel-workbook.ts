@@ -498,6 +498,30 @@ interface ConditionalFormat {
 const link = (ref: string, sheet: string, target: string, tip: string) =>
   `<hyperlink ref="${ref}" location="${xml(sheetRef(sheet))}!${target}" tooltip="${xml(tip)}"/>`;
 
+/** A text in a formula of Excel: in quotes, with at most 255 characters in each part, the parts joined with &. */
+export function formulaText(text: string): string {
+  const parts: string[] = [];
+  let at = 0;
+  do {
+    let end = Math.min(text.length, at + 250);
+    // do not cut a character in two (a surrogate pair)
+    if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+    parts.push(`"${text.slice(at, end).replace(/"/g, '""')}"`);
+    at = end;
+  } while (at < text.length);
+  return parts.join('&');
+}
+
+/**
+ * The name of a row that goes to a cell of the same row when a user selects it. A link of the sheet (`<hyperlink>`)
+ * keeps its target when the rows move, so after a sort it went to another row. The formula HYPERLINK has a relative
+ * reference, and Excel moves it with the row when a user sorts, inserts or deletes rows.
+ */
+function rowLink(ref: string, name: string, target: string): string {
+  const formula = `HYPERLINK("#"&ADDRESS(ROW(${target}),COLUMN(${target})),${formulaText(name)})`;
+  return `<c r="${ref}" s="${LINK}" t="str"><f>${xml(formula)}</f><v>${xml(name)}</v></c>`;
+}
+
 function sheetXml(
   rows: string[],
   options: {
@@ -799,8 +823,8 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     const all = n ? [...sheet.rows, ...Array.from({ length: EMPTY_ROWS }, () => undefined)] : [undefined];
     all.forEach((r, k) => {
       const at = k + 2;
-      const cells: string[] = [r ? cellXml(`A${at}`, str(r.name), LINK) : `<c r="A${at}" s="${CELL}"/>`];
-      if (r) links.push(link(`A${at}`, sheet.name, `${columnName(statusCol)}${at}`, 'Go to the result of this case'));
+      // the name of a case goes to its result (Status)
+      const cells: string[] = [r ? rowLink(`A${at}`, r.name, `${columnName(statusCol)}${at}`) : `<c r="A${at}" s="${CELL}"/>`];
       // the cells of the inputs are blue, also when empty: there a user types a case
       sheet.columns.forEach((_, i) => {
         const ref = `${columnName(first + i)}${at}`;
@@ -927,8 +951,8 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
       const call = `test(xl(%P2%), xl(%P3%), xl(%P4%), xl(%P5%), ${decision}, ${slots}${clock})`;
       const firstRow = at;
       for (const r of sec.rows) {
-        const cells: string[] = [cellXml(`A${at}`, str(r.name), LINK)];
-        links.push(link(`A${at}`, sheetName, `${columnName(checkCol)}${at}`, 'Go to the check for this test'));
+        // the name of a test goes to its check
+        const cells: string[] = [rowLink(`A${at}`, r.name, `${columnName(checkCol)}${at}`)];
         sec.columns.forEach((_, i) => {
           const ref = `${columnName(first + i)}${at}`;
           cells.push(r.cells[i] ? cellXml(ref, r.cells[i]!, LONG_INPUT) : `<c r="${ref}" s="${INPUT}"/>`);
