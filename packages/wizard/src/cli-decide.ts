@@ -8,6 +8,7 @@ import { decideCase } from './decision/case';
 import { inputText } from './decision/script';
 import { compareRecord, isObject, savedRun } from './decision/replay';
 import { clock, oneDecision, readSource, readSuite, requireFile, UsageError, writeNew, type Options, type Source } from './cli-source';
+import { explore, defaultExample } from './cli-explore';
 import { diffModels } from './cli-diff';
 
 const selection = ['--decision', '--service', '--json'];
@@ -16,6 +17,7 @@ const allowed: Record<string, string[]> = {
   inspect: [...selection, '--example', '--tests'],
   decide: [...caseOptions, '--explain'],
   explain: caseOptions,
+  explore: [...selection, '--case', '--input', '--tests', '--now', '--set', '--split', '--vary', '--reverse', '--step', '--want'],
   replay: ['--record', '--json', '--original'],
   diff: [...selection, '--tests', '--now', '--html'],
 };
@@ -49,7 +51,7 @@ function parse(command: string, args: string[]) {
     throw new UsageError(files.length ? 'Give one model. Put --input before the inputs file.' : 'Give a DMN file.');
   }
   if (options['--service'] && options['--decision']) throw new UsageError('Give --decision or --service, not both.');
-  if (options['--tests'] && !options['--case'] && !['inspect', 'diff'].includes(command)) throw new UsageError('Use --tests with --case.');
+  if (options['--tests'] && !options['--case'] && !['inspect', 'diff', 'explore'].includes(command)) throw new UsageError('Use --tests with --case.');
   return { files, options };
 }
 
@@ -186,13 +188,17 @@ export function runSource(command: string, args: string[], io: CliIo): number {
     if (command === 'replay') return replay(files[0], options, io);
     const source = readSource(files[0], options);
     if (command === 'inspect') return inspect(source, options, io);
+    if (command === 'explore') {
+      const given = options['--case'] || options['--input'] ? { ...inputCase(source, options, io), name: options['--case'] } : defaultExample(source, options);
+      return explore(source, options, given, io);
+    }
     return decide(command, source, options, io);
   } catch (e) {
     const message = (e as Error).message.split('\n')[0];
     const examples: Record<string, string> = {
       inspect: 'inspect model.dmn', decide: 'decide model.dmn --input case.json',
       explain: 'explain model.dmn --case "Large order"', replay: 'replay model.dmn --record decision.json',
-      diff: 'diff before.dmn after.dmn',
+      diff: 'diff before.dmn after.dmn', explore: 'explore model.dmn --vary "quantity=1..100"',
     };
     const hint = `Try 'dmn ${examples[command]}'. Run "dmn help ${command}" for the options.`;
     if (args.slice(0, args.includes('--') ? args.indexOf('--') : args.length).includes('--json')) io.out(JSON.stringify({ status: 'error', problems: [message], hint }));

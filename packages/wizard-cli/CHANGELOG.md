@@ -12,6 +12,11 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ### Added
 
+- `dmn explore` varies one input, splits a line or reverses a list. A search reports the first match,
+  the number of cases tried and any incomplete runs.
+- `dmn test --challenge` checks which changes at number limits the tests detect. It gives a case for each
+  different result it finds after all tests still pass.
+
 - Inspect a model with `dmn inspect`, run a case with `dmn decide` and see its steps with `dmn explain`.
   Give a saved case, a JSON file or standard input. No package build is necessary.
 - Save a decision with `--record` and check it with `dmn replay`. Compare two models on the same cases

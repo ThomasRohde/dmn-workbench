@@ -146,6 +146,7 @@ export const BUILD_OPTIONS: readonly BuildOption[] = [
   { name: '--now', value: '<time>', targets: ['decisions'], test: true },
   { name: '--reporter', value: '<form>', targets: [], test: true },
   { name: '--watch', targets: [], test: true },
+  { name: '--challenge', targets: [], test: true },
 ];
 
 export const findOption = (name: string): BuildOption | undefined => BUILD_OPTIONS.find((o) => o.name === name || o.alias === name);

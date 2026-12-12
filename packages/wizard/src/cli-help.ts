@@ -35,6 +35,7 @@ Commands:
   inspect <model.dmn>    List decisions, inputs and results. Add --example for a case.
   decide <model.dmn>     Run one case from --input inputs.json or --case "name".
   explain <model.dmn>    Show the steps of the decision.
+  explore <model.dmn>    Compare two cases, find a change or look for a wanted result.
   diff <old.dmn> <new.dmn>   Compare the models on the original test cases.
   replay <model.dmn>     Check a saved decision with --record file.json.
   build <model.dmn>      Build a wizard (default) or, with --target <where>, a package. See "dmn help build".
@@ -163,6 +164,7 @@ Runs the test cases of the model: <name>.tests.yaml next to it. Each case gives 
 compares the results with its expected values. The format of the file: "dmn help tests".
 
 Options of test:
+  --challenge            Try a change to each number limit. Ask which answer is right. Use --json for a script.
   --watch                Run again after a save. Show the cases that changed. Text only. Ctrl+C stops the watch.
   --tests <file>         The test cases. Default: <name>.tests.yaml next to the model.
   --reporter <form>      "text" (default), "json", or "junit" (JUnit XML, for a CI system).
@@ -321,6 +323,22 @@ Show the decisions, inputs, results and model identity. --json includes their sc
 --example shows inputs from a test case that can run, else a template. Select one decision for an example.
   dmn inspect model.dmn --decision "Price" --example`;
 
+const EXPLORE_HELP = `Usage: dmn explore <model.dmn> [options]
+Start with --case <name> [--tests <file>] or --input <file.json | ->. Without either, the first complete test
+case is used. Select --decision <name> or --service <name> as in "dmn decide". --now fixes the time.
+Use --json for both answers and their steps. An incomplete comparison gives exit code 1.
+
+  --set <field=value>       Change one field. Give the new value as JSON.
+  --vary <field=from..to>   Try the numbers in the range. Other fields stay fixed.
+  --step <number>           Use this positive step in the range (default 1).
+  --want <json>             Find the first result in the range with this value. Use names for several results.
+  --split <field=a+b>       Replace a list item with two parts. With --vary give just the field for all splits.
+  --reverse <field>         Reverse a list. A list position starts at 1.
+
+Examples
+  dmn explore model.dmn --vary "quantity=1..100" --want 0
+  dmn explore basket-check.dmn --decision Shipping --case "Many pieces of one product" --split "Basket[1].quantity=6+6"`;
+
 const REPLAY_HELP = `Usage: dmn replay <model.dmn> --record <file.json | -> [--original <old.dmn>] [--json]
 
 Read one record from dmn decide, an APM skill or a wizard Submit message. Compare the answer, model hashes,
@@ -444,7 +462,7 @@ function targetHelp(t: TargetInfo): string {
 }
 
 /** The help of each command: `dmn help <command>` and `dmn <command> --help`. */
-export const COMMAND_HELP: Readonly<Record<string, string>> = { build: BUILD_HELP, check: CHECK_HELP, test: TEST_HELP, targets: TARGETS_HELP, inspect: INSPECT_HELP, explain: EXPLAIN_HELP, replay: REPLAY_HELP, diff: DIFF_HELP };
+export const COMMAND_HELP: Readonly<Record<string, string>> = { build: BUILD_HELP, check: CHECK_HELP, test: TEST_HELP, targets: TARGETS_HELP, inspect: INSPECT_HELP, explore: EXPLORE_HELP, explain: EXPLAIN_HELP, replay: REPLAY_HELP, diff: DIFF_HELP };
 /** The topics of `dmn help <topic>`. */
 export const TOPIC_HELP: Readonly<Record<string, string>> = { sidecar: SIDECAR_HELP, tests: TESTS_HELP, service: SERVICE_HELP, decide: DECIDE_HELP };
 /** Other words for a topic: `dmn help wizard`, `dmn help yaml`. */

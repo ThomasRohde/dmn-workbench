@@ -14,6 +14,7 @@ import { GoTo } from './GoTo';
 import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
 import { ExportDialog } from '../export/ExportDialog';
 import { CoverageDialog } from './CoverageDialog';
+import { ExploreDialog } from './ExploreDialog';
 import { ReviewDialog } from './ReviewDialog';
 import { SourcesDialog } from './SourcesDialog';
 import { ValueViewer } from './ValueView';
@@ -27,7 +28,7 @@ export function Overlays({ narrow }: { narrow: boolean }) {
   const win = useWin();
   // draws again when the user goes to another window
   useIsActiveWin();
-  const dialogOpen = !!(s.editCase !== null || s.answerOpen || s.goTo || s.exportOpen || s.coverageOpen || s.reviewOpen || s.sourcesEdit || s.importsPanel || s.ask || s.help || s.confirm);
+  const dialogOpen = !!(s.editCase !== null || s.answerOpen || s.goTo || s.exportOpen || s.coverageOpen || s.exploreOpen || s.reviewOpen || s.sourcesEdit || s.importsPanel || s.ask || s.help || s.confirm);
   if (!dialogOpen || !host || !allWins().includes(host)) host = activeWin();
   if (host !== win) return null;
   return (
@@ -37,6 +38,7 @@ export function Overlays({ narrow }: { narrow: boolean }) {
       {s.goTo && <GoTo narrow={narrow} />}
       {s.exportOpen && s.model && <ExportDialog />}
       {s.coverageOpen && s.model && <CoverageDialog />}
+      {s.exploreOpen && s.model && <ExploreDialog />}
       {s.reviewOpen && s.proposal && <ReviewDialog />}
       {s.sourcesEdit && s.model && <SourcesDialog />}
       {s.importsPanel && s.model && <ImportsPanel />}

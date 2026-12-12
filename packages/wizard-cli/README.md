@@ -20,6 +20,8 @@ npm install --global @trohde/dmn
 dmn inspect model.dmn                       # the decisions, inputs and results
 dmn decide model.dmn --input inputs.json    # one decision, without a build
 dmn explain model.dmn --case "Large order"  # the steps of a saved case
+dmn explore model.dmn --vary "quantity=1..100"  # change one number at a time
+dmn test model.dmn --challenge              # look for a limit the tests miss
 dmn test model.dmn --watch                  # test again after a save
 dmn diff old.dmn new.dmn --html review.html # original cases with both models
 dmn replay model.dmn --record record.json   # a record from dmn decide --record
