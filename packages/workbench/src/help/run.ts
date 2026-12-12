@@ -42,3 +42,8 @@ export function runHitDemo(demo: Pick<HitPolicyDemo, 'policy' | 'aggregation'>, 
     return { text: 'null', problems: [{ severity: 'error', code: 'STOPPED', message: 'The engine stopped: ' + String((e as Error)?.message ?? e) }], ok: false };
   }
 }
+
+/** The rules of the demo table (numbers from 0) whose input cell matches the score. The engine decides. */
+export function hitDemoMatches(score: number): number[] {
+  return HIT_DEMO.rules.flatMap((r, i) => (runFeel(`${score} in (${r.when})`, {}).text === 'true' ? [i] : []));
+}

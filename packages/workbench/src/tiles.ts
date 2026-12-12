@@ -38,6 +38,8 @@ export function onTileAsk(listener: (view: string) => void): () => void { asks.a
  */
 let activeTile: string | null = null;
 export function setActiveTile(id: string | null) { activeTile = id; }
+/** The id of the active tile, or null with the normal views. */
+export const activeTileId = () => activeTile;
 /** The view that the user looks at: the stored view, or with tiles the Wizard only while its tile is the active one. */
 export function viewInUse<V extends string>(view: V): V | 'wizard' | 'split' {
   if (!on || activeTile === null) return view;

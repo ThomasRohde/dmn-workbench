@@ -161,7 +161,11 @@ textarea.input { height: auto; padding: 8px 12px; resize: vertical; line-height:
 }
 .app.narrow { --pad: 16px; }
 .app.narrow .topbar { padding: 8px 16px; gap: 8px; }
-.app.narrow .brand { flex-direction: column; align-items: flex-start; gap: 0; }
+.app.narrow .brand { flex-direction: column; align-items: flex-start; gap: 0; flex: 1 1 0; overflow: hidden; }
+/* a narrow bar: the name and the file name get the room that the buttons leave, and end in "…" */
+.app.narrow .brand > * { max-width: 100%; }
+.app.narrow .brand-name { overflow: hidden; text-overflow: ellipsis; }
+.app.narrow .topbar > .grow { display: none; }
 .app.narrow .file { font-size: 12px; padding: 0; }
 .app.narrow .btn.primary { padding: 0 14px; }
 .app.narrow .views { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border-bottom: 1px solid var(--border-1); flex: none; gap: 0; }

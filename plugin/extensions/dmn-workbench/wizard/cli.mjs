@@ -498,7 +498,7 @@ function helpOf(name) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.27.0";
+var WIZARD_VERSION = "1.27.1";
 
 // ../wizard/src/cli.ts
 var VALUE_OPTIONS = BUILD_OPTIONS.filter((o) => o.value).flatMap((o) => o.alias ? [o.name, o.alias] : [o.name]);

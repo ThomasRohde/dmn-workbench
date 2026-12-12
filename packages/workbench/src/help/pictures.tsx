@@ -80,11 +80,15 @@ export function TinyTable({ inputs, outputs, rules, hit, also, caption, policy }
   );
 }
 
-/** The demo table that shows the hit policies. For the score 710, rule 1 and rule 2 match. */
-export function HitDemoTable() {
+/** The rules that match, in words: "rule 3 matches", "rule 1 and rule 2 match", "no rule matches". */
+const matchWords = (matches: number[]) =>
+  !matches.length ? 'no rule matches' : matches.length === 1 ? `rule ${matches[0] + 1} matches` : `${matches.slice(0, -1).map(m => `rule ${m + 1}`).join(', ')} and rule ${matches[matches.length - 1] + 1} match`;
+
+/** The demo table that shows the hit policies, with the rules that match the score of the examples below. */
+export function HitDemoTable({ score, matches }: { score: number | null; matches: number[] }) {
   return (
-    <TinyTable policy="?" inputs={[HIT_DEMO.input]} outputs={[HIT_DEMO.outputName]} rules={HIT_DEMO.rules.map(r => [r.when, r.then])} also={[0, 1]}
-      caption={`The table of the examples below. For the score ${HIT_DEMO.value}, rule 1 and rule 2 match. The list of output values is ${HIT_DEMO.outputValues}.`} />
+    <TinyTable policy="?" inputs={[HIT_DEMO.input]} outputs={[HIT_DEMO.outputName]} rules={HIT_DEMO.rules.map(r => [r.when, r.then])} also={matches}
+      caption={`The table of the examples below. ${score === null ? 'Type a score to see which rules match' : `For the score ${score}, ${matchWords(matches)}`}. The list of output values is ${HIT_DEMO.outputValues}.`} />
   );
 }
 

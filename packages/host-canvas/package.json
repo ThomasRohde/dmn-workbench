@@ -1,6 +1,6 @@
 {
   "name": "@dmn-workbench/host-canvas",
-  "version": "1.27.0",
+  "version": "1.27.1",
   "private": true,
   "license": "MIT",
   "type": "module",

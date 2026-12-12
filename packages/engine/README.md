@@ -99,8 +99,8 @@ npm run build     # dist/dmn-engine.js (ES module) and dist/dmn-engine.iife.js (
 
 ## Known limits
 
-- Numbers have 34 significant decimal digits, as the standard asks. `sqrt`, `log`, `exp`, `stddev`,
-  `median` and powers that are not whole numbers work with 15 digits. The plain JSON value of a
+- Numbers have 34 significant decimal digits, as the standard asks. `sqrt`, `log`, `exp`, `stddev`
+  and powers that are not whole numbers work with 15 digits. The plain JSON value of a
   result (`json`, `values`) is a JavaScript number; `formatValue(value)` shows all digits.
 - A name with spaces is read correctly when it is known: a DRG element, a field of a type, a
   parameter, or a name that the expression defines itself.

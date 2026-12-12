@@ -76,6 +76,8 @@ export function GoTo({ narrow }: { narrow: boolean }) {
     out.push({ key: 'cmd:help', kind: 'command', label: 'Keyboard shortcuts', hint: '?', run: () => setState({ help: true }) });
     out.push({ key: 'cmd:helpview', kind: 'command', label: 'Show Help', hint: 'View', run: () => openHelp() });
     for (const sec of helpSections()) out.push({ key: 'help:' + sec.id, kind: 'command', label: 'Help: ' + sec.title, hint: sec.about, run: () => openHelp(sec.id) });
+    // the parts of each section come after all sections, so that a section comes first when both match
+    for (const sec of helpSections()) for (const sub of sec.subs) out.push({ key: 'help:' + sub.id, kind: 'command', label: 'Help: ' + sub.title, hint: sec.title, run: () => openHelp(sub.id) });
     if (m) {
       out.push({ key: 'cmd:save', kind: 'command', label: 'Save', hint: 'Ctrl S', run: () => { save(); } });
       if (s.asks.length && hasChat()) out.push({ key: 'cmd:answers', kind: 'command', label: `Show the answers from ${chatName}`, hint: 'Command', run: () => setState({ answerOpen: true }) });

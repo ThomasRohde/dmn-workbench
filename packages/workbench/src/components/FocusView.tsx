@@ -28,7 +28,7 @@ import { ValueField, DraftInput } from './InputFields';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import { hasChat } from '../assistant';
 import { IconPlus, IconClose, IconWarn, IconCheck, IconDown, IconRight, IconAssistant, KindGlyph } from './icons';
-import { HelpLink, focusHelpSection } from '../help/nav';
+import { HelpLink, focusHelpAbout, focusHelpSection } from '../help/nav';
 import { NoteFocus } from './NoteEditor';
 import { idSeenFrom, importedId, importedInfo, qualify } from '../imports/registry';
 import { homeOf, issueText } from '../imports/state';
@@ -461,7 +461,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             {hasChat() && <button class="btn outline sm ask-here" onClick={() => openAsk({ elementId: id })} title={`Ask ${chatName} about this (Ctrl I)`}><IconAssistant />Ask {chatName}</button>}
             {!readOnly && <CopilotButton cls="btn sm" targets={[{ place: 'node', elementId: id }, ...(expr?.kind === 'decisionTable' ? [{ place: 'table' as const, elementId: id }] : [])]} />}
           </span>
-          <HelpLink section={focusHelpSection(node.kind, expr?.kind)} about={expr?.kind === 'decisionTable' ? 'decision tables' : 'Focus'} />
+          <HelpLink section={focusHelpSection(node.kind, expr?.kind)} about={focusHelpAbout(focusHelpSection(node.kind, expr?.kind))} />
         </header>
 
         {analysis && showCheck && expr?.kind === 'decisionTable' && (
