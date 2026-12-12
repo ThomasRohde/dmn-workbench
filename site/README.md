@@ -2,8 +2,33 @@
 
 This folder is the public web page of DMN Workbench: https://thomasrohde.github.io/dmn-workbench/
 
-It is an [Astro](https://astro.build) project with one page. It is not a part of the npm workspaces
+It is an [Astro](https://astro.build) project. It is not a part of the npm workspaces
 of the repository, so it has its own `package-lock.json`.
+
+## The pages
+
+| Page | File | What it has |
+|---|---|---|
+| `/` | `src/pages/index.astro` | The start: what the workbench does, three examples to try, the ways to install |
+| `/examples/` | `src/pages/examples.astro` | The worked examples, with their numbers, pictures and downloads |
+| `/dmn/` | `src/pages/dmn.astro` | DMN and FEEL in five minutes |
+| `/tour/` | `src/pages/tour.astro` | The parts of the workbench, with screenshots |
+| `/wizards/` | `src/pages/wizards.astro` | Wizards: the two modes, the sidecar, the look, where a wizard runs |
+| `/cli/` | `src/pages/cli.astro` | The command `dmn`: install, commands, targets, file formats, exit codes, pipelines |
+| `/install/` | `src/pages/install.astro` | GitHub Copilot, Claude desktop, Codex and ChatGPT |
+| `/desktop/` | `src/pages/desktop.astro` | The desktop app for Windows and Linux |
+
+- `src/layouts/Page.astro` is the frame of each page: the head, the top bar, the foot, and a copy button on
+  each command (each `pre` element without the class `out`).
+- `src/data/site.ts` has the list of the pages. The top bar, the foot and the sitemap use it. Add a new page to
+  that list: `src/pages/sitemap.xml.ts` then puts it in `sitemap.xml`. The sitemap is submitted in Google
+  Search Console, so keep its address.
+- Until 12 December 2026 all parts were on one page. A link to an old part (`/#examples`, `/#cli`, `/#install`
+  and the others) still works: a small script on the start page goes to the page that has the part now. The
+  Help and the start page of older desktop apps have such links.
+- `public/google9be3dfca9a0110e3.html` proves to Google Search Console that the site is ours. Do not remove it.
+- The command page shows real output of the command. When the command changes its output or its options,
+  update `src/pages/cli.astro` too.
 
 ## Work on the page
 
@@ -32,7 +57,7 @@ Git ignores these files.
 
 ## The examples
 
-The part "Examples" of the page shows the three worked examples of the folder `examples`.
+The page "Examples" shows the three worked examples of the folder `examples`.
 `scripts/pack-examples.mjs` runs before each build. It builds the wizard of each example and writes:
 
 - `public/examples/<folder>.zip`: the folder of the example, with the built wizard in it

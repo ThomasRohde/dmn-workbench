@@ -69,6 +69,10 @@ npm ci
 npm run build             # writes site/dist; npm run dev serves the page
 ```
 
+The pages are in `site/src/pages/`. Add a new page to the list in `site/src/data/site.ts`: the top bar, the foot and
+the sitemap use it. The command page (`site/src/pages/cli.astro`) shows the options and the output of `dmn`:
+update it when the command changes.
+
 The workflow `pages.yml` sets `RELEASE_TAG`, `CHATGPT_RELEASE_ASSET` and `CLAUDE_RELEASE_ASSET` from the newest
 release. Without them, the page links to the releases page in place of the ChatGPT and Claude files, and says that
 the Claude file is still to come. The screenshots and how

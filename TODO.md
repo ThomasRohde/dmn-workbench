@@ -453,10 +453,10 @@ the extension files.
   there is one without a personal path and without a font that is not free. Make the screenshots
   again when the look of the workbench changes (see `site/README.md`).
 - **The web page: the small points of the review of 12 December 2026.** An agent reviewed the page (correctness
-  and use). The high and medium points are done. Still open: a copy button on each command, so that a command
-  that wraps inside a name on a phone is not copied in two parts; a short visible caption under each picture
-  that says what it shows, and a shorter name of the link to the large picture; a page of its own or a
-  larger picture for the small diagram of DMN and FEEL on a phone.
+  and use). The high and medium points are done, and since the web page has pages of its own (12 December 2026)
+  each command has a Copy button. Still open: a short visible caption under each picture that says what it shows,
+  and a shorter name of the link to the large picture; a larger picture for the small diagram of DMN and FEEL on
+  a phone (it scrolls sideways on the page Learn DMN).
 - **The Help: the small points of the review of 12 December 2026.** An agent read the Help against the
   product (correctness and use). The high and medium points are done in 1.27.1. Still open: in Focus, the copy
   commands of a rule and of a column, and the limit of 20 calls of a BKM; the words of the FEEL rounding

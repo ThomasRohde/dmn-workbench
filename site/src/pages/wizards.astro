@@ -1,0 +1,227 @@
+---
+import Page from '../layouts/Page.astro';
+import Shot from '../components/Shot.astro';
+import { base, docs, href } from '../data/site';
+import { examples } from '../data/example-list';
+import wizard from '../assets/shots/wizard.png';
+import psd2Wizard from '../assets/shots/example-psd2-wizard.png';
+import drWizard from '../assets/shots/example-dr-wizard.png';
+
+const title = 'Wizards: a DMN decision as a questionnaire in one HTML file';
+const description = 'Make a wizard from a DMN model: one HTML file that asks for the inputs and shows the result with the reasons. A YAML sidecar sets the words and the look. Run it in a browser, Teams, SharePoint or Confluence.';
+const psd2 = examples.find((e) => e.id === 'psd2-sca-exemptions')!;
+const dr = examples.find((e) => e.id === 'aws-disaster-recovery')!;
+
+const sidecar = `# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
+model:
+  file: loan-pre-approval.dmn
+  decision: Pre-approval
+presentation:
+  title: Loan pre-approval
+  intro: Answer a few questions about the loan and the applicant.
+steps:
+  - input: Loan request
+    title: The loan
+    fields:
+      amount: {label: Loan amount, unit: DKK}
+      rate: {label: Yearly interest rate, tip: 'Write it as a decimal number: **0.041** is 4.1 %.'}
+      months: {label: Term, unit: months}
+  - input: Applicant
+    title: The applicant
+results:
+  values:
+    Approved: {tone: positive, title: The loan can be approved at once}
+    Referred: {tone: caution, title: A credit officer must look at the loan}
+export:
+  explicitActions: [print]          # a Print button on the result page`;
+
+const needs: [string, string][] = [
+  ['More inputs on one step, or one input on more steps', 'inputs, only'],
+  ['A short explanation that only some users need', 'tip'],
+  ['Words that users may not know, marked in the text', 'glossary'],
+  ['Groups of fields, a warning, a text, a quote or a picture on a page', 'blocks'],
+  ['A field or a block only when it applies', 'showIf'],
+  ['Choices as cards, tiles, chips, a bar or a list box, with icons', 'display, icon'],
+  ['A tone and a title for each result', 'results.values'],
+  ['One question at a time, all steps on one page, or a chat log', 'look.layout'],
+  ['The steps as tabs, columns or tiles, or the route as a board or a band', 'navigation.style'],
+  ['A brand colour, a dark page, other corners, less room', 'look.theme, look.density'],
+  ['A logo above the title', 'look.logo'],
+  ['The built-in words in another language', 'language, labels'],
+  ['The buttons Print, Download or Submit on the result page', 'export.explicitActions'],
+  ['The result sent to the page that embeds the wizard', 'export.submit'],
+];
+---
+<Page path="wizards/" title={title} description={description} ogImage={wizard}>
+  <section class="page-head">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="wrap">
+      <p class="kicker">Wizards</p>
+      <h1>Give a decision to people as a wizard</h1>
+      <p class="lead">A wizard is a questionnaire that is made from your model. It asks for the inputs, step by step, and shows the result with the reasons. The model has all the rules. A small YAML file next to it, the sidecar, adds the words and the look.</p>
+      <div class="cta">
+        <a class="btn primary lg" href={`${base}examples/${psd2.data.wizard}`} target="_blank" rel="noopener">Try a wizard<span class="sr-only"> (new tab)</span></a>
+        <a class="btn outline lg" href="#build">Build a wizard</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="page-body">
+    <div class="wrap">
+      <!-- ---------------------------------------------------------------- what -->
+      <section aria-labelledby="what-title">
+        <p class="kicker">One file</p>
+        <h2 id="what-title">A wizard is one HTML file with the engine inside</h2>
+        <div class="split">
+          <div>
+            <p>The wizard runs the model with the same engine as the workbench. So the same answers give the same result as your test cases. The result shows the reasons: the rule that matched, and the notes of that rule.</p>
+            <ul class="ticks">
+              <li>It needs no server and no network. Open it in a browser, or send it by e-mail</li>
+              <li>It keeps nothing. The answers stay only while the page is open</li>
+              <li>At the end the user copies a decision record. The sidecar can add the buttons Print, Download and Submit</li>
+              <li>A wizard of less than 480 pixels wide has one navigation button, so it works on a phone</li>
+              <li>The built-in words are in English, Danish, Swedish, Norwegian or German. The sidecar can change each word</li>
+            </ul>
+          </div>
+          <Shot src={psd2Wizard} alt={psd2.wizardAlt} sizes="(min-width: 1000px) 640px, 94vw" />
+        </div>
+      </section>
+
+      <!-- ---------------------------------------------------------------- modes -->
+      <section aria-labelledby="modes-title">
+        <p class="kicker">Two kinds</p>
+        <h2 id="modes-title">A form, or a guide</h2>
+        <div class="modes">
+          <article aria-labelledby="mode-form">
+            <p class="way-label">mode: form (the default)</p>
+            <h3 id="mode-form">A form works with each model</h3>
+            <p>The steps are the input data elements that the decision needs. The fields come from the data types of the model. A model with no sidecar gives a form too, with the names of the model.</p>
+            <p>The sidecar can put more inputs on one step, show only a part of an input on a step, and show a field only when it applies.</p>
+            <p class="small">Example: <a href={`${base}examples/${dr.data.wizard}`} target="_blank" rel="noopener">the disaster recovery plan<span class="sr-only"> (new tab)</span></a>, a form with six steps on a page of tiles.</p>
+          </article>
+          <article aria-labelledby="mode-guided">
+            <p class="way-label">mode: guided</p>
+            <h3 id="mode-guided">A guide lets the model choose the next question</h3>
+            <p>An intake decision of the model gets the answers so far and gives the next question, or the result. So the wizard asks only the questions that can still change the result. The route shows as a board or a band above the question.</p>
+            <p>A guide needs a model that was made for it, with the contract <code>basic</code> or <code>review</code>.</p>
+            <p class="small">Example: <a href={`${base}examples/${psd2.data.wizard}`} target="_blank" rel="noopener">the PSD2 check<span class="sr-only"> (new tab)</span></a>, a guide through the exemptions of Articles 10 to 18.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- ---------------------------------------------------------------- sidecar -->
+      <section aria-labelledby="sidecar-title">
+        <p class="kicker">The sidecar</p>
+        <h2 id="sidecar-title">Words and looks in a small YAML file</h2>
+        <div class="split">
+          <div>
+            <p>The sidecar is <code>&lt;name&gt;.wizard.yaml</code>, next to the model. Each key is optional. It holds only words and layout: no business rules. This sidecar is for the loan sample of the workbench.</p>
+            <p>The first line gives completion and help in an editor with a YAML extension, for example VS Code. <code>dmn check model.dmn</code> checks each name against the model.</p>
+            <p class="small">The full format: <a href={`${docs}/wizard-sidecar.md`}>the sidecar file</a>. The JSON Schema: <a href={`${base}schemas/wizard-sidecar.schema.json`}>wizard-sidecar.schema.json</a>.</p>
+          </div>
+          <div class="way-code">
+            <span class="cap">loan-pre-approval.wizard.yaml</span>
+            <pre data-what="the example sidecar"><code>{sidecar}</code></pre>
+          </div>
+        </div>
+        <div class="table-scroll keys-table" role="region" tabindex="0" aria-label="Which key for which need">
+          <table class="ref">
+            <thead><tr><th scope="col">You want</th><th scope="col">Key</th></tr></thead>
+            <tbody>
+              {needs.map(([need, key]) => <tr><td>{need}</td><td><code>{key}</code></td></tr>)}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ---------------------------------------------------------------- workbench -->
+      <section aria-labelledby="view-title">
+        <p class="kicker">In the workbench</p>
+        <h2 id="view-title">See the wizard while you write it</h2>
+        <div class="split">
+          <div>
+            <p>The Wizard view shows the real wizard next to the sidecar. The preview runs on the model and the words as they are now.</p>
+            <ul class="ticks">
+              <li>Click a text in the preview, and the sidecar shows its line. A line of the sidecar marks its part of the preview</li>
+              <li>The tool bar above a picked text sends “Improve”, “Shorter” or your own question to the assistant</li>
+              <li>The tab Look sets the layout, the navigation, the language and the Print button without YAML</li>
+              <li>“Build HTML file” writes the wizard next to the model. Your assistant can build it too</li>
+            </ul>
+          </div>
+          <Shot src={wizard} alt="The Wizard view. The preview of the wizard Loan pre-approval is at the left. Its title is picked, and a small tool bar above it shows Line 14 · title, Improve, Shorter and Ask. The sidecar at the right marks line 14, and has the tabs Text and Look." sizes="(min-width: 1000px) 640px, 94vw" />
+        </div>
+      </section>
+
+      <!-- ---------------------------------------------------------------- look -->
+      <section aria-labelledby="look-title">
+        <p class="kicker">The look</p>
+        <h2 id="look-title">Layouts and navigation</h2>
+        <div class="split">
+          <div>
+            <p>The questions, the answers and the record are the same in each layout. Only the page changes.</p>
+            <ul class="ticks">
+              <li><b>card</b> (the default): a card, with the steps or the route around it</li>
+              <li><b>focus</b>: one step or one question, large, in the middle. For phones, tablets and kiosks</li>
+              <li><b>document</b>: all steps on one long page. For forms that people print, or read from top to bottom</li>
+              <li><b>conversation</b>: the questions and answers as a chat log. For short guides</li>
+              <li>The steps of a form show as <b>tabs</b>, <b>columns</b>, a page of <b>tiles</b> or an <b>outline</b> at the left. The route of a guide shows as a <b>board</b>, a <b>band</b> or an outline</li>
+              <li>A theme sets the colours, the corners and the font names. A logo goes above the title</li>
+            </ul>
+          </div>
+          <Shot src={drWizard} alt={dr.wizardAlt} sizes="(min-width: 1000px) 640px, 94vw" />
+        </div>
+      </section>
+
+      <!-- ---------------------------------------------------------------- hosts -->
+      <section aria-labelledby="hosts-title">
+        <p class="kicker">Where it runs</p>
+        <h2 id="hosts-title">In a browser, Teams, SharePoint or Confluence</h2>
+        <div class="hosts">
+          <article aria-labelledby="host-file">
+            <h3 id="host-file">A file in a browser</h3>
+            <p>Open the HTML file in a browser, or send it by e-mail. The user copies the record at the end. The sidecar can add Download (a Markdown file) and Print.</p>
+            <p class="target-more"><a href={`${href('cli/')}#target-standard`}>The standard build</a></p>
+          </article>
+          <article aria-labelledby="host-sp">
+            <h3 id="host-sp">Teams and SharePoint</h3>
+            <p>A page shows the wizard in a frame with <code>sandbox="allow-scripts"</code>. For a host that forbids inline scripts, such as SharePoint Online, a build puts the scripts in two files of their own. Submit sends the result to the page, and the page saves it, for example in a SharePoint list.</p>
+            <p class="target-more"><a href={`${docs}/wizard-embedding.md`}>Embed a wizard in another page</a></p>
+          </article>
+          <article aria-labelledby="host-conf">
+            <h3 id="host-conf">Confluence Cloud</h3>
+            <p>A build for Confluence runs in the macro “HTML Just Add+”. “Copy for Confluence” copies the record as a table for the page properties, so a page can keep each result.</p>
+            <p class="target-more"><a href={`${docs}/wizard-confluence.md`}>Put a wizard in a Confluence page</a></p>
+          </article>
+        </div>
+        <p class="small section-note">The Submit message has a JSON Schema: <a href={`${base}schemas/wizard-submit.schema.json`}>wizard-submit.schema.json</a>, and the answer of the page <a href={`${base}schemas/wizard-submitted.schema.json`}>wizard-submitted.schema.json</a>.</p>
+      </section>
+
+      <!-- ---------------------------------------------------------------- build -->
+      <section id="build" aria-labelledby="build-title">
+        <p class="kicker">Build</p>
+        <h2 id="build-title">Three ways to build a wizard</h2>
+        <div class="hosts">
+          <article aria-labelledby="build-wb">
+            <h3 id="build-wb">In the workbench</h3>
+            <p>Open the Wizard view and select “Build HTML file”. Or ask your assistant to build the wizard. The file is <code>&lt;name&gt;.wizard.html</code>, next to the model.</p>
+            <p class="target-more"><a href={href('install/')}>Install the workbench</a></p>
+          </article>
+          <article aria-labelledby="build-cli">
+            <h3 id="build-cli">With the command <code>dmn</code></h3>
+            <div class="way-code">
+              <pre data-what="the build commands"><code>{`dmn check model.dmn
+dmn build model.dmn
+dmn build model.dmn --target confluence`}</code></pre>
+            </div>
+            <p class="target-more"><a href={`${href('cli/')}#targets`}>The command and its options</a></p>
+          </article>
+          <article aria-labelledby="build-code">
+            <h3 id="build-code">In a build script</h3>
+            <p>The function <code>compileWizard</code> of the npm package <code>@trohde/dmn</code> builds a wizard in your own script. The same files give the same bytes.</p>
+            <p class="target-more"><a href={`${href('cli/')}#code`}>In your own code</a></p>
+          </article>
+        </div>
+      </section>
+    </div>
+  </div>
+</Page>

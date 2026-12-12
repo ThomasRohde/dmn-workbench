@@ -6,6 +6,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- The web page has pages of its own: Examples, Learn DMN, Tour, Wizards, Command line, Install and Desktop app.
+  The command line page tells how to install the command `dmn`, each command and option, the seven build targets,
+  how to decide a case with a package, the test file, the sidecar and the service file, the exit codes, and how to
+  use the command in a pipeline and in code. The new page Wizards tells the two kinds of wizard, the sidecar, the
+  layouts and where a wizard runs. Each command on the page has a Copy button. Links to the parts of the old page
+  (for example `/#examples` in the Help) go to the new page.
+
 ## [1.27.1] - 2026-12-12
 
 ### Changed

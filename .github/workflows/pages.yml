@@ -69,9 +69,17 @@ jobs:
         run: |
           test -s site/dist/index.html
           unzip -l site/dist/download/dmn-workbench.zip | grep -q 'dmn-workbench/extension.mjs'
+      - name: The site has each page, and the sitemap lists it
+        run: |
+          for page in examples dmn tour wizards cli install desktop; do
+            test -s "site/dist/$page/index.html"
+            grep -q "<loc>https://thomasrohde.github.io/dmn-workbench/$page/</loc>" site/dist/sitemap.xml
+          done
+          grep -q '<loc>https://thomasrohde.github.io/dmn-workbench/</loc>' site/dist/sitemap.xml
+          test -s site/dist/google9be3dfca9a0110e3.html
       - name: The page has the examples
         run: |
-          grep -q 'id="examples"' site/dist/index.html
+          grep -q 'id="psd2-sca-exemptions"' site/dist/examples/index.html
           for name in psd2-sca-exemptions aws-disaster-recovery eu-bank-workload-placement; do
             test -s "site/dist/examples/$name/wizard.html"
             test -s "site/dist/examples/$name/docs.html"
