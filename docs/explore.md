@@ -61,7 +61,9 @@ Select one decision or service with `--decision` or `--service`. Use `--now` for
   With `--vary` give only the field name after `--split`. The start must be at least 2.
 - `--reverse "list"` tries the opposite order.
 - `--want` takes a JSON value for one result, or an object with result names. Only the named results
-  have to agree. Without it a match is any change in the result.
+  have to agree. Without it a match is any change in the result. For a decision with one result, an
+  object such as `{"amount": 2}` is the value of that result. Only an object with just the result name
+  as its key, such as `{"Price": 2}`, names the result.
 - `--json` gives the two runs or a search report with the counts and the first matching pair, if any.
 
 Exit code 0 means the comparison ran, including when there was no match. Code 1 means an error or

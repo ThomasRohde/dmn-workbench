@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -6,7 +7,7 @@ import { createDecider } from '../src/decision/decider';
 import { challenge, usedBy } from '../src/decision/challenge';
 import { fieldOf, firstChange, replaceField, search, splitLine } from '../src/decision/explore';
 import { runCli } from '../src/cli';
-import { changedText } from '../src/cli-explore';
+import { changedText, wanted } from '../src/cli-explore';
 import { readTestCases } from '../src/compile';
 
 const samples = fileURLToPath(new URL('../../workbench/samples/', import.meta.url));
@@ -70,6 +71,28 @@ describe('one change at a time', () => {
     const order = await cli('explore', file, '--decision', 'Line totals', '--reverse', 'Basket');
     expect(order.data.difference).toMatchObject({ name: 'Line totals[1]', value: 120, after: 90 });
     expect((await cli('explore', file, ...pick, '--split', name + '=1+6')).code).not.toBe(0);
+  });
+
+  it('reads --want as the value of a single result, also when that value is a context', async () => {
+    expect(wanted({ amount: 2 }, ['D'])).toEqual({ D: { amount: 2 } });
+    expect(wanted({ D: 2 }, ['D'])).toEqual({ D: 2 });
+    expect(wanted(25, ['Shipping'])).toEqual({ Shipping: 25 });
+    expect(wanted({ a: 1 }, ['a', 'b'])).toEqual({ a: 1 });
+    expect(wanted(1, ['a', 'b'])).toBeUndefined();
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-want-'));
+    const model = join(dir, 'context.dmn');
+    writeFileSync(model, `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Context" namespace="urn:context">
+  <inputData id="x" name="x"><variable name="x" typeRef="number"/></inputData>
+  <decision id="d" name="D"><variable name="D"/>
+    <informationRequirement><requiredInput href="#x"/></informationRequirement>
+    <context><contextEntry><variable name="amount"/><literalExpression><text>x</text></literalExpression></contextEntry></context>
+  </decision>
+</definitions>`);
+    writeFileSync(join(dir, 'case.json'), JSON.stringify({ x: 1 }));
+    const run = await cli('explore', model, '--input', join(dir, 'case.json'), '--vary', 'x=1..3', '--want', '{"amount":2}');
+    expect(run).toMatchObject({ code: 0, data: { report: { matches: 1, first: { value: 2 } } } });
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it('gives exit code 2 for a fault of the command line', async () => {

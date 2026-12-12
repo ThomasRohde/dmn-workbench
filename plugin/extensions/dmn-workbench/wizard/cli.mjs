@@ -2044,10 +2044,10 @@ function inPlace(original, model, options) {
     const changes = { ...rootChanges };
     for (const prefix of prefixes) {
       const key = "xmlns:" + prefix;
-      const wanted = next.attributes[key];
-      if (wanted === void 0) return giveUp(`the prefix "${prefix}" has no namespace`);
-      if (fileRoot.attributes[key] === void 0) changes[key] = wanted;
-      else if (fileRoot.attributes[key] !== wanted) return giveUp(`the prefix "${prefix}" means something else in the file`);
+      const wanted2 = next.attributes[key];
+      if (wanted2 === void 0) return giveUp(`the prefix "${prefix}" has no namespace`);
+      if (fileRoot.attributes[key] === void 0) changes[key] = wanted2;
+      else if (fileRoot.attributes[key] !== wanted2) return giveUp(`the prefix "${prefix}" means something else in the file`);
     }
     body = startTag(rootSpan, changes, rootSpan.selfClosing && body.length === 1) + body.slice(1);
   }
@@ -9640,12 +9640,12 @@ function createDecider(source) {
       else groups.set(by, [...groups.get(by) ?? [], key]);
     }
     const opts = { explain: "none", allowMissing: true };
-    const failWith = (decision, out, wanted) => {
+    const failWith = (decision, out, wanted2) => {
       problems2.push(...(out.problems ?? []).map((p) => `${decision}: ${p}`));
       if (!out.problems?.length) problems2.push(`${decision}: decide gives the status "${out.status}".`);
-      for (const k of wanted) mismatches.push({ decision: k, expected: expect[k], actual: `no result (${decision}: ${out.status})` });
+      for (const k of wanted2) mismatches.push({ decision: k, expected: expect[k], actual: `no result (${decision}: ${out.status})` });
     };
-    groups: for (const [decision, wanted] of groups) {
+    groups: for (const [decision, wanted2] of groups) {
       const target = byName(decision);
       let given = inputs;
       if (target && asFunction(target)) {
@@ -9654,7 +9654,7 @@ function createDecider(source) {
           if (given[p.name] !== void 0 || !p.fromDecision) continue;
           const made = decideWith(eng, inputs, { ...opts, decision: p.fromDecision.name });
           if (made.status !== "decided" || !made.result) {
-            failWith(p.fromDecision.name, made, wanted);
+            failWith(p.fromDecision.name, made, wanted2);
             continue groups;
           }
           given[p.name] = made.result[p.fromDecision.name] ?? null;
@@ -9663,12 +9663,12 @@ function createDecider(source) {
       }
       const out = decideWith(eng, given, { ...opts, decision });
       if (out.status !== "decided") {
-        failWith(decision, out, wanted);
+        failWith(decision, out, wanted2);
         continue;
       }
       const feel = out.result ? feelOf.get(out.result) : void 0;
       const names = Object.keys(out.result ?? {});
-      for (const k of wanted) {
+      for (const k of wanted2) {
         if (!names.includes(k)) mismatches.push({ decision: k, expected: expect[k], actual: `not a result of "${decision}": its results are ${names.map((n) => `"${n}"`).join(", ")}` });
         else compare2(k, out.result[k], feel?.[k]);
       }
@@ -10157,6 +10157,13 @@ function range(text, step) {
   if (found.from > found.to) throw new UsageError(`Give the smaller number first. For example, --vary "quantity=${found.to}..${found.from}".`);
   return found;
 }
+function wanted(value, results) {
+  if (results.length === 1) {
+    const [only] = results;
+    return isObject(value) && Object.keys(value).length === 1 && Object.hasOwn(value, only) ? value : { [only]: value };
+  }
+  return isObject(value) ? value : void 0;
+}
 function asUsage(run) {
   try {
     return run();
@@ -10197,7 +10204,7 @@ function explore(source, options, given, io) {
     if (split && split !== name) throw new UsageError("For a range of splits give the name of the varied field after --split, with no values.");
     const expected = options["--want"];
     const value = expected ? json(expected) : void 0;
-    const want = !expected ? void 0 : isObject(value) ? value : info.results.length === 1 ? { [info.results[0].name]: value } : void 0;
+    const want = !expected ? void 0 : wanted(value, info.results.map((r) => r.name));
     if (expected && !want) throw new UsageError("This service has more than one result. Give a JSON object with the result names.");
     const report = asUsage(() => search(source.decider, info.name, inputs, now, { name, ...range(values, options["--step"]), split: !!split, want }));
     if (options["--json"]) io.out(JSON.stringify({ ...metadata, report }, null, 2));

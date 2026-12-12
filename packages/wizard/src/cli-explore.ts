@@ -31,6 +31,18 @@ function range(text: string, step?: string): Range {
   return found;
 }
 
+/**
+ * The wanted results by name. With one result, a value is that result, also a context such as {"amount": 2}.
+ * Only an object with just the name of that result is the named form.
+ */
+export function wanted(value: unknown, results: string[]): Facts | undefined {
+  if (results.length === 1) {
+    const [only] = results;
+    return isObject(value) && Object.keys(value).length === 1 && Object.hasOwn(value, only) ? value : { [only]: value };
+  }
+  return isObject(value) ? value : undefined;
+}
+
 /** The field, split and range checks find a fault of the command line: exit code 2, not 1. */
 function asUsage<T>(run: () => T): T {
   try { return run(); }
@@ -72,7 +84,7 @@ export function explore(source: Source, options: Options, given: { inputs: Facts
     if (split && split !== name) throw new UsageError('For a range of splits give the name of the varied field after --split, with no values.');
     const expected = options['--want'];
     const value = expected ? json(expected) : undefined;
-    const want = !expected ? undefined : isObject(value) ? value : info.results.length === 1 ? { [info.results[0].name]: value } : undefined;
+    const want = !expected ? undefined : wanted(value, info.results.map((r) => r.name));
     if (expected && !want) throw new UsageError('This service has more than one result. Give a JSON object with the result names.');
     const report = asUsage(() => search(source.decider, info.name, inputs, now, { name, ...range(values, options['--step']), split: !!split, want }));
     if (options['--json']) io.out(JSON.stringify({ ...metadata, report }, null, 2));
