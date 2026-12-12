@@ -8,7 +8,10 @@
 
 /** The version of this interface. It goes up only when something here changes its meaning or goes away. */
 export declare const COMPILER_API_VERSION: 1;
-/** The version of DMN Workbench that this compiler belongs to, for example "1.6.0". */
+/**
+ * The version of the code of this compiler, for example "1.6.0". In the npm package @trohde/dmn it is the version of
+ * the package (its own version since 1.26.2); in the folder of the workbench extension, the version of DMN Workbench.
+ */
 export declare const WIZARD_VERSION: string;
 
 export interface CompileInput {

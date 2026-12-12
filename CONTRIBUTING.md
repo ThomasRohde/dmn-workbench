@@ -94,6 +94,29 @@ the version, CI builds the Codex plugin again and fails if the committed files a
 Write one plain sentence that says what changed for the user. Start with the part when it helps,
 for example `Engine:`, `Wizard:`, `Workbench:` or `CI:`. `git log --oneline` shows examples.
 
+### Releases
+
+There are two versions, each with its own release. A release needs no command by hand: merge a pull
+request that changes the version. The workflow "Tag a new version" (`.github/workflows/tag.yml`) makes
+the tag and starts the workflow Release (`.github/workflows/release.yml`).
+
+| | DMN Workbench | The npm package `@trohde/dmn` (the command `dmn`) |
+|---|---|---|
+| Version | `package.json` and every part that `npm run check:versions` checks | `packages/wizard-cli/package.json` only (since 1.26.2), then `npm install --package-lock-only` for its line in `package-lock.json` |
+| Change log | `CHANGELOG.md` | `packages/wizard-cli/CHANGELOG.md` |
+| Tag | `v1.27.0` | `dmn-v1.26.2` |
+| What the release does | Builds and tests everything, then publishes the extension, the desktop app, the ChatGPT and Claude previews, and the web page. It is the latest release on GitHub. | Tests the package only, then publishes it on npm and makes a release on GitHub with `trohde-dmn-<version>.tgz`. It is not the latest release. It takes about a minute. |
+
+- A change of the command `dmn` or of its targets only: change the version of the npm package and its
+  change log in the same pull request. No release of DMN Workbench is necessary.
+- A change that the workbench shows too (the engine, the wizard): the next release of DMN Workbench
+  takes it. When the command should have it at once, change the version of the npm package too.
+- The version of the npm package does not follow the version of DMN Workbench. Its build writes its own
+  version into `WIZARD_VERSION` and `ENGINE_VERSION` of its files (`packages/wizard-cli/build.mjs`), so
+  `dmn --version` and the files that `dmn` writes name the version of the package.
+- The trusted publisher of the package on npmjs.com names the file `release.yml`. So the release of the
+  npm package is a job of that file, not a workflow of its own.
+
 ## Tests
 
 Build before you test. Some tests use the built files.

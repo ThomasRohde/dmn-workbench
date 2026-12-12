@@ -1,5 +1,7 @@
 // Checks that every part of the product has the same version number.
 // Run: node scripts/check-versions.mjs [expected]   (for example the tag of a release, v0.3.0)
+// The npm package @trohde/dmn (packages/wizard-cli) is not a part here: since 1.26.2 it has its own version and its
+// own release (tag dmn-v<version>, see CONTRIBUTING.md).
 import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
@@ -19,7 +21,6 @@ const found = {
   '.github/plugin/marketplace.json (the plugin)': marketplace.plugins?.[0]?.version,
   'packages/engine/package.json': json('packages/engine/package.json'),
   'packages/wizard/package.json': json('packages/wizard/package.json'),
-  'packages/wizard-cli/package.json (the npm package @trohde/dmn)': json('packages/wizard-cli/package.json'),
   'packages/preview/package.json': json('packages/preview/package.json'),
   'packages/workbench/package.json': json('packages/workbench/package.json'),
   'packages/engine/src/index.ts (ENGINE_VERSION)': inSource('packages/engine/src/index.ts', 'ENGINE_VERSION'),
