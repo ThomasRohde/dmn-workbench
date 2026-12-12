@@ -15,16 +15,16 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
 import { answerLimit, buildSnapshot, evaluateAll, getState, propose, rejectProposal, setState, testCounts, type State } from '../src/store';
 import { parseTests } from '../src/tests-file';
-import { same, type Review } from '../src/review';
+import { decimals, same, type Review } from '../src/review';
 import { setImportedModels } from '../src/imports/registry';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const file = (ext: string) => readFileSync(resolve(here, '../../../examples/aws-disaster-recovery/disaster-recovery-plan' + ext), 'utf8').replace(/\r\n/g, '\n');
 const DMN = file('.dmn'), TESTS = file('.tests.yaml');
 
-function load(): State {
-  const model = engine.parseDmn(DMN).model!;
-  const tests = parseTests(TESTS).doc;
+function load(dmn = DMN, testsText = TESTS): State {
+  const model = engine.parseDmn(dmn).model!;
+  const tests = parseTests(testsText).doc;
   setState({
     ready: false, model, tests, filePath: 'models/disaster-recovery-plan.dmn', sidecar: null, ...evaluateAll(model, tests),
     selectedId: null, selectedIds: [], selectedLink: null, caseIndex: 0, view: 'split', showTypes: false, proposal: null, proposalOptions: [], asks: [], undo: [], redo: [], rev: 0, savedRev: 0,
@@ -125,6 +125,32 @@ describe('the review of a proposal', () => {
     expect(answer.review.limitCases[1].cases[1]).toEqual({ value: 20, now: 'Pilot light', withChange: 'Pilot light' });
     expect(answer.review.expectedValuesThatChange[0]).toMatchObject({ decision: 'RTO strategy', before: 'Pilot light', after: 'Warm standby' });
     expect(answer.review.note).toMatch(/just below, on and just above/);
+  });
+
+  it('the choices have the default output of a table: it is the result when no rule matches', () => {
+    const dmn = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Small" namespace="urn:small">
+  <inputData id="in_x" name="x"><variable name="x" typeRef="number"/></inputData>
+  <decision id="d" name="D">
+    <variable name="D" typeRef="string"/>
+    <informationRequirement id="r1"><requiredInput href="#in_x"/></informationRequirement>
+    <decisionTable id="t" hitPolicy="UNIQUE">
+      <input id="i1" label="x"><inputExpression id="e1" typeRef="number"><text>x</text></inputExpression></input>
+      <output id="o1" name="D" typeRef="string"><defaultOutputEntry id="def"><text>"B"</text></defaultOutputEntry></output>
+      <rule id="rule1"><inputEntry id="c1"><text>&lt; 10</text></inputEntry><outputEntry id="c2"><text>"A"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>`;
+    load(dmn, 'model: small.dmn\ncases:\n  - name: nine\n    inputs: {x: 9}\n    expect: {D: A}\n');
+    propose({ title: 'Limit 12', operations: [{ op: 'set_cell', decision: 'D', rule: 1, column: 1, part: 'input', text: '< 12' }] as never });
+    const r = getState().proposal!.review!;
+    expect(r.limits.map(q => [q.limit, q.kind])).toEqual([[10, 'gone'], [12, 'new']]);
+    expect(r.limits[1].choices.map(c => c.label)).toEqual(['A', 'B']);
+    expect(r.limits[1].cases.map(c => [c.value, c.withChange])).toEqual([[11, 'A'], [12, 'B'], [13, 'B']]);
+  });
+
+  it('the step of a limit case follows the decimal places of the limits, also with an exponent', () => {
+    expect([decimals(20), decimals(0.35), decimals(1e-7), decimals(1.5e-7), decimals(2.5e21)]).toEqual([0, 2, 7, 8, 0]);
   });
 
   it('a change that is not in a table with number limits has no limit questions', () => {

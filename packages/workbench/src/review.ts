@@ -84,7 +84,12 @@ function withNumber(inputs: Record<string, unknown>, path: string[], value: numb
   return out;
 }
 
-const decimals = (n: number) => { const m = /\.(\d+)$/.exec(String(n)); return m ? m[1].length : 0; };
+/** The number of decimal places of a number, also when JavaScript writes it with an exponent (1e-7). At most 20. */
+export function decimals(n: number): number {
+  const [mantissa, exponent] = String(n).toLowerCase().split('e');
+  const places = (mantissa.split('.')[1] ?? '').length - Number(exponent ?? 0);
+  return Math.min(20, Math.max(0, places));
+}
 
 /** The fixed values that the table can give, from the rules now and with the change. Null when an output is not a fixed value. */
 function choicesOf(tables: DecisionTable[]): Choice[] | null {
@@ -94,12 +99,17 @@ function choicesOf(tables: DecisionTable[]): Choice[] | null {
     const r = engine.evaluateFeel(text);
     return { ok: !r.issues.length && (r.json !== null || text.trim() === 'null'), json: r.json };
   };
+  /** Adds the value of one row of output texts. False when a text is not a fixed value. */
+  const addRow = (t: DecisionTable, texts: string[]): boolean => {
+    const row = texts.map(valueOf);
+    if (row.some(x => !x.ok)) return false;
+    add(t.outputs.length === 1 ? row[0].json : Object.fromEntries(t.outputs.map((o, i) => [o.name ?? `Output ${i + 1}`, row[i].json])));
+    return true;
+  };
   for (const t of tables) {
-    for (const rule of t.rules) {
-      const row = t.outputs.map((_o, i) => valueOf(rule.outputEntries[i]?.text ?? ''));
-      if (row.some(x => !x.ok)) return null;
-      add(t.outputs.length === 1 ? row[0].json : Object.fromEntries(t.outputs.map((o, i) => [o.name ?? `Output ${i + 1}`, row[i].json])));
-    }
+    for (const rule of t.rules) if (!addRow(t, t.outputs.map((_o, i) => rule.outputEntries[i]?.text ?? ''))) return null;
+    // the default output is the result when no rule matches: a column with no default gives null
+    if (t.outputs.some(o => o.defaultOutputEntry?.text.trim()) && !addRow(t, t.outputs.map(o => o.defaultOutputEntry?.text.trim() || 'null'))) return null;
   }
   return out.length > 1 ? out : null;
 }
