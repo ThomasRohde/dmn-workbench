@@ -14,7 +14,8 @@ Closing the window clears the drafts. Accept a proposal to change the editor. Sa
 4. Confirm the examples and download the HTML file. Check it before you send it. Record the question
    number in its file name. Workbench never sends it.
 5. The policy owner opens the HTML file in a browser. It works offline. For each example the owner gives the
-   expected result or selects **Unclear**. A reason is optional. **Save my answers** downloads one JSON file.
+   expected result or selects **Unclear**. A reason is optional. **Save my answers** checks the JSON
+   of a list, group or quoted answer before it downloads one file. Correct the marked answer and try again.
 6. In **Read answers**, select that file or paste its text. Check the number against the page you sent.
    Read up to ten files together to find different answers for the same facts. Check with the owners if they
    disagree. Select the new answers you want. Review the tests, including any that fail, before you accept.

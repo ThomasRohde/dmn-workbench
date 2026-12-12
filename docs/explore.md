@@ -44,6 +44,8 @@ charge of 25. The fourth reverses a list.
 
 In the editor, select **Many pieces of one product**, **Shipping** and **Split into 6 + 6**. Select
 **Find the first difference** and **Search range**. The first match becomes the pair you can review.
+Set **First part** to 2. You can now split the 11 into 2 and 9. **Return to Explore** keeps the split.
+**Reset the copy** takes you back to the saved 12.
 In **Run in the terminal**, copy the command from a saved example. The command uses the folder that
 contains the model. A command without a change runs the starting case only. The command is unavailable
 for unsaved files or names that are unsafe to quote.

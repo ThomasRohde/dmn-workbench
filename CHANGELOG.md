@@ -11,10 +11,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **Explore** in Test cases. Try inputs without changing a file. Compare the steps on the Map and in Focus,
-  find the first change in a range and review two tests with your own expected values.
+  find the first change in a range and review two tests with your own expected values. You can try
+  another split of the quantity you found and copy the command that runs it.
 - **Challenge my tests** tries a change at a number limit. Give your answer before you see the two results.
   **Replay** checks a saved decision against the open model and an optional original file.
 - **Policy tools** in Coverage. Send examples on an offline page and review the returned answers as tests.
+  The page checks the JSON of a list, group or quoted answer before it saves the file.
   Teach a table from examples. Follow a clause to its rules, assumptions, tests and decision services.
 - Select and copy a range in a decision table. Review a paste before you apply it. One Undo reverses it.
   The column headings and rule names stay in view as you scroll.

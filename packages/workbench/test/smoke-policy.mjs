@@ -79,6 +79,14 @@ export async function policyChecks({ browser, startServer, samples, port, check 
       else await cases.nth(i).getByLabel('What should Shipping').fill(i === 0 ? '45' : '10');
     }
     await cases.first().locator('textarea').fill('Ask dispatch before changing the charge.');
+    const first = cases.first().getByLabel('What should Shipping');
+    await first.fill('[10,');
+    await sheet.getByRole('button', { name: 'Save my answers' }).click();
+    check('the offline page helps the owner correct an unfinished list before returning the answers',
+      (await sheet.locator('[role=status]').innerText()).includes('JSON') &&
+      await first.evaluate(el => el === document.activeElement) &&
+      await cases.nth(1).getByLabel('What should Shipping').inputValue() === '10');
+    await first.fill('45');
     const answerName = await download(sheet, 'Save my answers', 'answers.json');
     check('The same question number is in both file names', name.slice(10, 22) === answerName.slice(8, 20));
     await button('Read answers').click();

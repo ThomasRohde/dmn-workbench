@@ -31,6 +31,7 @@ const controls = packet.questions.map((q, index) => {
   answer.maxLength = 4000;
   answer.required = true;
   answer.autocomplete = 'off';
+  answer.oninput = () => { answer.setCustomValidity(''); };
   const skip = add(fieldset, 'label');
   const unsure = add(skip, 'input');
   unsure.type = 'checkbox';
@@ -38,7 +39,7 @@ const controls = packet.questions.map((q, index) => {
   const note = add(add(fieldset, 'label', 'Reason or question (optional)'), 'textarea');
   note.maxLength = 1000;
   note.rows = 2;
-  unsure.onchange = () => { answer.disabled = unsure.checked; };
+  unsure.onchange = () => { answer.disabled = unsure.checked; answer.setCustomValidity(''); };
   return { id: q.id, answer, unsure, note };
 });
 const save = add(form, 'button', 'Save my answers');
@@ -48,14 +49,23 @@ form.addEventListener('submit', event => {
   event.preventDefault();
   const answers = [];
   for (const { id, answer, unsure, note } of controls) {
-    if (!unsure.checked && !answer.value.trim()) {
-      status.textContent = 'Give an answer or select Unclear.';
-      answer.focus();
-      return;
+    if (!unsure.checked) {
+      const text = answer.value.trim();
+      let problem = text ? '' : 'Give an answer or select Unclear.';
+      if (/^[{\["]/.test(text)) {
+        try { JSON.parse(text); }
+        catch { problem = 'Check the JSON. Close each quote, bracket or brace.'; }
+      }
+      if (problem) {
+        status.textContent = problem;
+        answer.setCustomValidity(problem);
+        answer.reportValidity();
+        return;
+      }
     }
     answers.push({ id, unclear: unsure.checked, text: unsure.checked ? '' : answer.value, reason: note.value });
   }
-  const file = new Blob([JSON.stringify({ type: 'dmn-policy-answers', version: 1, ...request, answers }, null, 2)], { type: 'application/json' });
+  const file = new Blob([JSON.stringify({ type: 'dmn-policy-answers', version: 1, ...request, answers })], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file);
   a.download = 'answers-' + request.id.slice(0, 12) + '.json';

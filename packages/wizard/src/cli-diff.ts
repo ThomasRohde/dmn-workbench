@@ -37,9 +37,10 @@ function summary(outcome: DecisionOutcome) {
 function compare(before: string, after: string, options: Options) {
   const left = readSource(before, options), right = readSource(after, options);
   const old = readSuite(left.file, options['--tests']);
-  const next = readSuite(right.file, undefined, true);
+  // With one explicit suite, the test file next to the new model plays no part: do not read it.
+  const next = options['--tests'] ? undefined : readSuite(right.file, undefined, true);
   const now = clock(options['--now'] ?? old.now);
-  const tests = options['--tests'] ? [] : changedTests(old, next);
+  const tests = next ? changedTests(old, next) : [];
   const original = left.decider.decisions, proposed = right.decider.decisions;
   const removed = original.filter((d) => !proposed.some((e) => d.name === e.name)).map((d) => d.name);
   const added = proposed.filter((d) => !original.some((e) => d.name === e.name)).map((d) => d.name);
@@ -65,7 +66,7 @@ function compare(before: string, after: string, options: Options) {
   const ok = !removed.length && !added.length && !tests.length && compared.length > 0
     && compared.every((r) => r.signature.same && !r.changes.length && !r.incomplete.length);
   return { ok, now, before: left.identity, after: right.identity, cases: old.cases.length, removed, added, tests, compared,
-    warnings: [...left.warnings, ...right.warnings, ...old.warnings, ...next.warnings] };
+    warnings: [...left.warnings, ...right.warnings, ...old.warnings, ...(next?.warnings ?? [])] };
 }
 
 type Report = ReturnType<typeof compare>;

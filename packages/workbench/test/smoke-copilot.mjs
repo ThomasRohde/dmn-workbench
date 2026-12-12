@@ -98,6 +98,22 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
   check('an answered request can still show the text that went to Copilot', /^Explain "Credit risk category"/.test(await text('.cp-ask-source .ask-pre')));
   await closePanel();
 
+  // Both commands are present after a reply. Selecting policy answers must leave the reply intact.
+  await page.keyboard.press('Control+k');
+  await page.fill('.goto-input', 'answers');
+  const choices = await page.locator('.goto-list .goto-label').allTextContents();
+  check('Go to distinguishes policy answers from a Copilot reply', choices.includes('Read policy answers') && choices.includes('Show the answers from Copilot'), choices.join());
+  await page.fill('.goto-input', 'Read policy answers');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.policy [data-answers]');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await page.fill('.goto-input', 'Show the answers from Copilot');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.answer[data-status="answered"]');
+  check('the original answer still opens from Go to', (await text('.answer-body')).includes('credit score'));
+  await closePanel();
+
   // the toolbar of the selected node, an action that needs a text, the preview, a proposal, accept, undo
   await page.click('[data-node="d_risk"] .shape');
   await page.click('.node-actions .cp-btn');
