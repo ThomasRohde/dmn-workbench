@@ -175,6 +175,9 @@ describe('a key of results.values that the decision does not give', () => {
     expect(answersOf(literal('// a note\nif Affordability and Risk != "High" then "Approved" else "Referred"'))).toEqual(['Approved', 'Referred']);
     expect(answersOf(literal('if a then "X" else if b then "Y" else "Z"'))).toEqual(['X', 'Y', 'Z']);
     expect(answersOf(literal('"Always"'))).toEqual(['Always']);
+    // a comment sign in a string is part of the string; a comment outside a string is not
+    expect(answersOf(literal('if a /* "Note" */ then "A/*B*/C" else "D // E" // the end'))).toEqual(['A/*B*/C', 'D // E']);
+    expect(answersOf(literal('if a = "x then" then "Y" else "Z"'))).toEqual(['Y', 'Z']);
     // not all texts are in the model: the check cannot tell, and says nothing
     expect(answersOf(table(['"A"', 'Other decision']))).toBeUndefined();
     expect(answersOf(table(['200', '500']))).toBeUndefined();

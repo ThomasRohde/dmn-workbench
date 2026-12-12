@@ -999,6 +999,15 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     const parts = unzip(readFileSync(join(dir, 'day.xlsx')));
     expect(parts['xl/python.xml']).toContain(', None, 1, &quot;2020-01-01T00:00:00Z&quot;)');
     expect(parts['xl/worksheets/sheet4.xml']).toContain('The test cases use the time 2020-01-01T00:00:00Z for now() and today(), as the build did.');
+    expect(parts['xl/worksheets/sheet4.xml']).toContain('The first rows are test cases of the model.');
+    // with no test cases the rows are empty: the sheet About does not say that they hold test cases
+    const none = await buildExcelWorkbook({ dmnPath: join(dir, 'day.dmn'), outFile: join(dir, 'none.xlsx'), tests: false });
+    expect(none.ok).toBe(true);
+    const noneParts = unzip(readFileSync(join(dir, 'none.xlsx')));
+    const sheets = Object.keys(noneParts).filter((n) => n.startsWith('xl/worksheets/sheet'));
+    expect(sheets.some((n) => noneParts[n].includes('The sheet "Test cases"'))).toBe(false);
+    expect(sheets.some((n) => noneParts[n].includes('Where the data goes'))).toBe(true);
+    expect(sheets.some((n) => noneParts[n].includes('The first rows are test cases'))).toBe(false);
     const results = inExcel(join(dir, 'day.xlsx'));
     expect(Object.values(results['Test cases']).map((v) => (v as unknown[][])[0].slice(0, 3))).toEqual([['pass', 'decided', 'Ann 2020-01-01']]);
     // the case sheet is for new cases: it uses the time of today

@@ -1385,6 +1385,34 @@ function stringLiteral(text: string): string | undefined {
   }
 }
 
+type FeelToken = { kind: 'string' | 'word' | 'other'; value: string };
+/** The parts of a FEEL text: strings (with their value), words and other signs. Comments are left out, but not in a string. */
+function feelTokens(text: string): FeelToken[] {
+  const out: FeelToken[] = [];
+  for (let i = 0; i < text.length; ) {
+    const c = text[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      const value = j < text.length ? stringLiteral(text.slice(i, j + 1)) : undefined;
+      out.push(value === undefined ? { kind: 'other', value: text.slice(i) } : { kind: 'string', value });
+      i = j + 1;
+    } else if (text.startsWith('//', i)) {
+      const j = text.indexOf('\n', i);
+      i = j < 0 ? text.length : j;
+    } else if (text.startsWith('/*', i)) {
+      const j = text.indexOf('*/', i + 2);
+      i = j < 0 ? text.length : j + 2;
+    } else if (/\s/.test(c)) i++;
+    else {
+      const word = /^[A-Za-z_]\w*/.exec(text.slice(i))?.[0];
+      out.push(word ? { kind: 'word', value: word } : { kind: 'other', value: c });
+      i += word ? word.length : 1;
+    }
+  }
+  return out;
+}
+
 /**
  * The texts that a decision can give, when the model says them all: a decision table with one output whose cells
  * are strings (or its output values), or a literal expression that is a string or an if with a string in each
@@ -1406,19 +1434,17 @@ export function answersOf(decision: EngineDrgElement): string[] | undefined {
     return values.length && values.every((v) => v !== undefined) ? [...new Set(values as string[])] : undefined;
   }
   if (x.kind !== 'literal' || typeof x.text !== 'string') return undefined;
-  // no comments, and no strings in the condition: each branch of if-then-else must be a string
-  const text = x.text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ' ').trim();
-  const one = stringLiteral(text);
-  if (one !== undefined) return [one];
-  if (!/^if\b/.test(text)) return undefined;
+  const t = feelTokens(x.text);
+  if (t.length === 1 && t[0].kind === 'string') return [t[0].value];
+  const is = (k: FeelToken | undefined, word: string) => k?.kind === 'word' && k.value === word;
+  if (!is(t[0], 'if')) return undefined;
+  // each branch (after then, and after an else that is not "else if") must be a string alone
   const values: string[] = [];
-  for (const m of text.matchAll(/\b(then|else)\s+/g)) {
-    const rest = text.slice((m.index ?? 0) + m[0].length);
-    if (m[1] === 'else' && /^if\b/.test(rest)) continue;
-    const head = /^"(?:[^"\\]|\\.)*"/.exec(rest);
-    // the branch must be the string alone: then the next word is else, or the text ends
-    if (!head || !/^\s*(else\b|$)/.test(rest.slice(head[0].length))) return undefined;
-    values.push(stringLiteral(head[0]) as string);
+  for (let k = 0; k < t.length; k++) {
+    if (!is(t[k], 'then') && !is(t[k], 'else')) continue;
+    if (is(t[k], 'else') && is(t[k + 1], 'if')) continue;
+    if (t[k + 1]?.kind !== 'string' || (k + 2 < t.length && !is(t[k + 2], 'else'))) return undefined;
+    values.push(t[k + 1].value);
   }
   return values.length ? [...new Set(values)] : undefined;
 }
