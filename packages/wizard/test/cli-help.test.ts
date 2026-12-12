@@ -1,7 +1,7 @@
 // The help of the command `dmn` (2026-12-12): agents in a black box test had only the command. They could not find the
 // format of the sidecar and of the test file, and a one-line error came with 100 lines of help. These tests keep the
 // help short where it must be short, and keep each example of the help valid against a real model.
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -163,6 +163,25 @@ describe('dmn test and a test file that tests nothing', () => {
     expect(extra.code).toBe(0);
     expect(extra.err).toContain('Case 1 ("a") has the key "outputs", which a test run does not use. The keys of a case: name, description, inputs and expect.');
   });
+});
+
+describe('a build and a test file that tests nothing', () => {
+  // Spot's check of 1.27.0: `dmn test` failed a file with no cases, but a package build passed it as "0 of 0"
+  it('stops the build of each package target, and builds with --no-tests', async () => {
+    const dir = folder();
+    const model = join(dir, 'expense-approval.dmn');
+    writeFileSync(join(dir, 'expense-approval.tests.yaml'), 'tests: []\n');
+    for (const target of ['apm', 'js', 'batch', 'python', 'excel']) {
+      const out = join(dir, target === 'excel' ? 'out.xlsx' : `out-${target}`);
+      const built = await run('build', model, '--target', target, '--service', 'Expense check', '-o', out);
+      expect(built.code, `${target}: ${built.out}${built.err}`).toBe(1);
+      expect(built.err).toContain('The test file expense-approval.tests.yaml has no test cases, so the build cannot check the decisions.');
+      expect(built.err).toContain('The test file has the key "tests", which a test run does not use.');
+      expect(existsSync(out), target).toBe(false);
+      const without = await run('build', model, '--target', target, '--service', 'Expense check', '-o', out, '--no-tests');
+      expect(without.code, `${target}: ${without.out}${without.err}`).toBe(0);
+    }
+  }, 120_000);
 });
 
 describe('a key of results.values that the decision does not give', () => {

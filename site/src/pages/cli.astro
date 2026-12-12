@@ -180,7 +180,7 @@ const outcome = decider.decide({ Applicant: { age: 34 } }, { decision: 'Pre-appr
 // outcome.status is 'decided', 'needs-input' or 'error'`;
 
 const buildOptions: [string, string, string][] = [
-  ['-o, --out <file or folder>', 'Both', 'Where to write. A wizard: the HTML file (default <name>.wizard.html next to the model). A package: the folder (default <file>-apm, <file>-js, <file>-batch or <file>-python). Excel: the workbook (default <file>.xlsx).'],
+  ['-o, --out <file or folder>', 'Both', 'Where to write. A wizard: the HTML file (default <name>.wizard.html next to the model). A package: the folder (default <file>-apm, <file>-js, <file>-batch or <file>-python). Excel: the workbook (default <file>.xlsx). It must not be the name of a model file or of a file that the command reads.'],
   ['--target <where>', 'Both', 'standard (the default), confluence, apm, js, batch, python or excel.'],
   ['--json', 'Both', 'Print the result as JSON, for a script.'],
   ['--dmn <file>', 'Both', 'The DMN file, when the input is a sidecar and the model is not next to it.'],
@@ -271,7 +271,7 @@ const targets: Target[] = [
 ];
 
 const exitCodes: [string, string, string, string, string][] = [
-  ['dmn build, dmn check', 'It worked. Warnings can be there.', 'The model or the sidecar has an error, or a test case of a package build fails. A package build then writes nothing.', 'A wrong command line, or a file that does not exist.', ''],
+  ['dmn build, dmn check', 'It worked. Warnings can be there.', 'The model or the sidecar has an error, or a test case of a package build fails, or its test file has no test cases. A package build then writes nothing.', 'A wrong command line, or a file that does not exist. An --out that names a model file or a file that the command reads is a wrong command line too.', ''],
   ['dmn test', 'Each test case passes.', 'A case fails, or the test file has an error or no test cases.', 'There is no test file, or a wrong command line.', ''],
   ['decide.mjs decide (apm)', 'Decided.', 'An error. Do not use a result.', 'A wrong command line, for example no --decision when the skill makes more than one.', '4: an input is missing. The answer names it.'],
   ['<name>.py decide (python)', 'Decided.', 'An input is missing, or an error.', 'A wrong command line or file.', ''],
@@ -372,7 +372,7 @@ dmn build psd2-sca-exemptions.dmn --target apm`}</code></pre>
         <div class="cmd-list">
           <div class="cmd" id="cmd-build">
             <h3><code>dmn build &lt;model.dmn | sidecar.yaml&gt;</code></h3>
-            <p>Builds a wizard (the default) or, with <code>--target</code>, a package. A build checks the model first. A package build also runs the test cases: each case must pass, or the build writes nothing. The input can also be the sidecar: then the model is <code>model.file</code> of the sidecar.</p>
+            <p>Builds a wizard (the default) or, with <code>--target</code>, a package. A build checks the model first. A package build also runs the test cases: each case must pass, or the build writes nothing. A test file with no cases also stops it (use <code>--no-tests</code> to build with no test cases). The input can also be the sidecar: then the model is <code>model.file</code> of the sidecar.</p>
           </div>
           <div class="cmd" id="cmd-check">
             <h3><code>dmn check &lt;model.dmn | sidecar.yaml&gt;</code></h3>

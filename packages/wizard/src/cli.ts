@@ -23,6 +23,7 @@ import { COMPILER_API_VERSION, buildBatchPackage, buildDecisionPackage, buildExc
 import { BUILD_OPTIONS, DEFAULT_TARGET, findOption, findTarget, listTargets, optionFitsTarget, quotedList, targetNames, whereAllowed } from './targets';
 import { HELP_NAMES, OVERVIEW, helpOf, wrap } from './cli-help';
 import { WIZARD_VERSION } from './version';
+import { isModelFileName, modelInputs, overwriteProblem, placeProblem } from './out-guard';
 
 /** The help of the commands, with their options (a test compares them with the list in targets.ts). */
 export { USAGE } from './cli-help';
@@ -137,6 +138,8 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
       const value = inline ?? argv[++i];
       // another option is not a value: `--out --json` would write a file with the name --json; "-x stays" is a value
       if (value === undefined || (inline === undefined && isOption(value))) return usage(`The option ${a} needs a value.`);
+      // an empty path ("--out=", or a variable of a script that is empty) must not write to the current folder
+      if (!value.trim() && (findOption(a)?.value === '<file>' || a === '--overrides')) return usage(`The option ${a} needs a value: it is empty.`);
       if (a === '--decision') decisions.push(value);
       else options[a === '-o' ? '--out' : a] = value;
       given.push(a === '-o' ? '--out' : a);
@@ -222,7 +225,7 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
       ...(result.outPath ? { outPath: result.outPath, bytes: result.bytes } : {}),
       ...(result.scripts && !check ? { scripts: result.scripts.map(({ role, name, url, path, bytes }) => ({ role, name, url, path, bytes })) } : {}),
     }, null, 2));
-    return result.ok ? 0 : 1;
+    return result.ok ? 0 : outPathFault(result.problems) ? 2 : 1;
   }
   // the same problem from two places (two decisions with one name) is said one time
   const problems = result.problems.filter((p, i) => result.problems.findIndex((q) => q.severity === p.severity && q.path === p.path && q.message === p.message) === i);
@@ -230,7 +233,7 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
   if (!result.ok) {
     const n = problems.filter((p) => p.severity === 'error').length;
     io.err(`\n${check ? 'Not valid' : 'Not built'}: ${n} error${n === 1 ? '' : 's'}.`);
-    return 1;
+    return outPathFault(problems) ? 2 : 1;
   }
   // what the mode means, and where the words come from: "form wizard" alone said nothing to a newcomer
   // (a second black box test: "a step for each input" was wrong for a sidecar with steps of its own)
@@ -245,6 +248,9 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
   }
   return 0;
 }
+
+/** A wrong output path of a wizard (the name of a model file, a file that the build reads): a wrong command line. */
+const outPathFault = (problems: { severity: string; path: string }[]) => problems.some((p) => p.severity === 'error' && p.path === 'outPath');
 
 /** The DMN file of a sidecar: --dmn, else "model.file" of the sidecar, next to it. */
 function modelOfSidecar(sidecar: string, dmn: string | undefined): string | { error: string } {
@@ -342,6 +348,13 @@ function runTests(input: string, options: Record<string, string>, decisions: str
   const reporter = json ? 'json' : options['--reporter'] ?? 'text';
   if (reporter !== 'text' && reporter !== 'json' && reporter !== 'junit') return usage(`--reporter must be "text", "json" or "junit", not "${reporter}".`);
   if (options['--tests'] !== undefined && !existsSync(options['--tests'])) return usage(`The test file "${options['--tests']}" does not exist.`);
+  // a wrong report path must not replace the model, its test file or another file of the model (since 1.27.2)
+  const out = options['--out'];
+  if (out !== undefined) {
+    if (isModelFileName(out)) return usage(`--out "${out}" has the name of a model file (.dmn, .tests.yaml, .wizard.yaml or .service.yaml). Give a file for the report, for example report.json or junit.xml.`);
+    const stop = overwriteProblem([out], [...modelInputs(input), ...(options['--tests'] !== undefined ? [options['--tests']] : [])]) ?? placeProblem(out);
+    if (stop) return usage(stop);
+  }
   const result = testModel({
     dmnPath: input,
     ...(options['--tests'] !== undefined ? { testsPath: options['--tests'] } : {}),

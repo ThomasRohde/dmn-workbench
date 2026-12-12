@@ -62,7 +62,7 @@ export const BUILD_HELP = `Usage: dmn build <model.dmn | sidecar.yaml> [options]
 Builds from a DMN model. With no --target, it builds a wizard: one HTML file that asks for the inputs of the model
 and shows the decision with the reasons. With --target, it builds a package that makes the decisions for a program
 or an agent. A build checks the model first. A package build also runs the test cases (<name>.tests.yaml): each
-case must pass, or the build writes nothing.
+case must pass, or the build writes nothing. A test file with no cases also stops the build (use --no-tests).
 
 Examples:
   dmn build model.dmn                         model.wizard.html; it uses model.wizard.yaml when that file is there
@@ -131,8 +131,8 @@ More about one target (what it writes, what it needs, how to use it): "dmn help 
 "dmn help batch" (a CSV file needs a column map) or "dmn help excel" (it needs Python in Excel).
 
 An option value can also be given as --option=value. After --, every argument is the input file.
-Exit code: 0 it worked; 1 the model or the sidecar has an error, or a test case fails; 2 a wrong command line or a
-file that does not exist.`;
+Exit code: 0 it worked; 1 the model or the sidecar has an error, a test case fails, or the test file has no test
+cases; 2 a wrong command line or a file that does not exist.`;
 
 export const CHECK_HELP = `Usage: dmn check <model.dmn | sidecar.yaml> [options]
 
@@ -250,7 +250,7 @@ The full format: ${REFERENCE}/wizard-sidecar.md
 JSON Schema for an editor: https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json`;
 
 export const TESTS_HELP = `The test file: <name>.tests.yaml next to the model (YAML). "dmn test <model.dmn>" runs it. A package build
-("dmn build --target ...") runs it too: each case must pass.
+("dmn build --target ...") runs it too: each case must pass, and a file with no cases stops the build.
 
 An example, for a model with the inputs "Claim" (a structure) and "Employee level" (a text):
 

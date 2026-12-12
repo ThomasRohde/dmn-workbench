@@ -62,7 +62,9 @@ targets:
 | `examples/cases.csv` | The same cases as a CSV file, for the map above. A case that a cell cannot hold exactly (for example the text `#null`, an empty text, or an empty structure) is in `cases.jsonl` only. |
 | `README.md` | For people: how to run it and how to build it again. |
 
-The build writes only these files; other files in the folder stay. `README.md` is written again at each build,
+The build writes only these files; other files in the folder stay. A build with no test cases (`--no-tests`)
+removes `examples/cases.jsonl` and `examples/cases.csv` of an earlier build, with a warning: they held its test
+cases (since `@trohde/dmn` 1.27.2). `README.md` is written again at each build,
 unless you remove its first line. Do not change `batch.mjs` or the files in `model/`: the runner checks the SHA-256
 of each model file, and stops with exit code 3 when one changed.
 
@@ -158,6 +160,9 @@ In a cell:
 - empty: the value is missing, so the case is `needs-input` (unless `--allow-missing`);
 - `#null`: null, "does not apply";
 - `TRUE` and `FALSE`: booleans; `0` is a number, not a blank;
+- a number with more digits than a JavaScript number holds (`9007199254740993`, or a long fraction): the runner gives
+  the engine the text, so that no digit is lost (since `@trohde/dmn` 1.27.2; before, the CSV result could be
+  different from the JSON Lines result);
 - a list: the items with the separator of the map (`a;b;c`), or JSON text (`["a","b"]`, `[]` for an empty list);
 - a structure, or a list of structures: JSON text.
 

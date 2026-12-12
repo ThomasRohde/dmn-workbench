@@ -278,6 +278,23 @@ const typeOf = (schema: JsonSchema): string | undefined => {
   return undefined;
 };
 
+/** The digits of a decimal number in text with no zeros at the start or the end, and its exponent: "0.0120" is 12e-3. */
+function decimalParts(text: string): { negative: boolean; digits: string; exponent: number } {
+  const [, sign = '', whole = '', part = '', exp = '0'] = /^([-+]?)(\d*)\.?(\d*)(?:[eE]([-+]?\d+))?$/.exec(text) ?? [];
+  const all = (whole + part).replace(/^0+/, '');
+  const digits = all.replace(/0+$/, '');
+  return { negative: sign === '-' && digits !== '', digits, exponent: Number(exp) - part.length + (all.length - digits.length) };
+}
+
+/** Whether a JavaScript number made from the text has other digits than the text (a number with more than 15 digits). */
+export function losesDigits(text: string): boolean {
+  const n = Number(text);
+  // too large for a number: the engine says so for the number, as before
+  if (!Number.isFinite(n)) return false;
+  const [a, b] = [decimalParts(text), decimalParts(String(n))];
+  return a.negative !== b.negative || a.digits !== b.digits || (a.digits !== '' && a.exponent !== b.exponent);
+}
+
 /** The value of a cell, by the type of its input: empty is missing (undefined), #null is null. */
 export function cellValue(text: string, schema: JsonSchema, separator = ';'): unknown {
   const t = text.trim();
@@ -287,7 +304,9 @@ export function cellValue(text: string, schema: JsonSchema, separator = ';'): un
   if ((type === 'array' || type === 'object' || type === undefined) && /^[[{]/.test(t)) {
     try { return JSON.parse(t); } catch { return t; }
   }
-  if (type === 'number' || type === 'integer') return /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t) ? Number(t) : t;
+  // a number with more digits than a JavaScript number holds (9007199254740993) stays text: the engine reads the text
+  // with all its digits, as it does for JSON Lines (since 1.27.2)
+  if (type === 'number' || type === 'integer') return /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t) ? (losesDigits(t) ? t : Number(t)) : t;
   if (type === 'boolean') return /^true$/i.test(t) ? true : /^false$/i.test(t) ? false : t;
   if (type === 'array') {
     const items = isMap(schema.items) ? (schema.items as JsonSchema) : {};

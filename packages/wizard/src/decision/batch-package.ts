@@ -23,7 +23,7 @@ import { runtimeBundler } from '../runtime-bundler';
 import type { Problem } from '../types';
 import { WIZARD_VERSION } from '../version';
 import { casesFromCsv, cellValue, columnMapFor, factsOf, resolvePath, type BatchManifest, type ColumnMap } from './batch';
-import { prepareDecisions, readServiceFile, serviceFileOf, writeOutputFolder, type ServiceFile } from './build-core';
+import { prepareDecisions, readServiceFile, serviceFileOf, emptyOut, writeOutputFolder, type ServiceFile } from './build-core';
 import type { Decider, DecisionInfo, DecisionInputInfo, TestCaseLike } from './decider';
 import { packageNameFor, textHash, visibleScript, type DecisionPackageResult } from './package';
 
@@ -210,6 +210,8 @@ export async function buildBatchPackage(input: BatchPackageInput): Promise<Batch
     const ofFile = input.name === undefined && fromFile.name !== undefined;
     return fail(`${ofFile ? `${servicePath}: "targets.batch.name": ` : ''}The name "${name}" is not valid: use small letters (a to z), digits and - . _, at most 64 characters, for example "price-check".`, ofFile ? 'service.yaml/targets.batch.name' : 'name');
   }
+  const noOut = emptyOut(input.outDir);
+  if (noOut) return { ok: false, problems: [noOut] };
   const outDir = resolve(input.outDir ?? resolve(dirname(dmnPath), `${basename(dmnPath).replace(/\.(dmn|xml)$/i, '')}-batch`));
   if (existsSync(outDir) && !statSync(outDir).isDirectory()) return fail(`The folder "${outDir}" is a file. Give a folder with --out.`, 'out');
 
@@ -285,7 +287,11 @@ export async function buildBatchPackage(input: BatchPackageInput): Promise<Batch
   if (!existsSync(readme) || readFileSync(readme, 'utf8').startsWith(MARK)) put('README.md', readmeText(decider, name, version, manifest, rebuild, { csv: !!ex.csv, jsonl: !!ex.jsonl }));
   else problems.push({ severity: 'warning', path: 'README.md', message: 'README.md was kept: it was not written by @trohde/dmn.' });
 
-  const done = writeOutputFolder(outDir, files);
+  // the examples of an earlier build hold its test cases: when this build does not write them (--no-tests), they must not stay (since 1.27.2)
+  const isFile = (p: string) => existsSync(p) && statSync(p).isFile();
+  const stale = ['examples/cases.jsonl', 'examples/cases.csv'].filter((f) => !files.some((w) => w.path === resolve(outDir, f)) && isFile(resolve(outDir, f)));
+  if (stale.length) problems.push({ severity: 'warning', path: 'examples', message: `The build removed ${stale.join(' and ')} of an earlier build: this build does not write ${stale.length === 1 ? 'it' : 'them'}, and ${stale.length === 1 ? 'it held' : 'they held'} the test cases of that build.` });
+  const done = writeOutputFolder(outDir, files, stale.map((f) => resolve(outDir, f)), ready.prepared.reads);
   if (!done.files) return { ok: false, problems: [done.problem] };
   return { ok: true, problems, outDir, name, version, files: done.files, decisions: decider.decisions.map((d) => d.name), ...(tests ? { tests } : {}) };
 }

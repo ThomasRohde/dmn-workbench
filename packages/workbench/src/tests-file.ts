@@ -49,6 +49,17 @@ export function parseTests(text: string): { doc: TestsDoc; error?: string } {
     return { doc: empty, error: 'The test file is not in the right form: "cases:" must be a list, and each case starts with "- name:".' };
   const notCases = Array.isArray(cases) ? cases.findIndex(c => !isRecord(c)) : -1;
   if (notCases >= 0) return { doc: empty, error: `The test file is not in the right form: case ${notCases + 1} must have a name, inputs and expected values.` };
+  // "inputs" or "expect" that is not a map (a list, a number): the case would pass without them, and a save would
+  // write an empty map over them. The same rule and words as the command dmn (since 1.27.2).
+  for (const [i, c] of (Array.isArray(cases) ? cases : []).entries()) {
+    for (const key of ['inputs', 'expect', 'expected']) {
+      const value = c[key];
+      if (value === undefined || value === null || isRecord(value)) continue;
+      const kind = Array.isArray(value) ? 'a list' : typeof value === 'string' ? 'a text' : `the ${typeof value} ${JSON.stringify(value)}`;
+      const what = key === 'inputs' ? 'the input names and their values, for example "inputs: { Amount: 1200 }"' : 'the decision names and their expected values, for example "expect: { Fee: 12 }"';
+      return { doc: empty, error: `The test file is not in the right form: "${key}" of case ${i + 1}${typeof c.name === 'string' ? ` ("${c.name}")` : ''} is ${kind}. It must be a map of ${what}.` };
+    }
+  }
   const doc: TestsDoc = { model: typeof model === 'string' ? model : undefined, cases: [], extra, source: text };
   (Array.isArray(cases) ? cases : []).forEach((c, origin) => {
     if (!isRecord(c)) return;

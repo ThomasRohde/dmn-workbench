@@ -37,8 +37,9 @@ target). So each build checks the program against the engine:
 
 The build looks for Python in this order: the environment variable `DMN_PYTHON` (a path or a command), then
 `python3`, `python` and `py`. It must be Python 3.9 or later. With no Python, the build writes the program and gives
-a warning: it was not checked. With no test cases (or `--no-tests`) there is nothing to check, and a warning says
-so. Build on a computer with Python, and with test cases, to have the check.
+a warning: it was not checked. With no test file there is nothing to check, and a warning says so. With
+`--no-tests` there is no check and no warning. A test file with no cases stops the build (since `@trohde/dmn`
+1.27.1). Build on a computer with Python, and with test cases, to have the check.
 
 `--json` gives the check as `checked`: `{ "calls": 6394, "python": "3.12.4" }`.
 
@@ -91,7 +92,7 @@ This writes the folder `psd2-sca-exemptions-python` next to the model:
 | File | What it is |
 |---|---|
 | `<name>.py` | The module: the runtime, the name and version (`PACKAGE`), the identity of the model (`IDENTITY`), and the model as data. |
-| `examples/inputs.json` | The inputs of the first test case, for a first try. |
+| `examples/inputs.json` | The inputs of the first test case, for a first try. A build with no test cases removes the file of an earlier build, with a warning (since `@trohde/dmn` 1.27.2). |
 | `README.md` | How to use it. A README.md that you wrote yourself stays: remove its first line to have it written again. |
 
 The options are those of `--target batch` ([batch.md](batch.md#build-it)), with these differences:

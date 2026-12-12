@@ -692,7 +692,17 @@ export function createDecider(source: DecisionModelSource): { decider?: Decider;
     if (rest.length) {
       const evaluation = eng.evaluate(inputs);
       for (const key of rest) {
-        if (!(key in evaluation.values)) mismatches.push({ decision: key, expected: expect[key], actual: 'no such decision' });
+        // a decision of an imported model by itself, with the same rule as `decide`: a fault in it or in a decision
+        // that it needs (a division by zero) gives no result, not a null that a case can expect (since 1.27.2)
+        const own = eng.evaluate(inputs, [key]);
+        const found = !own.issues.some((i) => i.code === 'UNKNOWN_DECISION') && key in own.values;
+        if (found) {
+          const faults = own.issues.filter(isFault).map(issueText);
+          if (faults.length) {
+            problems.push(...faults.map((f) => `${key}: ${f}`));
+            mismatches.push({ decision: key, expected: expect[key], actual: `no result (${key}: error)` });
+          } else compare(key, own.values[key], feelValueOf(own, key));
+        } else if (!(key in evaluation.values)) mismatches.push({ decision: key, expected: expect[key], actual: 'no such decision' });
         else compare(key, evaluation.values[key], feelValueOf(evaluation, key));
       }
       if (mismatches.length) problems.push(...evaluation.issues.filter((i) => i.severity === 'error').map(issueText));
