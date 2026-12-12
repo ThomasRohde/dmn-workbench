@@ -288,7 +288,8 @@ export async function buildBatchPackage(input: BatchPackageInput): Promise<Batch
   else problems.push({ severity: 'warning', path: 'README.md', message: 'README.md was kept: it was not written by @trohde/dmn.' });
 
   // the examples of an earlier build hold its test cases: when this build does not write them (--no-tests), they must not stay (since 1.27.2)
-  const stale = ['examples/cases.jsonl', 'examples/cases.csv'].filter((f) => !files.some((w) => w.path === resolve(outDir, f)) && existsSync(resolve(outDir, f)));
+  const isFile = (p: string) => existsSync(p) && statSync(p).isFile();
+  const stale = ['examples/cases.jsonl', 'examples/cases.csv'].filter((f) => !files.some((w) => w.path === resolve(outDir, f)) && isFile(resolve(outDir, f)));
   if (stale.length) problems.push({ severity: 'warning', path: 'examples', message: `The build removed ${stale.join(' and ')} of an earlier build: this build does not write ${stale.length === 1 ? 'it' : 'them'}, and ${stale.length === 1 ? 'it held' : 'they held'} the test cases of that build.` });
   const done = writeOutputFolder(outDir, files, stale.map((f) => resolve(outDir, f)), ready.prepared.reads);
   if (!done.files) return { ok: false, problems: [done.problem] };

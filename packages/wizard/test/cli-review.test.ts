@@ -168,6 +168,11 @@ describe('the review of the command dmn of 12 December 2026', () => {
     // the files that the manifest names are of the build: a rebuild replaces them
     rmSync(join(assets, 'imports'), { recursive: true });
     expect((await buildDecisionPackage({ dmnPath: dmn, outDir: pkg })).ok).toBe(true);
+    // a name with two dots is a name, not a step out of the folder (Codex review of PR 240)
+    writeFileSync(join(dir, 'fee..dmn'), FEE);
+    const dots = join(dir, 'dots');
+    expect((await buildDecisionPackage({ dmnPath: join(dir, 'fee..dmn'), outDir: dots, name: 'fee', tests: false })).ok).toBe(true);
+    expect((await buildDecisionPackage({ dmnPath: join(dir, 'fee..dmn'), outDir: dots, name: 'fee', tests: false })).ok).toBe(true);
   });
 
   it('High 4: a decision of an imported model that fails does not pass as null; a valid null still passes', () => {
@@ -219,6 +224,11 @@ describe('the review of the command dmn of 12 December 2026', () => {
     expect(again.ok).toBe(true);
     expect(readdirSync(join(out, 'examples'))).toEqual(['map.json']);
     expect(again.problems).toEqual([expect.objectContaining({ severity: 'warning', path: 'examples', message: expect.stringMatching(/removed examples\/cases\.jsonl and examples\/cases\.csv/) })]);
+    // a folder with the name of an example is not of the build: it stays, with its files (Codex review of PR 240)
+    mkdirSync(join(out, 'examples', 'cases.csv'));
+    writeFileSync(join(out, 'examples', 'cases.csv', 'notes.txt'), 'mine');
+    expect((await buildBatchPackage({ dmnPath: dmn, outDir: out, tests: false })).problems).toEqual([]);
+    expect(readFileSync(join(out, 'examples', 'cases.csv', 'notes.txt'), 'utf8')).toBe('mine');
   });
 
   it.skipIf(!findPython())('High 7: the Python module too', async () => {
@@ -230,6 +240,10 @@ describe('the review of the command dmn of 12 December 2026', () => {
     expect(again.ok).toBe(true);
     expect(existsSync(join(out, 'examples'))).toBe(false);
     expect(again.problems.map((p) => p.message).join(' ')).toMatch(/removed examples\/inputs\.json/);
+    mkdirSync(join(out, 'examples', 'inputs.json'), { recursive: true });
+    writeFileSync(join(out, 'examples', 'inputs.json', 'notes.txt'), 'mine');
+    expect((await buildPythonPackage({ dmnPath: dmn, outDir: out, tests: false })).ok).toBe(true);
+    expect(readFileSync(join(out, 'examples', 'inputs.json', 'notes.txt'), 'utf8')).toBe('mine');
   });
 
   it('High 8: a build that cannot write a file writes nothing; a wizard writes its HTML file last', async () => {

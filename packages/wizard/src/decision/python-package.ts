@@ -599,7 +599,8 @@ export async function buildPythonPackage(input: PythonPackageInput): Promise<Pyt
   // the example of an earlier build holds a test case: with no cases now (--no-tests), it must not stay (since 1.27.2)
   const oldExample = resolve(outDir, 'examples', 'inputs.json');
   // the folder goes too when the example was its only file
-  const stale = !example && existsSync(oldExample) ? [readdirSync(dirname(oldExample)).length === 1 ? dirname(oldExample) : oldExample] : [];
+  const isFile = (p: string) => existsSync(p) && statSync(p).isFile();
+  const stale = !example && isFile(oldExample) ? [readdirSync(dirname(oldExample)).length === 1 ? dirname(oldExample) : oldExample] : [];
   if (stale.length) build.problems.push({ severity: 'warning', path: 'examples', message: 'The build removed examples/inputs.json of an earlier build: this build does not write it, and it held a test case of that build.' });
   const done = writeOutputFolder(outDir, files, stale, prepared.reads);
   if (!done.files) return { ok: false, problems: [done.problem] };

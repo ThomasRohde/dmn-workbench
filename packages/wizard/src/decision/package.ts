@@ -18,7 +18,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { basename, dirname, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { parseDmn } from '@dmn-workbench/engine';
@@ -352,7 +352,8 @@ function buildFilesOf(dir: string): (path: string) => boolean {
   try { old = JSON.parse(readFileSync(resolve(dir, 'assets', 'manifest.json'), 'utf8')) as Partial<SkillManifest>; } catch { old = undefined; }
   if (old?.format === 'dmn-decision-skill') {
     named.add('assets/manifest.json');
-    const file = (f: unknown) => typeof f === 'string' && !f.includes('..') && named.add(`assets/${f}`);
+    // a name of the manifest, but no step out of the folder ("fee..dmn" is a name, "../x" is not)
+    const file = (f: unknown) => typeof f === 'string' && f !== '' && !isAbsolute(f) && !f.split(/[\\/]/).includes('..') && named.add(`assets/${f}`);
     file(old.model?.file);
     for (const i of Array.isArray(old.imports) ? old.imports : []) file(i?.file);
     file(old.tests?.file);
