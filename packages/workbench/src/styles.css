@@ -177,6 +177,7 @@ textarea.input { height: auto; padding: 8px 12px; resize: vertical; line-height:
 .proposal-text { flex: 1 1 320px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; min-width: 0; }
 .proposal-text b { color: var(--fg-brand); }
 .proposal-text b.ok-text { color: var(--color-success); } .proposal-text b.bad-text { color: var(--color-danger); }
+.proposal-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; }
 .proposal-facts { display: flex; flex-wrap: wrap; gap: 4px 6px; color: var(--fg-2); }
 .proposal-list { list-style: none; display: flex; flex-direction: column; gap: 2px; padding-top: 4px; font-family: var(--font-mono); font-size: 12px; max-height: 140px; overflow: auto; }
 .proposal-list li::before { content: "~ "; color: var(--fg-3); } .proposal-list li.add::before { content: "+ "; color: var(--color-success); } .proposal-list li.test::before { content: "+ "; color: var(--color-sky-700); } .proposal-list li.remove::before { content: "− "; color: var(--color-danger); }
