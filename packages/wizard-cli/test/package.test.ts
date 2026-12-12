@@ -90,7 +90,7 @@ describe('the npm package @trohde/dmn', () => {
   });
 
   it('the command builds from a DMN file with its sidecar, and the same files give the same bytes', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'dmn-wizard-'));
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-cli-'));
     for (const name of ['loan-pre-approval.dmn', 'loan-pre-approval.wizard.yaml']) {
       copyFileSync(join(examples, name), join(dir, name));
       utimesSync(join(dir, name), new Date('2026-11-02T09:30:00Z'), new Date('2026-11-02T09:30:00Z'));
@@ -114,7 +114,7 @@ describe('the npm package @trohde/dmn', () => {
   });
 
   it('the command builds an APM package whose script decides, and runs the test cases', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'dmn-wizard-apm-'));
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-cli-apm-'));
     const built = cli('build', join(examples, 'fleet-insurance.dmn'), '--target', 'apm', '--out', join(dir, 'pkg'));
     expect(built.status, built.stderr).toBe(0);
     expect(built.stdout).toMatch(/Wrote the APM package fleet-insurance 1\.0\.0 .*3 of 3 test cases pass/);
@@ -134,8 +134,8 @@ describe('the npm package @trohde/dmn', () => {
 
   it('the command checks, says its version, and ends with 1 for an error in the files and 2 for a wrong command line', () => {
     expect(pack.name).toBe('@trohde/dmn');
-    // the old name of the command stays in 1.x: the same file
-    expect(pack.bin).toEqual({ dmn: 'dist/cli.mjs', 'dmn-wizard': 'dist/cli.mjs' });
+    // one command: the old name dmn-wizard is gone since 1.26 (Thomas is its only user)
+    expect(pack.bin).toEqual({ dmn: 'dist/cli.mjs' });
     expect(cli('--version').stdout.trim()).toBe(`dmn ${pack.version} (compiler API 1)`);
     expect(cli('--help').stdout).toMatch(/dmn build <model\.dmn \| sidecar\.yaml>/);
     const ok = cli('check', join(examples, 'example-report-delivery.wizard.yaml'));

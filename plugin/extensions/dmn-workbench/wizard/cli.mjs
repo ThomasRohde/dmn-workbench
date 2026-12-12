@@ -101,7 +101,7 @@ function whereAllowed(option) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.25.0";
+var WIZARD_VERSION = "1.26.0";
 
 // ../wizard/src/cli.ts
 function wrap(text, width) {
@@ -126,7 +126,7 @@ var USAGE = `Usage:
   dmn --version
   dmn --help
 
-The command is in the npm package @trohde/dmn. Its old name dmn-wizard is the same command.
+The command is in the npm package @trohde/dmn.
 
 The input:
   <model.dmn>      The DMN file. Its sidecar is <name>.wizard.yaml (or .yml) next to it, when that file exists.

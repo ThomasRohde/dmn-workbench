@@ -488,7 +488,7 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
     ...(input.now ? [`--now ${input.now}`] : []),
   ].join(' ');
   if (!existsSync(readme) || [MARK, OLD_MARK].some((mark) => readFileSync(readme, 'utf8').startsWith(mark))) others.push({ path: readme, text: readmeText(decider, name, version, skill, rel(dmnPath), rebuild, !!testsJson) });
-  else problems.push({ severity: 'warning', path: 'README.md', message: 'README.md was kept: it was not written by @trohde/dmn (or dmn-wizard).' });
+  else problems.push({ severity: 'warning', path: 'README.md', message: 'README.md was kept: it was not written by @trohde/dmn.' });
 
   // A skill of the same model and the same decisions under another name: the package was built before with another
   // --name. It would stay as a second skill that makes the same decisions. A skill of another model, or of other

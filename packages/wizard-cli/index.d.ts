@@ -1,5 +1,5 @@
 /**
- * @trohde/dmn (before 1.18: dmn-wizard): the compiler of DMN Workbench.
+ * @trohde/dmn: the compiler of DMN Workbench.
  *
  * This file is the public interface, version 1 (`COMPILER_API_VERSION`). A later 1.x version of DMN Workbench
  * can add an optional field or a new function. What is here keeps its name and its meaning.

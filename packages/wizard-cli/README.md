@@ -6,12 +6,11 @@ decision engine and the result. A YAML file next to the model (the "sidecar") ad
 It also builds an APM package (Agent Package Manager) from a model: a skill whose script makes the decisions of
 the model for an agent, with the same result for the same inputs. It builds a JavaScript package with TypeScript
 types that makes the decisions in a browser or in Node. It builds a batch runner that decides each case of a CSV
-or JSON Lines file and compares two versions of a model. And it runs the test cases of a model.
+or JSON Lines file and compares two versions of a model. It builds a Python module, and an Excel workbook that
+makes the decisions with Python in Excel. And it runs the test cases of a model.
 
 This is the compiler of [DMN Workbench](https://thomasrohde.github.io/dmn-workbench/), as a command (`dmn`)
 and as a function. Use it in a build script or a release pipeline, without the workbench.
-
-Until version 1.17 the package was `dmn-wizard`. See [Move from dmn-wizard](#move-from-dmn-wizard).
 
 ## The command
 
@@ -92,21 +91,5 @@ The full reference:
 - [A DMN model as a batch runner](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/batch.md): run the cases of a CSV or JSON Lines file, compare two versions.
 - [A DMN model as Python, and in Excel](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/python-excel.md): a Python module, and a workbook with Python in Excel.
 - [Build targets](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/targets.md): the decision service as the unit of export, the service file, the identity, the runtime.
-
-## Move from dmn-wizard
-
-The package `dmn-wizard` is now `@trohde/dmn`. The commands, the options, the exit codes and the functions are the
-same. In 1.x each version also goes to npm as `dmn-wizard`, with the same files, so nothing stops working. Move
-when you can: `dmn-wizard` stops at version 2.0.
-
-| Before | Now |
-|---|---|
-| `npm install --global dmn-wizard` | `npm uninstall --global dmn-wizard`, then `npm install --global @trohde/dmn` (both packages have the command `dmn-wizard`: with the old one still installed, npm stops with `EEXIST`) |
-| `npx dmn-wizard build model.dmn` | `npx @trohde/dmn build model.dmn` |
-| `dmn-wizard build model.dmn` | `dmn build model.dmn` (in 1.x, `dmn-wizard build model.dmn` works too) |
-| `import { compileWizard } from 'dmn-wizard'` | `import { compileWizard } from '@trohde/dmn'` |
-| `"dmn-wizard": "^1.17.0"` in package.json | `"@trohde/dmn": "^1.18.0"` |
-
-A README.md of an APM package that `dmn-wizard` wrote is written again by a new build, with the new command.
 
 The package has no dependencies. It needs Node.js 20 or newer. Licence: MIT.

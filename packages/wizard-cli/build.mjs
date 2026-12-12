@@ -1,6 +1,6 @@
-// Makes the files of the npm package "@trohde/dmn" (before 1.18: "dmn-wizard") from the build of packages/wizard:
+// Makes the files of the npm package "@trohde/dmn" from the build of packages/wizard:
 //   dist/compile.mjs   the compiler (compileWizard)
-//   dist/cli.mjs       the command dmn (also under its old name dmn-wizard)
+//   dist/cli.mjs       the command dmn
 //   dist/assets.json   the engine script and the wizard script that go into every built wizard
 //   dist/decide.mjs    the decision script that goes into the skill of an APM package
 //   dist/runtime.mjs   the public runtime (@trohde/dmn/runtime): createDecider, for a browser or Node

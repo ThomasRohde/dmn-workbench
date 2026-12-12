@@ -1,5 +1,5 @@
 // The decision skill of an APM package: the type schemas, the decider, the package writer, the decision script
-// and the commands `dmn-wizard build --target apm` and `dmn-wizard test`.
+// and the commands `dmn build --target apm` and `dmn test`.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -664,7 +664,7 @@ describe('the APM package', () => {
     writeFileSync(join(dir, 'clock.tests.yaml'), 'now: 2025-06-15T12:00:00Z\ncases:\n  - name: Year of the clock\n    inputs: {}\n    expect: { Year: 2025 }\n');
     expect(readTestCases(readFileSync(join(dir, 'clock.tests.yaml'), 'utf8')).now).toBe('2025-06-15T12:00:00Z');
     expect(readTestCases('now: soon\ncases: []\n').error).toBe('The test file is not in the right form: "now" must be a date and time as ISO text with a time zone offset, for example 2026-12-09T10:00:00Z (UTC) or 2026-12-09T10:00:00+01:00, not "soon".');
-    // dmn-wizard test: the clock of the file; --now wins
+    // dmn test: the clock of the file; --now wins
     expect(testModel({ dmnPath: join(dir, 'clock.dmn') })).toMatchObject({ ok: true, now: '2025-06-15T12:00:00Z' });
     expect(testModel({ dmnPath: join(dir, 'clock.dmn'), now: '2024-01-01T00:00:00Z' }).ok).toBe(false);
     // the build gate runs with the same clock, and the package keeps it for check
@@ -1125,7 +1125,7 @@ describe('the compare rule of a test case (1.17.5)', () => {
     expect(matchesExpected({ Code: 'P12M' }, { Code: 'P1Y' }, { Code: 'P1Y' })).toBe(false);
   });
 
-  it('uses the type of the result in check and dmn-wizard test', () => {
+  it('uses the type of the result in check and dmn test', () => {
     const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="t" name="Terms" namespace="urn:terms">
       <inputData id="in_x" name="X"><variable name="X" typeRef="number"/></inputData>
       <decision id="d_term" name="Term"><variable name="Term" typeRef="years and months duration"/>
@@ -1142,7 +1142,7 @@ describe('the compare rule of a test case (1.17.5)', () => {
   });
 });
 
-describe('the command line of dmn-wizard (1.17.5)', () => {
+describe('the command line of dmn (1.17.5)', () => {
   const run = async (...argv: string[]) => {
     const out: string[] = [];
     const err: string[] = [];

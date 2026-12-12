@@ -45,7 +45,7 @@ const packages = [
 for (const p of packages) {
   p.dir = join(work, p.skill);
   const built = run(process.execPath, [cli, 'build', resolve(root, p.model), '--target', 'apm', '--out', p.dir]);
-  check(built.code === 0, `dmn-wizard builds the APM package ${p.skill}${built.code ? `\n${built.err}` : ''}`);
+  check(built.code === 0, `dmn builds the APM package ${p.skill}${built.code ? `\n${built.err}` : ''}`);
 }
 
 // the project of the agent

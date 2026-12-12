@@ -79,7 +79,7 @@ jobs:
         run: gh release upload "$GITHUB_REF_NAME" "packages/host-chat/dist/dmn-workbench-chatgpt-$GITHUB_REF_NAME.zip" "packages/host-chat/dist/dmn-workbench-claude-$GITHUB_REF_NAME.mcpb"
 
   npm:
-    name: Pack the npm packages @trohde/dmn and dmn-wizard
+    name: Pack and publish the npm package @trohde/dmn
     # after the release exists: this job adds files to it
     needs: release
     runs-on: ubuntu-latest
@@ -98,32 +98,24 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test -w @trohde/dmn
-      # @trohde/dmn is the package since 1.18. In 1.x the same files also go out under the old name dmn-wizard.
-      - name: Pack the packages
-        run: |
-          npm pack -w @trohde/dmn --pack-destination "$GITHUB_WORKSPACE"
-          node packages/wizard-cli/pack-old-name.mjs "$GITHUB_WORKSPACE/trohde-dmn-${GITHUB_REF_NAME#v}.tgz" "$GITHUB_WORKSPACE"
-      - name: The packed packages work when they are installed
+      # @trohde/dmn is the package since 1.18. Its old name dmn-wizard is not published since 1.26 (deprecated on npm).
+      - name: Pack the package
+        run: npm pack -w @trohde/dmn --pack-destination "$GITHUB_WORKSPACE"
+      - name: The packed package works when it is installed
         run: |
           version="${GITHUB_REF_NAME#v}"
           mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
           npm init -y > /dev/null
           npm install "$GITHUB_WORKSPACE/trohde-dmn-$version.tgz"
           npx dmn --version | grep -F "dmn $version "
-          npx dmn-wizard --version | grep -F "dmn $version "
           npx dmn build "$GITHUB_WORKSPACE/packages/wizard/examples/loan-pre-approval.dmn" --out "$RUNNER_TEMP/try/loan.html"
           test -s "$RUNNER_TEMP/try/loan.html"
           node --input-type=module -e "import { compileWizard, COMPILER_API_VERSION } from '@trohde/dmn'; if (COMPILER_API_VERSION !== 1 || typeof compileWizard !== 'function') process.exit(1);"
-          mkdir "$RUNNER_TEMP/old" && cd "$RUNNER_TEMP/old"
-          npm init -y > /dev/null
-          npm install "$GITHUB_WORKSPACE/dmn-wizard-$version.tgz"
-          npx dmn-wizard --version | grep -F "dmn $version "
-          node --input-type=module -e "import { compileWizard, COMPILER_API_VERSION } from 'dmn-wizard'; if (COMPILER_API_VERSION !== 1 || typeof compileWizard !== 'function') process.exit(1);"
-      - name: Add the packages to the release
+      - name: Add the package to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for file in "trohde-dmn-${GITHUB_REF_NAME#v}.tgz" "dmn-wizard-${GITHUB_REF_NAME#v}.tgz"; do
+          for file in "trohde-dmn-${GITHUB_REF_NAME#v}.tgz"; do
             # A run again of the job keeps the file that an earlier run added (it may be the one on npm).
             if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -qxF "$file"; then
               echo "::notice::$file is a file of the release already."
@@ -133,7 +125,7 @@ jobs:
           done
       # The publish to npm needs the npm account of the owner. It runs with the secret NPM_TOKEN, or without a
       # token when the package has this repository as its trusted publisher (variable NPM_TRUSTED_PUBLISHING).
-      # The trusted publisher on npmjs.com, for each of the two packages: user ThomasRohde, repository
+      # The trusted publisher on npmjs.com: user ThomasRohde, repository
       # dmn-workbench, workflow filename release.yml, no environment. A run that tag.yml starts is a run of this
       # file, so npm sees release.yml.
       # When the trusted publisher allows "npm publish", the version goes to npm with no step of a person. When it
@@ -145,7 +137,7 @@ jobs:
           TRUSTED: ${{ vars.NPM_TRUSTED_PUBLISHING }}
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ] && [ "$TRUSTED" != "true" ]; then
-            echo "::notice::Not published to npm: the repository has no secret NPM_TOKEN and no variable NPM_TRUSTED_PUBLISHING. The packages are files of the release."
+            echo "::notice::Not published to npm: the repository has no secret NPM_TOKEN and no variable NPM_TRUSTED_PUBLISHING. The package is a file of the release."
             exit 0
           fi
           version="${GITHUB_REF_NAME#v}"
@@ -191,7 +183,6 @@ jobs:
           }
           status=0
           publish @trohde/dmn "trohde-dmn-$version.tgz" || status=1
-          publish dmn-wizard "dmn-wizard-$version.tgz" || status=1
           exit $status
 
   installer:

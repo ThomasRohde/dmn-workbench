@@ -6,6 +6,19 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-12
+
+### Removed
+
+- The old name `dmn-wizard`: the npm package `@trohde/dmn` has only the command `dmn`, and the releases no longer
+  publish the npm package `dmn-wizard` (its last version is 1.25.0, and it is marked as deprecated on npm). Its
+  only user agreed. The README of the package on npm no longer names it. The message types of the Submit button
+  (`dmn-wizard:submit`) and the names of the script files of a build (`dmn-wizard-engine.<hash>.js`) stay.
+
+### Changed
+
+- The description of `@trohde/dmn` on npm names all its targets (also Python and Excel).
+
 ## [1.25.0] - 2026-12-12
 
 ### Added
