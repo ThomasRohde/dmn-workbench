@@ -14,7 +14,8 @@ model:
 presentation:
   title: Disaster recovery and backup plan
   intro: >-
-    Answer three steps about one workload: its recovery objectives, its data stores, and what is in place today.
+    Answer six steps about one workload: the workload, its recovery objectives, its data stores, and what is in place
+    today (the strategy, the backups and the recovery tests).
     You get the recovery strategy, the locations, a backup rule for each data store, the test intervals,
     and a list of the points where the plan of today is below the practices.
   disclaimer: >-

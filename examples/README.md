@@ -6,7 +6,7 @@ of its wizard, the documentation export, the diagram and a list of the clauses o
 | Folder | From | What it decides |
 |---|---|---|
 | [`psd2-sca-exemptions`](psd2-sca-exemptions/README.md) | Banking: Commission Delegated Regulation (EU) 2018/389, Articles 10 to 18 | Must the payment service provider apply strong customer authentication, or does an exemption apply? 22 decisions, 139 test cases, a guided wizard. |
-| [`aws-disaster-recovery`](aws-disaster-recovery/README.md) | IT: the Reliability pillar of the AWS Well-Architected Framework | A disaster recovery and backup plan for one workload. 15 decisions, 79 test cases, a form wizard with three steps. |
+| [`aws-disaster-recovery`](aws-disaster-recovery/README.md) | IT: the Reliability pillar of the AWS Well-Architected Framework | A disaster recovery and backup plan for one workload. 15 decisions, 79 test cases, a form wizard with six steps. |
 | [`eu-bank-workload-placement`](eu-bank-workload-placement/README.md) | Banking IT: a **fictional** bank policy, with terminology from BRRD, DORA and public cloud and mainframe recovery guides | Where each component of one workload runs, with which recovery pattern, and the full recovery time of each business service. The root model imports five models of its folder. 12 decisions, 126 rules, 53 test cases, a form wizard with five steps. |
 
 The examples are not advice. Each README says where the text comes from and which assumptions the model makes.
