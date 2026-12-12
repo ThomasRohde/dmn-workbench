@@ -1,6 +1,7 @@
 # Contributing
 
-This document says how to work on DMN Workbench.
+This document says how to work on DMN Workbench. A coding agent reads [AGENTS.md](AGENTS.md) first: it has the
+short form of these rules and the traps of this repository.
 
 ## Set up
 
@@ -25,7 +26,7 @@ Then open http://127.0.0.1:5173/ . The [README](README.md) says more.
 ## Workflow
 
 1. Make a branch from `main`.
-2. Make one small pull request for each feature or each correction.
+2. Make one pull request for each task. A correction and its version change can be in the same pull request.
 3. Run the build, the type check and the tests before you push.
 4. Commit the built extension bundle together with the source (see below).
 5. Open a pull request to `main`.
