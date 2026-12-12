@@ -136,7 +136,7 @@ a structure:
 ```
 
 A column is the name of a column, or a map with `column`, `separator` (the separator of a list) and `values`
-(since CLI_SINCE). `values` gives the value for a cell text, for example `yes` and `no` for a boolean, or a code for
+(since 1.27.0). `values` gives the value for a cell text, for example `yes` and `no` for a boolean, or a code for
 a text. Upper and lower case do not matter:
 
 ```json
@@ -145,7 +145,7 @@ a text. Upper and lower case do not matter:
 ```
 
 A cell text that is not in `values` is read by the rules below. A key that the map does not know stops the run
-(since CLI_SINCE): before, it was not used, and a run gave errors for each row.
+(since 1.27.0): before, it was not used, and a run gave errors for each row.
 
 `node batch.mjs map > map.json` writes a map to start from: one column for each input and for each field of a
 structure, with the same name. A decision service with an input decision also gets a column for each input of that

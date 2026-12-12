@@ -22,10 +22,13 @@ This document is the reference of its public interface. The interface has a vers
 | Way | How | Good for |
 |---|---|---|
 | The npm package `@trohde/dmn` | `npm install @trohde/dmn`, or `npx @trohde/dmn …` | A build script or a pipeline. |
-| The file of a release | Each release on GitHub has `trohde-dmn-<version>.tgz`. `npm install <address of the file>` installs it. | A network that cannot reach npm, or a fixed version without the npm registry. |
+| The file of a release | Each release of the package on GitHub (tag `dmn-v<version>`, since 1.26.2) has `trohde-dmn-<version>.tgz`. Until 1.26.1 the file was in the release of DMN Workbench with the same version. `npm install <address of the file>` installs it. | A network that cannot reach npm, or a fixed version without the npm registry. |
 | The folder of the Copilot extension | `extensions/dmn-workbench/wizard/` has `cli.mjs` (the command) and `compile.mjs` (the function). | A computer that has the plugin already. The path of an installed plugin can change with the Copilot app. |
 
-All three are the same code. The package has no dependencies and needs Node.js 20 or newer.
+All three are the same code. Since 1.26.2 the npm package has its own version and its own release, so that a change of the
+command can come out without a release of DMN Workbench. Its changes are in
+[packages/wizard-cli/CHANGELOG.md](../packages/wizard-cli/CHANGELOG.md). The folder of the extension has the version of
+DMN Workbench. The package has no dependencies and needs Node.js 20 or newer.
 
 ## The command `dmn`
 
@@ -39,7 +42,7 @@ dmn build <model.dmn> --target python [options]  build a Python module that make
 dmn build <model.dmn> --target excel [options]   build an Excel workbook with Python in Excel (since 1.22)
 dmn test <model.dmn> [options]                   run the test cases of the model (since 1.17)
 dmn targets [--json]                             list the targets of "build" (since 1.19)
-dmn help [<command or topic>]                    the help (topics since CLI_SINCE)
+dmn help [<command or topic>]                    the help (topics since 1.27.0)
 dmn --version
 dmn --help
 ```
@@ -80,7 +83,7 @@ The exit code:
 | Code | Meaning |
 |---|---|
 | `0` | It worked. Warnings do not change the code. |
-| `1` | The model or the sidecar has an error, or (for `--target apm`, `--target js`, `--target batch`, `--target python`, `--target excel` and `test`) a test case fails, or (for `test`, since CLI_SINCE) the test file has no test cases (before, "0 of 0 test cases pass" was `0`), or (for `--target python` and `--target excel`) the Python code does not give the result of the engine. Nothing was written. Also a program fault: one line "dmn stopped: …" (since 1.17.5; with `--json`, a JSON value with `ok: false`). |
+| `1` | The model or the sidecar has an error, or (for `--target apm`, `--target js`, `--target batch`, `--target python`, `--target excel` and `test`) a test case fails, or (for `test`, since 1.27.0) the test file has no test cases (before, "0 of 0 test cases pass" was `0`), or (for `--target python` and `--target excel`) the Python code does not give the result of the engine. Nothing was written. Also a program fault: one line "dmn stopped: …" (since 1.17.5; with `--json`, a JSON value with `ok: false`). |
 | `2` | The command line is wrong, or a file does not exist. Since 1.17.5 also: an option that takes no value given one (`--no-tests=yes`), `--out` that is a folder where a file is needed (or a file where `--target apm`, `js` or `batch` needs a folder), a wrong `--name`, `--package-version` or `--now`, a `--decision` that the model does not have, and for `test` a missing test file or `--json` together with `--reporter`. |
 
 Without `--json`, the problems go to the error output, one on each line:
@@ -164,7 +167,7 @@ Give at least a sidecar or a DMN file.
 |---|---|
 | `formatProblems(problems, fileName?)` | One line of text for each problem, for a terminal or a log. |
 | `COMPILER_API_VERSION` | `1`. It goes up only when a part of this interface changes its meaning or goes away. |
-| `WIZARD_VERSION` | The version of DMN Workbench that the compiler belongs to, for example `1.6.0`. |
+| `WIZARD_VERSION` | The version of the code of the compiler, for example `1.6.0`: in the npm package the version of the package (since 1.26.2 its own version), in the folder of the extension the version of DMN Workbench. `dmn --version`, `version` of `--json` and the files that the compiler writes name it. |
 | `buildDecisionPackage(input)` | Since 1.17. Writes an APM package with a decision skill: the function of `--target apm`. See [apm-package.md](apm-package.md). |
 | `buildJsPackage(input)` | Since 1.20. Writes a JavaScript package with TypeScript types: the function of `--target js`. The input has the fields of `buildDecisionPackage`, and the result too. See [js-package.md](js-package.md). |
 | `buildPythonPackage(input)`, `buildExcelWorkbook(input)` | Since 1.22. Write a Python module (a folder) or an Excel workbook with Python in Excel: the functions of `--target python` and `--target excel`. The input has the fields of `buildBatchPackage` (`buildExcelWorkbook`: `outFile` instead of `outDir`); the result has its fields and `checked`. See [python-excel.md](python-excel.md). |

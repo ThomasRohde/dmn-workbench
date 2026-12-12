@@ -45,7 +45,7 @@ cases:
 | `now` | Text | Since 1.17.1. The time for `now()` and `today()` in every case, as ISO text with a time zone offset, for example `2025-06-15T12:00:00Z` or `2025-06-15T12:00:00+02:00`. `now()` has that offset and `today()` is the date at it (since 1.17.5). A date alone is 00:00 UTC. The workbench, `dmn test`, the APM build and `decide.mjs check` all use it. Without it, a case runs with the time of the run. |
 
 Other top-level keys are kept. The workbench does not use them, and it writes them back on save. `dmn test` gives a
-warning for each of them (since CLI_SINCE): a key such as `tests:` in place of `cases:` tests nothing.
+warning for each of them (since 1.27.0): a key such as `tests:` in place of `cases:` tests nothing.
 
 ## Keys of a case
 
@@ -59,7 +59,7 @@ warning for each of them (since CLI_SINCE): a key such as `tests:` in place of `
 You can write `expected` in place of `expect`. The workbench reads both words, and on save it keeps the word that the file uses.
 
 Other keys of a case are kept. The workbench does not use them, and it writes them back on save. `dmn test` gives a
-warning for each of them (since CLI_SINCE), for example `outputs:` in place of `expect:`.
+warning for each of them (since 1.27.0), for example `outputs:` in place of `expect:`.
 
 ### inputs
 
@@ -148,7 +148,7 @@ The workbench reports these errors when it opens the file:
 | `now` is not a time, or has no time zone offset. | "The test file is not in the right form: "now" must be a date and time as ISO text with a time zone offset, ..." (`dmn` only; the workbench then uses the time of the run) |
 
 An empty file is a file with no cases. It is not an error for the workbench and for a build. For `dmn test` it is an
-error (since CLI_SINCE): the run tested nothing, so the exit code is 1 and a JUnit report has the error.
+error (since 1.27.0): the run tested nothing, so the exit code is 1 and a JUnit report has the error.
 
 When the file has an error, the workbench opens the model with no test cases.
 On save, the workbench then does not write the tests file. This prevents the loss of your cases. Correct the file, then open the model again.

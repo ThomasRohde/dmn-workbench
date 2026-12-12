@@ -6,14 +6,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-12
+
 ### Added
 
-- The command `dmn` explains itself. A black box test gave six agents only the command: they had to guess the formats
-  of the sidecar and of the test file. Now `dmn --help` is a short overview (the commands, the targets, the files next
-  to a model, where to start), and `dmn help <command>` or `dmn <command> --help` gives the options of one command.
-  New help topics, each with an example that works: `dmn help sidecar`, `dmn help tests`, `dmn help service` and
-  `dmn help decide` (how to decide a case with a package, the form of its answer and its exit codes). `dmn help
-  <target>`, for example `dmn help excel`, says what a target writes, what it needs and how to use it.
 - Batch runner (`--target batch`): a column of the column map can have `values`, the value for a cell text, for
   example `{"column": "Receipt", "values": {"yes": true, "no": false}}` or a code for an allowed value.
 - Wizard check: a warning for a key of `results.values` that the decision does not give (a typo), when the model gives
@@ -21,12 +17,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- `dmn`: a wrong command line gives one line that says what is wrong and which help to read, not the full help. A word
-  that is not a command (`decide`, `validate`, `init`) gives a hint. The output of `check` and `build` says what the
-  mode of the wizard means and which sidecar it used, or how to add one. A package build with no test file says how to
-  add one, and says nothing with `--no-tests`. An APM or Python build prints the command that decides a case.
-- `dmn test` with a test file that has no cases (for example `tests:` in place of `cases:`) is an error (exit code 1),
-  not "0 of 0 test cases pass". A key of the test file or of a case that a run does not use gives a warning.
+- The npm package `@trohde/dmn` (the command `dmn`) has its own version and its own release since its version 1.26.2
+  (tag `dmn-v<version>`), so a change of the command can come out in about a minute. A release of DMN Workbench no
+  longer publishes it and no longer has the file `trohde-dmn-<version>.tgz`: the release of the package has it. The
+  changes of the package are in [packages/wizard-cli/CHANGELOG.md](packages/wizard-cli/CHANGELOG.md). Its version
+  1.27.0 explains itself much better: see there.
 - A wrong number or boolean input says what to write ("Write a number such as 1250.5, with no unit.", "Write true or
   false."), in the engine, the wizard, the packages and the Python module.
 - Batch runner: a key of the column map that it does not know is an error, not ignored.

@@ -329,7 +329,7 @@ A widget is used only when it fits the type of the field. If it does not fit, th
 |---|---|---|---|
 | `title` | Text | The title of the result page. | The name of the decision. |
 | `reasonsTitle` | Text | The heading above the reasons. | `Why this result` |
-| `values` | Map | The wording for each result value. The key is the value as text: `Approved`, `true`, `42`. For a result that is a group of values, the key is the value of the answer field. When the model gives all the texts of the decision (a decision table with one output of texts, or an `if` with a text in each branch), the check warns of a key that the decision does not give (since CLI_SINCE). | None. |
+| `values` | Map | The wording for each result value. The key is the value as text: `Approved`, `true`, `42`. For a result that is a group of values, the key is the value of the answer field. When the model gives all the texts of the decision (a decision table with one output of texts, or an `if` with a text in each branch), the check warns of a key that the decision does not give (since 1.27.0). | None. |
 | `default` | Map | The wording when no entry of `values` fits. | Tone `neutral`. |
 | `why` | List of names | The decisions to show under the reasons, in this order. Each name must be a decision behind the result, and a name can be there only once. | All decisions behind the result. |
 | `decisions` | Map | For each decision name: `label` (another name) or `hide: true` (leave it out). | The names from the model. |
@@ -431,7 +431,7 @@ The wizard sends this message:
     modelName: 'Loan pre-approval',
     modelNamespace: 'https://example.org/dmn/loan-pre-approval',
     modelVersion: null,               // model.version of the sidecar, else version of <name>.service.yaml, or null
-    workbenchVersion: '1.6.0',        // the DMN Workbench version that built the wizard
+    workbenchVersion: '1.6.0',        // the DMN Workbench version that built the wizard (or of @trohde/dmn, the command dmn)
     engineVersion: '1.6.0',           // the decision engine in the wizard
     builtAt: '2026-12-01T09:30:00.000Z',  // the build time of the file, or null
     modelSha256: '3f2a…',             // since 1.19: SHA-256 of the DMN text with LF line ends

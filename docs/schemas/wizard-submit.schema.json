@@ -33,7 +33,7 @@
         "modelName": { "type": ["string", "null"], "description": "The name of the model (name of definitions)." },
         "modelNamespace": { "type": ["string", "null"], "description": "The namespace of the model." },
         "modelVersion": { "type": ["string", "null"], "description": "model.version of the sidecar, else (since 1.19) version of the service file <name>.service.yaml. A DMN file has no version of its own." },
-        "workbenchVersion": { "type": "string", "description": "The version of DMN Workbench that built the wizard." },
+        "workbenchVersion": { "type": "string", "description": "The version of DMN Workbench that built the wizard, or of the npm package @trohde/dmn (the command dmn) when it built the wizard." },
         "engineVersion": { "type": ["string", "null"], "description": "The version of the decision engine in the wizard." },
         "builtAt": { "type": ["string", "null"], "description": "The build time of the wizard file: by default the newest change time of the model file and the sidecar file." },
         "modelSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Since version 1.19. The SHA-256 of the DMN text with LF line ends, as in the record of an APM package. Left out by a build that has none." },

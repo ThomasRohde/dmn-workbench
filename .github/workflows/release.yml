@@ -1,15 +1,21 @@
 name: Release
 
-# A tag such as v0.3.0 makes a release with the built extension as a zip file, with the installer of the
-# desktop app for Windows, and with the AppImage and the deb package for Linux. Each desktop build also adds
-# its update list (latest.yml, latest-linux.yml), which the app reads to find a new version. The list is
-# signed with the key of the secret UPDATE_SIGNING_KEY, when the repository has that secret.
+# Two kinds of release, by the tag:
+# - A tag such as v0.3.0 (DMN Workbench) makes a release with the built extension as a zip file, with the
+#   installer of the desktop app for Windows, and with the AppImage and the deb package for Linux. Each desktop
+#   build also adds its update list (latest.yml, latest-linux.yml), which the app reads to find a new version. The
+#   list is signed with the key of the secret UPDATE_SIGNING_KEY, when the repository has that secret. It is the
+#   latest release: the web page and the update of the desktop app use the latest release.
+# - A tag such as dmn-v1.26.2 (the npm package @trohde/dmn, since 1.26.2) runs only the job "npm": it tests the
+#   package, publishes it on npm, and makes a release with the file trohde-dmn-<version>.tgz that is NOT the latest
+#   release. The npm package is in this file, not in a workflow of its own, because the trusted publisher of the
+#   package on npmjs.com names this file (release.yml).
 #
 # The workflow "Tag a new version" starts this workflow for the tag that it made (a tag that a workflow makes
 # does not start a workflow by itself). A person can also push the tag by hand, as before.
 on:
   push:
-    tags: ['v*.*.*']
+    tags: ['v*.*.*', 'dmn-v*.*.*']
   workflow_dispatch:
 
 permissions:
@@ -18,6 +24,8 @@ permissions:
 jobs:
   release:
     name: Build and publish the extension
+    # DMN Workbench only. The jobs that need this one do not run without it.
+    if: ${{ !startsWith(github.ref_name, 'dmn-v') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -45,11 +53,17 @@ jobs:
         run: |
           cd plugin/extensions
           zip -r "$GITHUB_WORKSPACE/dmn-workbench-$GITHUB_REF_NAME.zip" dmn-workbench
+      # The notes list the changes since the last release of DMN Workbench, not since the last release of the npm
+      # package. The release is the latest one: the web page and the update of the desktop app use it.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "dmn-workbench-$GITHUB_REF_NAME.zip" --title "DMN Workbench $GITHUB_REF_NAME" --generate-notes --verify-tag
+          # the newest release of DMN Workbench before this one (the list is newest first)
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vxF "$GITHUB_REF_NAME" | head -n 1 || true)
+          start=()
+          if [ -n "$previous" ]; then start=(--notes-start-tag "$previous"); fi
+          gh release create "$GITHUB_REF_NAME" "dmn-workbench-$GITHUB_REF_NAME.zip" --title "DMN Workbench $GITHUB_REF_NAME" --generate-notes "${start[@]}" --latest --verify-tag
 
   chatgpt:
     name: Test and upload the ChatGPT and Claude previews
@@ -79,9 +93,9 @@ jobs:
         run: gh release upload "$GITHUB_REF_NAME" "packages/host-chat/dist/dmn-workbench-chatgpt-$GITHUB_REF_NAME.zip" "packages/host-chat/dist/dmn-workbench-claude-$GITHUB_REF_NAME.mcpb"
 
   npm:
-    name: Pack and publish the npm package @trohde/dmn
-    # after the release exists: this job adds files to it
-    needs: release
+    name: Test and publish the npm package @trohde/dmn
+    # The npm package only (tag dmn-v<version>). Since 1.26.2 a release of DMN Workbench does not publish it.
+    if: ${{ startsWith(github.ref_name, 'dmn-v') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -95,34 +109,48 @@ jobs:
           node-version: 22
           cache: npm
           registry-url: https://registry.npmjs.org
+      # VERSION, for the next steps: the tag dmn-v1.26.2 gives 1.26.2
+      - name: The tag is the version of the package, and the change log has a part for it
+        run: |
+          VERSION="${GITHUB_REF_NAME#dmn-v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          found="$(node -p "require('./packages/wizard-cli/package.json').version")"
+          if [ "$found" != "$VERSION" ]; then echo "::error::The tag is $GITHUB_REF_NAME, but packages/wizard-cli/package.json has version $found."; exit 1; fi
+          grep -q "^## \[$VERSION\]" packages/wizard-cli/CHANGELOG.md || { echo "::error::packages/wizard-cli/CHANGELOG.md has no part for $VERSION."; exit 1; }
       - run: npm ci
-      - run: npm run build
+      # The package only: its build makes its files from the sources of the engine and the wizard. CI of the
+      # merged pull request ran all the other tests.
+      - run: npm run build -w @trohde/dmn
+      - run: npm run typecheck -w @trohde/dmn
       - run: npm test -w @trohde/dmn
-      # @trohde/dmn is the package since 1.18. Its old name dmn-wizard is not published since 1.26 (deprecated on npm).
       - name: Pack the package
         run: npm pack -w @trohde/dmn --pack-destination "$GITHUB_WORKSPACE"
       - name: The packed package works when it is installed
         run: |
-          version="${GITHUB_REF_NAME#v}"
           mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
           npm init -y > /dev/null
-          npm install "$GITHUB_WORKSPACE/trohde-dmn-$version.tgz"
-          npx dmn --version | grep -F "dmn $version "
+          npm install "$GITHUB_WORKSPACE/trohde-dmn-$VERSION.tgz"
+          npx dmn --version | grep -F "dmn $VERSION "
           npx dmn build "$GITHUB_WORKSPACE/packages/wizard/examples/loan-pre-approval.dmn" --out "$RUNNER_TEMP/try/loan.html"
           test -s "$RUNNER_TEMP/try/loan.html"
-          node --input-type=module -e "import { compileWizard, COMPILER_API_VERSION } from '@trohde/dmn'; if (COMPILER_API_VERSION !== 1 || typeof compileWizard !== 'function') process.exit(1);"
-      - name: Add the package to the release
+          node --input-type=module -e "import { compileWizard, COMPILER_API_VERSION, WIZARD_VERSION } from '@trohde/dmn'; if (COMPILER_API_VERSION !== 1 || typeof compileWizard !== 'function' || WIZARD_VERSION !== process.env.VERSION) process.exit(1);"
+      # A release on GitHub with the package file and the part of the change log. It is not the latest release:
+      # the web page and the update of the desktop app use the latest release of DMN Workbench.
+      - name: Publish the release on GitHub
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for file in "trohde-dmn-${GITHUB_REF_NAME#v}.tgz"; do
-            # A run again of the job keeps the file that an earlier run added (it may be the one on npm).
-            if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -qxF "$file"; then
-              echo "::notice::$file is a file of the release already."
-            else
-              gh release upload "$GITHUB_REF_NAME" "$file"
-            fi
-          done
+          file="trohde-dmn-$VERSION.tgz"
+          awk -v head="## [$VERSION]" 'index($0, head) == 1 { on = 1; next } on && /^## \[/ { exit } on { print }' packages/wizard-cli/CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          printf '\nnpm: https://www.npmjs.com/package/@trohde/dmn/v/%s\n' "$VERSION" >> "$RUNNER_TEMP/notes.md"
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" "$file" --title "dmn $VERSION (npm package @trohde/dmn)" --notes-file "$RUNNER_TEMP/notes.md" --latest=false --verify-tag
+          # A run again of the job keeps the file that an earlier run added (it may be the one on npm).
+          elif gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -qxF "$file"; then
+            echo "::notice::$file is a file of the release already."
+          else
+            gh release upload "$GITHUB_REF_NAME" "$file"
+          fi
       # The publish to npm needs the npm account of the owner. It runs with the secret NPM_TOKEN, or without a
       # token when the package has this repository as its trusted publisher (variable NPM_TRUSTED_PUBLISHING).
       # The trusted publisher on npmjs.com: user ThomasRohde, repository
@@ -140,7 +168,7 @@ jobs:
             echo "::notice::Not published to npm: the repository has no secret NPM_TOKEN and no variable NPM_TRUSTED_PUBLISHING. The package is a file of the release."
             exit 0
           fi
-          version="${GITHUB_REF_NAME#v}"
+          version="$VERSION"
           # trusted publishing needs npm 11.5.1 or newer, and staged publishing 11.15.0; the major version is fixed so
           # that a new major cannot break a release
           npm install --global npm@^11.15.0
@@ -250,10 +278,10 @@ jobs:
 
   # The web page has the zip file of the newest release, so it must be built again now. A run that the workflow
   # "Tag a new version" starts does not start the workflow Pages by itself: start it here. The page does not
-  # link the npm package, so a fault of the npm job does not stop the page.
+  # link the npm package, and a release of the npm package does not change the page.
   page:
     name: Build the web page again
-    needs: [release, chatgpt, npm, installer, linux]
+    needs: [release, chatgpt, installer, linux]
     if: ${{ !cancelled() && needs.release.result == 'success' && needs.chatgpt.result == 'success' && needs.installer.result == 'success' && needs.linux.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
