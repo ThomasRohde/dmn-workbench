@@ -29,6 +29,18 @@ export function logicSource(model: DmnModel, imports: DmnModel[] = []): Decision
   return { dmnXml: text(model), imports: imports.map(text) };
 }
 
+/**
+ * A decision service with input decisions takes their values from each answer. The test file runs the whole model,
+ * which works out those decisions itself, unless that service is the one chosen for export. Then a test of the
+ * answer would check a different calculation. Gives the reason to stop, or nothing.
+ */
+export function serviceGap(info: DecisionInfo | undefined, exported?: string): string | undefined {
+  const given = info?.inputs.filter((i) => i.fromDecision).map((i) => `"${i.name}"`) ?? [];
+  if (!info || !given.length || exported === info.name) return undefined;
+  return `"${info.name}" takes ${given.join(' and ')} from each answer. The tests run the whole model, which works out `
+    + `${given.length > 1 ? 'these values' : 'this value'} itself. In Export, choose "${info.name}" and select Save the choice. Then review the tests again.`;
+}
+
 export async function identity(source: DecisionModelSource) {
   const files = [source.dmnXml, ...[...(source.imports ?? [])].sort()].map((text) => text.replace(/\r\n?/g, '\n'));
   return hashText(JSON.stringify(files));

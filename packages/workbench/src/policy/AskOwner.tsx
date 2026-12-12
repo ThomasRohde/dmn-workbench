@@ -4,11 +4,11 @@ import { WIZARD_VERSION } from '@dmn-workbench/wizard';
 import { type Decider, type DecisionInfo } from '@dmn-workbench/wizard/decision/decider';
 import { decideCase } from '@dmn-workbench/wizard/decision/case';
 import { fieldsOf, type Facts } from '@dmn-workbench/wizard/decision/explore';
-import { checkPacket, classify, identity, invent, logicSource, readAnswers, MAX_RETURN, type Packet, type Response } from './questions';
+import { checkPacket, classify, identity, invent, logicSource, readAnswers, serviceGap, MAX_RETURN, type Packet, type Response } from './questions';
 import { importedModels } from '../imports/registry';
 import type { DmnModel } from '../engine';
 import { questionSheet } from './question-sheet';
-import { useStore } from '../store';
+import { serviceChoice, useStore } from '../store';
 import { shown } from '../explore';
 import { ValueField } from '../components/InputFields';
 import { ReviewTests } from '../components/TrialQuestions';
@@ -111,6 +111,8 @@ export function Answers({ decider }: { decider: Decider }) {
   function tests() {
     return chosen.filter(selectable).map((i) => {
       const row = rows[i], p = responses[row.returnIndex].packet;
+      const gap = serviceGap(decider.info(p.decision), serviceChoice(s).file?.service);
+      if (gap) throw new Error(gap);
       if (row.state === 'Stale') {
         const info = decider.info(p.decision);
         const run = info?.results.some((r) => r.name === p.result) ? decideCase(decider, p.decision, row.question.inputs, { now: clock ?? p.clock, explain: 'none' }) : undefined;

@@ -5,12 +5,13 @@ import { WIZARD_VERSION } from '@dmn-workbench/wizard';
 import { createDecider } from '@dmn-workbench/wizard/decision/decider';
 import * as engine from '../src/engine';
 import { modelSource, moreTests } from '../src/explore';
-import { parseTests } from '../src/tests-file';
+import { parseTests, type TestsDoc } from '../src/tests-file';
 import { evaluateAll } from '../src/store';
 import { connect, createNode } from '../src/model-ops';
 import { setElementSources, setRuleSources } from '../src/sources';
 import { analyse, choice, teach, type Lesson } from '../src/policy/teach';
-import { checkPacket, classify, identity, invent, logicSource, readAnswers, type Packet, type Response } from '../src/policy/questions';
+import { checkPacket, classify, identity, invent, logicSource, readAnswers, serviceGap, type Packet, type Response } from '../src/policy/questions';
+import { runService } from '../src/service-run';
 import { questionSheet } from '../src/policy/question-sheet';
 import { clauses, impact } from '../src/policy/clauses';
 
@@ -115,6 +116,34 @@ describe('questions for the policy owner', () => {
     // A stale answer takes no part in the comparison with the current returns.
     expect(classify([first, { ...second, packet: { ...packet, model: 'changed' } }], packet.model, saved, clock)[0].state).toBe('New');
     expect(classify([first], packet.model, [{ ...saved[0], expect: { Shipping: 4 } }])[2].state).toBe('Conflict');
+  });
+
+  it('makes tests of a service with input decisions only when the test run uses that service', async () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="d" name="Service" namespace="urn:service">
+      <inputData id="in_a" name="A"><variable name="A" typeRef="number"/></inputData>
+      <decision id="d_base" name="Base"><variable name="Base" typeRef="number"/>
+        <informationRequirement><requiredInput href="#in_a"/></informationRequirement>
+        <literalExpression><text>A * 10</text></literalExpression></decision>
+      <decision id="d_out" name="Out"><variable name="Out" typeRef="number"/>
+        <informationRequirement><requiredDecision href="#d_base"/></informationRequirement>
+        <informationRequirement><requiredInput href="#in_a"/></informationRequirement>
+        <literalExpression><text>Base + A</text></literalExpression></decision>
+      <decisionService id="ds" name="Add"><variable name="Add"/>
+        <outputDecision href="#d_out"/><inputDecision href="#d_base"/><inputData href="#in_a"/></decisionService>
+    </definitions>`;
+    const model = engine.parseDmn(xml).model!;
+    const decider = createDecider(modelSource(model)).decider!;
+    const packet: Packet = { name: 'Add', model: 'm', engine: WIZARD_VERSION, decision: 'Add', result: 'Out', clock,
+      questions: [{ id: 'q1', title: 'Question 1', inputs: { A: 1, Base: 4 } }] };
+    const [row] = classify([{ id: '1', packet, answers: [{ id: 'q1', text: '5', unclear: false, reason: '' }] }], 'm', [], clock);
+    const tests: TestsDoc = { cases: [row.test!], extra: { now: clock } };
+    // The answer agrees with the service. The whole model works out Base itself (10), so the same test fails there.
+    expect(runService(model, tests, 'Add').cases?.[0].pass).toBe(true);
+    expect(evaluateAll(model, tests).results[0].checks.Out).toMatchObject({ actual: 11, pass: false });
+    expect(serviceGap(decider.info('Add'), undefined)).toBe('"Add" takes "Base" from each answer. The tests run the whole model, which works out this value itself. In Export, choose "Add" and select Save the choice. Then review the tests again.');
+    expect(serviceGap(decider.info('Add'), 'Other')).toContain('choose "Add"');
+    expect(serviceGap(decider.info('Add'), 'Add')).toBeUndefined();
+    expect(serviceGap(decider.info('Out'), undefined)).toBeUndefined();
   });
 });
 
