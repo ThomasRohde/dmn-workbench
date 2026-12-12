@@ -1,0 +1,40 @@
+name: Repository rules
+
+# The rules of the owner (scripts/repo-rules/repo-rules.dmn) on each pull request and each push to main.
+# A pull request with a finding that blocks fails this check. On main the check only reports: the change is in.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: rules-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    name: Repository rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Two commits: the merge commit of the pull request (or the new commit of main) and the commit before it.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The check builds the model with the command dmn of this repository.
+      - run: npm run build
+      - run: node scripts/repo-rules/check.mjs ci
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

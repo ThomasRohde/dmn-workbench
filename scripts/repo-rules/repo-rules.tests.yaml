@@ -1,0 +1,3142 @@
+# Test cases of repo-rules.dmn.
+# The first cases are real commits of main. Their facts come from scripts/repo-rules/facts.mjs, cut to the parts that
+# matter. The other cases are made from the state of main at 1.28.0, for rules that no commit has broken.
+model: repo-rules.dmn
+cases:
+  - name: PR 233 removes the executable mode of build-wizard.mjs
+    description: "A real fault: PR 237 had to put the mode back. Real commit 46a04e0 on main (PR 233, 2026-12-12T07:38:32Z). The facts are cut to the parts that matter; the full facts give the same findings."
+    inputs:
+      Changed files:
+        - path: .claude-plugin/marketplace.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-canvas/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/claude/manifest.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-core/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-desktop/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-mcp/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/preview/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard-cli/CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard-cli/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard/bin/build-wizard.mjs
+          change: modified
+          mode: "100644"
+          old mode: "100755"
+        - path: packages/wizard/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/workbench/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/src/engine.ts
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: plugin/extensions/dmn-workbench/extension.mjs
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: codex-plugin/.codex-plugin/plugin.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.26.1
+        workbench after: 1.27.0
+        cli before: 1.26.3
+        cli after: 1.27.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.27.0
+          - 1.26.1
+        workbench headings:
+          - Added
+          - Changed
+        cli versions:
+          - Unreleased
+          - 1.27.0
+          - 1.26.3
+        cli headings:
+          - Added
+          - Changed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 893901
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 834493
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines: []
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "CLI: help that explains the command, from two black box tests (1.27.0)"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T07:38:32Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: executable-mode
+          level: block
+  - name: Version 1.12.0 is merged while CI on main fails
+    description: "A real release with red CI on main: the CI run of PR 180 failed at 07:45 UTC, the version was merged at 07:49 UTC. Real commit 21c7585 on main (PR 181, 2026-12-08T07:49:13Z). The facts are cut to the parts that matter; the full facts give the same findings."
+    inputs:
+      Changed files:
+        - path: .claude-plugin/marketplace.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-canvas/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/claude/manifest.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-core/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-desktop/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-mcp/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/preview/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard-cli/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/workbench/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/src/index.ts
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: plugin/extensions/dmn-workbench/extension.mjs
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: codex-plugin/.codex-plugin/plugin.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.11.0
+        workbench after: 1.12.0
+        cli before: 1.11.0
+        cli after: 1.12.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.12.0
+          - 1.11.0
+        workbench headings:
+          - Added
+        cli versions: []
+        cli headings: []
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 867517
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 768774
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines: []
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Version 1.12.0: install the Codex plugin from GitHub"
+        other open pull requests: 0
+        main checks: failure
+      Time of the change: 2026-12-08T07:49:13Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: main-is-green
+          level: block
+  - name: Version 1.6.0 is merged while CI on main still runs
+    description: A real release before the CI run of the commit before it had ended. Real commit a75043d on main (PR 146, 2026-12-07T17:22:06Z). The facts are cut to the parts that matter; the full facts give the same findings.
+    inputs:
+      Changed files:
+        - path: .claude-plugin/marketplace.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-canvas/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/claude/manifest.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-core/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-desktop/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-mcp/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/preview/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard-cli/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/workbench/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/src/index.ts
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: plugin/extensions/dmn-workbench/extension.mjs
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.5.1
+        workbench after: 1.6.0
+        cli before: 1.5.1
+        cli after: 1.6.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.6.0
+          - 1.5.1
+        workbench headings:
+          - Changed
+          - Added
+        cli versions: []
+        cli headings: []
+      Built files:
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 865727
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 766219
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines: []
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: Version 1.6.0
+        other open pull requests: 0
+        main checks: pending
+      Time of the change: 2026-12-07T17:22:06Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: main-is-green
+          level: block
+  - name: Version 1.27.1 is merged while PR 236 is open
+    description: A real release while another pull request was open. Real commit feab8db on main (PR 238, 2026-12-12T09:39:19Z). The facts are cut to the parts that matter; the full facts give the same findings.
+    inputs:
+      Changed files:
+        - path: .claude-plugin/marketplace.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-canvas/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/claude/manifest.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/test/claude.mjs
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-core/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-desktop/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-mcp/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/preview/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/workbench/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/src/index.ts
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: plugin/extensions/dmn-workbench/extension.mjs
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: codex-plugin/.codex-plugin/plugin.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.27.0
+        workbench after: 1.27.1
+        cli before: 1.27.0
+        cli after: 1.27.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.27.1
+          - 1.27.0
+        workbench headings:
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.27.0
+          - 1.26.3
+        cli headings:
+          - Added
+          - Changed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 893901
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 852243
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines: []
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Help: correct advice, text for each host, print, search and focus (1.27.1)"
+        other open pull requests: 1
+        main checks: success
+      Time of the change: 2026-12-12T09:39:19Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: no-open-pull-requests
+          level: warn
+  - name: "Version 1.28.0: a release that keeps the rules"
+    description: PR 239 was merged first, CI on main was green, the title names the version. Real commit 5de1236 on main (PR 244, 2026-12-12T16:15:59Z). The facts are cut to the parts that matter; the full facts give the same findings.
+    inputs:
+      Changed files:
+        - path: .claude-plugin/marketplace.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-canvas/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/claude/manifest.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-core/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-desktop/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-mcp/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-mcp/skills/dmn-workbench/SKILL.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/preview/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/workbench/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/src/analysis.ts
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: plugin/extensions/dmn-workbench/extension.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: codex-plugin/.codex-plugin/plugin.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: claude-plugin/skills/dmn-workbench/SKILL.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: plugin/skills/dmn-workbench/SKILL.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.27.1
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+          - 1.27.1
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+          - 1.27.2
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - &a1
+          file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - &a2
+          file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - &a3
+          file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - &a4
+          file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: packages/engine/src/index.ts
+          text: export { analyzeTable, tableLimits } from './analysis';
+        - path: packages/engine/test/analysis.test.ts
+          text: import { analyzeTable, createEngine, createModel, parseDmn, tableLimits } from '../src';
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Workbench: review a change before you accept it (1.28.0)"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T16:15:59Z
+    expect:
+      Verdict: Go
+      Findings: []
+  - name: Version 1.17.3 is a patch with new features
+    description: A real patch version whose change log part has Added. A warning, because small additions in a fix release can be right. Real commit ad36689 on main (PR 209, 2026-12-09T15:44:14Z). The facts are cut to the parts that matter; the full facts give the same findings.
+    inputs:
+      Changed files:
+        - path: .claude-plugin/marketplace.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-canvas/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/claude/manifest.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-core/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-desktop/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-mcp/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/preview/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard-cli/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/workbench/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/src/engine.ts
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: plugin/extensions/dmn-workbench/extension.mjs
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: codex-plugin/.codex-plugin/plugin.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.17.2
+        workbench after: 1.17.3
+        cli before: 1.17.2
+        cli after: 1.17.3
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.17.3
+          - 1.17.2
+        workbench headings:
+          - Added
+          - Fixed
+        cli versions: []
+        cli headings: []
+      Built files:
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 811808
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 729284
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: packages/wizard/test/decision.test.ts
+          text: "    expect(manifest.imports.map((i: { name?: string }) => i.name).sort()).toEqual(['Component eligibility', 'Placement planning', 'Placement types', 'Platform catalogue', 'Recovery policy']);"
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "APM package: fixes from a black box test; version 1.17.3"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-09T15:44:14Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: patch-for-fixes
+          level: warn
+  - name: A test names a Danske Bank SharePoint address
+    description: A real line in packages/wizard/test/submit.test.ts that names Danske Bank, not as a font. Real commit 41c0a73 on main (PR 64, 2026-12-04T12:37:37Z). The facts are cut to the parts that matter; the full facts give the same findings.
+    inputs:
+      Changed files:
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard/src/dom.ts
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: plugin/skills/wizard-sidecar/SKILL.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 0.5.3
+        workbench after: 0.5.3
+        cli before: null
+        cli after: null
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 0.5.3
+          - 0.5.2
+        workbench headings:
+          - Fixed
+          - Added
+        cli versions: []
+        cli headings: []
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 643231
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 640627
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: packages/wizard/test/submit.test.ts
+          text: "    for (const ok of ['*', 'https://example.com', 'https://danskebankgroup.sharepoint.com', 'http://localhost:8080']) expect(isTargetOrigin(ok), ok).toBe(true);"
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Wizard: Submit sends the result to the parent page; Next works without allow-forms"
+        other open pull requests: 2
+        main checks: null
+      Time of the change: 2026-12-04T12:37:37Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: danske-only-fonts
+          level: warn
+  - name: A workflow gets a line with a fixed Playwright version
+    description: A real new line with the same fixed version as the other workflows. A warning only. Real commit 37171ba on main (PR 241, 2026-12-12T11:55:04Z). The facts are cut to the parts that matter; the full facts give the same findings.
+    inputs:
+      Changed files:
+        - path: .github/workflows/pages.yml
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: site/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.27.1
+        workbench after: 1.27.1
+        cli before: 1.27.2
+        cli after: 1.27.2
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.27.1
+          - 1.27.0
+        workbench headings:
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.27.2
+          - 1.27.1
+        cli headings:
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 872370
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 852856
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: .github/workflows/pages.yml
+          text: "      - run: npm install --global playwright@1.65.2"
+        - path: site/README.md
+          text: "tests of the repository: `npm install --global playwright@1.65.2`, then `playwright install chromium`. The"
+        - path: site/scripts/test-pages.mjs
+          text: // (npm install --global playwright@1.65.2, then playwright install chromium), as the other browser tests do.
+        - path: site/scripts/test-pages.mjs
+          text: "  console.error('This test needs Playwright: npm install --global playwright@1.65.2, then playwright install chromium.');"
+        - path: site/src/data/example-list.ts
+          text: "      'One model imports five models of its folder: the types, the recovery policy, the platform catalogue, the eligibility and the planning',"
+        - path: site/src/data/site.ts
+          text: "  ['dmn-modeling', 'To build and review a DMN model, with tables that have no gaps.'],"
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Web page: pages of their own, and a full page for the command dmn"
+        other open pull requests: 1
+        main checks: null
+      Time of the change: 2026-12-12T11:55:04Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: fixed-tool-versions
+          level: warn
+  - name: A source file of the extension changes, and the built files do not
+    description: "A known false alarm: host.ts of PR 132 did not change the built extension. CI compares the build; the hook only warns. Real commit ea2576a on main (PR 132, 2026-12-07T03:49:58Z). The facts are cut to the parts that matter; the full facts give the same findings."
+    inputs:
+      Changed files:
+        - path: .claude-plugin/marketplace.json
+          change: added
+          mode: "100644"
+          old mode: null
+        - path: .github/workflows/ci.yml
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: .github/workflows/pages.yml
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: .github/workflows/release.yml
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: docs/claude-desktop.md
+          change: added
+          mode: "100644"
+          old mode: null
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/claude/manifest.json
+          change: added
+          mode: "100644"
+          old mode: null
+        - path: packages/host-chat/package.json
+          change: added
+          mode: "100644"
+          old mode: null
+        - path: packages/host-chat/test/claude.mjs
+          change: added
+          mode: "100644"
+          old mode: null
+        - path: packages/host-chatgpt/package.json
+          change: deleted
+          mode: null
+          old mode: "100644"
+        - path: scripts/sync-claude-plugin.mjs
+          change: added
+          mode: "100644"
+          old mode: null
+        - path: site/src/assets/shots/claude-loan.png
+          change: added
+          mode: "100644"
+          old mode: null
+        - path: packages/workbench/src/host.ts
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/src/api.ts
+          change: added
+          mode: "100644"
+          old mode: null
+        - path: claude-plugin/skills/dmn-modeling/SKILL.md
+          change: added
+          mode: "100644"
+          old mode: null
+      Versions:
+        workbench before: 1.3.0
+        workbench after: 1.3.0
+        cli before: null
+        cli after: null
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.3.0
+          - 1.2.3
+        workbench headings:
+          - Added
+          - Fixed
+        cli versions: []
+        cli headings: []
+      Built files:
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 855652
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 752401
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: TODO.md
+          text: "- The `.mcpb` file has no signature (`mcpb sign`). An organization can demand one."
+        - path: docs/claude-desktop.md
+          text: "- **An organization can switch off local extensions.** On a Team or Enterprise plan, an owner decides if"
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: Add an extension for the Claude desktop app (preview)
+        other open pull requests: 0
+        main checks: null
+      Time of the change: 2026-12-07T03:49:58Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: build-with-source
+          level: warn
+  - name: Source changes with no line in a change log
+    description: "A known false alarm: PR 218 changed no behaviour, so it had no change log line. A warning only. Real commit e057c0b on main (PR 218, 2026-12-11T12:17:48Z). The facts are cut to the parts that matter; the full facts give the same findings."
+    inputs:
+      Changed files:
+        - path: packages/host-core/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard-cli/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-canvas/src/extension.ts
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: plugin/extensions/dmn-workbench/extension.mjs
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.17.5
+        workbench after: 1.17.5
+        cli before: 1.17.5
+        cli after: 1.17.5
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.17.5
+          - 1.17.4
+        workbench headings:
+          - Fixed
+        cli versions: []
+        cli headings: []
+      Built files:
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 813341
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 750802
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: TODO.md
+          text: "a shared build core, with no change of behaviour (done: `src/targets.ts`, one file per runtime script with"
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Build targets: one list of the targets and a shared build core (no change of behaviour)"
+        other open pull requests: 0
+        main checks: null
+      Time of the change: 2026-12-11T12:17:48Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: change-log-line
+          level: warn
+  - name: Version 1.0.0 is a major version before the promise of 1.x
+    description: The rule "never a major version" starts after 1.0.0. Real commit 2ecaaa0 on main (PR 114, 2026-12-05T12:05:08Z). The facts are cut to the parts that matter; the full facts give the same findings.
+    inputs:
+      Changed files:
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-canvas/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-core/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-desktop/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-mcp/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/preview/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/workbench/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/src/index.ts
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: plugin/extensions/dmn-workbench/extension.mjs
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 0.10.0
+        workbench after: 1.0.0
+        cli before: null
+        cli after: null
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.0.0
+          - 0.10.0
+        workbench headings: []
+        cli versions: []
+        cli headings: []
+      Built files:
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 772844
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 664779
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: CHANGELOG.md
+          text: Version 1.0.0 is the first stable version. It has no change of behaviour after version 0.10.0. For a new
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: Version 1.0.0
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-05T12:05:08Z
+    expect:
+      Verdict: Go
+      Findings: []
+  - name: PR 180 brings the Codex copy in
+    description: The rule for codex-plugin/ starts after the pull request that made the folder. Real commit 2c089ff on main (PR 180, 2026-12-08T07:41:31Z). The facts are cut to the parts that matter; the full facts give the same findings.
+    inputs:
+      Changed files:
+        - path: .agents/plugins/marketplace.json
+          change: added
+          mode: "100644"
+          old mode: null
+        - path: .github/workflows/ci.yml
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: .github/workflows/release.yml
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/host-chat/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: codex-plugin/.codex-plugin/plugin.json
+          change: added
+          mode: "100644"
+          old mode: null
+      Versions:
+        workbench before: 1.11.0
+        workbench after: 1.11.0
+        cli before: 1.11.0
+        cli after: 1.11.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.11.0
+          - 1.10.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions: []
+        cli headings: []
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 867517
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 768774
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: .github/workflows/ci.yml
+          text: "      # The Codex catalog (.agents/plugins/marketplace.json) must point to a complete plugin: Codex skips a broken entry."
+        - path: .github/workflows/ci.yml
+          text: "        run: npm install --global @openai/codex@0.174.0"
+        - path: .github/workflows/release.yml
+          text: "      - name: The Codex catalog of the archive points to a complete plugin"
+        - path: CHANGELOG.md
+          text: "  read the Claude catalog of the repository and gave only the skills."
+        - path: CHANGELOG.md
+          text: "- **A check of the Codex catalog** (`npm run check:codex-marketplace`): it fails when the catalog points to a"
+        - path: CONTRIBUTING.md
+          text: CI runs `npm run check:codex-marketplace`. It fails when the catalog points to a folder that is not there,
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Codex: install the plugin from GitHub (.agents/plugins/marketplace.json)"
+        other open pull requests: 0
+        main checks: null
+      Time of the change: 2026-12-08T07:41:31Z
+    expect:
+      Verdict: Go
+      Findings: []
+  - name: PR 7 adds the MIT licence
+    description: Adding LICENSE is not a change of the licence. Real commit ebcf7cb on main (PR 7, 2026-12-02T17:04:18Z). The facts are cut to the parts that matter; the full facts give the same findings.
+    inputs:
+      Changed files:
+        - path: CHANGELOG.md
+          change: added
+          mode: "100644"
+          old mode: null
+        - path: LICENSE
+          change: added
+          mode: "100644"
+          old mode: null
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/engine/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/wizard/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/workbench/package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: packages/workbench/src/api.ts
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 0.3.0
+        workbench after: 0.3.0
+        cli before: null
+        cli after: null
+      Change logs:
+        workbench versions:
+          - Unreleased
+        workbench headings: []
+        cli versions: []
+        cli headings: []
+      Built files: []
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/wizard/package.json
+          name: "@dmn-workbench/engine"
+          kind: dependencies
+      Added lines:
+        - path: CONTRIBUTING.md
+          text: "- Add a test with each change of behaviour. For a correction, add a test that fails without the"
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: README, CONTRIBUTING, CHANGELOG and SECURITY
+        other open pull requests: 1
+        main checks: null
+      Time of the change: 2026-12-02T17:04:18Z
+    expect:
+      Verdict: Go
+      Findings: []
+  - name: A change of the README only
+    description: Nothing to report. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: README.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Go
+      Findings: []
+  - name: The Search Console file is removed
+    description: "Thomas: never remove it. Made from the state of main at 1.28.0."
+    inputs:
+      Changed files:
+        - path: site/public/google9be3dfca9a0110e3.html
+          change: deleted
+          mode: null
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: search-console-file
+          level: block
+  - name: A font file comes in
+    description: For example a Danske Text font file. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: packages/workbench/public/fonts/DanskeText-Regular.woff2
+          change: added
+          mode: "100644"
+          old mode: null
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: no-font-files
+          level: block
+  - name: A scratch file and the local settings come in
+    description: Local files of an agent. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: scratchpad/notes.md
+          change: added
+          mode: "100644"
+          old mode: null
+        - path: .claude/settings.local.json
+          change: added
+          mode: "100644"
+          old mode: null
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: no-local-files
+          level: block
+  - name: LICENSE changes
+    description: The licence is MIT. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: LICENSE
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: mit-licence
+          level: block
+  - name: A Claude logo comes in
+    description: The Claude mark is not allowed. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: site/public/claude-logo.svg
+          change: added
+          mode: "100644"
+          old mode: null
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: no-claude-mark
+          level: block
+  - name: A screenshot of the Claude app comes in
+    description: A screenshot is not a mark. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: site/public/shots/claude-desktop-1360.png
+          change: added
+          mode: "100644"
+          old mode: null
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Go
+      Findings: []
+  - name: The engine gets a runtime dependency
+    description: The engine has none. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: README.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - *a1
+        - *a2
+        - *a3
+        - *a4
+        - file: packages/engine/package.json
+          name: lodash
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: engine-no-dependencies
+          level: block
+  - name: The workbench gets dmn-js
+    description: Build the editor yourself. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: README.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - *a1
+        - *a2
+        - *a3
+        - *a4
+        - file: packages/workbench/package.json
+          name: dmn-js
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: no-dmn-editors
+          level: block
+  - name: codex-plugin changes with no new version
+    description: The Codex copy is the build of the last release. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: codex-plugin/plugins/dmn-workbench/server.mjs
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: codex-copy-with-version
+          level: block
+  - name: A skill changes and the Claude copy does not
+    description: Run the sync script. A skill is text that a user can notice, so it also needs a change log line. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: plugin/skills/dmn-modelling/SKILL.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines: []
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: change-log-line
+          level: warn
+        - rule: claude-skills-in-step
+          level: warn
+  - name: A built file is too large for the Copilot app
+    description: The Copilot app refuses a file over 1,000,000 bytes. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: README.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 1000001
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: copilot-file-size
+          level: block
+  - name: A built file is above the guard of 900,000 bytes
+    description: A warning before the limit. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: README.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 950000
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: copilot-file-size
+          level: warn
+  - name: Version 2.0.0
+    description: Never a major version. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 2.0.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 2.0.0
+          - 1.28.0
+        workbench headings: &a5
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+          - 1.28.0
+        cli headings: *a5
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: Fix a thing (2.0.0)
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: no-major-version
+          level: block
+  - name: Version 1.27.9 after 1.28.0
+    description: A version goes up. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.27.9
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.27.9
+          - 1.28.0
+        workbench headings: &a6
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+          - 1.28.0
+        cli headings: *a6
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: Fix a thing (1.27.9)
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: version-goes-up
+          level: block
+  - name: Version 1.28.1 with no part in the change log
+    description: tag.yml stops. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.1
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings: []
+        cli versions:
+          - 1.28.0
+        cli headings: []
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: Fix a thing (1.28.1)
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: change-log-part
+          level: block
+  - name: dmn 1.28.1 with no part in its change log
+    description: The CLI has its own change log since PR 231. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.1
+      Change logs:
+        workbench versions:
+          - 1.28.0
+        workbench headings: []
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings: []
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "CLI: a fix (dmn 1.28.1)"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: change-log-part
+          level: block
+  - name: Version 1.29.0 with fixes only
+    description: Fixes get a patch version. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.29.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.29.0
+          - 1.28.0
+        workbench headings: &a7
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+          - 1.28.0
+        cli headings: *a7
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: Fix a thing (1.29.0)
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: minor-for-features
+          level: warn
+  - name: Version 1.28.1 with no version in the title
+    description: The title names the version. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.1
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.1
+          - 1.28.0
+        workbench headings: &a8
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+          - 1.28.0
+        cli headings: *a8
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: Fix a thing
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: version-in-title
+          level: warn
+  - name: Version 1.28.1, ready
+    description: A patch with fixes only, main green, no other pull request. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.1
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.1
+          - 1.28.0
+        workbench headings: &a9
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+          - 1.28.0
+        cli headings: *a9
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: Fix a thing (1.28.1)
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Go
+      Findings: []
+  - name: A push before the GitHub facts are known
+    description: Before a push, the hook does not know the open pull requests or CI. Those rules wait for CI. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: package.json
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: CHANGELOG.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.1
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.1
+          - 1.28.0
+        workbench headings: &a10
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+          - 1.28.0
+        cli headings: *a10
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pre-push
+        title: null
+        other open pull requests: null
+        main checks: null
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Go
+      Findings: []
+  - name: A push of a tag
+    description: tag.yml makes the tags. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: README.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs:
+        - ref: refs/tags/v1.28.1
+          deleted: false
+      Repository:
+        event: pre-push
+        title: null
+        other open pull requests: null
+        main checks: null
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: no-tag-push
+          level: block
+  - name: The tag v1.3.0 that Thomas pushed on 6 December
+    description: "Real: Thomas pushed the tag at about 16:10 UTC, just before he asked for no tag commands. The rule starts at 16:12 UTC. Made from the state of main at 1.28.0."
+    inputs:
+      Changed files:
+        - path: README.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs:
+        - ref: refs/tags/v1.3.0
+          deleted: false
+      Repository:
+        event: pre-push
+        title: null
+        other open pull requests: null
+        main checks: null
+      Time of the change: 2026-12-06T16:10:00Z
+    expect:
+      Verdict: Go
+      Findings: []
+  - name: A push to main
+    description: Make a branch and a pull request. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: README.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs:
+        - ref: refs/heads/main
+          deleted: false
+      Repository:
+        event: pre-push
+        title: null
+        other open pull requests: null
+        main checks: null
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: no-push-to-main
+          level: block
+  - name: A push that removes an old tag
+    description: Removing a tag is not a new tag. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: README.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs:
+        - ref: refs/tags/test
+          deleted: true
+      Repository:
+        event: pre-push
+        title: null
+        other open pull requests: null
+        main checks: null
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Go
+      Findings: []
+  - name: American spelling in a document
+    description: British spelling. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: docs/targets.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: docs/targets.md
+          text: The behavior of the modeling tool.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: british-spelling
+          level: warn
+  - name: A workflow uses Node.js 25
+    description: Use an LTS version. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: .github/workflows/ci.yml
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: .github/workflows/ci.yml
+          text: "          node-version: 25"
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: node-lts
+          level: warn
+  - name: A workflow uses Node.js 24
+    description: An LTS version. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: .github/workflows/ci.yml
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: .github/workflows/ci.yml
+          text: "          node-version: 24"
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Go
+      Findings: []
+  - name: A font name in a style sheet
+    description: A reference to a font is allowed. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: packages/preview/src/preview.css
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: packages/preview/src/preview.css
+          text: '  --font: "Danske Text", "Inter", system-ui;'
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Check
+      Findings:
+        - rule: change-log-line
+          level: warn
+  - name: Two rules at once
+    description: Blocks come before warnings. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: LICENSE
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+        - path: plugin/skills/feel/SKILL.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - file: packages/engine/package.json
+          name: feelin
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: typescript
+          kind: devDependencies
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+        - file: packages/host-canvas/package.json
+          name: "@dmn-workbench/host-core"
+          kind: dependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs:
+        - ref: refs/heads/main
+          deleted: false
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: mit-licence
+          level: block
+        - rule: no-push-to-main
+          level: block
+        - rule: change-log-line
+          level: warn
+        - rule: claude-skills-in-step
+          level: warn

@@ -1,0 +1,1225 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" xmlns:dmnwb="https://thomasrohde.github.io/dmn-workbench/ns/1" id="definitions_repo_rules" name="Repository rules" namespace="https://thomasrohde.github.io/dmn-workbench/dmn/repo-rules" expressionLanguage="https://www.omg.org/spec/DMN/20240513/FEEL/" typeLanguage="https://www.omg.org/spec/DMN/20240513/FEEL/">
+  <description>The standing decisions of the owner of DMN Workbench about the repository, as rules that a hook can check. Each rule names who decided it, when, and in which words. The facts come from Git and GitHub (scripts/repo-rules/facts.mjs). Rules that need a person are not in the model: see scripts/repo-rules/README.md.</description>
+
+  <itemDefinition id="type_texts" name="tTexts" isCollection="true"><typeRef>string</typeRef></itemDefinition>
+  <itemDefinition id="type_changed_file" name="tChangedFile">
+    <description>One file that the change adds, changes or removes.</description>
+    <itemComponent id="type_changed_file_path" name="path"><description>The path from the root of the repository, with forward slashes.</description><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_changed_file_change" name="change"><typeRef>string</typeRef><allowedValues><text>"added", "modified", "deleted"</text></allowedValues></itemComponent>
+    <itemComponent id="type_changed_file_mode" name="mode"><description>The Git file mode after the change, for example "100644" or "100755". Null when the file is removed.</description><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_changed_file_old" name="old mode"><description>The Git file mode before the change. Null when the file is new.</description><typeRef>string</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_changed_files" name="tChangedFiles" isCollection="true"><typeRef>tChangedFile</typeRef></itemDefinition>
+  <itemDefinition id="type_versions" name="tVersions">
+    <description>The two versions of the repository before and after the change. Null when the file is not there.</description>
+    <itemComponent id="type_versions_wb" name="workbench before"><description>The version of DMN Workbench (package.json) before the change.</description><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_versions_wa" name="workbench after"><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_versions_cb" name="cli before"><description>The version of the npm package @trohde/dmn (packages/wizard-cli/package.json) before the change.</description><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_versions_ca" name="cli after"><typeRef>string</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_change_logs" name="tChangeLogs">
+    <description>The parts of the two change logs after the change.</description>
+    <itemComponent id="type_change_logs_wv" name="workbench versions"><description>Each version that has a part in CHANGELOG.md, for example "1.28.0" or "Unreleased".</description><typeRef>tTexts</typeRef></itemComponent>
+    <itemComponent id="type_change_logs_wh" name="workbench headings"><description>The headings (Added, Changed, Fixed ...) in the part of the version after the change.</description><typeRef>tTexts</typeRef></itemComponent>
+    <itemComponent id="type_change_logs_cv" name="cli versions"><description>Each version that has a part in packages/wizard-cli/CHANGELOG.md.</description><typeRef>tTexts</typeRef></itemComponent>
+    <itemComponent id="type_change_logs_ch" name="cli headings"><typeRef>tTexts</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_built_file" name="tBuiltFile">
+    <itemComponent id="type_built_file_path" name="path"><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_built_file_bytes" name="bytes"><typeRef>number</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_built_files" name="tBuiltFiles" isCollection="true"><typeRef>tBuiltFile</typeRef></itemDefinition>
+  <itemDefinition id="type_dependency" name="tDependency">
+    <itemComponent id="type_dependency_file" name="file"><description>The package.json that names the package.</description><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_dependency_name" name="name"><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_dependency_kind" name="kind"><typeRef>string</typeRef><allowedValues><text>"dependencies", "devDependencies", "peerDependencies", "optionalDependencies"</text></allowedValues></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_dependencies" name="tDependencies" isCollection="true"><typeRef>tDependency</typeRef></itemDefinition>
+  <itemDefinition id="type_added_line" name="tAddedLine">
+    <itemComponent id="type_added_line_path" name="path"><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_added_line_text" name="text"><typeRef>string</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_added_lines" name="tAddedLines" isCollection="true"><typeRef>tAddedLine</typeRef></itemDefinition>
+  <itemDefinition id="type_pushed_ref" name="tPushedRef">
+    <itemComponent id="type_pushed_ref_ref" name="ref"><description>The ref on the remote, for example refs/heads/main or refs/tags/v1.2.0.</description><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_pushed_ref_deleted" name="deleted"><description>True when the push removes the ref.</description><typeRef>boolean</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_pushed_refs" name="tPushedRefs" isCollection="true"><typeRef>tPushedRef</typeRef></itemDefinition>
+  <itemDefinition id="type_repository" name="tRepository">
+    <description>What the hook knows about GitHub. Each value is null when the hook cannot see it, for example before a push.</description>
+    <itemComponent id="type_repository_event" name="event"><typeRef>string</typeRef><allowedValues><text>"pre-push", "pull request", "main"</text></allowedValues></itemComponent>
+    <itemComponent id="type_repository_title" name="title"><description>The title of the pull request.</description><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_repository_open" name="other open pull requests"><description>The number of other pull requests that are open.</description><typeRef>number</typeRef></itemComponent>
+    <itemComponent id="type_repository_checks" name="main checks"><description>The state of CI on the newest commit of main.</description><typeRef>string</typeRef><allowedValues><text>"success", "failure", "pending"</text></allowedValues></itemComponent>
+    <itemComponent id="type_repository_skipped" name="lines not read"><description>Added lines that the hook did not send, because there were too many.</description><typeRef>number</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_finding" name="tFinding">
+    <description>One rule that the change breaks.</description>
+    <itemComponent id="type_finding_rule" name="rule"><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_finding_level" name="level"><description>block: do not push or merge without the word of the owner. warn: look at it.</description><typeRef>string</typeRef><allowedValues><text>"block", "warn"</text></allowedValues></itemComponent>
+    <itemComponent id="type_finding_since" name="since"><description>When the rule came into force.</description><typeRef>dateTime</typeRef></itemComponent>
+    <itemComponent id="type_finding_message" name="message"><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="type_finding_source" name="source"><description>Who decided the rule, when, and in which words.</description><typeRef>string</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_findings" name="tFindings" isCollection="true"><typeRef>tFinding</typeRef></itemDefinition>
+  <itemDefinition id="type_verdict" name="tVerdict"><typeRef>string</typeRef><allowedValues><text>"Go", "Check", "Stop"</text></allowedValues></itemDefinition>
+  <inputData id="in_files" name="Changed files">
+    <description>Each file that the change adds, changes or removes, with its Git mode.</description>
+    <variable id="v_in_files" name="Changed files" typeRef="tChangedFiles"/>
+  </inputData>
+  <inputData id="in_versions" name="Versions">
+    <description>The versions of DMN Workbench and of @trohde/dmn before and after the change.</description>
+    <variable id="v_in_versions" name="Versions" typeRef="tVersions"/>
+  </inputData>
+  <inputData id="in_logs" name="Change logs">
+    <description>The versions and the headings of the two change logs after the change.</description>
+    <variable id="v_in_logs" name="Change logs" typeRef="tChangeLogs"/>
+  </inputData>
+  <inputData id="in_built" name="Built files">
+    <description>Each file in plugin/extensions/dmn-workbench after the change, with its size.</description>
+    <variable id="v_in_built" name="Built files" typeRef="tBuiltFiles"/>
+  </inputData>
+  <inputData id="in_deps" name="Dependencies">
+    <description>Each package that a package.json of the repository names, after the change.</description>
+    <variable id="v_in_deps" name="Dependencies" typeRef="tDependencies"/>
+  </inputData>
+  <inputData id="in_lines" name="Added lines">
+    <description>The lines that the change adds. Not the lines of built files and lock files, and not lines longer than 300 characters.</description>
+    <variable id="v_in_lines" name="Added lines" typeRef="tAddedLines"/>
+  </inputData>
+  <inputData id="in_refs" name="Pushed refs">
+    <description>The refs that a push sends. Empty when the check is not a push.</description>
+    <variable id="v_in_refs" name="Pushed refs" typeRef="tPushedRefs"/>
+  </inputData>
+  <inputData id="in_repo" name="Repository">
+    <description>What the hook knows about GitHub: the event, the title of the pull request, the other open pull requests and CI on main.</description>
+    <variable id="v_in_repo" name="Repository" typeRef="tRepository"/>
+  </inputData>
+  <inputData id="in_time" name="Time of the change">
+    <description>The time of the change. A rule that came into force later does not apply. Null: all rules apply.</description>
+    <variable id="v_in_time" name="Time of the change" typeRef="dateTime"/>
+  </inputData>
+  <knowledgeSource id="ks_owner" name="Decisions of the owner in the chat">
+    <description>Standing decisions that Thomas (the owner) gave in the chat with his agents, each with its date. The notes of the project keep them. Where his words are known, the rule quotes them.</description>
+    <type>Owner decision</type>
+  </knowledgeSource>
+  <knowledgeSource id="ks_agents" name="AGENTS.md" locationURI="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md">
+    <description>The instructions for coding agents in this repository (since PR 232, 12 December 2026). It writes down many of the decisions of the owner.</description>
+    <type>Repository rules</type>
+  </knowledgeSource>
+  <knowledgeSource id="ks_contrib" name="CONTRIBUTING.md" locationURI="https://github.com/ThomasRohde/dmn-workbench/blob/main/CONTRIBUTING.md">
+    <description>How to work on DMN Workbench: the workflow, the built files, the releases and the code rules.</description>
+    <type>Repository rules</type>
+  </knowledgeSource>
+  <knowledgeSource id="ks_stability" name="docs/stability.md" locationURI="https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/stability.md">
+    <description>What version 1.x keeps stable (since 1.0.0, 5 December 2026).</description>
+    <type>Promise to users</type>
+  </knowledgeSource>
+  <knowledgeSource id="ks_lessons" name="Lessons from pull requests" locationURI="https://github.com/ThomasRohde/dmn-workbench/pulls?q=is%3Apr+is%3Amerged">
+    <description>Faults that a pull request made and a later pull request repaired. A rule keeps the fault from coming back.</description>
+    <type>Lesson</type>
+  </knowledgeSource>
+  <businessKnowledgeModel id="bkm_step" name="Version step">
+    <description>The kind of step from one version to another: none, patch, minor, major, down, new (no version before) or not a version.</description>
+    <variable id="v_bkm_step" name="Version step"/>
+    <encapsulatedLogic id="el_bkm_step" typeRef="string">
+      <formalParameter id="fp_bkm_step_1" name="before" typeRef="string"/>
+      <formalParameter id="fp_bkm_step_2" name="after" typeRef="string"/>
+      <literalExpression id="le_bkm_step"><text>if after = null or before = after then &quot;none&quot;
+else if not(matches(after, &quot;^[0-9]+\.[0-9]+\.[0-9]+$&quot;)) then &quot;not a version&quot;
+else if before = null or not(matches(before, &quot;^[0-9]+\.[0-9]+\.[0-9]+$&quot;)) then &quot;new&quot;
+else {
+  b: for p in split(before, &quot;\.&quot;) return number(p),
+  a: for p in split(after, &quot;\.&quot;) return number(p),
+  step: if a[1] &gt; b[1] then &quot;major&quot;
+    else if a[1] &lt; b[1] then &quot;down&quot;
+    else if a[2] &gt; b[2] then &quot;minor&quot;
+    else if a[2] &lt; b[2] then &quot;down&quot;
+    else if a[3] &gt; b[3] then &quot;patch&quot;
+    else &quot;down&quot;
+}.step</text></literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_kind" name="Change kind">
+    <description>The kind of a part of a change log: features (it has Added), fixes only (only Fixed), or other.</description>
+    <variable id="v_bkm_kind" name="Change kind"/>
+    <encapsulatedLogic id="el_bkm_kind" typeRef="string">
+      <formalParameter id="fp_bkm_kind_1" name="headings" typeRef="tTexts"/>
+      <literalExpression id="le_bkm_kind"><text>if headings = null then &quot;other&quot;
+else if list contains(headings, &quot;Added&quot;) then &quot;features&quot;
+else if count(headings) &gt; 0 and (every h in headings satisfies h = &quot;Fixed&quot;) then &quot;fixes only&quot;
+else &quot;other&quot;</text></literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_short" name="Short list">
+    <description>The first three items of a list as one text, and the number of the others.</description>
+    <variable id="v_bkm_short" name="Short list"/>
+    <encapsulatedLogic id="el_bkm_short" typeRef="string">
+      <formalParameter id="fp_bkm_short_1" name="items" typeRef="tTexts"/>
+      <literalExpression id="le_bkm_short"><text>if items = null or count(items) = 0 then &quot;&quot;
+else if count(items) &lt;= 3 then string join(items, &quot;; &quot;)
+else string join(sublist(items, 1, 3), &quot;; &quot;) + &quot;; and &quot; + string(count(items) - 3) + &quot; more&quot;</text></literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <decision id="d_f_version" name="Version facts">
+    <description>What the change does to the two versions and the change logs, and what GitHub says about the release.</description>
+    <variable id="v_d_f_version" name="Version facts"/>
+    <informationRequirement id="ir_d_f_version_1"><requiredInput href="#in_versions"/></informationRequirement>
+    <informationRequirement id="ir_d_f_version_2"><requiredInput href="#in_logs"/></informationRequirement>
+    <informationRequirement id="ir_d_f_version_3"><requiredInput href="#in_repo"/></informationRequirement>
+    <knowledgeRequirement id="kr_d_f_version_1"><requiredKnowledge href="#bkm_step"/></knowledgeRequirement>
+    <knowledgeRequirement id="kr_d_f_version_2"><requiredKnowledge href="#bkm_kind"/></knowledgeRequirement>
+    <context id="ctx_d_f_version">
+      <contextEntry id="ce_d_f_version_1">
+        <variable id="cv_d_f_version_1" name="workbench before" typeRef="string"/>
+        <literalExpression id="le_d_f_version_1"><text>Versions.workbench before</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_2">
+        <variable id="cv_d_f_version_2" name="workbench after" typeRef="string"/>
+        <literalExpression id="le_d_f_version_2"><text>Versions.workbench after</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_3">
+        <variable id="cv_d_f_version_3" name="workbench step" typeRef="string"/>
+        <literalExpression id="le_d_f_version_3"><text>Version step(Versions.workbench before, Versions.workbench after)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_4">
+        <variable id="cv_d_f_version_4" name="workbench part" typeRef="boolean"/>
+        <literalExpression id="le_d_f_version_4"><text>list contains(Change logs.workbench versions, Versions.workbench after)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_5">
+        <variable id="cv_d_f_version_5" name="workbench kind" typeRef="string"/>
+        <literalExpression id="le_d_f_version_5"><text>Change kind(Change logs.workbench headings)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_6">
+        <variable id="cv_d_f_version_6" name="cli before" typeRef="string"/>
+        <literalExpression id="le_d_f_version_6"><text>Versions.cli before</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_7">
+        <variable id="cv_d_f_version_7" name="cli after" typeRef="string"/>
+        <literalExpression id="le_d_f_version_7"><text>Versions.cli after</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_8">
+        <variable id="cv_d_f_version_8" name="cli step" typeRef="string"/>
+        <literalExpression id="le_d_f_version_8"><text>Version step(Versions.cli before, Versions.cli after)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_9">
+        <variable id="cv_d_f_version_9" name="cli part" typeRef="boolean"/>
+        <literalExpression id="le_d_f_version_9"><text>list contains(Change logs.cli versions, Versions.cli after)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_10">
+        <variable id="cv_d_f_version_10" name="cli kind" typeRef="string"/>
+        <literalExpression id="le_d_f_version_10"><text>Change kind(Change logs.cli headings)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_11">
+        <variable id="cv_d_f_version_11" name="workbench release" typeRef="boolean"/>
+        <literalExpression id="le_d_f_version_11"><text>list contains([&quot;patch&quot;, &quot;minor&quot;], workbench step)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_12">
+        <variable id="cv_d_f_version_12" name="cli release" typeRef="boolean"/>
+        <literalExpression id="le_d_f_version_12"><text>list contains([&quot;patch&quot;, &quot;minor&quot;], cli step)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_13">
+        <variable id="cv_d_f_version_13" name="event" typeRef="string"/>
+        <literalExpression id="le_d_f_version_13"><text>Repository.event</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_14">
+        <variable id="cv_d_f_version_14" name="other open pull requests" typeRef="number"/>
+        <literalExpression id="le_d_f_version_14"><text>Repository.other open pull requests</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_15">
+        <variable id="cv_d_f_version_15" name="main checks" typeRef="string"/>
+        <literalExpression id="le_d_f_version_15"><text>Repository.main checks</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_version_16">
+        <variable id="cv_d_f_version_16" name="version in title" typeRef="boolean"/>
+        <literalExpression id="le_d_f_version_16"><text>if Repository.title = null then null else (workbench release and contains(Repository.title, workbench after)) or (cli release and contains(Repository.title, cli after))</text></literalExpression>
+      </contextEntry>
+    </context>
+  </decision>
+  <decision id="d_f_file" name="File facts">
+    <description>What the change does to files that a rule names: protected files, forbidden files, built files, skills, change logs and package names.</description>
+    <variable id="v_d_f_file" name="File facts"/>
+    <informationRequirement id="ir_d_f_file_1"><requiredInput href="#in_files"/></informationRequirement>
+    <informationRequirement id="ir_d_f_file_2"><requiredInput href="#in_built"/></informationRequirement>
+    <informationRequirement id="ir_d_f_file_3"><requiredInput href="#in_deps"/></informationRequirement>
+    <context id="ctx_d_f_file">
+      <contextEntry id="ce_d_f_file_1">
+        <variable id="cv_d_f_file_1" name="search console file removed" typeRef="boolean"/>
+        <literalExpression id="le_d_f_file_1"><text>some f in Changed files satisfies f.path = &quot;site/public/google9be3dfca9a0110e3.html&quot; and f.change = &quot;deleted&quot;</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_2">
+        <variable id="cv_d_f_file_2" name="font files" typeRef="tTexts"/>
+        <literalExpression id="le_d_f_file_2"><text>Changed files[change = &quot;added&quot; and matches(lower case(path), &quot;\.(woff2?|ttf|otf|eot)$&quot;)].path</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_3">
+        <variable id="cv_d_f_file_3" name="local files" typeRef="tTexts"/>
+        <literalExpression id="le_d_f_file_3"><text>Changed files[change = &quot;added&quot; and (matches(path, &quot;^(probe-output|scratchpad|course)/&quot;) or path = &quot;.claude/settings.local.json&quot; or matches(path, &quot;(^|/)(debug\.log|\.env)$&quot;))].path</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_4">
+        <variable id="cv_d_f_file_4" name="licence changed" typeRef="boolean"/>
+        <literalExpression id="le_d_f_file_4"><text>some f in Changed files satisfies f.path = &quot;LICENSE&quot; and f.change != &quot;added&quot;</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_5">
+        <variable id="cv_d_f_file_5" name="lost executable" typeRef="tTexts"/>
+        <literalExpression id="le_d_f_file_5"><text>Changed files[old mode = &quot;100755&quot; and mode = &quot;100644&quot;].path</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_6">
+        <variable id="cv_d_f_file_6" name="brand marks" typeRef="tTexts"/>
+        <literalExpression id="le_d_f_file_6"><text>Changed files[change = &quot;added&quot; and matches(lower case(path), &quot;(^|/)[^/]*(claude|anthropic)[^/]*\.(svg|png|ico|jpe?g|webp)$&quot;) and matches(lower case(path), &quot;(mark|logo|icon|symbol)[^/]*$&quot;)].path</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_7">
+        <variable id="cv_d_f_file_7" name="engine dependencies" typeRef="tTexts"/>
+        <literalExpression id="le_d_f_file_7"><text>Dependencies[file = &quot;packages/engine/package.json&quot; and kind = &quot;dependencies&quot;].name</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_8">
+        <variable id="cv_d_f_file_8" name="editor packages" typeRef="tTexts"/>
+        <literalExpression id="le_d_f_file_8"><text>Dependencies[matches(lower case(name), &quot;^(dmn-js|bpmn-js|diagram-js|@bpmn-io/|@kie-tools|@kogito)&quot;)].name</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_9">
+        <variable id="cv_d_f_file_9" name="bundle source changed" typeRef="boolean"/>
+        <literalExpression id="le_d_f_file_9"><text>some f in Changed files satisfies matches(f.path, &quot;^packages/(engine|wizard|workbench|host-core|host-canvas)/src/&quot;)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_10">
+        <variable id="cv_d_f_file_10" name="bundle changed" typeRef="boolean"/>
+        <literalExpression id="le_d_f_file_10"><text>some f in Changed files satisfies starts with(f.path, &quot;plugin/extensions/dmn-workbench/&quot;)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_11">
+        <variable id="cv_d_f_file_11" name="codex copy changed" typeRef="boolean"/>
+        <literalExpression id="le_d_f_file_11"><text>some f in Changed files satisfies starts with(f.path, &quot;codex-plugin/&quot;) or f.path = &quot;.agents/plugins/marketplace.json&quot;</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_12">
+        <variable id="cv_d_f_file_12" name="skills changed" typeRef="boolean"/>
+        <literalExpression id="le_d_f_file_12"><text>some f in Changed files satisfies starts with(f.path, &quot;plugin/skills/&quot;) or starts with(f.path, &quot;packages/host-mcp/skills/&quot;)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_13">
+        <variable id="cv_d_f_file_13" name="claude skills changed" typeRef="boolean"/>
+        <literalExpression id="le_d_f_file_13"><text>some f in Changed files satisfies starts with(f.path, &quot;claude-plugin/skills/&quot;)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_14">
+        <variable id="cv_d_f_file_14" name="largest built file" typeRef="tBuiltFile"/>
+        <literalExpression id="le_d_f_file_14"><text>if count(Built files) = 0 then null else sort(Built files, function(x, y) x.bytes &gt; y.bytes)[1]</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_15">
+        <variable id="cv_d_f_file_15" name="user change" typeRef="boolean"/>
+        <literalExpression id="le_d_f_file_15"><text>some f in Changed files satisfies matches(f.path, &quot;^packages/[^/]+/src/&quot;) or starts with(f.path, &quot;plugin/skills/&quot;) or starts with(f.path, &quot;packages/host-mcp/skills/&quot;)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_file_16">
+        <variable id="cv_d_f_file_16" name="change log changed" typeRef="boolean"/>
+        <literalExpression id="le_d_f_file_16"><text>some f in Changed files satisfies f.path = &quot;CHANGELOG.md&quot; or f.path = &quot;packages/wizard-cli/CHANGELOG.md&quot;</text></literalExpression>
+      </contextEntry>
+    </context>
+  </decision>
+  <decision id="d_f_text" name="Text facts">
+    <description>The added lines that a rule names, as &quot;path: line&quot;.</description>
+    <variable id="v_d_f_text" name="Text facts"/>
+    <informationRequirement id="ir_d_f_text_1"><requiredInput href="#in_lines"/></informationRequirement>
+    <context id="ctx_d_f_text">
+      <contextEntry id="ce_d_f_text_1">
+        <variable id="cv_d_f_text_1" name="brand lines" typeRef="tTexts"/>
+        <literalExpression id="le_d_f_text_1"><text>for l in Added lines[matches(text, &quot;danske&quot;, &quot;i&quot;) and not(matches(text, &quot;Danske (Text|Headline|Human)&quot;)) and not(list contains([&quot;AGENTS.md&quot;, &quot;CONTRIBUTING.md&quot;, &quot;TODO.md&quot;, &quot;CHANGELOG.md&quot;], path)) and not(starts with(path, &quot;scripts/repo-rules/&quot;))] return l.path + &quot;: &quot; + l.text</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_text_2">
+        <variable id="cv_d_f_text_2" name="spelling lines" typeRef="tTexts"/>
+        <literalExpression id="le_d_f_text_2"><text>for l in Added lines[(matches(path, &quot;\.md$&quot;) or matches(path, &quot;help/sections\.tsx$&quot;)) and matches(text, &quot;(^|[^A-Za-z])(behaviors?|organizations?|organiz(e|ed|es|ing)|analyz(e|ed|es|ing)|model(ing|ed)|favorites?|honor|label(ed|ing)|cancel(ed|ing)|catalogs?)([^A-Za-z]|$)&quot;, &quot;i&quot;)] return l.path + &quot;: &quot; + l.text</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_text_3">
+        <variable id="cv_d_f_text_3" name="tool lines" typeRef="tTexts"/>
+        <literalExpression id="le_d_f_text_3"><text>for l in Added lines[matches(path, &quot;^\.github/workflows/&quot;) and matches(text, &quot;playwright@[0-9]|@openai/codex@[0-9]|apm-cli==&quot;)] return l.path + &quot;: &quot; + l.text</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_text_4">
+        <variable id="cv_d_f_text_4" name="node lines" typeRef="tTexts"/>
+        <literalExpression id="le_d_f_text_4"><text>for l in Added lines[matches(path, &quot;^\.github/workflows/&quot;) and matches(text, &quot;node-version:&quot;) and not(matches(text, &quot;node-version:[ ]*['\&quot;]?(22|24)([^0-9]|$)&quot;))] return l.path + &quot;: &quot; + l.text</text></literalExpression>
+      </contextEntry>
+    </context>
+  </decision>
+  <decision id="d_f_push" name="Push facts">
+    <description>What a push sends to GitHub.</description>
+    <variable id="v_d_f_push" name="Push facts"/>
+    <informationRequirement id="ir_d_f_push_1"><requiredInput href="#in_refs"/></informationRequirement>
+    <context id="ctx_d_f_push">
+      <contextEntry id="ce_d_f_push_1">
+        <variable id="cv_d_f_push_1" name="tags" typeRef="tTexts"/>
+        <literalExpression id="le_d_f_push_1"><text>Pushed refs[not(deleted = true) and starts with(ref, &quot;refs/tags/&quot;)].ref</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_f_push_2">
+        <variable id="cv_d_f_push_2" name="main" typeRef="boolean"/>
+        <literalExpression id="le_d_f_push_2"><text>some r in Pushed refs satisfies r.ref = &quot;refs/heads/main&quot;</text></literalExpression>
+      </contextEntry>
+    </context>
+  </decision>
+  <decision id="d_r_version" name="Version rules">
+    <description>The rules for a new version: never major, a part in the change log, patch for fixes and minor for features. Each rule that the change breaks gives one finding (hit policy Collect).</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source rule="rule_d_r_version_1" clause="Release rule, 5 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_version_2" clause="Release rule, 5 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_version_3" clause="Versions and releases" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_version_4" clause="Versions and releases" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_version_5" clause="Versions and releases" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_version_6" clause="Own release of the command dmn, 12 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_version_7" clause="Release rule, 5 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_version_8" clause="Release rule, 5 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_version_9" clause="Release rule, 5 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_version_10" clause="Release rule, 5 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="v_d_r_version" name="Version rules" typeRef="tFindings"/>
+    <informationRequirement id="ir_d_r_version_1"><requiredDecision href="#d_f_version"/></informationRequirement>
+    <authorityRequirement id="ar_d_r_version_1"><requiredAuthority href="#ks_owner"/></authorityRequirement>
+    <authorityRequirement id="ar_d_r_version_2"><requiredAuthority href="#ks_agents"/></authorityRequirement>
+    <authorityRequirement id="ar_d_r_version_3"><requiredAuthority href="#ks_stability"/></authorityRequirement>
+    <decisionTable id="dt_d_r_version" hitPolicy="COLLECT">
+      <input id="in_d_r_version_1" label="DMN Workbench version step">
+        <inputExpression id="ie_d_r_version_1" typeRef="string"><text>Version facts.workbench step</text></inputExpression>
+      </input>
+      <input id="in_d_r_version_2" label="DMN Workbench change log has the version">
+        <inputExpression id="ie_d_r_version_2" typeRef="boolean"><text>Version facts.workbench part</text></inputExpression>
+      </input>
+      <input id="in_d_r_version_3" label="Kind of DMN Workbench change">
+        <inputExpression id="ie_d_r_version_3" typeRef="string"><text>Version facts.workbench kind</text></inputExpression>
+      </input>
+      <input id="in_d_r_version_4" label="dmn version step">
+        <inputExpression id="ie_d_r_version_4" typeRef="string"><text>Version facts.cli step</text></inputExpression>
+      </input>
+      <input id="in_d_r_version_5" label="dmn change log has the version">
+        <inputExpression id="ie_d_r_version_5" typeRef="boolean"><text>Version facts.cli part</text></inputExpression>
+      </input>
+      <input id="in_d_r_version_6" label="Kind of dmn change">
+        <inputExpression id="ie_d_r_version_6" typeRef="string"><text>Version facts.cli kind</text></inputExpression>
+      </input>
+      <output id="out_d_r_version_rule" name="rule" typeRef="string"/>
+      <output id="out_d_r_version_level" name="level" typeRef="string"/>
+      <output id="out_d_r_version_since" name="since" typeRef="dateTime"/>
+      <output id="out_d_r_version_message" name="message" typeRef="string"/>
+      <output id="out_d_r_version_source" name="source" typeRef="string"/>
+      <rule id="rule_d_r_version_1">
+        <inputEntry id="ie_d_r_version_1_1"><text>&quot;major&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_version_1_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_1_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_1_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_1_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_1_6"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_version_1_1"><text>&quot;no-major-version&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_1_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_1_3"><text>date and time(&quot;2026-12-05T12:06:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_version_1_4"><text>&quot;DMN Workbench goes from &quot; + Version facts.workbench before + &quot; to &quot; + Version facts.workbench after + &quot;: a major version. Never make a major version. Version 1.x keeps the promises of docs/stability.md.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_1_5"><text>&quot;Thomas, 5 December 2026, in the chat (project note): a patch version for fixes, a minor version when a feature is done, never a major version.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_version_2">
+        <inputEntry id="ie_d_r_version_2_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_2_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_2_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_2_4"><text>&quot;major&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_version_2_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_2_6"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_version_2_1"><text>&quot;no-major-version&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_2_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_2_3"><text>date and time(&quot;2026-12-05T12:06:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_version_2_4"><text>&quot;@trohde/dmn goes from &quot; + Version facts.cli before + &quot; to &quot; + Version facts.cli after + &quot;: a major version. Never make a major version.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_2_5"><text>&quot;Thomas, 5 December 2026, in the chat (project note): a patch version for fixes, a minor version when a feature is done, never a major version.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_version_3">
+        <inputEntry id="ie_d_r_version_3_1"><text>&quot;down&quot;,&quot;not a version&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_version_3_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_3_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_3_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_3_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_3_6"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_version_3_1"><text>&quot;version-goes-up&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_3_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_3_3"><text>date and time(&quot;2026-12-05T00:00:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_version_3_4"><text>&quot;The version of DMN Workbench goes from &quot; + string(Version facts.workbench before) + &quot; to &quot; + string(Version facts.workbench after) + &quot;. A new version is higher and has three numbers.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_3_5"><text>&quot;AGENTS.md, Versions and releases: a patch version for fixes, a minor version for features.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_version_4">
+        <inputEntry id="ie_d_r_version_4_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_4_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_4_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_4_4"><text>&quot;down&quot;,&quot;not a version&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_version_4_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_4_6"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_version_4_1"><text>&quot;version-goes-up&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_4_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_4_3"><text>date and time(&quot;2026-12-05T00:00:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_version_4_4"><text>&quot;The version of @trohde/dmn goes from &quot; + string(Version facts.cli before) + &quot; to &quot; + string(Version facts.cli after) + &quot;. A new version is higher and has three numbers.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_4_5"><text>&quot;AGENTS.md, Versions and releases: a patch version for fixes, a minor version for features.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_version_5">
+        <inputEntry id="ie_d_r_version_5_1"><text>&quot;patch&quot;,&quot;minor&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_version_5_2"><text>false</text></inputEntry>
+        <inputEntry id="ie_d_r_version_5_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_5_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_5_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_5_6"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_version_5_1"><text>&quot;change-log-part&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_5_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_5_3"><text>date and time(&quot;2026-12-06T16:12:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_version_5_4"><text>&quot;CHANGELOG.md has no part [&quot; + Version facts.workbench after + &quot;]. tag.yml stops when the change log has no part for the version.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_5_5"><text>&quot;AGENTS.md, Versions and releases: move the notes under [Unreleased] to the part of the new version. tag.yml fails without it.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_version_6">
+        <inputEntry id="ie_d_r_version_6_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_6_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_6_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_6_4"><text>&quot;patch&quot;,&quot;minor&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_version_6_5"><text>false</text></inputEntry>
+        <inputEntry id="ie_d_r_version_6_6"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_version_6_1"><text>&quot;change-log-part&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_6_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_6_3"><text>date and time(&quot;2026-12-12T06:38:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_version_6_4"><text>&quot;packages/wizard-cli/CHANGELOG.md has no part [&quot; + Version facts.cli after + &quot;]. tag.yml stops when the change log has no part for the version.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_6_5"><text>&quot;Thomas, 12 December 2026, 05:59 UTC: \&quot;yes. this would make it quicker to iterate on dmn\&quot;. @trohde/dmn has its own version and change log (PR 231).&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_version_7">
+        <inputEntry id="ie_d_r_version_7_1"><text>&quot;patch&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_version_7_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_7_3"><text>&quot;features&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_version_7_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_7_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_7_6"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_version_7_1"><text>&quot;patch-for-fixes&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_7_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_7_3"><text>date and time(&quot;2026-12-05T00:00:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_version_7_4"><text>&quot;DMN Workbench &quot; + Version facts.workbench after + &quot; is a patch version, but its change log part has Added. A feature gets a minor version.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_7_5"><text>&quot;Thomas, 5 December 2026, in the chat (project note): a patch version for fixes, a minor version when a feature is done, never a major version.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_version_8">
+        <inputEntry id="ie_d_r_version_8_1"><text>&quot;minor&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_version_8_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_8_3"><text>&quot;fixes only&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_version_8_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_8_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_8_6"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_version_8_1"><text>&quot;minor-for-features&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_8_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_8_3"><text>date and time(&quot;2026-12-05T00:00:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_version_8_4"><text>&quot;DMN Workbench &quot; + Version facts.workbench after + &quot; is a minor version, but its change log part has only Fixed. Fixes get a patch version.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_8_5"><text>&quot;Thomas, 5 December 2026, in the chat (project note): a patch version for fixes, a minor version when a feature is done, never a major version.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_version_9">
+        <inputEntry id="ie_d_r_version_9_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_9_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_9_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_9_4"><text>&quot;patch&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_version_9_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_9_6"><text>&quot;features&quot;</text></inputEntry>
+        <outputEntry id="oe_d_r_version_9_1"><text>&quot;patch-for-fixes&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_9_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_9_3"><text>date and time(&quot;2026-12-12T06:38:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_version_9_4"><text>&quot;@trohde/dmn &quot; + Version facts.cli after + &quot; is a patch version, but its change log part has Added. A feature gets a minor version.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_9_5"><text>&quot;Thomas, 5 December 2026, in the chat (project note): a patch version for fixes, a minor version when a feature is done, never a major version.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_version_10">
+        <inputEntry id="ie_d_r_version_10_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_10_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_10_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_10_4"><text>&quot;minor&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_version_10_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_version_10_6"><text>&quot;fixes only&quot;</text></inputEntry>
+        <outputEntry id="oe_d_r_version_10_1"><text>&quot;minor-for-features&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_10_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_10_3"><text>date and time(&quot;2026-12-12T06:38:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_version_10_4"><text>&quot;@trohde/dmn &quot; + Version facts.cli after + &quot; is a minor version, but its change log part has only Fixed. Fixes get a patch version.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_version_10_5"><text>&quot;Thomas, 5 December 2026, in the chat (project note): a patch version for fixes, a minor version when a feature is done, never a major version.&quot;</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_r_release" name="Release rules">
+    <description>A merge of a version change is a release (tag.yml). The rules for when a release can happen. Each rule that the change breaks gives one finding (hit policy Collect).</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source rule="rule_d_r_release_1" clause="Release rule, 5 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_release_2" clause="Release rule, 5 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_release_3" clause="Release rule, 5 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_release_4" clause="Pull requests" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#pull-requests"/>
+        <dmnwb:source rule="rule_d_r_release_5" clause="Pull requests" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#pull-requests"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="v_d_r_release" name="Release rules" typeRef="tFindings"/>
+    <informationRequirement id="ir_d_r_release_1"><requiredDecision href="#d_f_version"/></informationRequirement>
+    <authorityRequirement id="ar_d_r_release_1"><requiredAuthority href="#ks_owner"/></authorityRequirement>
+    <authorityRequirement id="ar_d_r_release_2"><requiredAuthority href="#ks_agents"/></authorityRequirement>
+    <decisionTable id="dt_d_r_release" hitPolicy="COLLECT">
+      <input id="in_d_r_release_1" label="DMN Workbench release">
+        <inputExpression id="ie_d_r_release_1" typeRef="boolean"><text>Version facts.workbench release</text></inputExpression>
+      </input>
+      <input id="in_d_r_release_2" label="dmn release">
+        <inputExpression id="ie_d_r_release_2" typeRef="boolean"><text>Version facts.cli release</text></inputExpression>
+      </input>
+      <input id="in_d_r_release_3" label="Other open pull requests">
+        <inputExpression id="ie_d_r_release_3" typeRef="number"><text>Version facts.other open pull requests</text></inputExpression>
+      </input>
+      <input id="in_d_r_release_4" label="CI on main">
+        <inputExpression id="ie_d_r_release_4" typeRef="string"><text>Version facts.main checks</text></inputExpression>
+      </input>
+      <input id="in_d_r_release_5" label="The title names the version">
+        <inputExpression id="ie_d_r_release_5" typeRef="boolean"><text>Version facts.version in title</text></inputExpression>
+      </input>
+      <output id="out_d_r_release_rule" name="rule" typeRef="string"/>
+      <output id="out_d_r_release_level" name="level" typeRef="string"/>
+      <output id="out_d_r_release_since" name="since" typeRef="dateTime"/>
+      <output id="out_d_r_release_message" name="message" typeRef="string"/>
+      <output id="out_d_r_release_source" name="source" typeRef="string"/>
+      <rule id="rule_d_r_release_1">
+        <inputEntry id="ie_d_r_release_1_1"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_release_1_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_release_1_3"><text>&gt; 0</text></inputEntry>
+        <inputEntry id="ie_d_r_release_1_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_release_1_5"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_release_1_1"><text>&quot;no-open-pull-requests&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_1_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_1_3"><text>date and time(&quot;2026-12-05T00:00:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_release_1_4"><text>&quot;A release of DMN Workbench &quot; + Version facts.workbench after + &quot; while &quot; + string(Version facts.other open pull requests) + &quot; other pull requests are open. Release only when no pull request is open, or ask Thomas.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_1_5"><text>&quot;Thomas, 5 December 2026, in the chat (project note): release only when main is green and no pull request is open.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_release_2">
+        <inputEntry id="ie_d_r_release_2_1"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_release_2_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_release_2_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_release_2_4"><text>&quot;failure&quot;,&quot;pending&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_release_2_5"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_release_2_1"><text>&quot;main-is-green&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_2_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_2_3"><text>date and time(&quot;2026-12-05T00:00:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_release_2_4"><text>&quot;A release of DMN Workbench &quot; + Version facts.workbench after + &quot; while CI on main is &quot; + (if Version facts.main checks = &quot;failure&quot; then &quot;red&quot; else &quot;still running&quot;) + &quot;. Release only when main is green.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_2_5"><text>&quot;Thomas, 5 December 2026, in the chat (project note): release only when main is green and no pull request is open.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_release_3">
+        <inputEntry id="ie_d_r_release_3_1"><text>false</text></inputEntry>
+        <inputEntry id="ie_d_r_release_3_2"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_release_3_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_release_3_4"><text>&quot;failure&quot;,&quot;pending&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_release_3_5"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_release_3_1"><text>&quot;main-is-green&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_3_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_3_3"><text>date and time(&quot;2026-12-12T06:38:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_release_3_4"><text>&quot;A release of @trohde/dmn &quot; + Version facts.cli after + &quot; while CI on main is &quot; + (if Version facts.main checks = &quot;failure&quot; then &quot;red&quot; else &quot;still running&quot;) + &quot;. Release only when main is green.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_3_5"><text>&quot;Thomas, 5 December 2026, in the chat (project note): release only when main is green and no pull request is open.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_release_4">
+        <inputEntry id="ie_d_r_release_4_1"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_release_4_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_release_4_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_release_4_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_release_4_5"><text>false</text></inputEntry>
+        <outputEntry id="oe_d_r_release_4_1"><text>&quot;version-in-title&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_4_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_4_3"><text>date and time(&quot;2026-12-12T06:28:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_release_4_4"><text>&quot;The title does not name the new version &quot; + Version facts.workbench after + &quot;. Add it, for example (&quot; + Version facts.workbench after + &quot;).&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_4_5"><text>&quot;AGENTS.md, Pull requests: add the version to the title when the pull request changes it.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_release_5">
+        <inputEntry id="ie_d_r_release_5_1"><text>false</text></inputEntry>
+        <inputEntry id="ie_d_r_release_5_2"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_release_5_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_release_5_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_release_5_5"><text>false</text></inputEntry>
+        <outputEntry id="oe_d_r_release_5_1"><text>&quot;version-in-title&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_5_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_5_3"><text>date and time(&quot;2026-12-12T06:28:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_release_5_4"><text>&quot;The title does not name the new version &quot; + Version facts.cli after + &quot;. Add it, for example (dmn &quot; + Version facts.cli after + &quot;).&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_release_5_5"><text>&quot;AGENTS.md, Pull requests: add the version to the title when the pull request changes it.&quot;</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_r_file" name="File rules">
+    <description>Files that must stay, files that must not come in, and packages that the repository must not use. Each rule that the change breaks gives one finding (hit policy Collect).</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source rule="rule_d_r_file_1" clause="Google Search Console, 6 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/pull/119"/>
+        <dmnwb:source rule="rule_d_r_file_2" clause="Fonts, 1 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#do-not"/>
+        <dmnwb:source rule="rule_d_r_file_3" clause="Do not" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#do-not"/>
+        <dmnwb:source rule="rule_d_r_file_4" clause="Licence, 2 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/LICENSE"/>
+        <dmnwb:source rule="rule_d_r_file_5" clause="PR 232, PR 233, PR 237" document="#ks_lessons" href="https://github.com/ThomasRohde/dmn-workbench/pull/237"/>
+        <dmnwb:source rule="rule_d_r_file_6" clause="Do not" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/brand-marks.md"/>
+        <dmnwb:source rule="rule_d_r_file_7" clause="Code rules" document="#ks_contrib" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/CONTRIBUTING.md#code-rules"/>
+        <dmnwb:source rule="rule_d_r_file_8" clause="Ground-up build, 1 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#code-rules"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="v_d_r_file" name="File rules" typeRef="tFindings"/>
+    <informationRequirement id="ir_d_r_file_1"><requiredDecision href="#d_f_file"/></informationRequirement>
+    <knowledgeRequirement id="kr_d_r_file_1"><requiredKnowledge href="#bkm_short"/></knowledgeRequirement>
+    <authorityRequirement id="ar_d_r_file_1"><requiredAuthority href="#ks_owner"/></authorityRequirement>
+    <authorityRequirement id="ar_d_r_file_2"><requiredAuthority href="#ks_agents"/></authorityRequirement>
+    <authorityRequirement id="ar_d_r_file_3"><requiredAuthority href="#ks_contrib"/></authorityRequirement>
+    <authorityRequirement id="ar_d_r_file_4"><requiredAuthority href="#ks_stability"/></authorityRequirement>
+    <authorityRequirement id="ar_d_r_file_5"><requiredAuthority href="#ks_lessons"/></authorityRequirement>
+    <decisionTable id="dt_d_r_file" hitPolicy="COLLECT">
+      <input id="in_d_r_file_1" label="The Search Console file is removed">
+        <inputExpression id="ie_d_r_file_1" typeRef="boolean"><text>File facts.search console file removed</text></inputExpression>
+      </input>
+      <input id="in_d_r_file_2" label="Font files come in">
+        <inputExpression id="ie_d_r_file_2" typeRef="boolean"><text>count(File facts.font files) &gt; 0</text></inputExpression>
+      </input>
+      <input id="in_d_r_file_3" label="Local files come in">
+        <inputExpression id="ie_d_r_file_3" typeRef="boolean"><text>count(File facts.local files) &gt; 0</text></inputExpression>
+      </input>
+      <input id="in_d_r_file_4" label="LICENSE changes">
+        <inputExpression id="ie_d_r_file_4" typeRef="boolean"><text>File facts.licence changed</text></inputExpression>
+      </input>
+      <input id="in_d_r_file_5" label="Files lose the executable mode">
+        <inputExpression id="ie_d_r_file_5" typeRef="boolean"><text>count(File facts.lost executable) &gt; 0</text></inputExpression>
+      </input>
+      <input id="in_d_r_file_6" label="Images that can be a Claude mark">
+        <inputExpression id="ie_d_r_file_6" typeRef="boolean"><text>count(File facts.brand marks) &gt; 0</text></inputExpression>
+      </input>
+      <input id="in_d_r_file_7" label="The engine has runtime dependencies">
+        <inputExpression id="ie_d_r_file_7" typeRef="boolean"><text>count(File facts.engine dependencies) &gt; 0</text></inputExpression>
+      </input>
+      <input id="in_d_r_file_8" label="Packages of DMN or BPMN editors">
+        <inputExpression id="ie_d_r_file_8" typeRef="boolean"><text>count(File facts.editor packages) &gt; 0</text></inputExpression>
+      </input>
+      <output id="out_d_r_file_rule" name="rule" typeRef="string"/>
+      <output id="out_d_r_file_level" name="level" typeRef="string"/>
+      <output id="out_d_r_file_since" name="since" typeRef="dateTime"/>
+      <output id="out_d_r_file_message" name="message" typeRef="string"/>
+      <output id="out_d_r_file_source" name="source" typeRef="string"/>
+      <rule id="rule_d_r_file_1">
+        <inputEntry id="ie_d_r_file_1_1"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_file_1_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_1_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_1_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_1_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_1_6"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_1_7"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_1_8"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_file_1_1"><text>&quot;search-console-file&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_1_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_1_3"><text>date and time(&quot;2026-12-06T04:41:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_file_1_4"><text>&quot;site/public/google9be3dfca9a0110e3.html is removed. Google Search Console needs it: never remove it.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_1_5"><text>&quot;Thomas, 6 December 2026: Google Search Console checks the web page with this file (PR 119). Never remove it.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_file_2">
+        <inputEntry id="ie_d_r_file_2_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_2_2"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_file_2_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_2_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_2_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_2_6"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_2_7"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_2_8"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_file_2_1"><text>&quot;no-font-files&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_2_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_2_3"><text>date and time(&quot;2026-12-01T00:00:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_file_2_4"><text>&quot;Font files come in: &quot; + Short list(File facts.font files) + &quot;. The repository has no font files.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_2_5"><text>&quot;Thomas, 1 December 2026: the font files of Danske Bank are not part of the repository (TODO.md).&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_file_3">
+        <inputEntry id="ie_d_r_file_3_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_3_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_3_3"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_file_3_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_3_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_3_6"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_3_7"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_3_8"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_file_3_1"><text>&quot;no-local-files&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_3_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_3_3"><text>date and time(&quot;2026-12-12T06:28:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_file_3_4"><text>&quot;Local files come in: &quot; + Short list(File facts.local files) + &quot;. Do not commit local files.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_3_5"><text>&quot;AGENTS.md, Do not: do not commit .claude/settings.local.json, probe-output/, scratchpad/, course/, debug.log or a secret.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_file_4">
+        <inputEntry id="ie_d_r_file_4_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_4_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_4_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_4_4"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_file_4_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_4_6"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_4_7"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_4_8"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_file_4_1"><text>&quot;mit-licence&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_4_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_4_3"><text>date and time(&quot;2026-12-02T00:00:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_file_4_4"><text>&quot;LICENSE changes. The licence is MIT: ask Thomas first.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_4_5"><text>&quot;Thomas, 2 December 2026, in the chat (project note): the licence is MIT.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_file_5">
+        <inputEntry id="ie_d_r_file_5_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_5_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_5_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_5_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_5_5"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_file_5_6"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_5_7"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_5_8"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_file_5_1"><text>&quot;executable-mode&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_5_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_5_3"><text>date and time(&quot;2026-12-12T06:28:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_file_5_4"><text>&quot;These files lose the executable mode: &quot; + Short list(File facts.lost executable) + &quot;. Keep mode 755 (git update-index --chmod=+x).&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_5_5"><text>&quot;Lesson: PR 232 gave packages/wizard/bin/build-wizard.mjs mode 755, PR 233 took it away again, PR 237 put it back.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_file_6">
+        <inputEntry id="ie_d_r_file_6_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_6_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_6_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_6_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_6_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_6_6"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_file_6_7"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_6_8"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_file_6_1"><text>&quot;no-claude-mark&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_6_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_6_3"><text>date and time(&quot;2026-12-08T08:20:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_file_6_4"><text>&quot;These images can be a Claude or Anthropic mark: &quot; + Short list(File facts.brand marks) + &quot;. The Claude mark is not allowed.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_6_5"><text>&quot;AGENTS.md, Do not, and docs/brand-marks.md (8 December 2026): Anthropic needs written approval for the Claude mark.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_file_7">
+        <inputEntry id="ie_d_r_file_7_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_7_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_7_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_7_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_7_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_7_6"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_7_7"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_file_7_8"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_file_7_1"><text>&quot;engine-no-dependencies&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_7_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_7_3"><text>date and time(&quot;2026-12-01T00:00:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_file_7_4"><text>&quot;packages/engine has runtime dependencies: &quot; + Short list(File facts.engine dependencies) + &quot;. The engine has none: the same code runs in each built wizard.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_7_5"><text>&quot;CONTRIBUTING.md, Code rules: the engine has no dependencies.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_file_8">
+        <inputEntry id="ie_d_r_file_8_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_8_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_8_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_8_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_8_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_8_6"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_8_7"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_file_8_8"><text>true</text></inputEntry>
+        <outputEntry id="oe_d_r_file_8_1"><text>&quot;no-dmn-editors&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_8_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_8_3"><text>date and time(&quot;2026-12-01T00:00:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_file_8_4"><text>&quot;Packages of an existing DMN or BPMN editor come in: &quot; + Short list(File facts.editor packages) + &quot;. Build the editor yourself.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_file_8_5"><text>&quot;Thomas, 1 December 2026, in the chat (project note): build the workbench from the ground up, with no existing DMN editor.&quot;</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_r_build" name="Build rules">
+    <description>Built files that go with their source, the size limit of the Copilot app, and the change log of a change. Each rule that the change breaks gives one finding (hit policy Collect).</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source rule="rule_d_r_build_1" clause="The built extension bundle" document="#ks_contrib" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/CONTRIBUTING.md#the-built-extension-bundle"/>
+        <dmnwb:source rule="rule_d_r_build_2" clause="Built files that are in Git" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#built-files-that-are-in-git"/>
+        <dmnwb:source rule="rule_d_r_build_3" clause="Built files that are in Git" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#built-files-that-are-in-git"/>
+        <dmnwb:source rule="rule_d_r_build_4" clause="Size limit of the Copilot app" document="#ks_lessons" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#built-files-that-are-in-git"/>
+        <dmnwb:source rule="rule_d_r_build_5" clause="Size limit of the Copilot app" document="#ks_lessons" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#built-files-that-are-in-git"/>
+        <dmnwb:source rule="rule_d_r_build_6" clause="Pull requests" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#pull-requests"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="v_d_r_build" name="Build rules" typeRef="tFindings"/>
+    <informationRequirement id="ir_d_r_build_1"><requiredDecision href="#d_f_file"/></informationRequirement>
+    <informationRequirement id="ir_d_r_build_2"><requiredDecision href="#d_f_version"/></informationRequirement>
+    <authorityRequirement id="ar_d_r_build_1"><requiredAuthority href="#ks_owner"/></authorityRequirement>
+    <authorityRequirement id="ar_d_r_build_2"><requiredAuthority href="#ks_agents"/></authorityRequirement>
+    <authorityRequirement id="ar_d_r_build_3"><requiredAuthority href="#ks_contrib"/></authorityRequirement>
+    <authorityRequirement id="ar_d_r_build_4"><requiredAuthority href="#ks_lessons"/></authorityRequirement>
+    <decisionTable id="dt_d_r_build" hitPolicy="COLLECT">
+      <input id="in_d_r_build_1" label="Source of the extension changes">
+        <inputExpression id="ie_d_r_build_1" typeRef="boolean"><text>File facts.bundle source changed</text></inputExpression>
+      </input>
+      <input id="in_d_r_build_2" label="The built extension changes">
+        <inputExpression id="ie_d_r_build_2" typeRef="boolean"><text>File facts.bundle changed</text></inputExpression>
+      </input>
+      <input id="in_d_r_build_3" label="The Codex copy changes">
+        <inputExpression id="ie_d_r_build_3" typeRef="boolean"><text>File facts.codex copy changed</text></inputExpression>
+      </input>
+      <input id="in_d_r_build_4" label="DMN Workbench version step">
+        <inputExpression id="ie_d_r_build_4" typeRef="string"><text>Version facts.workbench step</text></inputExpression>
+      </input>
+      <input id="in_d_r_build_5" label="The skills change">
+        <inputExpression id="ie_d_r_build_5" typeRef="boolean"><text>File facts.skills changed</text></inputExpression>
+      </input>
+      <input id="in_d_r_build_6" label="The Claude copy of the skills changes">
+        <inputExpression id="ie_d_r_build_6" typeRef="boolean"><text>File facts.claude skills changed</text></inputExpression>
+      </input>
+      <input id="in_d_r_build_7" label="Size of the largest built file (bytes)">
+        <inputExpression id="ie_d_r_build_7" typeRef="number"><text>File facts.largest built file.bytes</text></inputExpression>
+      </input>
+      <input id="in_d_r_build_8" label="Source that a user can notice changes">
+        <inputExpression id="ie_d_r_build_8" typeRef="boolean"><text>File facts.user change</text></inputExpression>
+      </input>
+      <input id="in_d_r_build_9" label="A change log changes">
+        <inputExpression id="ie_d_r_build_9" typeRef="boolean"><text>File facts.change log changed</text></inputExpression>
+      </input>
+      <output id="out_d_r_build_rule" name="rule" typeRef="string"/>
+      <output id="out_d_r_build_level" name="level" typeRef="string"/>
+      <output id="out_d_r_build_since" name="since" typeRef="dateTime"/>
+      <output id="out_d_r_build_message" name="message" typeRef="string"/>
+      <output id="out_d_r_build_source" name="source" typeRef="string"/>
+      <rule id="rule_d_r_build_1">
+        <inputEntry id="ie_d_r_build_1_1"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_build_1_2"><text>false</text></inputEntry>
+        <inputEntry id="ie_d_r_build_1_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_1_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_1_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_1_6"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_1_7"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_1_8"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_1_9"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_build_1_1"><text>&quot;build-with-source&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_1_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_1_3"><text>date and time(&quot;2026-12-03T06:13:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_build_1_4"><text>&quot;Source of the extension changes, but plugin/extensions/dmn-workbench does not. Run npm run build and commit the built files with the source (CI compares them).&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_1_5"><text>&quot;CONTRIBUTING.md, The built extension bundle: commit the built bundle together with the source.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_build_2">
+        <inputEntry id="ie_d_r_build_2_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_2_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_2_3"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_build_2_4"><text>&quot;none&quot;</text></inputEntry>
+        <inputEntry id="ie_d_r_build_2_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_2_6"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_2_7"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_2_8"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_2_9"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_build_2_1"><text>&quot;codex-copy-with-version&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_2_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_2_3"><text>date and time(&quot;2026-12-08T07:42:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_build_2_4"><text>&quot;codex-plugin/ or .agents/ changes, but the version of DMN Workbench does not. They are the build of the last release: Codex keeps a plugin by its version number.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_2_5"><text>&quot;AGENTS.md, Built files that are in Git: commit codex-plugin/ and .agents/ only in a pull request that changes the version (PR 180, 8 December 2026).&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_build_3">
+        <inputEntry id="ie_d_r_build_3_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_3_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_3_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_3_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_3_5"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_build_3_6"><text>false</text></inputEntry>
+        <inputEntry id="ie_d_r_build_3_7"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_3_8"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_3_9"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_build_3_1"><text>&quot;claude-skills-in-step&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_3_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_3_3"><text>date and time(&quot;2026-12-07T03:49:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_build_3_4"><text>&quot;The skills change, but claude-plugin/skills/ does not. Run node scripts/sync-claude-plugin.mjs.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_3_5"><text>&quot;AGENTS.md, Built files that are in Git: claude-plugin/skills/ follows plugin/skills/ and packages/host-mcp/skills/.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_build_4">
+        <inputEntry id="ie_d_r_build_4_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_4_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_4_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_4_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_4_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_4_6"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_4_7"><text>&gt; 1000000</text></inputEntry>
+        <inputEntry id="ie_d_r_build_4_8"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_4_9"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_build_4_1"><text>&quot;copilot-file-size&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_4_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_4_3"><text>date and time(&quot;2026-12-03T05:31:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_build_4_4"><text>&quot;&quot; + File facts.largest built file.path + &quot; has &quot; + string(File facts.largest built file.bytes) + &quot; bytes. The Copilot app refuses a file larger than 1,000,000 bytes.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_4_5"><text>&quot;Lesson (3 December 2026): the Copilot app refuses a file larger than 1,000,000 bytes. AGENTS.md, Built files that are in Git.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_build_5">
+        <inputEntry id="ie_d_r_build_5_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_5_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_5_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_5_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_5_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_5_6"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_5_7"><text>(900000..1000000]</text></inputEntry>
+        <inputEntry id="ie_d_r_build_5_8"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_5_9"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_build_5_1"><text>&quot;copilot-file-size&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_5_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_5_3"><text>date and time(&quot;2026-12-03T05:31:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_build_5_4"><text>&quot;&quot; + File facts.largest built file.path + &quot; has &quot; + string(File facts.largest built file.bytes) + &quot; bytes, above the guard of 900,000. The Copilot app refuses a file larger than 1,000,000 bytes.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_5_5"><text>&quot;Lesson (3 December 2026): the Copilot app refuses a file larger than 1,000,000 bytes. A test fails at 900,000.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_build_6">
+        <inputEntry id="ie_d_r_build_6_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_6_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_6_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_6_4"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_6_5"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_6_6"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_6_7"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_build_6_8"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_build_6_9"><text>false</text></inputEntry>
+        <outputEntry id="oe_d_r_build_6_1"><text>&quot;change-log-line&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_6_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_6_3"><text>date and time(&quot;2026-12-02T15:21:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_build_6_4"><text>&quot;Source that a user can notice changes, but no change log changes. Add a line for each change that a user can notice.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_build_6_5"><text>&quot;AGENTS.md, Pull requests: add a line to CHANGELOG.md for each change that a user can notice.&quot;</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_r_text" name="Text rules">
+    <description>Rules for the words in the added lines. Each rule that the change breaks gives one finding (hit policy Collect).</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source rule="rule_d_r_text_1" clause="Danske Bank assets, 2 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#do-not"/>
+        <dmnwb:source rule="rule_d_r_text_2" clause="Writing" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#writing"/>
+        <dmnwb:source rule="rule_d_r_text_3" clause="Do not" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#do-not"/>
+        <dmnwb:source rule="rule_d_r_text_4" clause="Set up and check" document="#ks_agents" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#set-up-and-check"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="v_d_r_text" name="Text rules" typeRef="tFindings"/>
+    <informationRequirement id="ir_d_r_text_1"><requiredDecision href="#d_f_text"/></informationRequirement>
+    <knowledgeRequirement id="kr_d_r_text_1"><requiredKnowledge href="#bkm_short"/></knowledgeRequirement>
+    <authorityRequirement id="ar_d_r_text_1"><requiredAuthority href="#ks_owner"/></authorityRequirement>
+    <authorityRequirement id="ar_d_r_text_2"><requiredAuthority href="#ks_agents"/></authorityRequirement>
+    <decisionTable id="dt_d_r_text" hitPolicy="COLLECT">
+      <input id="in_d_r_text_1" label="Lines name Danske Bank, not as a font">
+        <inputExpression id="ie_d_r_text_1" typeRef="boolean"><text>count(Text facts.brand lines) &gt; 0</text></inputExpression>
+      </input>
+      <input id="in_d_r_text_2" label="Lines with American spelling">
+        <inputExpression id="ie_d_r_text_2" typeRef="boolean"><text>count(Text facts.spelling lines) &gt; 0</text></inputExpression>
+      </input>
+      <input id="in_d_r_text_3" label="Lines with a fixed tool version">
+        <inputExpression id="ie_d_r_text_3" typeRef="boolean"><text>count(Text facts.tool lines) &gt; 0</text></inputExpression>
+      </input>
+      <input id="in_d_r_text_4" label="Lines use another Node.js version">
+        <inputExpression id="ie_d_r_text_4" typeRef="boolean"><text>count(Text facts.node lines) &gt; 0</text></inputExpression>
+      </input>
+      <output id="out_d_r_text_rule" name="rule" typeRef="string"/>
+      <output id="out_d_r_text_level" name="level" typeRef="string"/>
+      <output id="out_d_r_text_since" name="since" typeRef="dateTime"/>
+      <output id="out_d_r_text_message" name="message" typeRef="string"/>
+      <output id="out_d_r_text_source" name="source" typeRef="string"/>
+      <rule id="rule_d_r_text_1">
+        <inputEntry id="ie_d_r_text_1_1"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_text_1_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_text_1_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_text_1_4"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_text_1_1"><text>&quot;danske-only-fonts&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_text_1_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_text_1_3"><text>date and time(&quot;2026-12-02T20:27:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_text_1_4"><text>&quot;Lines name Danske Bank, not as a font: &quot; + Short list(Text facts.brand lines) + &quot;. Only references to fonts are allowed.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_text_1_5"><text>&quot;Thomas, 2 December 2026, 20:27 UTC: \&quot;no Danske Bank assets are present except references to fonts\&quot;.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_text_2">
+        <inputEntry id="ie_d_r_text_2_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_text_2_2"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_text_2_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_text_2_4"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_text_2_1"><text>&quot;british-spelling&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_text_2_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_text_2_3"><text>date and time(&quot;2026-12-12T06:28:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_text_2_4"><text>&quot;American spelling: &quot; + Short list(Text facts.spelling lines) + &quot;. Use British spelling (behaviour, organisation, modelling).&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_text_2_5"><text>&quot;AGENTS.md, Writing: British spelling. Thomas prefers plain, simple English (STE).&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_text_3">
+        <inputEntry id="ie_d_r_text_3_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_text_3_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_text_3_3"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_text_3_4"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_text_3_1"><text>&quot;fixed-tool-versions&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_text_3_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_text_3_3"><text>date and time(&quot;2026-12-12T06:28:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_text_3_4"><text>&quot;A line with a fixed tool version comes in: &quot; + Short list(Text facts.tool lines) + &quot;. Use the version of the other workflows, or give the reason for a new one in the pull request.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_text_3_5"><text>&quot;AGENTS.md, Do not: do not change the fixed tool versions in the workflows (Playwright, Codex CLI, APM CLI) without a reason.&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_text_4">
+        <inputEntry id="ie_d_r_text_4_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_text_4_2"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_text_4_3"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_text_4_4"><text>true</text></inputEntry>
+        <outputEntry id="oe_d_r_text_4_1"><text>&quot;node-lts&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_text_4_2"><text>&quot;warn&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_text_4_3"><text>date and time(&quot;2026-12-12T06:28:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_text_4_4"><text>&quot;A workflow uses a Node.js version that is not 22 or 24: &quot; + Short list(Text facts.node lines) + &quot;. Use an LTS version.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_text_4_5"><text>&quot;AGENTS.md, Set up and check: CI uses Node.js 22. Use an LTS version (22 or 24).&quot;</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_r_push" name="Push rules">
+    <description>Rules for what a push sends. Each rule that the change breaks gives one finding (hit policy Collect).</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source rule="rule_d_r_push_1" clause="Releases with no manual step, 6 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/AGENTS.md#versions-and-releases"/>
+        <dmnwb:source rule="rule_d_r_push_2" clause="Pull request workflow, 2 December 2026" document="#ks_owner" href="https://github.com/ThomasRohde/dmn-workbench/blob/main/CONTRIBUTING.md#workflow"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="v_d_r_push" name="Push rules" typeRef="tFindings"/>
+    <informationRequirement id="ir_d_r_push_1"><requiredDecision href="#d_f_push"/></informationRequirement>
+    <knowledgeRequirement id="kr_d_r_push_1"><requiredKnowledge href="#bkm_short"/></knowledgeRequirement>
+    <authorityRequirement id="ar_d_r_push_1"><requiredAuthority href="#ks_owner"/></authorityRequirement>
+    <authorityRequirement id="ar_d_r_push_2"><requiredAuthority href="#ks_contrib"/></authorityRequirement>
+    <decisionTable id="dt_d_r_push" hitPolicy="COLLECT">
+      <input id="in_d_r_push_1" label="Tags in the push">
+        <inputExpression id="ie_d_r_push_1" typeRef="boolean"><text>count(Push facts.tags) &gt; 0</text></inputExpression>
+      </input>
+      <input id="in_d_r_push_2" label="The push goes to main">
+        <inputExpression id="ie_d_r_push_2" typeRef="boolean"><text>Push facts.main</text></inputExpression>
+      </input>
+      <output id="out_d_r_push_rule" name="rule" typeRef="string"/>
+      <output id="out_d_r_push_level" name="level" typeRef="string"/>
+      <output id="out_d_r_push_since" name="since" typeRef="dateTime"/>
+      <output id="out_d_r_push_message" name="message" typeRef="string"/>
+      <output id="out_d_r_push_source" name="source" typeRef="string"/>
+      <rule id="rule_d_r_push_1">
+        <inputEntry id="ie_d_r_push_1_1"><text>true</text></inputEntry>
+        <inputEntry id="ie_d_r_push_1_2"><text>-</text></inputEntry>
+        <outputEntry id="oe_d_r_push_1_1"><text>&quot;no-tag-push&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_push_1_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_push_1_3"><text>date and time(&quot;2026-12-06T16:12:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_push_1_4"><text>&quot;The push sends tags: &quot; + Short list(Push facts.tags) + &quot;. tag.yml makes the tags when a version change is merged. Do not push tags by hand.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_push_1_5"><text>&quot;Thomas, 6 December 2026, 16:12 UTC: \&quot;i want you to do as much as possible\&quot;. No tag commands: tag.yml makes the tag when a version change is merged (PR 131).&quot;</text></outputEntry>
+      </rule>
+      <rule id="rule_d_r_push_2">
+        <inputEntry id="ie_d_r_push_2_1"><text>-</text></inputEntry>
+        <inputEntry id="ie_d_r_push_2_2"><text>true</text></inputEntry>
+        <outputEntry id="oe_d_r_push_2_1"><text>&quot;no-push-to-main&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_push_2_2"><text>&quot;block&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_push_2_3"><text>date and time(&quot;2026-12-02T00:00:00Z&quot;)</text></outputEntry>
+        <outputEntry id="oe_d_r_push_2_4"><text>&quot;The push goes to main. Make a branch and a pull request.&quot;</text></outputEntry>
+        <outputEntry id="oe_d_r_push_2_5"><text>&quot;Thomas, 2 December 2026, in the chat (project note): one pull request for each task. CONTRIBUTING.md, Workflow: make a branch from main.&quot;</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_findings" name="Findings">
+    <description>All findings of the rules that were in force at the time of the change: first the findings that block, then the warnings.</description>
+    <variable id="v_d_findings" name="Findings" typeRef="tFindings"/>
+    <informationRequirement id="ir_d_findings_1"><requiredDecision href="#d_r_version"/></informationRequirement>
+    <informationRequirement id="ir_d_findings_2"><requiredDecision href="#d_r_release"/></informationRequirement>
+    <informationRequirement id="ir_d_findings_3"><requiredDecision href="#d_r_file"/></informationRequirement>
+    <informationRequirement id="ir_d_findings_4"><requiredDecision href="#d_r_build"/></informationRequirement>
+    <informationRequirement id="ir_d_findings_5"><requiredDecision href="#d_r_text"/></informationRequirement>
+    <informationRequirement id="ir_d_findings_6"><requiredDecision href="#d_r_push"/></informationRequirement>
+    <informationRequirement id="ir_d_findings_time"><requiredInput href="#in_time"/></informationRequirement>
+    <context id="ctx_d_findings">
+      <contextEntry id="ce_d_findings_1">
+        <variable id="cv_d_findings_1" name="found" typeRef="tFindings"/>
+        <literalExpression id="le_d_findings_1"><text>flatten([Version rules, Release rules, File rules, Build rules, Text rules, Push rules])</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_findings_2">
+        <variable id="cv_d_findings_2" name="in force" typeRef="tFindings"/>
+        <literalExpression id="le_d_findings_2"><text>if Time of the change = null then found else found[item.since &lt;= Time of the change]</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_findings_3">
+        <literalExpression id="le_d_findings_3" typeRef="tFindings"><text>sort(in force, function(x, y) if x.level = y.level then x.rule &lt; y.rule else x.level &lt; y.level)</text></literalExpression>
+      </contextEntry>
+    </context>
+  </decision>
+  <decision id="d_verdict" name="Verdict">
+    <description>Stop: a finding blocks the push or the merge. Check: only warnings. Go: no finding.</description>
+    <question>Can the change go to GitHub, or into main?</question>
+    <allowedAnswers>Go, Check or Stop</allowedAnswers>
+    <variable id="v_d_verdict" name="Verdict" typeRef="tVerdict"/>
+    <informationRequirement id="ir_d_verdict_1"><requiredDecision href="#d_findings"/></informationRequirement>
+    <literalExpression id="le_d_verdict"><text>if some f in Findings satisfies f.level = &quot;block&quot; then &quot;Stop&quot; else if count(Findings) &gt; 0 then &quot;Check&quot; else &quot;Go&quot;</text></literalExpression>
+  </decision>
+  <decisionService id="ds_check" name="Repository check">
+    <description>The check of one change of the repository: a push, a pull request or a commit on main. The hook (scripts/repo-rules/check.mjs) gives the facts and prints the findings.</description>
+    <variable id="v_ds_check" name="Repository check"/>
+    <outputDecision href="#d_verdict"/>
+    <outputDecision href="#d_findings"/>
+    <encapsulatedDecision href="#d_r_version"/>
+    <encapsulatedDecision href="#d_r_release"/>
+    <encapsulatedDecision href="#d_r_file"/>
+    <encapsulatedDecision href="#d_r_build"/>
+    <encapsulatedDecision href="#d_r_text"/>
+    <encapsulatedDecision href="#d_r_push"/>
+    <encapsulatedDecision href="#d_f_version"/>
+    <encapsulatedDecision href="#d_f_file"/>
+    <encapsulatedDecision href="#d_f_text"/>
+    <encapsulatedDecision href="#d_f_push"/>
+    <inputData href="#in_files"/>
+    <inputData href="#in_versions"/>
+    <inputData href="#in_logs"/>
+    <inputData href="#in_built"/>
+    <inputData href="#in_deps"/>
+    <inputData href="#in_lines"/>
+    <inputData href="#in_refs"/>
+    <inputData href="#in_repo"/>
+    <inputData href="#in_time"/>
+  </decisionService>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_1" name="DRD">
+      <dmndi:DMNShape id="shape_ds_check" dmnElementRef="ds_check">
+        <dc:Bounds x="30" y="20" width="1410" height="470"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_verdict" dmnElementRef="d_verdict">
+        <dc:Bounds x="475" y="50" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_findings" dmnElementRef="d_findings">
+        <dc:Bounds x="795" y="50" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_r_version" dmnElementRef="d_r_version">
+        <dc:Bounds x="60" y="190" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_r_release" dmnElementRef="d_r_release">
+        <dc:Bounds x="290" y="190" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_r_file" dmnElementRef="d_r_file">
+        <dc:Bounds x="520" y="190" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_r_build" dmnElementRef="d_r_build">
+        <dc:Bounds x="750" y="190" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_r_text" dmnElementRef="d_r_text">
+        <dc:Bounds x="980" y="190" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_r_push" dmnElementRef="d_r_push">
+        <dc:Bounds x="1210" y="190" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_f_version" dmnElementRef="d_f_version">
+        <dc:Bounds x="175" y="360" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_f_file" dmnElementRef="d_f_file">
+        <dc:Bounds x="635" y="360" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_f_text" dmnElementRef="d_f_text">
+        <dc:Bounds x="980" y="360" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_f_push" dmnElementRef="d_f_push">
+        <dc:Bounds x="1210" y="360" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_files" dmnElementRef="in_files">
+        <dc:Bounds x="40" y="560" width="150" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_versions" dmnElementRef="in_versions">
+        <dc:Bounds x="200" y="560" width="150" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_logs" dmnElementRef="in_logs">
+        <dc:Bounds x="360" y="560" width="150" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_built" dmnElementRef="in_built">
+        <dc:Bounds x="520" y="560" width="150" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_deps" dmnElementRef="in_deps">
+        <dc:Bounds x="680" y="560" width="150" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_lines" dmnElementRef="in_lines">
+        <dc:Bounds x="840" y="560" width="150" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_refs" dmnElementRef="in_refs">
+        <dc:Bounds x="1000" y="560" width="150" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_repo" dmnElementRef="in_repo">
+        <dc:Bounds x="1160" y="560" width="150" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_time" dmnElementRef="in_time">
+        <dc:Bounds x="1320" y="560" width="150" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_owner" dmnElementRef="ks_owner">
+        <dc:Bounds x="1490" y="60" width="210" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_agents" dmnElementRef="ks_agents">
+        <dc:Bounds x="1490" y="140" width="210" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_contrib" dmnElementRef="ks_contrib">
+        <dc:Bounds x="1490" y="220" width="210" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_stability" dmnElementRef="ks_stability">
+        <dc:Bounds x="1490" y="300" width="210" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_lessons" dmnElementRef="ks_lessons">
+        <dc:Bounds x="1490" y="380" width="210" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_step" dmnElementRef="bkm_step">
+        <dc:Bounds x="1490" y="500" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_kind" dmnElementRef="bkm_kind">
+        <dc:Bounds x="1490" y="570" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_short" dmnElementRef="bkm_short">
+        <dc:Bounds x="1490" y="640" width="190" height="50"/>
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>
