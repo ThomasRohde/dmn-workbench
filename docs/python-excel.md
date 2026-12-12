@@ -141,6 +141,10 @@ python psd2_sca_exemptions.py decide - --explain full --now 2026-12-11T10:00:00Z
 python psd2_sca_exemptions.py describe
 ```
 
+The command line reads and writes UTF-8 on each system, also on Windows when the input comes from a file or the
+output goes to a file or another program (since `@trohde/dmn` 1.28.0). A byte order mark at the start of the input is
+not part of the JSON.
+
 The command line reads a number in the JSON of the inputs as the JavaScript package reads it: as a binary number
 (`1e-400` is `0`, `1e400` is an error, `12345678901234567890` is `12345678901234567000`). To give a number exactly,
 give it as text (`"12345678901234567890"`).
@@ -166,6 +170,11 @@ The workbook has these sheets:
 | `Test cases inside` | Only when test cases expect only the results of a decision inside the service: those test cases, in a part for each such decision, with its own inputs. |
 | `About` | How to use the workbook, what each input column takes, where the data goes, and the identity of the model. |
 | `Lists` (hidden) | The values of the drop-down lists of the input cells (since 1.25). Only when a list is needed. |
+
+Select **Open guide** at the top left of a case or test sheet to go to `About`. Its index links to each visible
+sheet. Select a case name to go to its status, or a test name to go to its check. The link stays with its row when
+you sort the rows or insert a row. The name stays on the left as you scroll. The green result columns show what the model decided. On a test sheet, compare them with the grey
+expected values. The test count stays at the top as you scroll.
 
 The first rows of a sheet of cases are test cases of the model (at most 25: those that a row can hold exactly),
 then 10 empty rows. For more rows, copy the last row down: the `=PY` cell goes with it. A row shows the first three

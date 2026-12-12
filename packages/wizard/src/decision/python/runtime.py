@@ -5792,6 +5792,13 @@ Exit code: 0 decided, 1 needs inputs or an error of the decision, 2 a wrong comm
 
 def main(argv=None):
     import sys
+    # Read and write UTF-8 on each system. On Windows, a pipe or a file uses the code page of the system (for
+    # example cp1252): a character such as "→" stopped the output, and UTF-8 inputs could not be read.
+    for stream, encoding, errors in ((sys.stdin, 'utf-8-sig', 'strict'), (sys.stdout, 'utf-8', 'strict'), (sys.stderr, 'utf-8', 'backslashreplace')):
+        try:
+            stream.reconfigure(encoding=encoding, errors=errors)
+        except (AttributeError, ValueError, OSError):
+            pass  # not a text stream of the system, for example a stream of a test
     argv = list(sys.argv[1:] if argv is None else argv)
     usage = _USAGE % {'file': (sys.argv[0].replace('\\', '/').split('/')[-1] if sys.argv and sys.argv[0] else 'model.py')}
 

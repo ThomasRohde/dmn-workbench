@@ -13,7 +13,7 @@ import { runCli } from '../src/cli';
 import { buildTarget, listTargets } from '../src/compile';
 import { readTestCases } from '../src/decision/build-core';
 import { createDecider } from '../src/decision/decider';
-import { buildExcelWorkbook } from '../src/decision/excel-workbook';
+import { buildExcelWorkbook, formulaText } from '../src/decision/excel-workbook';
 import { buildPythonPackage, commentLines, findPython, loadPythonRuntime, moduleNameFor, pyString } from '../src/decision/python-package';
 import { crc32 } from '../src/decision/zip';
 
@@ -25,7 +25,8 @@ const NOW = '2026-12-11T10:00:00Z';
 /** Runs Python with these arguments in the folder; gives the exit code and the output. */
 function py(dir: string, args: string[], input?: string) {
   const run = spawnSync(python!.command, ['-X', 'utf8', ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 27, ...(input !== undefined ? { input } : {}) });
-  return { code: run.status, out: run.stdout, err: run.stderr };
+  // Python writes CRLF on Windows. Compare the same lines on each system.
+  return { code: run.status, out: run.stdout.replace(/\r\n/g, '\n'), err: run.stderr.replace(/\r\n/g, '\n') };
 }
 
 /** A folder with a copy of a model, its test cases, and other files. */
@@ -256,6 +257,17 @@ Decider.decide = _wrong
     const cookieRun = spawnSync(python!.command, ['-I', join(dir, 'cookie', readdirSync(join(dir, 'cookie')).find((f) => f.endsWith('.py'))!), 'decide', '-'], { input: '{}', encoding: 'utf8' });
     expect(cookieRun.status, cookieRun.stderr).toBe(0);
     expect(JSON.parse(cookieRun.stdout).result).toEqual({ Out: '\u00e9' });
+    // The module reads and writes UTF-8 also where Python uses the code page of the system for a pipe or a file (as
+    // on Windows; here PYTHONIOENCODING makes it so). Before, "→" stopped the output and "Ł" stopped the input.
+    writeFileSync(join(dir, 'route.dmn'), '<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="r" name="route" namespace="urn:route"><inputData id="i" name="City"><variable name="City" typeRef="string"/></inputData><decision id="d" name="Route"><variable name="Route" typeRef="string"/><informationRequirement><requiredInput href="#i"/></informationRequirement><literalExpression><text>City + " \u2192 \u0141\u00f3d\u017a \u2265 5"</text></literalExpression></decision></definitions>');
+    const route = await buildPythonPackage({ dmnPath: join(dir, 'route.dmn'), outDir: join(dir, 'route'), tests: false });
+    expect(route.ok).toBe(true);
+    const routeModule = join(dir, 'route', readdirSync(join(dir, 'route')).find((f) => f.endsWith('.py'))!);
+    const codePage = { ...process.env, PYTHONIOENCODING: 'cp1252', PYTHONUTF8: '0' };
+    // a byte order mark at the start of the input is not part of the JSON
+    const routeRun = spawnSync(python!.command, [routeModule, 'decide', '-'], { cwd: join(dir, 'route'), input: Buffer.from('\ufeff{"City": "\u0141\u00f3d\u017a \u2713"}', 'utf8'), env: codePage });
+    expect(routeRun.status, routeRun.stderr.toString('utf8')).toBe(0);
+    expect(JSON.parse(routeRun.stdout.toString('utf8')).result).toEqual({ Route: '\u0141\u00f3d\u017a \u2713 \u2192 \u0141\u00f3d\u017a \u2265 5' });
 
     // with no test file there is no check, and a warning says so and where the format is
     mkdirSync(join(dir, 'alone'));
@@ -886,6 +898,19 @@ Decider.decide = _wrong
   }, 120_000);
 });
 
+describe('a text in a formula of Excel', () => {
+  it('doubles the quotes and cuts a long text into parts of at most 255 characters', () => {
+    expect(formulaText('Case "A"')).toBe('"Case ""A"""');
+    expect(formulaText('')).toBe('""');
+    const long = 'x'.repeat(249) + '\u{1F600}' + 'y'.repeat(300);
+    const parts = formulaText(long).split('&').map((p) => p.slice(1, -1));
+    expect(parts.join('')).toBe(long);
+    for (const p of parts) expect(p.length).toBeLessThanOrEqual(255);
+    // the smiley (two UTF-16 units) is not cut in two
+    expect(parts[1].startsWith('\u{1F600}')).toBe(true);
+  });
+});
+
 describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
   /** Runs the =PY cells of a workbook as Python in Excel does. */
   function inExcel(file: string): Record<string, Record<string, unknown>> {
@@ -934,7 +959,8 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
       const info = decider.info(decision)!;
       const sheet = parts[`xl/worksheets/sheet${s + 2}.xml`];
       const status = Object.entries(results[decision]);
-      const named = [...sheet.matchAll(/<c r="A(\d+)" s="\d+" t="inlineStr"><is><t xml:space="preserve">([^<]*)<\/t>/g)].filter((m) => m[1] !== '1');
+      // the name of a case is the text of a HYPERLINK formula, with the name as its value (since @trohde/dmn 1.28.0)
+      const named = [...sheet.matchAll(/<c r="A(\d+)" s="\d+" t="str"><f>[^<]*<\/f><v>([^<]*)<\/v>/g)].filter((m) => m[1] !== '1');
       // a row of a case has a fixed height: Excel makes a row with wrapped text very high when it saves
       if (info.inputs.length) expect(sheet).toContain('<row r="2" ht="45" customHeight="1">');
       if (!info.inputs.length) {
@@ -946,7 +972,7 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
       expect(status).toHaveLength(named.length + 10);
       for (const [ref, value] of status) {
         const row = Number(ref.replace(/^[A-Z]+/, ''));
-        const name = named.find((m) => Number(m[1]) === row)?.[2]?.replace(/&amp;/g, '&');
+        const name = named.find((m) => Number(m[1]) === row)?.[2]?.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
         const [cells] = value as unknown[][];
         if (!name) {
           expect(cells.every((c) => c === ''), `${decision} ${ref}`).toBe(true);
@@ -1095,13 +1121,33 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     expect(parts['xl/worksheets/sheet2.xml']).toContain('<pageSetup orientation="landscape" fitToWidth="2" fitToHeight="0"/>');
     expect(parts['xl/worksheets/sheet3.xml']).toContain('<pageSetup orientation="landscape" fitToWidth="3" fitToHeight="0"/>');
     expect(parts['xl/worksheets/sheet4.xml']).not.toContain('<pageSetup');
+    // Eight input columns. A case links to Status and a test skips the expected result to reach Check.
+    const entry = parts['xl/worksheets/sheet2.xml'];
+    const report = parts['xl/worksheets/sheet3.xml'];
+    expect(entry).toContain(`<hyperlink ref="A1" location="'About'!A1"`);
+    // the link of a row is a formula with a relative reference: it goes to the same row after a sort (a link of the
+    // sheet keeps its target, and went to another row)
+    expect(entry).toContain('<c r="A2" s="15" t="str"><f>HYPERLINK(&quot;#&quot;&amp;ADDRESS(ROW(J2),COLUMN(J2)),&quot;');
+    expect(report).toContain('<c r="A7" s="15" t="str"><f>HYPERLINK(&quot;#&quot;&amp;ADDRESS(ROW(K7),COLUMN(K7)),&quot;');
+    for (const sheet of [entry, report]) expect(sheet.match(/<hyperlink /g)).toHaveLength(1);
+    expect(report).toContain('<mergeCell ref="B3:');
+    expect(entry).toContain('<c r="B1" s="11"');
+    expect(entry).toContain('<c r="J1" s="12"');
+    expect(entry).toContain('<c r="K2" s="13"/>');
+    for (let i = 1; i <= 5; i++) expect(parts[`xl/worksheets/sheet${i}.xml`]).toContain('showGridLines="0"');
     // the input cells of the test cases have the same help
     const tests = rules(parts['xl/worksheets/sheet3.xml']);
     expect(tests['Customer.level']).toEqual({ ...cases['Customer.level'], range: 'C7:C7' });
     expect(tests['Customer.score'].formula).toBe('AND(ISNUMBER(D7),D7>=0,D7<=100)');
     const about = parts['xl/worksheets/sheet4.xml'];
+    expect(about).toContain(`location="'Cases'!A1"`);
+    expect(about).toContain(`location="'Test cases'!A1"`);
+    expect(about).toContain('<mergeCell ref="A1:B1"/>');
     expect(about).toContain('<t xml:space="preserve">The inputs</t>');
     expect(about).toContain(`<t xml:space="preserve">A date, such as 2026-12-11. ${long.trim()}</t>`);
+    expect(report).toContain('<conditionalFormatting sqref="A2">');
+    expect(report).toContain('1 of 1 test cases pass in Excel.');
+    expect(lists).toContain('state="frozen"');
     expect(about).toContain('<t xml:space="preserve">Customer.the number of visits in the last twelve months</t>');
     // the =PY cells give the same results with the help in the cells
     const results = inExcel(join(dir, 'club.xlsx'));
