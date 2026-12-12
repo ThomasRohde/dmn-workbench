@@ -5,7 +5,7 @@
 import { chatName } from '../chat-name';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  useStore, getState, setState, setView, save, undo, redo, runNow, isDirty, testCounts, acceptProposal, acceptProposalAndSave, rejectProposal, openFileKeepingPlace, toast, newModel, openFile, openAsk,
+  useStore, getState, setState, setView, save, undo, redo, runNow, isDirty, testCounts, acceptProposal, acceptProposalAndSave, rejectProposal, openFileKeepingPlace, toast, newModel, openFile, openAsk, disagreements,
   type State, type View,
 } from '../store';
 import { MapView } from './MapView';
@@ -137,6 +137,15 @@ function ProposalBar({ s }: { s: State }) {
   // the limit cases that have no answer yet
   const unanswered = p.review ? p.review.limits.reduce((n, q, qi) => n + q.cases.filter((_c, ci) => p.answers?.[`${qi}:${ci}`] === undefined).length, 0) : 0;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  // Accept asks again when an answer of the review says that the change is wrong (since 1.28.1)
+  const against = disagreements(p);
+  const [confirm, setConfirm] = useState<{ id: string; save: boolean } | null>(null);
+  const asking = confirm?.id === p.id && against > 0 ? confirm : null;
+  const take = (andSave: boolean) => {
+    if (against > 0 && !asking) { setConfirm({ id: p.id, save: andSave }); return; }
+    setConfirm(null);
+    if (andSave) void acceptProposalAndSave(); else acceptProposal();
+  };
   return (
     <section class="proposal" aria-label={proposalFrom()}>
       <div class="proposal-text">
@@ -144,15 +153,25 @@ function ProposalBar({ s }: { s: State }) {
         <span><b>{Who()} proposes: {p.title}.</b> {p.description}</span>
         <span class="proposal-facts">
           <button class="link" aria-expanded={open} onClick={() => setOpen(!open)}>{p.changes.length} {p.changes.length === 1 ? 'change' : 'changes'}</button>
-          {rc && <span data-review-facts>· {plural(rc.results, 'result changes', 'results change')} · {plural(rc.expectations, 'expected value changes', 'expected values change')}{rc.errors > 0 && <> · <b class="bad-text">{plural(rc.errors, 'new error', 'new errors')}</b></>}</span>}
+          {rc && <span data-review-facts>· {plural(rc.results, 'result changes', 'results change')} · {plural(rc.expectations, 'expected value changes', 'expected values change')}{rc.errors > 0 && <> · <b class="bad-text">{plural(rc.errors, 'new error', 'new errors')}</b></>}{against > 0 && <> · <b class="bad-text" data-review-against>{plural(against, 'answer disagrees', 'answers disagree')}</b></>}</span>}
           <span>· Tests with this change: <b class="ok-text">{after.passed} passed</b>{after.failed > 0 && <>, <b class="bad-text">{after.failed} failed</b></>} (now {before.passed} passed{before.failed ? `, ${before.failed} failed` : ''})</span>
           {errors > 0 && <span class="bad-text">· {errors} {errors === 1 ? 'error' : 'errors'} in the proposed model</span>}
         </span>
         {open && <ul class="proposal-list">{p.changes.map(c => <li class={c.kind}>{c.sidecar ? <button class="link" onClick={() => setView('wizard')}>{c.text}</button> : c.elementId ? <button class="link" onClick={() => setState({ selectedId: c.elementId!, selectedIds: [c.elementId!], showTypes: false })}>{c.text}</button> : c.text}</li>)}</ul>}
       </div>
       {rc && <button class={`btn${unanswered ? ' primary' : ''}`} data-review-open onClick={() => setState({ reviewOpen: true })} title="Compare with the test cases as they were, and check the limits that the change moves.">{unanswered ? `Review (${plural(unanswered, 'question', 'questions')})` : 'Review'}</button>}
-      <button class="btn dark" onClick={() => { acceptProposal(); }} title={(s.proposalOptions.length > 1 ? 'Take the way that is shown into the model.' : 'Take the proposal into the model.') + ' The files do not change until you save. Undo takes it out again.'}>Accept</button>
-      <button class="btn" onClick={() => { void acceptProposalAndSave(); }} title="Take it into the model and save the model, the tests and the wizard sidecar in one step.">Accept and save</button>
+      {asking ? (
+        <div class="proposal-confirm" role="alert" data-review-confirm>
+          <span class="bad-text">{against === 1 ? 'Your answer in the review disagrees' : `${against} of your answers in the review disagree`} with this change. {against === 1 ? 'Its test case fails' : 'Their test cases fail'}.</span>
+          <button class="btn dark" onClick={() => take(asking.save)}>{asking.save ? 'Accept and save anyway' : 'Accept anyway'}</button>
+          <button class="btn" onClick={() => { setConfirm(null); setState({ reviewOpen: true }); }}>Back to the review</button>
+        </div>
+      ) : (
+        <>
+          <button class="btn dark" onClick={() => take(false)} title={(s.proposalOptions.length > 1 ? 'Take the way that is shown into the model.' : 'Take the proposal into the model.') + ' The files do not change until you save. Undo takes it out again.'}>Accept</button>
+          <button class="btn" onClick={() => take(true)} title="Take it into the model and save the model, the tests and the wizard sidecar in one step.">Accept and save</button>
+        </>
+      )}
       <button class="btn" onClick={rejectProposal}>{s.proposalOptions.length > 1 ? 'Reject all' : 'Reject'}</button>
       <ProposalChoices s={s} />
     </section>

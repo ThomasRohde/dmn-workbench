@@ -919,6 +919,8 @@ export function pickProposal(index: number) {
 }
 /** One answer of the user to a limit question, for the assistant. */
 export interface ReviewAnswer { decision: string; column: string; value: number; userExpects: unknown; withChange: unknown; errorWithChange?: string; agrees?: boolean }
+/** The number of answers of the user that the change does not give: Accept asks again when there are some (since 1.28.1). */
+export const disagreements = (p: Proposal) => reviewAnswers(p).filter(a => a.agrees === false).length;
 /** The answers of the user to the limit questions of a proposal. */
 export function reviewAnswers(p: Proposal): ReviewAnswer[] {
   const out: ReviewAnswer[] = [];

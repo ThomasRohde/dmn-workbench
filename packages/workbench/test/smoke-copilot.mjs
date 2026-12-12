@@ -232,7 +232,19 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
   await shot('29-review-limits');
   await page.keyboard.press('Escape');
   await page.waitForSelector('.review-dialog', { state: 'detached' });
-  await accept();
+  // the answer disagrees with the change: Accept asks again (since 1.28.1)
+  check('the bar says that an answer disagrees', /1 answer disagrees/.test(await text('.proposal [data-review-against]')), await text('.proposal'));
+  await page.click('.proposal button:text-is("Accept")');
+  await page.waitForSelector('.proposal [data-review-confirm]');
+  check('Accept asks again and the proposal stays', /disagrees with this change/.test(await text('.proposal [data-review-confirm]')) && (await count('.proposal button:text-is("Accept")')) === 0, await text('.proposal'));
+  await page.click('.proposal button:text-is("Back to the review")');
+  await page.waitForSelector('.review-dialog [data-review-answer]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.review-dialog', { state: 'detached' });
+  await page.click('.proposal button:text-is("Accept")');
+  await page.click('.proposal button:text-is("Accept anyway")');
+  await page.waitForSelector('.proposal', { state: 'detached' });
+  await page.waitForTimeout(200);
   check('the cell proposal is accepted', /^\[600\.\.720\) /.test((await st()).risk[1]), (await st()).risk[1]);
   await undo();
   check('and undone', (await st()).risk[1] === before.risk[1]);
