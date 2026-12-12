@@ -14,7 +14,8 @@ Excel). The owner is Thomas Rohde (GitHub `ThomasRohde`). Version 1.x is stable:
 ## Set up and check
 
 Node.js 22.12 or newer and npm. CI uses Node.js 22. Use an LTS version (22 or 24): with Node.js 25, `npm ci` warns
-that vitest does not support it. Run all commands in the repository root.
+that vitest does not support it. Run all commands in the repository root, but the commands of the web page (see
+below).
 
 ```
 npm ci
@@ -58,6 +59,20 @@ On Windows they use Microsoft Edge when it is there.
 - `npm run test:browser -w @dmn-workbench/wizard` tests the built wizards.
 - The desktop app tests (`npm run check:desktop`) need Electron and a screen. Let CI run them.
 - If you cannot run a browser test, say so in the pull request. CI runs all of them.
+
+The web page (`site/`) is not a workspace. It needs its own install and Node.js 22.23.4 or newer (Astro needs it):
+
+```
+npm ci && npm run build   # in the root first: the page builds the wizards of the examples
+cd site
+npm ci
+npm run build             # writes site/dist; npm run dev serves the page
+```
+
+The workflow `pages.yml` sets `RELEASE_TAG`, `CHATGPT_RELEASE_ASSET` and `CLAUDE_RELEASE_ASSET` from the newest
+release. Without them, the page links to the releases page in place of the ChatGPT and Claude files, and says that
+the Claude file is still to come. The screenshots and how
+to make them again are in `site/README.md`.
 
 ## Layout
 
@@ -165,7 +180,9 @@ The full list is in [CONTRIBUTING.md](CONTRIBUTING.md#code-rules). The most impo
 - Problems are data: the engine gives a problem with a code, a plain text and a place. `parseDmn` does not throw.
 - The DMN reader keeps XML that it does not know, and the writer writes it back.
 - The hosts read and write only `.dmn`, `.tests.yaml`, `.wizard.yaml` and `.service.yaml` files (also `.yml` for
-  the last three) inside the workspace. Keep the `insideRoot` checks of `packages/host-core/src/files.ts`. See
+  the last three) inside the workspace. They also write the files that a user or an assistant asks for: the
+  exports (`.diagram.svg`, `.diagram.png`, `.docs.html`, `.docs.md`) and the built wizard (`.wizard.html`, and its
+  two script files when the scripts are external). Keep the `insideRoot` checks of `packages/host-core/src/files.ts`. See
   [SECURITY.md](SECURITY.md).
 - An assistant action that changes the model, the tests or the sidecar makes a proposal. The user accepts it.
 - Keep the 1.x promises of `docs/stability.md`: the file formats, the assistant actions, the command `dmn`, the

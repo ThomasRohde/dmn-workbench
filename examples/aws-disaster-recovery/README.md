@@ -52,7 +52,7 @@ gives the full list (28 marks), and the note "Assumptions" on the Map gives them
 |---|---|
 | `disaster-recovery-plan.dmn` | The model: 15 decisions, 2 business knowledge models, 3 inputs, 3 knowledge sources, 6 Markdown notes. 11 decision tables with 55 rules. Hit policies UNIQUE, FIRST and COLLECT. |
 | `disaster-recovery-plan.tests.yaml` | 79 test cases. The name of each case starts with the ID of its best practice. |
-| `disaster-recovery-plan.wizard.yaml` | The wizard sidecar: a form wizard with three steps and a list of data stores. |
+| `disaster-recovery-plan.wizard.yaml` | The wizard sidecar: a form wizard with six steps and a list of data stores. |
 | `disaster-recovery-plan.wizard.html` | The built wizard. Open it in a browser. It is not in the repository: `npm run examples` builds it, and the download from the web page has it. |
 | `disaster-recovery-plan.docs.html` | The documentation of the model, written by Export. |
 | `disaster-recovery-plan.diagram.svg` | The diagram, written by Export. |
@@ -66,7 +66,7 @@ gives the full list (28 marks), and the note "Assumptions" on the Map gives them
    The Map then shows the value of each decision.
 4. Open `RTO strategy` and change a limit. The test cases at that limit fail: they show what the limit does.
 5. Open Coverage. It shows that each rule has a test case and a source.
-6. Open the Wizard view and select Preview. Answer the three steps. "Send the plan" shows the message
+6. Open the Wizard view and select Preview. Answer the six steps. "Send the plan" shows the message
    that the wizard sends to the page around it.
 
 ## Checks

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, copyFile, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -36,7 +36,8 @@ try {
   assert.equal(manifest.server.mcp_config.command, 'node');
   assert.ok((await stat(join(extracted, manifest.icon))).size > 0);
   assert.ok((await stat(join(extracted, manifest.server.entry_point))).isFile());
-  const args = manifest.server.mcp_config.args.map(arg => arg.replace('${__dirname}', extracted));
+  // the manifest writes the path with '/'. normalize() gives the separators of the system, so that the check works on Windows too
+  const args = manifest.server.mcp_config.args.map(arg => normalize(arg.replace('${__dirname}', extracted)));
   assert.deepEqual(args, [join(extracted, manifest.server.entry_point)]);
 
   client = new Client({ name: 'claude-ai', version: '1' });

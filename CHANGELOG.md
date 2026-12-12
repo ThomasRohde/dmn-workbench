@@ -6,6 +6,18 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- The web page: you choose the way to install first, and the Copilot plugin comes before the canvas alone. A new
+  part tells how to get and use the command `dmn`, and the tour tells how a model becomes a package for other
+  systems. The examples come nearer to the top, and each names the model to open. The steps for Linux, for the
+  Windows warning and for the loan practice are correct now, and the pictures show the workbench of today. The page
+  fits phones and tablets better and has more contrast. The points came from a review by another agent.
+
+### Fixed
+
+- The example "Disaster recovery and backup plan": the wizard says that it has six steps, not three.
+
 ## [1.27.0] - 2026-12-12
 
 ### Added

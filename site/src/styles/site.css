@@ -29,6 +29,7 @@ a:hover { color: var(--sky-800); }
 ::selection { background: var(--sky-100); color: var(--navy-500); }
 code, samp, pre { font-family: var(--mono); font-size: 0.88em; }
 p code, li code { background: var(--sand); border: 1px solid var(--sand-2); border-radius: 4px; padding: 1px 6px; color: var(--navy-500); white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .wrap { width: min(1200px, 100% - 48px); margin-inline: auto; }
 .skip { position: absolute; left: -9999px; top: 8px; z-index: 100; background: #fff; padding: 8px 14px; border-radius: 6px; }
@@ -54,7 +55,7 @@ p code, li code { background: var(--sand); border: 1px solid var(--sand-2); bord
 .nav-in { display: flex; align-items: center; gap: 28px; height: 64px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--navy-500); font-weight: 700; font-size: 17px; letter-spacing: -0.01em; text-decoration: none; }
 .nav-links { display: flex; gap: 4px; margin-left: auto; }
-.nav-links a { padding: 8px 12px; border-radius: 6px; color: var(--ink-2); font-size: 15px; text-decoration: none; }
+.nav-links a { padding: 8px 12px; border-radius: 6px; color: var(--ink-2); font-size: 15px; text-decoration: none; white-space: nowrap; }
 .nav-links a:hover { background: var(--sand); color: var(--navy-500); }
 
 /* ---------------------------------------------------------------- hero */
@@ -114,6 +115,7 @@ h3 { color: var(--navy-500); font-size: 21px; line-height: 1.3; font-weight: 650
 
 .drd { margin-top: auto; padding-top: 8px; }
 .drd svg { width: 100%; height: auto; }
+.drd-scroll { overflow-x: auto; }
 .drd figcaption { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13.5px; }
 .drd figcaption span { display: inline-flex; align-items: center; gap: 8px; }
 .k { display: inline-block; width: 24px; height: 14px; border: 1.6px solid var(--navy-400); }
@@ -132,10 +134,10 @@ h3 { color: var(--navy-500); font-size: 21px; line-height: 1.3; font-weight: 650
 .dt thead th.out.name { color: var(--navy-500); }
 .dt thead th.hp { width: 40px; background: #fff; color: var(--navy-500); font-size: 16px; text-align: center; border-right: 1px solid var(--line); padding: 0 10px; }
 .dt tbody td { border-top: 1px solid var(--line); font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
-.dt tbody td b { color: #B5731E; font-weight: 500; }
+.dt tbody td b { color: #8B5210; font-weight: 500; }
 .dt tbody td.n { font-family: var(--font); color: var(--ink-3); text-align: center; border-right: 1px solid var(--line); }
-.dt tbody td.s { color: var(--success); border-left: 3px double var(--navy-300); }
-.dt tbody td.any { color: var(--line-2); }
+.dt tbody td.s { color: #236B40; border-left: 3px double var(--navy-300); }
+.dt tbody td.any { color: var(--navy-400); }
 .dt tr.hit td { background: var(--success-bg); }
 .dt tr.hit td.n { color: var(--success); font-weight: 700; }
 
@@ -152,10 +154,10 @@ h3 { color: var(--navy-500); font-size: 21px; line-height: 1.3; font-weight: 650
 .code samp::before { content: "→ "; color: var(--navy-300); }
 .kw { color: var(--sky-200); } .nu { color: #F3C383; } .st { color: #9FE0B8; } .fn { color: #fff; font-weight: 600; } .nm { color: #fff; font-weight: 600; }
 .mini-code { display: grid; gap: 6px; margin-top: auto; padding: 18px 20px; border: 1px solid var(--sand-2); border-radius: 10px; background: var(--sand); }
-.mini-code .cap { color: var(--ink-3); font-size: 12.5px; }
+.mini-code .cap { color: var(--ink-2); font-size: 12.5px; }
 .mini-code .cap:not(:first-child) { margin-top: 10px; }
 .mini-code code { color: var(--ink-2); font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
-.mini-code .nm { color: var(--navy-500); } .mini-code .nu { color: #B5731E; }
+.mini-code .nm { color: var(--navy-500); } .mini-code .nu { color: #8B5210; }
 
 /* ---------------------------------------------------------------- tour */
 .tour { padding: 112px 0 40px; }
@@ -216,7 +218,8 @@ h3 { color: var(--navy-500); font-size: 21px; line-height: 1.3; font-weight: 650
 .steps .btn { max-width: 100%; margin-top: 4px; font-family: var(--mono); font-size: 13.5px; font-weight: 500; overflow: hidden; }
 .step-n { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--navy-500); color: #fff; font-size: 17px; font-weight: 700; }
 pre { width: 100%; margin: 0; padding: 14px 16px; border-radius: 8px; background: var(--navy-500); color: #fff; overflow-x: auto; font-size: 13.5px; line-height: 1.5; }
-li pre code { background: none; border: 0; padding: 0; color: inherit; white-space: pre; }
+li pre code { background: none; border: 0; padding: 0; color: inherit; white-space: inherit; }
+.steps pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .notes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px 40px; margin-top: 48px; }
 .notes h3 { font-size: 17px; }
 .notes p { margin-top: 8px; color: var(--ink-2); font-size: 15px; }
@@ -232,9 +235,17 @@ li pre code { background: none; border: 0; padding: 0; color: inherit; white-spa
 .foot nav { display: flex; flex-wrap: wrap; gap: 6px 22px; }
 .foot a { color: var(--navy-100); text-decoration: none; }
 .foot a:hover { color: #fff; text-decoration: underline; }
-.foot-legal { margin-top: 18px; padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, 0.1); color: var(--navy-300); font-size: 12.5px; line-height: 1.6; }
+.foot-legal { margin-top: 18px; padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, 0.1); color: var(--navy-200); font-size: 12.5px; line-height: 1.6; }
 
 /* ---------------------------------------------------------------- narrow screens */
+/* The links of the top bar do not fit in one row with the name and the button: they get a row of their own. */
+@media (max-width: 1080px) {
+  html { scroll-padding-top: 116px; }
+  .nav-in { flex-wrap: wrap; justify-content: space-between; gap: 0 16px; height: auto; padding-top: 10px; }
+  .nav-links { order: 3; width: calc(100% + 16px); margin: 4px -8px 0; padding: 2px 0 6px; overflow-x: auto; scrollbar-width: none; }
+  .nav-links::-webkit-scrollbar { display: none; }
+  .nav-links a { padding: 6px 10px; }
+}
 @media (max-width: 1000px) {
   .span-5, .span-6, .span-7 { grid-column: span 12; }
   .feature { gap: 28px; padding: 56px 0; }
@@ -250,8 +261,8 @@ li pre code { background: none; border: 0; padding: 0; color: inherit; white-spa
 @media (max-width: 720px) {
   body { font-size: 16px; }
   .wrap { width: min(1200px, 100% - 32px); }
-  .nav-links { display: none; }
-  .nav-in { justify-content: space-between; }
+  p code, li code { white-space: normal; overflow-wrap: anywhere; }
+  .nav-links a { font-size: 14px; }
   .hero { padding-top: 56px; }
   .hero-shot { margin-top: 44px; padding-bottom: 56px; }
   .card, .steps li, .way, .desk > div { padding: 24px; }
@@ -262,6 +273,11 @@ li pre code { background: none; border: 0; padding: 0; color: inherit; white-spa
   .band { padding: 64px 0; }
   .shot-bar { height: 24px; }
   .shot-bar i { width: 7px; height: 7px; }
+}
+@media (max-width: 520px) {
+  .drd svg { min-width: 440px; }
+  .dt th, .dt td { padding: 8px 7px; }
+  .dt thead th.hp { padding: 0 6px; }
 }
 @media (max-width: 480px) {
   .notes, .skills { grid-template-columns: 1fr; }
@@ -305,3 +321,36 @@ li pre code { background: none; border: 0; padding: 0; color: inherit; white-spa
 @media (max-width: 520px) {
   .example-facts { grid-template-columns: 1fr; }
 }
+
+/* ---------------------------------------------------------------- install: the choice of the way */
+.choose { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 32px; }
+.choose a { display: grid; gap: 6px; align-content: start; height: 100%; padding: 18px 18px 20px; border: 1px solid var(--sand-2); border-radius: 12px; background: #fff; box-shadow: var(--shadow-sm); color: var(--ink-2); font-size: 14.5px; line-height: 1.5; text-decoration: none; transition: border-color 120ms, box-shadow 120ms; }
+.choose a:hover { border-color: var(--sky-500); box-shadow: var(--shadow-md); color: var(--ink-2); }
+.choose b { color: var(--navy-500); font-size: 16px; line-height: 1.3; }
+.choose b i { margin-left: 4px; color: var(--sky-800); font-size: 12px; font-style: normal; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.choose b code { font-size: 0.9em; }
+.part-head { margin-top: 72px; padding-top: 56px; border-top: 1px solid var(--line-2); font-size: clamp(26px, 3.2vw, 36px); scroll-margin-top: 0; }
+.way-sub { margin-top: 6px; color: var(--ink-2); font-size: 16px; }
+.way-head + .way-sub + .way { margin-top: 16px; }
+h2 code { font-size: 0.85em; }
+details.more { margin-top: 20px; border: 1px solid var(--sand-2); border-radius: 12px; background: var(--sand); }
+details.more > summary { padding: 14px 20px; color: var(--navy-500); font-weight: 600; cursor: pointer; }
+details.more[open] { padding-bottom: 20px; }
+details.more .way { margin: 0 20px; }
+details.more .way + .way { margin-top: 12px; }
+.desk .desk-sub { margin-top: 12px; font-size: 18px; }
+.desk-list { display: grid; gap: 10px; padding-left: 1.2em; list-style: disc; color: var(--navy-100); font-size: 15.5px; }
+.cli { padding-top: 104px; }
+@media (max-width: 1000px) {
+  .choose { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .choose { grid-template-columns: 1fr; }
+  details.more .way { margin: 0 10px; }
+}
+.install > .wrap > p.small { color: var(--ink-2); }
+.way + p.small { margin-top: 20px; }
+/* the parts of the Claude and the ChatGPT hosts */
+.host .wrap > p:not(.kicker):not(.section-lead) { max-width: 78ch; margin-top: 16px; color: var(--ink-2); }
+.host .way-head { margin-top: 32px; }
+.host .mini-steps { max-width: 78ch; margin-top: 12px; list-style: decimal; }

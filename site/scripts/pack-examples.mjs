@@ -64,10 +64,14 @@ for (const { folder, model } of EXAMPLES) {
   allArgs.push(`--prefix=${ALL}/${folder}/`, `--add-file=${wizard}`);
 
   // the model and the models that it imports from its folder
-  const dmn = readdirSync(dir).filter((f) => f.endsWith('.dmn')).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  const models = readdirSync(dir).filter((f) => f.endsWith('.dmn'));
+  const dmn = models.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
   const tests = readFileSync(file('tests.yaml'), 'utf8');
   info.examples[folder] = {
     file: `${folder}.zip`,
+    // the model to open, and the count of the models of the folder (the model and its imports)
+    model: `${model}.dmn`,
+    models: models.length,
     bytes: statSync(zip).size,
     decisions: count(dmn, /<decision[\s>]/g),
     rules: count(dmn, /<rule[\s>]/g),

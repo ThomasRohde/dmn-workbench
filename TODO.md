@@ -452,6 +452,11 @@ the extension files.
   the workbench from the development server. Add a screenshot of the canvas in the Copilot app when
   there is one without a personal path and without a font that is not free. Make the screenshots
   again when the look of the workbench changes (see `site/README.md`).
+- **The web page: the small points of the review of 12 December 2026.** An agent reviewed the page (correctness
+  and use). The high and medium points are done. Still open: a copy button on each command, so that a command
+  that wraps inside a name on a phone is not copied in two parts; a short visible caption under each picture
+  that says what it shows, and a shorter name of the link to the large picture; a page of its own or a
+  larger picture for the small diagram of DMN and FEEL on a phone.
 - **Help text review.** Much of the help was written from the code. Read it against the product and
   correct it. ("Help without an open model" is in the browser test since 5 December 2026.)
 - **More quality gates.** CI has a small set since 5 December 2026: `npm run check:format` (the rules of
