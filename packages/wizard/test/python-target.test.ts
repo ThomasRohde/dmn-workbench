@@ -264,6 +264,18 @@ Decider.decide = _wrong
     expect(untested.ok).toBe(true);
     expect(untested.checked).toBeUndefined();
     expect(untested.problems.find((p) => p.path === 'tests')?.message).toContain('see "dmn help tests"');
+    // the command line names a file of inputs that it cannot read; JSON that is wrong keeps its own message
+    const priceModule = join(dir, 'out', readdirSync(join(dir, 'out')).find((f) => f.endsWith('.py'))!);
+    const missing = py(dir, ['-I', priceModule, 'decide', 'no-such-inputs.json']);
+    expect([missing.code, missing.out]).toEqual([2, '']);
+    expect(missing.err).toMatch(/^The file of inputs "no-such-inputs\.json" cannot be read: .+\n$/);
+    writeFileSync(join(dir, 'broken.json'), '{"Amount": ');
+    const broken = py(dir, ['-I', priceModule, 'decide', 'broken.json']);
+    expect([broken.code, broken.err.startsWith('The inputs are not a JSON object: ')]).toEqual([2, true]);
+    // a wrong number says what to write, as the engine does
+    const unit = py(dir, ['-I', priceModule, 'decide', '-', '--decision', 'Total'], '{"Amount": "100 EUR", "Rate": 0.9}');
+    expect(unit.code).toBe(1);
+    expect(JSON.parse(unit.out).problems[0]).toContain('Write a number such as 1250.5, with no unit.');
     // --no-tests (tests: false): the user chose no check, so no warning that says to add test cases
     const off = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out'), tests: false });
     expect([off.ok, off.checked, off.problems.filter((p) => p.path === 'tests')]).toEqual([true, undefined, []]);
