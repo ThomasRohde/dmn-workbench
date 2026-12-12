@@ -6,6 +6,32 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-12
+
+### Added
+
+- **The Python module and the Excel workbook take a model that imports other models** (`--target python`,
+  `--target excel`). The build reads the imported models from the files that the imports name, next to the model,
+  and puts them into the program as data: the program needs no other file. An input of an imported model has its
+  qualified name (`rates.Customer`), and a case can give its value under that name, nested under the import name or
+  by namespace, as for the engine. Nested imports, a model imported under two names, an import without a name and
+  models that import each other work as in the engine. Each build still compares the program with the engine on
+  every test case; the worked example EU bank workload placement (five imported models) gives the same results,
+  reasons and traces in all 1,166 calls. `IDENTITY` and the sheet About name each imported model with the SHA-256 of
+  its file. Guide: `docs/python-excel.md`.
+
+### Fixed
+
+- **`sort` with a function in Python** called the function in another order than the engine, so the full trace
+  (`--explain full`) of a model that sorts with a business knowledge model was not the same, and the build stopped.
+  Now the Python runtime sorts as JavaScript does (the TimSort of V8): the same calls in the same order, and the same
+  list also for a function that is not consistent.
+- **Excel: a test case that gives an input by its id** (or, with imports, nested under the import name) had blank
+  cells in its row, so it failed in Excel. Now the row has the values as the engine reads them.
+- **Excel: a result that two decision services give** was tested with each of them on the sheet "Test cases". Now it
+  is tested with the first one, as `dmn test` does.
+- **Names with unusual white space** (such as U+001C or a no-break space) are read in Python as in the engine.
+
 ## [1.23.1] - 2026-12-11
 
 ### Fixed

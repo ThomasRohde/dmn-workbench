@@ -18,7 +18,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ENGINE_VERSION, evaluateFeel } from '@dmn-workbench/engine';
+import { ENGINE_VERSION, evaluateFeel, parseDmn } from '@dmn-workbench/engine';
 import { readModelText } from '../model-files';
 import type { Problem } from '../types';
 import { WIZARD_VERSION } from '../version';
@@ -33,7 +33,7 @@ export interface PythonPackageInput {
   dmnPath: string;
   /** The DMN XML text, when it must not be read from `dmnPath`. */
   dmnText?: string;
-  /** The imported models. The Python target does not take a model with imports yet. */
+  /** The imported models (also the models that those import). Default: the files that the imports name, next to the model. */
   imports?: { path?: string; text: string }[];
   /** The folder of the module. Default: `<name of the model file>-python` next to the model. */
   outDir?: string;
@@ -425,10 +425,15 @@ export function prepareTranslated(input: Pick<PythonPackageInput, 'dmnPath' | 'd
   const prepared = ready.prepared;
   const { decider } = prepared;
   problems.push(...prepared.problems);
-  const made = pythonModelData(decider.model, decider);
+  const made = pythonModelData(decider.model, decider, prepared.imports.map((i) => i.text));
   if (!made.data) return { failed: { problems: [...problems, ...made.problems.map((message) => ({ severity: 'error' as const, path: 'model', message }))] } };
   const identity = identityOf({
     model: { name: decider.model.name, namespace: decider.model.namespace, ...(serviceFile?.version ? { version: serviceFile.version } : {}), sha256: textHash(dmnXml) },
+    // each model that it imports, as the JavaScript package names them (since 1.24)
+    imports: prepared.imports.map((imp) => {
+      const parsed = parseDmn(imp.text).model;
+      return { ...(parsed?.name ? { name: parsed.name } : {}), namespace: (imp as { namespace?: string }).namespace ?? parsed?.namespace ?? '', sha256: textHash(imp.text) };
+    }),
     ...(service !== undefined ? { service } : {}),
     engine: ENGINE_VERSION,
     builtWith: WIZARD_VERSION,

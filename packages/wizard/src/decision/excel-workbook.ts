@@ -18,11 +18,12 @@
  */
 import { accessSync, constants, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
+import { createEngine, parseDmn, type DmnModel } from '@dmn-workbench/engine';
 import { WIZARD_VERSION } from '../version';
 import { cellValue, columnMapFor, resolvePath } from './batch';
 import type { DecisionInfo, TestCaseLike } from './decider';
 import type { JsonSchema } from './schema';
-import { checkTranslated, moduleNameFor, prepareTranslated, PYTHON_NAME, pyString, pythonModuleText, loadPythonRuntime, rebuildCommand, type PythonPackageInput, type PythonPackageResult } from './python-package';
+import { checkTranslated, moduleNameFor, prepareTranslated, PYTHON_NAME, pyString, pythonModuleText, loadPythonRuntime, rebuildCommand, type PythonPackageInput, type PythonPackageResult, type TranslatedBuild } from './python-package';
 import { zipFiles } from './zip';
 
 export interface ExcelWorkbookInput extends Omit<PythonPackageInput, 'outDir'> {
@@ -144,17 +145,42 @@ type Columns = CaseSheet['columns'];
 const columnsOf = (info: DecisionInfo): Columns => Object.entries(columnMapFor(info).inputs).map(([path, spec]) => ({ path, ...(typeof spec === 'string' ? {} : { separator: spec.separator }) }));
 
 /**
+ * The input values of a case by input name, as the program reads them: undefined when a row cannot hold them. For a
+ * decision, the values as the engine reads them (since 1.24): an input can come by its id, and an input of an imported
+ * model also nested under the import name (`{"rates": {"Customer": …}}`) or by namespace; a case that gives one input
+ * in two ways has no row. For a decision service that runs as one call, the values by the names of its parameters.
+ */
+type CaseInputs = (c: TestCaseLike, info: DecisionInfo) => Record<string, unknown> | undefined;
+
+function caseInputsOf(build: TranslatedBuild): CaseInputs {
+  const imports: Record<string, DmnModel> = {};
+  for (const imp of build.prepared.imports) {
+    const m = parseDmn(imp.text).model;
+    if (m?.namespace && !imports[m.namespace]) imports[m.namespace] = m;
+  }
+  const engine = createEngine(build.decider.model, { imports });
+  const items = ((build.data.decide as { items?: Record<string, { service?: string | null }> } | undefined)?.items ?? {}) as Record<string, { service?: string | null }>;
+  return (c, info) => {
+    if (!c.inputs) return undefined;
+    if (items[info.name]?.service) return c.inputs;
+    const read = engine.readInputs(c.inputs);
+    return read.issues.some((i) => i.code === 'INPUT_CONFLICT') ? undefined : read.values;
+  };
+}
+
+/**
  * The input cells of a case: undefined when a row cannot hold its inputs exactly (a value that no cell gives back,
  * the facts of an input decision in place of its value, an empty structure).
  */
-function inputCells(c: TestCaseLike, info: DecisionInfo, columns: Columns): (Cell | undefined)[] | undefined {
+function inputCells(c: TestCaseLike, info: DecisionInfo, columns: Columns, read: CaseInputs): (Cell | undefined)[] | undefined {
   const names = new Set(info.inputs.map((i) => i.name));
-  if (!c.inputs) return undefined;
+  const inputs = read(c, info);
+  if (!inputs) return undefined;
   // a row has the value of each input decision, not the facts that make it
-  if (info.inputs.some((i) => i.fromDecision && c.inputs[i.name] === undefined)) return undefined;
+  if (info.inputs.some((i) => i.fromDecision && inputs[i.name] === undefined)) return undefined;
   const cells: (Cell | undefined)[] = [];
   for (const col of columns) {
-    const at = atPath(c.inputs, info, col.path);
+    const at = atPath(inputs, info, col.path);
     // a field of a structure that is null: a row cannot say that the structure is null
     const cell = at.underNull ? false : cellOf(at.value, at.schema, col.separator);
     if (cell === false) return undefined;
@@ -173,19 +199,20 @@ function inputCells(c: TestCaseLike, info: DecisionInfo, columns: Columns): (Cel
     for (const f of target.fields.slice(0, -1)) node = (node[f] ??= {}) as Record<string, unknown>;
     node[target.fields[target.fields.length - 1]] = value;
   });
-  const given = Object.fromEntries(Object.entries(c.inputs).filter(([k]) => names.has(k)));
+  const given = Object.fromEntries(Object.entries(inputs).filter(([k]) => names.has(k)));
   return canonical(back) === canonical(given) ? cells : undefined;
 }
 
 /** The sheet of one decision: a column for each input or field, and the test cases that a row can hold exactly. */
-function caseSheet(info: DecisionInfo, cases: TestCaseLike[], name: string): CaseSheet {
+function caseSheet(info: DecisionInfo, cases: TestCaseLike[], name: string, read: CaseInputs): CaseSheet {
   const columns = columnsOf(info);
   const names = new Set(info.inputs.map((i) => i.name));
   const rows: CaseSheet['rows'] = [];
   for (const c of cases) {
     if (rows.length >= EXAMPLE_ROWS) break;
-    if (!c.inputs || !Object.keys(c.inputs).some((k) => names.has(k))) continue;
-    const cells = inputCells(c, info, columns);
+    const inputs = read(c, info);
+    if (!inputs || !Object.keys(inputs).some((k) => names.has(k))) continue;
+    const cells = inputCells(c, info, columns, read);
     if (cells?.some((x) => x !== undefined)) rows.push({ name: c.name, cells });
   }
   return { name, decision: info.name, info, columns, rows };
@@ -221,26 +248,31 @@ interface TestSection {
   rows: { name: string; cells: (Cell | undefined)[]; expected: (Cell | undefined)[] }[];
 }
 
-/** The test cases of one decision: each case with an expected value of one of its results. */
-function testSection(info: DecisionInfo, cases: TestCaseLike[], room: number, used: Set<TestCaseLike>): TestSection {
+/**
+ * The test cases of one decision: each case with an expected value of one of its results. `owner` gives the decision
+ * that tests an expected value: for an offered decision, the first offered decision with a result of that name, as
+ * `dmn test` does (since 1.24), so a result that two offered decisions have is tested with the first one only.
+ */
+function testSection(info: DecisionInfo, cases: TestCaseLike[], room: number, used: Set<TestCaseLike>, read: CaseInputs, owner: (key: string) => string): TestSection {
   const columns = columnsOf(info);
-  const results = info.results.map((r) => r.name);
+  const results = info.results.map((r) => r.name).filter((r) => owner(r) === info.name);
   const rows: TestSection['rows'] = [];
   const kept: TestCaseLike[] = [];
   for (const c of cases) {
     if (rows.length >= room) break;
     const keys = Object.keys(c.expect ?? {}).filter((k) => results.includes(k));
     if (!keys.length) continue;
-    const cells = inputCells(c, info, columns);
+    const cells = inputCells(c, info, columns, read);
     if (!cells) continue;
-    const expected = info.results.map((r) => expectedCell(c.expect[r.name], r.schema as Schema));
+    const expected = info.results.map((r) => (results.includes(r.name) ? expectedCell(c.expect[r.name], r.schema as Schema) : undefined));
     if (expected.some((e) => e === false)) continue;
     rows.push({ name: c.name, cells, expected: expected as (Cell | undefined)[] });
     kept.push(c);
   }
   // only the results that a row expects get a column
-  const expectedNames = results.filter((_, i) => rows.some((r) => r.expected[i] !== undefined));
-  for (const r of rows) r.expected = info.results.map((_, i) => i).filter((i) => expectedNames.includes(results[i])).map((i) => r.expected[i]);
+  const names = info.results.map((r) => r.name);
+  const expectedNames = names.filter((_, i) => rows.some((r) => r.expected[i] !== undefined));
+  for (const r of rows) r.expected = names.map((_, i) => i).filter((i) => expectedNames.includes(names[i])).map((i) => r.expected[i]);
   for (const c of kept) used.add(c);
   return { decision: info.name, info, columns, expected: expectedNames, rows };
 }
@@ -462,7 +494,8 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
 
   // a sheet of cases for each decision
   const names = sheetNames(decisions);
-  const caseSheets = decider.decisions.map((info, i) => caseSheet(info, prepared.cases, names[i]));
+  const read = caseInputsOf(build);
+  const caseSheets = decider.decisions.map((info, i) => caseSheet(info, prepared.cases, names[i], read));
   const statusFormats = (range: string): ConditionalFormat => ({ range, rules: [{ text: 'decided', style: GOOD }, { text: 'needs input', style: WAIT }, { text: 'error', style: BAD }] });
   for (const sheet of caseSheets) {
     const n = sheet.columns.length;
@@ -505,15 +538,16 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
   const used = new Set<TestCaseLike>();
   const sections: TestSection[] = [];
   const room = () => TEST_ROWS - sections.reduce((t, x) => t + x.rows.length, 0);
+  const owner = (key: string) => decider.decisions.find((d) => d.results.some((r) => r.name === key))?.name ?? key;
   for (const info of decider.decisions) {
-    const section = testSection(info, prepared.cases, room(), used);
+    const section = testSection(info, prepared.cases, room(), used, read, owner);
     if (section.rows.length) sections.push(section);
   }
   const offered = sections.length;
   // a test case that expects only decisions inside a service: a part of such a decision (the program makes it too)
   for (const other of decider.otherDecisions) {
     const info = decider.info(other);
-    const section = info ? testSection(info, prepared.cases.filter((c) => !used.has(c)), room(), used) : undefined;
+    const section = info ? testSection(info, prepared.cases.filter((c) => !used.has(c)), room(), used, read, () => other) : undefined;
     if (section?.rows.length) sections.push(section);
   }
   const withExpect = prepared.cases.filter((c) => Object.keys(c.expect ?? {}).length).length;
@@ -673,6 +707,8 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     ['Namespace', identity.model.namespace],
     ...(identity.model.version ? ([['Model version', identity.model.version]] as [string, string][]) : []),
     ['SHA-256', identity.model.sha256],
+    // each model that it imports: its name (or namespace) and the SHA-256 of its file (since 1.24)
+    ...(identity.model.imports ?? []).map((i) => [`Imports ${i.name ?? i.namespace}`, `${i.namespace}, SHA-256 ${i.sha256}`] as [string, string]),
     ...(identity.service ? ([['Decision service', identity.service]] as [string, string][]) : []),
     ['Engine', identity.engine],
     ['Built with', `@trohde/dmn ${identity.builtWith}`],

@@ -1,0 +1,25 @@
+model: portfolio.dmn
+cases:
+  - name: flat
+    inputs:
+      Count: 2
+      one quote.Amount: 1000
+      one quote.rates.Customer: { name: Ann, region: North, loyalty years: 6 }
+    expect:
+      Total: 90
+  - name: nested
+    inputs:
+      Count: 2
+      one quote:
+        Amount: 10
+        rates:
+          Customer: { name: Bo, region: South, loyalty years: 1 }
+    expect:
+      Total: 1.4
+  - name: by namespace
+    inputs:
+      Count: 3
+      https://example.org/dmn/quote#Amount: 100
+      https://example.org/dmn/rates#in_customer: { name: Bo, region: South, loyalty years: 1 }
+    expect:
+      Total: 21

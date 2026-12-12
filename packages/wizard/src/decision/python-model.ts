@@ -5,7 +5,7 @@
  * its model part for the form. No Node: the Excel target uses it too.
  */
 import * as engineModule from '@dmn-workbench/engine';
-import type { DecisionTable, DmnModel, Engine, Expression, FeelNode, FeelTypeNode, ItemDefinition } from '@dmn-workbench/engine';
+import type { DecisionTable, DmnModel, DrgElement, Engine, Expression, FeelNode, FeelTypeNode, ItemDefinition } from '@dmn-workbench/engine';
 import type { Decider } from './decider';
 
 /** A tree of FEEL as runtime.py reads it: a list whose first item says the kind. */
@@ -83,13 +83,42 @@ export function feelArray(node: FeelNode): FeelArray {
   }
 }
 
-/** The facts of a model for runtime.py, or the problems that stop the Python target. */
-export function pythonModelData(model: DmnModel, decider: Decider): { data?: Record<string, unknown>; problems: string[] } {
+/**
+ * The facts of a model for runtime.py, or the problems that stop the Python target. `imports`: the DMN texts of the
+ * models that it imports (and that those import), as the decider got them (since 1.24).
+ */
+export function pythonModelData(model: DmnModel, decider: Decider, imports: string[] = []): { data?: Record<string, unknown>; problems: string[] } {
   const problems: string[] = [];
-  if (model.imports.length)
-    return { problems: [`The model "${model.name}" imports other models (${model.imports.map((i) => `"${i.name || i.namespace}"`).join(', ')}). The Python target does not take DMN imports yet.`] };
-  const engine: Engine = engineModule.createEngine(model);
-  /** A FEEL text: null for no text, ["!", message] for a syntax error. */
+  const supplied: Record<string, DmnModel> = {};
+  for (const text of imports) {
+    const m = engineModule.parseDmn(text).model;
+    if (m?.namespace && !supplied[m.namespace]) supplied[m.namespace] = m;
+  }
+  const engine: Engine = engineModule.createEngine(model, { imports: supplied });
+  // the main model first, then each imported model, as the engine loaded them
+  const units = engineModule.engineUnits(engine);
+  const unitOf = new Map<string, number>();
+  units.forEach((u, i) => unitOf.set(u.model.namespace, i));
+  const byIdOf = units.map((u) => new Map(u.model.drgElements.map((e) => [e.id, e])));
+  /** The key of an element, as the engine keys its result: the id in the main model, `namespace#id` in an imported model. */
+  const keyOf = (u: number, id: string) => (u === 0 ? id : `${units[u].model.namespace}#${id}`);
+  /** The element that a link of the model u points to: an id of that model, or `namespace#id` (as `resolve` of the engine). */
+  const resolveRef = (u: number, ref: string): { u: number; e: DrgElement } | undefined => {
+    const local = byIdOf[u].get(ref);
+    if (local) return { u, e: local };
+    const at = ref.lastIndexOf('#');
+    if (at < 0) return undefined;
+    const t = unitOf.get(ref.slice(0, at));
+    const e = t === undefined ? undefined : byIdOf[t].get(ref.slice(at + 1));
+    return t !== undefined && e ? { u: t, e } : undefined;
+  };
+  /** The keys of the links of the model u to elements of these kinds (the engine reports the others, and the build stops). */
+  const linked = (u: number, refs: string[], kinds: DrgElement['kind'][]) =>
+    refs.flatMap((ref) => {
+      const found = resolveRef(u, ref);
+      return found && kinds.includes(found.e.kind) ? [keyOf(found.u, found.e.id)] : [];
+    });
+  /** A FEEL text: null for no text, ["!", message] for a syntax error. All models share the names (`rates.Base rate`). */
   const feel = (text: string | undefined, mode: 'expression' | 'unaryTests'): FeelArray | null => {
     if (text === undefined || !text.trim()) return null;
     const t = engineModule.feelTree(engine, text, mode);
@@ -108,8 +137,6 @@ export function pythonModelData(model: DmnModel, decider: Decider): { data?: Rec
     ...(typeTests(item.allowedValues?.text) ? { av: typeTests(item.allowedValues?.text), avt: item.allowedValues!.text } : {}),
     ...(typeTests(item.typeConstraint?.text) ? { tc: typeTests(item.typeConstraint?.text), tct: item.typeConstraint!.text } : {}),
   });
-
-  const byId = new Map(model.drgElements.map((e) => [e.id, e]));
   const where = (name: string) => `"${name}"`;
   const expr = (x: Expression, owner: string): Record<string, unknown> => {
     const base = x.typeRef !== undefined ? { t: x.typeRef } : {};
@@ -185,88 +212,112 @@ export function pythonModelData(model: DmnModel, decider: Decider): { data?: Rec
     };
   };
 
+  // the elements of all models by key; an element of an imported model has its model ("u") and its qualified name ("qn")
   const elements: Record<string, Record<string, unknown>> = {};
-  const otherNames: string[] = [];
-  const otherIds: string[] = [];
-  const kindOf = (id: string) => byId.get(id)?.kind;
-  for (const e of model.drgElements) {
-    const head = { id: e.id, name: e.name, vn: normalizeName(e.name) };
-    switch (e.kind) {
-      case 'inputData':
-        elements[e.id] = { k: 'i', ...head, ...(e.variable.typeRef !== undefined ? { t: e.variable.typeRef } : {}) };
-        break;
-      case 'decision':
-        elements[e.id] = {
-          k: 'd',
-          ...head,
-          ...(e.variable.typeRef !== undefined ? { t: e.variable.typeRef } : {}),
-          req: e.informationRequirements.map((r) => r.requiredInput ?? r.requiredDecision).filter((id): id is string => !!id && (kindOf(id) === 'inputData' || kindOf(id) === 'decision')),
-          know: e.knowledgeRequirements.map((k) => k.requiredKnowledge).filter((id) => kindOf(id) === 'bkm' || kindOf(id) === 'decisionService'),
-          x: e.expression ? expr(e.expression, e.name) : null,
-        };
-        break;
-      case 'bkm':
-        elements[e.id] = {
-          k: 'b',
-          ...head,
-          know: e.knowledgeRequirements.map((k) => k.requiredKnowledge).filter((id) => kindOf(id) === 'bkm' || kindOf(id) === 'decisionService'),
-          x: e.encapsulatedLogic ? expr(e.encapsulatedLogic, e.name) : null,
-        };
-        break;
-      case 'decisionService': {
-        const known = (ids: string[], kinds: string[]) => ids.filter((id) => kinds.includes(kindOf(id) ?? ''));
-        elements[e.id] = {
-          k: 's',
-          ...head,
-          ...(e.variable?.typeRef !== undefined ? { t: e.variable.typeRef } : {}),
-          in: known(e.inputData, ['inputData']),
-          dec: known(e.inputDecisions, ['decision']),
-          out: known(e.outputDecisions, ['decision']),
-        };
-        break;
+  const inputs: string[] = [];
+  units.forEach((unit, u) => {
+    for (const e of unit.model.drgElements) {
+      const key = keyOf(u, e.id);
+      const head = { id: key, name: e.name, vn: normalizeName(e.name), ...(u ? { u, qn: unit.importName ? `${unit.importName}.${e.name}` : e.name } : {}) };
+      switch (e.kind) {
+        case 'inputData':
+          elements[key] = { k: 'i', ...head, ...(e.variable.typeRef !== undefined ? { t: e.variable.typeRef } : {}) };
+          inputs.push(key);
+          break;
+        case 'decision':
+          elements[key] = {
+            k: 'd',
+            ...head,
+            ...(e.variable.typeRef !== undefined ? { t: e.variable.typeRef } : {}),
+            req: linked(u, e.informationRequirements.map((r) => r.requiredInput ?? r.requiredDecision).filter((id): id is string => !!id), ['inputData', 'decision']),
+            know: linked(u, e.knowledgeRequirements.map((k) => k.requiredKnowledge), ['bkm', 'decisionService']),
+            x: e.expression ? expr(e.expression, e.name) : null,
+          };
+          break;
+        case 'bkm':
+          elements[key] = {
+            k: 'b',
+            ...head,
+            know: linked(u, e.knowledgeRequirements.map((k) => k.requiredKnowledge), ['bkm', 'decisionService']),
+            x: e.encapsulatedLogic ? expr(e.encapsulatedLogic, e.name) : null,
+          };
+          break;
+        case 'decisionService':
+          elements[key] = {
+            k: 's',
+            ...head,
+            ...(e.variable?.typeRef !== undefined ? { t: e.variable.typeRef } : {}),
+            in: linked(u, e.inputData, ['inputData']),
+            dec: linked(u, e.inputDecisions, ['decision']),
+            out: linked(u, e.outputDecisions, ['decision']),
+          };
+          break;
       }
-      default:
-        otherNames.push(head.vn);
-        otherIds.push(e.id);
     }
-  }
-  const types: Record<string, unknown> = {};
-  for (const t of model.itemDefinitions) types[t.name] = typeData(t);
+  });
+  // each model: its namespace, types, links (import name, model), and the ids and names of all its elements (to know a key
+  // of the input values); for an imported model also each way to it from the main model (to read its input values)
+  const unitData = units.map((unit, u) => {
+    const types: Record<string, unknown> = {};
+    for (const t of unit.model.itemDefinitions) types[t.name] = typeData(t);
+    return {
+      ns: unit.model.namespace,
+      types,
+      links: unit.links.map((l) => [l.name, l.unit]),
+      ids: [...new Set(unit.model.drgElements.map((e) => e.id))],
+      names: [...new Set(unit.model.drgElements.map((e) => normalizeName(e.name)))],
+      ...(u ? { paths: unit.paths } : {}),
+    };
+  });
 
   // the facts of decide: the decisions that the model offers, and the other decisions that decide takes by name
   const services = model.drgElements.filter((e) => e.kind === 'decisionService');
   const decisions = model.drgElements.filter((e) => e.kind === 'decision');
+  /** The key of a link of the main model as the decider keys an input of a decision service (`namespace#id` for another model). */
+  const inputKey = (ref: string) => {
+    const at = ref.lastIndexOf('#');
+    const ns = at < 0 || ref.slice(0, at) === model.namespace ? '' : ref.slice(0, at);
+    const id = at < 0 ? ref : ref.slice(at + 1);
+    return ns ? `${ns}#${id}` : id;
+  };
   const items: Record<string, unknown> = {};
   for (const name of [...decider.decisions.map((d) => d.name), ...decider.otherDecisions]) {
     const info = decider.info(name);
     const e = services.find((s) => s.name === name) ?? decisions.find((d) => d.name === name);
     if (!info || !e) continue;
+    // each result decision with the name of its result (`rates.Base rate` for a decision of the import "rates")
+    const keys = e.kind === 'decisionService' ? linked(0, e.outputDecisions, ['decision']) : [e.id];
+    if (keys.length !== info.results.length) {
+      problems.push(`The Python target cannot match the results of "${name}" with its output decisions.`);
+      continue;
+    }
+    const targets = keys.map((key, i) => [key, info.results[i].name]);
+    const inputIds: Record<string, string> = {};
+    for (const key of keys) for (const i of engine.inputsOf(key)) inputIds[i.name] = i.id;
     if (e.kind === 'decisionService') {
       const asFunction = e.inputDecisions.length > 0 || !!e.variable?.typeRef?.trim();
-      const targets = e.outputDecisions.filter((id) => kindOf(id) === 'decision').map((id) => [id, byId.get(id)!.name]);
-      const inputIds: Record<string, string> = {};
-      for (const [id] of targets) for (const i of engine.inputsOf(id as string)) inputIds[i.name] = i.id;
-      items[name] = { info, targets, inputIds, service: asFunction ? e.id : null, inputKeys: e.inputData };
-    } else if (e.kind === 'decision') {
-      const inputIds: Record<string, string> = {};
-      for (const i of engine.inputsOf(e.id)) inputIds[i.name] = i.id;
-      items[name] = { info, targets: [[e.id, e.name]], inputIds, service: null, inputKeys: [] };
-    }
+      items[name] = { info, targets, inputIds, service: asFunction ? e.id : null, inputKeys: e.inputData.map(inputKey) };
+    } else items[name] = { info, targets, inputIds, service: null, inputKeys: [] };
+  }
+  // the names of the decisions, services and functions, also of the models that the model imports with a name
+  const elementNames = model.drgElements.filter((e) => e.kind !== 'inputData' && e.kind !== 'knowledgeSource').map((e) => e.name);
+  for (const imp of model.imports) {
+    const m = supplied[imp.namespace];
+    if (m && imp.name) for (const e of m.drgElements) if (e.kind !== 'inputData' && e.kind !== 'knowledgeSource') elementNames.push(`${imp.name}.${e.name}`);
   }
   if (problems.length) return { problems };
   return {
     problems,
     data: {
       model: { name: model.name, namespace: model.namespace },
-      types,
+      units: unitData,
       elements,
-      otherNames,
-      otherIds,
+      inputs,
       decide: {
         offered: decider.decisions.map((d) => d.name),
         others: decider.otherDecisions,
         modelInputs: model.drgElements.filter((e) => e.kind === 'inputData').map((e) => e.name),
-        elementNames: model.drgElements.filter((e) => e.kind !== 'inputData' && e.kind !== 'knowledgeSource').map((e) => e.name),
+        elementNames: [...new Set(elementNames)],
         items,
       },
     },

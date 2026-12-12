@@ -1,0 +1,42 @@
+model: main.dmn
+now: 2026-12-11T10:00:00Z
+cases:
+  - name: both
+    inputs:
+      Amount: 1000
+      rates.Customer: { name: Ann, region: North, loyalty years: 6 }
+    expect:
+      Base rate: 1
+      rates.Base rate: 0.05
+  - name: both nested and by namespace
+    inputs:
+      Amount: 2000
+      https://example.org/dmn/rates#Customer: { name: Bo, region: South, loyalty years: 1 }
+    expect:
+      Base rate: 2
+      rates.Base rate: 0.07
+  - name: combined call
+    inputs:
+      Amount: 1000
+      rates.Base rate: 0.07
+    expect:
+      Combined: 1.07
+  - name: typed
+    inputs:
+      Amount: 10
+      Score: 70
+      More scores: [30, 10, 50]
+    expect:
+      Base rate: 0.01
+      Grade text: pass 60 [50, 30, 10]
+  - name: all
+    inputs:
+      Who: { name: Ann, region: North, loyalty years: 6 }
+      Amount: 1000
+      rates: { Customer: { name: Bo, region: South, loyalty years: 1 } }
+      urn:extras#in_score: 40
+      More scores: [20]
+    expect:
+      Is customer: true
+      Who text: Ann (North) 0.05
+      Grade text: fail 60 [20]

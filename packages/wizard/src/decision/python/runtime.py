@@ -3203,8 +3203,313 @@ def _flatten(a, rt):
     return out
 
 
+_MIN_GALLOP = 7
+
+
+def _js_sort(a, compare):
+    """Sorts the list a in place as Array.prototype.sort of JavaScript (the TimSort of V8, which the engine runs): the
+    same calls of compare(x, y) in the same order, so a function that compares (a BKM) gives the same calls, and a
+    function that is not consistent gives the same list. compare gives a number: below 0 when x comes first."""
+    n = len(a)
+    if n < 2:
+        return a
+    runs = []
+    state = {'min_gallop': _MIN_GALLOP}
+
+    def binary_insertion(low, start, high):
+        if low == start:
+            start += 1
+        while start < high:
+            left, right = low, start
+            pivot = a[right]
+            while left < right:
+                mid = left + ((right - left) >> 1)
+                if compare(pivot, a[mid]) < 0:
+                    right = mid
+                else:
+                    left = mid + 1
+            for p in range(start, left, -1):
+                a[p] = a[p - 1]
+            a[left] = pivot
+            start += 1
+
+    def count_and_make_run(low_arg, high):
+        low = low_arg + 1
+        if low == high:
+            return 1
+        length = 2
+        previous = a[low]
+        descending = compare(previous, a[low - 1]) < 0
+        for i in range(low + 1, high):
+            order = compare(a[i], previous)
+            if (order >= 0) if descending else (order < 0):
+                break
+            previous = a[i]
+            length += 1
+        if descending:
+            a[low_arg:low_arg + length] = a[low_arg:low_arg + length][::-1]
+        return length
+
+    def gallop_left(arr, key, base, length, hint):
+        last, ofs = 0, 1
+        if compare(arr[base + hint], key) < 0:
+            most = length - hint
+            while ofs < most:
+                if compare(arr[base + hint + ofs], key) >= 0:
+                    break
+                last, ofs = ofs, (ofs << 1) + 1
+            ofs = min(ofs, most)
+            last, ofs = last + hint, ofs + hint
+        else:
+            most = hint + 1
+            while ofs < most:
+                if compare(arr[base + hint - ofs], key) < 0:
+                    break
+                last, ofs = ofs, (ofs << 1) + 1
+            ofs = min(ofs, most)
+            last, ofs = hint - ofs, hint - last
+        last += 1
+        while last < ofs:
+            m = last + ((ofs - last) >> 1)
+            if compare(arr[base + m], key) < 0:
+                last = m + 1
+            else:
+                ofs = m
+        return ofs
+
+    def gallop_right(arr, key, base, length, hint):
+        last, ofs = 0, 1
+        if compare(key, arr[base + hint]) < 0:
+            most = hint + 1
+            while ofs < most:
+                if compare(key, arr[base + hint - ofs]) >= 0:
+                    break
+                last, ofs = ofs, (ofs << 1) + 1
+            ofs = min(ofs, most)
+            last, ofs = hint - ofs, hint - last
+        else:
+            most = length - hint
+            while ofs < most:
+                if compare(key, arr[base + hint + ofs]) < 0:
+                    break
+                last, ofs = ofs, (ofs << 1) + 1
+            ofs = min(ofs, most)
+            last, ofs = last + hint, ofs + hint
+        last += 1
+        while last < ofs:
+            m = last + ((ofs - last) >> 1)
+            if compare(key, arr[base + m]) < 0:
+                ofs = m
+            else:
+                last = m + 1
+        return ofs
+
+    def merge_low(base_a, len_a, base_b, len_b):
+        tmp = a[base_a:base_a + len_a]
+        dest, ct, cb = base_a, 0, base_b
+        a[dest] = a[cb]
+        dest, cb = dest + 1, cb + 1
+        len_b -= 1
+        label = 'done' if len_b == 0 else ('copy' if len_a == 1 else None)
+        if label is None:
+            min_gallop = state['min_gallop']
+            while label is None:
+                wins_a = wins_b = 0
+                while True:
+                    if compare(a[cb], tmp[ct]) < 0:
+                        a[dest] = a[cb]
+                        dest, cb, wins_b, len_b, wins_a = dest + 1, cb + 1, wins_b + 1, len_b - 1, 0
+                        if len_b == 0:
+                            label = 'done'
+                            break
+                        if wins_b >= min_gallop:
+                            break
+                    else:
+                        a[dest] = tmp[ct]
+                        dest, ct, wins_a, len_a, wins_b = dest + 1, ct + 1, wins_a + 1, len_a - 1, 0
+                        if len_a == 1:
+                            label = 'copy'
+                            break
+                        if wins_a >= min_gallop:
+                            break
+                if label:
+                    break
+                min_gallop += 1
+                first = True
+                while wins_a >= _MIN_GALLOP or wins_b >= _MIN_GALLOP or first:
+                    first = False
+                    min_gallop = max(1, min_gallop - 1)
+                    state['min_gallop'] = min_gallop
+                    wins_a = gallop_right(tmp, a[cb], ct, len_a, 0)
+                    if wins_a > 0:
+                        a[dest:dest + wins_a] = tmp[ct:ct + wins_a]
+                        dest, ct, len_a = dest + wins_a, ct + wins_a, len_a - wins_a
+                        if len_a == 1:
+                            label = 'copy'
+                            break
+                        if len_a == 0:
+                            label = 'done'
+                            break
+                    a[dest] = a[cb]
+                    dest, cb, len_b = dest + 1, cb + 1, len_b - 1
+                    if len_b == 0:
+                        label = 'done'
+                        break
+                    wins_b = gallop_left(a, tmp[ct], cb, len_b, 0)
+                    if wins_b > 0:
+                        a[dest:dest + wins_b] = a[cb:cb + wins_b]
+                        dest, cb, len_b = dest + wins_b, cb + wins_b, len_b - wins_b
+                        if len_b == 0:
+                            label = 'done'
+                            break
+                    a[dest] = tmp[ct]
+                    dest, ct, len_a = dest + 1, ct + 1, len_a - 1
+                    if len_a == 1:
+                        label = 'copy'
+                        break
+                if label:
+                    break
+                min_gallop += 1
+                state['min_gallop'] = min_gallop
+        if label == 'done':
+            if len_a > 0:
+                a[dest:dest + len_a] = tmp[ct:ct + len_a]
+        else:
+            # the last item of run A belongs at the end of the merge
+            a[dest:dest + len_b] = a[cb:cb + len_b]
+            a[dest + len_b] = tmp[ct]
+
+    def merge_high(base_a, len_a, base_b, len_b):
+        tmp = a[base_b:base_b + len_b]
+        dest, ct, ca = base_b + len_b - 1, len_b - 1, base_a + len_a - 1
+        a[dest] = a[ca]
+        dest, ca = dest - 1, ca - 1
+        len_a -= 1
+        label = 'done' if len_a == 0 else ('copy' if len_b == 1 else None)
+        if label is None:
+            min_gallop = state['min_gallop']
+            while label is None:
+                wins_a = wins_b = 0
+                while True:
+                    if compare(tmp[ct], a[ca]) < 0:
+                        a[dest] = a[ca]
+                        dest, ca, wins_a, len_a, wins_b = dest - 1, ca - 1, wins_a + 1, len_a - 1, 0
+                        if len_a == 0:
+                            label = 'done'
+                            break
+                        if wins_a >= min_gallop:
+                            break
+                    else:
+                        a[dest] = tmp[ct]
+                        dest, ct, wins_b, len_b, wins_a = dest - 1, ct - 1, wins_b + 1, len_b - 1, 0
+                        if len_b == 1:
+                            label = 'copy'
+                            break
+                        if wins_b >= min_gallop:
+                            break
+                if label:
+                    break
+                min_gallop += 1
+                first = True
+                while wins_a >= _MIN_GALLOP or wins_b >= _MIN_GALLOP or first:
+                    first = False
+                    min_gallop = max(1, min_gallop - 1)
+                    state['min_gallop'] = min_gallop
+                    wins_a = len_a - gallop_right(a, tmp[ct], base_a, len_a, len_a - 1)
+                    if wins_a > 0:
+                        dest, ca = dest - wins_a, ca - wins_a
+                        a[dest + 1:dest + 1 + wins_a] = a[ca + 1:ca + 1 + wins_a]
+                        len_a -= wins_a
+                        if len_a == 0:
+                            label = 'done'
+                            break
+                    a[dest] = tmp[ct]
+                    dest, ct, len_b = dest - 1, ct - 1, len_b - 1
+                    if len_b == 1:
+                        label = 'copy'
+                        break
+                    wins_b = len_b - gallop_left(tmp, a[ca], 0, len_b, len_b - 1)
+                    if wins_b > 0:
+                        dest, ct = dest - wins_b, ct - wins_b
+                        a[dest + 1:dest + 1 + wins_b] = tmp[ct + 1:ct + 1 + wins_b]
+                        len_b -= wins_b
+                        if len_b == 1:
+                            label = 'copy'
+                            break
+                        if len_b == 0:
+                            label = 'done'
+                            break
+                    a[dest] = a[ca]
+                    dest, ca, len_a = dest - 1, ca - 1, len_a - 1
+                    if len_a == 0:
+                        label = 'done'
+                        break
+                if label:
+                    break
+                min_gallop += 1
+                state['min_gallop'] = min_gallop
+        if label == 'done':
+            if len_b > 0:
+                a[dest - (len_b - 1):dest + 1] = tmp[0:len_b]
+        else:
+            # the first item of run B belongs at the front of the merge
+            dest, ca = dest - len_a, ca - len_a
+            a[dest + 1:dest + 1 + len_a] = a[ca + 1:ca + 1 + len_a]
+            a[dest] = tmp[ct]
+
+    def merge_at(i):
+        base_a, len_a = runs[i]
+        base_b, len_b = runs[i + 1]
+        runs[i] = [base_a, len_a + len_b]
+        del runs[i + 1]
+        k = gallop_right(a, a[base_b], base_a, len_a, 0)
+        base_a, len_a = base_a + k, len_a - k
+        if len_a == 0:
+            return
+        len_b = gallop_left(a, a[base_a + len_a - 1], base_b, len_b, len_b - 1)
+        if len_b == 0:
+            return
+        if len_a <= len_b:
+            merge_low(base_a, len_a, base_b, len_b)
+        else:
+            merge_high(base_a, len_a, base_b, len_b)
+
+    def established(i):
+        return i < 2 or runs[i - 2][1] > runs[i - 1][1] + runs[i][1]
+
+    min_run, r, rest = 0, 0, n
+    while rest >= 64:
+        r |= rest & 1
+        rest >>= 1
+    min_run = rest + r
+    low, remaining = 0, n
+    while remaining != 0:
+        length = count_and_make_run(low, low + remaining)
+        if length < min_run:
+            forced = min(min_run, remaining)
+            binary_insertion(low, low + length, low + forced)
+            length = forced
+        runs.append([low, length])
+        while len(runs) > 1:
+            i = len(runs) - 2
+            if not established(i + 1) or not established(i):
+                if runs[i - 1][1] < runs[i + 1][1]:
+                    i -= 1
+                merge_at(i)
+            elif runs[i][1] <= runs[i + 1][1]:
+                merge_at(i)
+            else:
+                break
+        low, remaining = low + length, remaining - length
+    while len(runs) > 1:
+        i = len(runs) - 2
+        if i > 0 and runs[i - 1][1] < runs[i + 1][1]:
+            i -= 1
+        merge_at(i)
+    return a
+
+
 def _sort(a, rt):
-    import functools
     items = list(a[0])
     precedes = a[1] if len(a) > 1 else None
     state = {'failed': False}
@@ -3219,7 +3524,7 @@ def _sort(a, rt):
             state['failed'] = True
             return 0
         return -1 if c < 0 else (1 if c > 0 else 0)
-    items.sort(key=functools.cmp_to_key(cmp))
+    _js_sort(items, cmp)
     return _bad(rt, 'sort', 'the items of the list cannot be compared with each other.') if state['failed'] else items
 
 
@@ -3688,13 +3993,17 @@ def builtin(name, rt):
 
 # ---------------------------------------------------------------- the model: types and input values
 #
-# The model data (written by the build) has the elements of the DRG by id, with their logic as trees of FEEL:
+# The model data (written by the build) has the elements of the DRG by key, with their logic as trees of FEEL:
 #   input data      {"k": "i", "id", "name", "vn", "t"}
-#   decision        {"k": "d", "id", "name", "vn", "t", "req": [ids], "know": [ids], "x": expression}
-#   BKM             {"k": "b", "id", "name", "vn", "know": [ids], "x": function expression or null}
-#   decision service {"k": "s", "id", "name", "vn", "t", "in": [ids], "dec": [ids], "out": [ids]}
-# "vn" is the name that FEEL uses for the element. A FEEL text is a tree, null (no text) or ["!", message] (a
-# syntax error). The types are by name: {"n", "t", "l" (a list), "f" (the fields), "av", "avt", "tc", "tct"}.
+#   decision        {"k": "d", "id", "name", "vn", "t", "req": [keys], "know": [keys], "x": expression}
+#   BKM             {"k": "b", "id", "name", "vn", "know": [keys], "x": function expression or null}
+#   decision service {"k": "s", "id", "name", "vn", "t", "in": [keys], "dec": [keys], "out": [keys]}
+# The key ("id") is the id for an element of the main model, and "namespace#id" for an element of a model that it
+# imports; such an element also has "u" (its model in "units") and "qn" (its name as the main model sees it, for
+# example "rates.Base rate"). "vn" is the name that FEEL uses for the element in its own model. A FEEL text is a
+# tree, null (no text) or ["!", message] (a syntax error). "units": the main model, then each imported model, as the
+# engine loads them: {"ns", "types", "links": [[import name, unit]], "ids", "names", "paths"}. The types are by
+# name: {"n", "t", "l" (a list), "f" (the fields), "av", "avt", "tc", "tct"}. "inputs": the keys of the input data.
 
 _SIMPLE = {
     'number': 'number', 'string': 'string', 'boolean': 'boolean', 'date': 'date', 'time': 'time',
@@ -3719,7 +4028,36 @@ _MISSING = object()
 
 
 def _norm_name(name):
-    return _re.sub(r'\s+', ' ', name.strip())
+    """A name as the engine keeps it: trim() of JavaScript, and each run of white space (\\s of JavaScript) one space."""
+    if name.isascii():
+        return _re.sub(r'[\t\n\v\f\r ]+', ' ', name.strip('\t\n\v\f\r '))
+    out = []
+    space = False
+    for ch in _js_trim(name):
+        if _js_space(ch):
+            space = True
+            continue
+        if space:
+            out.append(' ')
+            space = False
+        out.append(ch)
+    return ''.join(out)
+
+
+def _json_shape(v):
+    """A value as JSON.stringify of JavaScript writes it, to compare two values given for one input."""
+    if isinstance(v, bool):
+        return ('b', v)
+    if v is None or isinstance(v, str):
+        return v
+    if isinstance(v, (int, float, Decimal)):
+        f = float(v)
+        return None if f != f or f in (float('inf'), float('-inf')) else ('n', f)
+    if isinstance(v, dict):
+        return ('o', tuple((k, _json_shape(v[k])) for k in _js_keys(v)))
+    if isinstance(v, (list, tuple)):
+        return ('a', tuple(_json_shape(x) for x in v))
+    return ('x', repr(v))
 
 
 def _and_list(items):
@@ -3775,36 +4113,94 @@ class Model(object):
 
     def __init__(self, data):
         self.data = data
-        self.types = data.get('types', {})
         self.el = data['elements']
-        self.inputs = [e for e in self.el.values() if e['k'] == 'i']
-        self.ids = set(self.el)
-        self.ids.update(data.get('otherIds', []))
-        self.names = set(e['vn'] for e in self.el.values())
-        self.names.update(data.get('otherNames', []))
+        self.units = data['units']
+        for unit in self.units:
+            unit['ids'] = set(unit['ids'])
+            unit['names'] = set(unit['names'])
+        self.by_ns = {}
+        for i, unit in enumerate(self.units):
+            self.by_ns.setdefault(unit['ns'], i)
+        self.inputs = [self.el[k] for k in data['inputs']]
+
+    def aliases(self, u, target):
+        """The import names under which the model u sees the model target ('' for an import without a name)."""
+        out = []
+        for name, t in self.units[u]['links']:
+            if t == target and name not in out:
+                out.append(name)
+        return out
+
+    def find(self, u, ref, seen=None):
+        """True when a name or id means an element of the model u: also a qualified name ("rates.Base rate"),
+        "namespace#id" or "namespace#name" of an imported model (findQualified of the engine)."""
+        seen = set() if seen is None else seen
+        if u in seen:
+            return False
+        seen.add(u)
+        unit = self.units[u]
+        if ref in unit['ids'] or _norm_name(ref) in unit['names']:
+            return True
+        at = ref.rfind('#')
+        if at >= 0:
+            t = self.by_ns.get(ref[:at])
+            if t is not None and ref[at + 1:] in self.units[t]['ids']:
+                return True
+            if t is not None and at > 0 and _norm_name(ref[at + 1:]) in self.units[t]['names']:
+                return True
+        name = _norm_name(ref)
+        for alias, t in unit['links']:
+            if alias == '':
+                if self.find(t, ref, seen):
+                    return True
+            elif name.startswith(alias + '.') and self.find(t, _js_trim(name[len(alias) + 1:])):
+                return True
+        return False
 
     # ------------------------------------------------------------ types
 
-    def is_collection(self, ref):
-        t = self.types.get(ref) if ref else None
+    def lookup_type(self, u, ref, seen=None):
+        """The type that a type name means in the model u, with the model of the type: (type, unit), or None. A type
+        of an imported model is "import.type" (the plain name for an import without a name)."""
+        if not ref:
+            return None
+        unit = self.units[u]
+        t = unit['types'].get(ref)
+        if t is not None:
+            return t, u
+        if not unit['links'] or (seen is not None and u in seen):
+            return None
+        for alias, target in unit['links']:
+            found = None
+            if alias == '':
+                found = self.lookup_type(target, ref, (seen or set()) | set([u]))
+            elif ref.startswith(alias + '.'):
+                found = self.lookup_type(target, _js_trim(ref[len(alias) + 1:]))
+            if found is not None:
+                return found
+        return None
+
+    def is_collection(self, u, ref):
+        found = self.lookup_type(u, ref)
         i = 0
-        while t is not None and i < 20:
+        while found is not None and i < 20:
+            t, tu = found
             if t['l']:
                 return True
-            t = None if (t['f'] or not t.get('t')) else self.types.get(t['t'])
+            found = None if (t['f'] or not t.get('t')) else self.lookup_type(tu, t['t'])
             i += 1
         return False
 
-    def mismatch(self, value, ref, rt, depth=0, exact=False):
-        """Why a value does not fit a type, or None when it fits."""
+    def mismatch(self, u, value, ref, rt, depth=0, exact=False):
+        """Why a value does not fit a type of the model u, or None when it fits."""
         if value is None or not ref or ref == 'Any' or depth > 20:
             return None
         simple = _SIMPLE.get(ref)
         if simple:
             kind = type_of(value)
             return None if kind == simple else '%s is of type %s, not %s' % (fmt(value), kind, simple)
-        t = self.types.get(ref)
-        return self._item_mismatch(value, t, rt, depth, False, exact) if t is not None else None
+        found = self.lookup_type(u, ref)
+        return self._item_mismatch(found[1], value, found[0], rt, depth, False, exact) if found is not None else None
 
     @staticmethod
     def _tests_ok(node, value, rt):
@@ -3816,14 +4212,14 @@ class Model(object):
         finally:
             rt.muted -= 1
 
-    def _item_mismatch(self, value, item, rt, depth, element, exact=False):
+    def _item_mismatch(self, u, value, item, rt, depth, element, exact=False):
         if value is None:
             return None
         if item['l'] and not element:
             if not isinstance(value, list):
                 return '%s is not a list' % fmt(value)
             for x in value:
-                m = self._item_mismatch(x, item, rt, depth + 1, True, exact)
+                m = self._item_mismatch(u, x, item, rt, depth + 1, True, exact)
                 if m:
                     return m
             if not exact and item.get('tc') is not None and not self._tests_ok(item['tc'], value, rt):
@@ -3835,11 +4231,11 @@ class Model(object):
             for c in item['f']:
                 if exact and c['n'] not in value:
                     return 'the field "%s" is missing' % c['n']
-                m = self._item_mismatch(value.get(c['n']), c, rt, depth + 1, False, exact)
+                m = self._item_mismatch(u, value.get(c['n']), c, rt, depth + 1, False, exact)
                 if m:
                     return 'field "%s": %s' % (c['n'], m)
         else:
-            m = self.mismatch(value, item.get('t'), rt, depth + 1, exact)
+            m = self.mismatch(u, value, item.get('t'), rt, depth + 1, exact)
             if m:
                 return m
         if exact:
@@ -3852,8 +4248,8 @@ class Model(object):
                 return '%s is not one of the allowed values (%s)' % (fmt(value), item[text])
         return None
 
-    def coerce(self, v, ref, label, report, rt, depth=0):
-        """A value as it is given (JSON, a cell) in the type of an input. Reports a value that does not fit."""
+    def coerce(self, u, v, ref, label, report, rt, depth=0):
+        """A value as it is given (JSON, a cell) in a type of the model u. Reports a value that does not fit."""
         if v is None:
             return None
         if not ref or ref == 'Any' or depth > 20:
@@ -3861,17 +4257,17 @@ class Model(object):
         simple = _SIMPLE.get(ref)
         if simple:
             return self._coerce_simple(v, simple, label, report)
-        t = self.types.get(ref)
-        return self._coerce_item(v, t, label, report, rt, depth, False) if t is not None else from_json(v)
+        found = self.lookup_type(u, ref)
+        return self._coerce_item(found[1], v, found[0], label, report, rt, depth, False) if found is not None else from_json(v)
 
-    def _coerce_item(self, v, item, label, report, rt, depth, element):
+    def _coerce_item(self, u, v, item, label, report, rt, depth, element):
         if v is None:
             return None
         if item['l'] and not element:
             if not isinstance(v, (list, tuple)):
                 report('INPUT_TYPE', 'The input "%s" must be a list, but the value is %s.' % (label, fmt(from_json(v))), label)
                 return None
-            items = [self._coerce_item(x, item, '%s[%d]' % (label, i + 1), report, rt, depth + 1, True) for i, x in enumerate(v)]
+            items = [self._coerce_item(u, x, item, '%s[%d]' % (label, i + 1), report, rt, depth + 1, True) for i, x in enumerate(v)]
             if item.get('tc') is not None and not self._tests_ok(item['tc'], items, rt):
                 report('INPUT_NOT_ALLOWED', 'The list %s does not meet the constraint of "%s": %s.' % (fmt(items), label, item['tct']), label)
             return items
@@ -3881,14 +4277,14 @@ class Model(object):
                 return None
             ctx = {}
             for c in item['f']:
-                ctx[c['n']] = self._coerce_item(v.get(c['n']), c, '%s.%s' % (label, c['n']), report, rt, depth + 1, False)
+                ctx[c['n']] = self._coerce_item(u, v.get(c['n']), c, '%s.%s' % (label, c['n']), report, rt, depth + 1, False)
             names = set(c['n'] for c in item['f'])
             for key in _js_keys(v):
                 if key not in names:
                     report('INPUT_FIELD', 'The input "%s" has the field "%s", but its type has no field with this name, so the value is not used. The fields are %s.' % (label, key, _and_list(c['n'] for c in item['f'])), '%s.%s' % (label, key))
             value = ctx
         else:
-            value = self.coerce(v, item.get('t'), label, report, rt, depth + 1)
+            value = self.coerce(u, v, item.get('t'), label, report, rt, depth + 1)
         if value is not None:
             for key, text, word in (('av', 'avt', 'Allowed values'), ('tc', 'tct', 'Constraint')):
                 if key == 'tc' and element and item['l']:
@@ -3962,32 +4358,82 @@ class Run(object):
         # each call of a BKM or a decision service (the first 500), with the decision whose logic made it
         self.invocations = parent.invocations if parent is not None else []
         self.caller = parent.caller if parent is not None else None
+        # the model whose logic runs now (0: the main model): type names and links mean something else in each model.
+        # A run inside a decision service shares it with the run that called the service.
+        self.cur = parent.cur if parent is not None else [0]
         if parent is None:
-            types = model.types
-            rt.resolve_type = lambda name: ((lambda v: model.mismatch(v, name, rt, 0, True) is None) if name in types else None)
+            cur = self.cur
+            rt.resolve_type = lambda name: ((lambda v: model.mismatch(cur[0], v, name, rt, 0, True) is None) if model.lookup_type(cur[0], name) is not None else None)
+
+    def within(self, u, fn):
+        """Runs fn as logic of the model u."""
+        before = self.cur[0]
+        self.cur[0] = u
+        try:
+            return fn()
+        finally:
+            self.cur[0] = before
 
     def load_inputs(self, values, issues):
+        m = self.m
+        root = m.units[0]
         used = set()
-        for e in self.m.inputs:
-            used.add(e['name'])
-            used.add(e['id'])
-            if e['name'] in values:
-                raw, found = values[e['name']], True
-            elif e['id'] in values:
-                raw, found = values[e['id']], True
+        for e in m.inputs:
+            u = e.get('u', 0)
+            state = {'raw': None, 'found': False, 'conflict': False}
+
+            def take(v, key, state=state):
+                used.add(key)
+                if not state['found']:
+                    state['raw'], state['found'] = v, True
+                elif not state['conflict']:
+                    state['conflict'] = _json_shape(v) != _json_shape(state['raw'])
+            if u == 0:
+                used.add(e['name'])
+                used.add(e['id'])
+                state['found'] = e['name'] in values or e['id'] in values
+                state['raw'] = values[e['name']] if e['name'] in values else values.get(e['id'])
             else:
-                raw, found = None, False
+                # an input of an imported model is one input, also when the model is imported under two names: its
+                # value can be given by namespace, under each qualified name, or nested under the import names
+                unit = m.units[u]
+                ns = unit['ns']
+                for key in ('%s#%s' % (ns, e['id'][len(ns) + 1:]), '%s#%s' % (ns, e['name'])):
+                    if key in values:
+                        take(values[key], key)
+                for path in unit['paths']:
+                    parts = [p for p in path if p != '']
+                    if not parts:
+                        # imported without a name: the plain name, unless the main model has an element with that name
+                        if _norm_name(e['name']) not in root['names'] and e['name'] in values:
+                            take(values[e['name']], e['name'])
+                        continue
+                    flat = '.'.join(parts + [e['name']])
+                    if flat in values:
+                        take(values[flat], flat)
+                    node = values
+                    for p in parts:
+                        node = node[p] if isinstance(node, dict) and p in node else None
+                    if isinstance(node, dict) and e['name'] in node:
+                        take(node[e['name']], parts[0])
+            raw, found = state['raw'], state['found']
             if not found:
                 self.missing.add(e['id'])
-            label = e['name']
+            label = e.get('qn', e['name'])
             if found and label not in self.given:
                 self.given[label] = raw
+            if state['conflict']:
+                issues.append(_issue('INPUT_CONFLICT', 'The input "%s" got different values under different names. It is one input, so the first value is used.' % label, e['name'], 'warning', e['id']))
 
             def report(code, message, path=None, e=e):
                 issues.append(_issue(code, message, e['name'], 'warning' if code == 'INPUT_FIELD' else 'error', e['id']))
-            self.inputs[e['id']] = self.m.coerce(raw, e.get('t'), label, report, self.rt)
+            self.inputs[e['id']] = m.coerce(u, raw, e.get('t'), label, report, self.rt)
+        # a value nested under an import name ({"rates": {...}}) is not reported when a part of it is not used
+        for alias, _ in root['links']:
+            if alias != '':
+                used.add(alias)
         for key in _js_keys(values):
-            if key in used or key in self.m.ids or _norm_name(key) in self.m.names:
+            if key in used or m.find(0, key):
                 continue
             self.unknown.append(key)
             issues.append(_issue('UNKNOWN_INPUT', 'The input value "%s" is not used: the model has no input data element with this name.' % key, None, 'warning'))
@@ -4046,18 +4492,21 @@ class Run(object):
         saved = self.rt.where
         saved_cell = self.rt.cell
         self.rt.cell = ''
+        u = d.get('u', 0)
+        before = self.cur[0]
+        self.cur[0] = u
         try:
             for rid in d['req']:
                 target = self.m.el[rid]
                 if target['k'] == 'd' and rid in self.visiting:
-                    loop = [self.m.el[x]['name'] for x in self.visiting[self.visiting.index(rid):]] + [target['name']]
+                    loop = [self.m.el[x].get('qn', self.m.el[x]['name']) for x in self.visiting[self.visiting.index(rid):]] + [target.get('qn', target['name'])]
                     structural.append(_issue('CYCLE', 'There is a loop in the requirements: %s. A decision cannot need itself.' % ' → '.join(loop), d['name']))
-                    variables[target['vn']] = None
+                    self.bind(variables, u, target, None)
                     continue
                 if target['k'] == 'i':
-                    variables[target['vn']] = self.overrides[rid] if rid in self.overrides else self.inputs.get(rid)
+                    self.bind(variables, u, target, self.overrides[rid] if rid in self.overrides else self.inputs.get(rid))
                 else:
-                    variables[target['vn']] = self.decision(target)
+                    self.bind(variables, u, target, self.decision(target))
             self.knowledge(d, variables, structural)
             start = len(self.rt.warnings)
             value = None
@@ -4081,37 +4530,60 @@ class Run(object):
             self.rt.where = saved
             self.rt.cell = saved_cell
             self.visiting.pop()
+            self.cur[0] = before
         self.results[did] = result
         return result['value']
+
+    def bind(self, variables, u, target, value):
+        """Puts the value of a required element into variables under the name that the logic of the model u uses."""
+        name = target['vn']
+        tu = target.get('u', 0)
+        if tu == u:
+            variables[name] = value
+            return
+        for alias in self.m.aliases(u, tu):
+            if alias == '':
+                # imported without a name: the plain name, but an element of the model itself with that name wins
+                if name not in self.m.units[u]['names']:
+                    variables[name] = value
+                continue
+            # "rates.Base rate": the import name is a context with the required elements of the imported model
+            holder = variables.get(alias)
+            if not isinstance(holder, dict):
+                holder = variables[alias] = {}
+            holder[name] = value
 
     def fit_type(self, value, ref, what):
         if value is None or not ref:
             return value
         value = date_as_datetime(value, ref)
         m = self.m
-        if isinstance(value, list) and len(value) == 1 and not m.is_collection(ref) and (ref in _SIMPLE or ref in m.types):
-            if m.mismatch(value[0], ref, self.rt) is None:
+        u = self.cur[0]
+        if isinstance(value, list) and len(value) == 1 and not m.is_collection(u, ref) and (ref in _SIMPLE or m.lookup_type(u, ref) is not None):
+            if m.mismatch(u, value[0], ref, self.rt) is None:
                 return value[0]
-        why = m.mismatch(value, ref, self.rt)
+        why = m.mismatch(u, value, ref, self.rt)
         if not why:
             return value
-        if m.is_collection(ref) and not isinstance(value, list) and m.mismatch([value], ref, self.rt) is None:
+        if m.is_collection(u, ref) and not isinstance(value, list) and m.mismatch(u, [value], ref, self.rt) is None:
             return [value]
         return self.rt.warn('TYPE_MISMATCH', '%s does not fit its type %s: %s. So the result is null.' % (what, ref, why))
 
     def knowledge(self, e, variables, structural):
+        u = e.get('u', 0)
         for kid in e.get('know', []):
             target = self.m.el[kid]
-            variables[target['vn']] = self.callable(target)
+            self.bind(variables, u, target, self.callable(target))
             for s in self.graph_issues.get(kid, []):
                 if s not in structural:
                     structural.append(s)
 
-    def _fit_argument(self, value, ref):
+    def _fit_argument(self, value, ref, u=None):
         m = self.m
-        if isinstance(value, list) and len(value) == 1 and not m.is_collection(ref) and m.mismatch(value[0], ref, self.rt) is None:
+        u = self.cur[0] if u is None else u
+        if isinstance(value, list) and len(value) == 1 and not m.is_collection(u, ref) and m.mismatch(u, value[0], ref, self.rt) is None:
             return value[0]
-        if not isinstance(value, list) and m.is_collection(ref) and m.mismatch([value], ref, self.rt) is None:
+        if not isinstance(value, list) and m.is_collection(u, ref) and m.mismatch(u, [value], ref, self.rt) is None:
             return [value]
         return value
 
@@ -4148,13 +4620,20 @@ class Run(object):
                 structural = []
                 self.knowledge(e, variables, structural)
                 self.graph_issues[eid] = structural
-                holder['fn'] = self.function_value(name, logic, Scope(variables), name)
+                # the body runs as logic of the model that the BKM belongs to, also when another model calls it
+                holder['fn'] = self.within(e.get('u', 0), lambda: self.function_value(name, logic, Scope(variables), name))
                 return fn
         else:
+            u = e.get('u', 0)
             ids = list(e['in']) + list(e['dec'])
             params = [self.m.el[i]['vn'] for i in ids]
+            # each output has the name of its decision; an output of an imported model with the name of another output
+            # has the name with the import name ("other.Out"), so that no value is lost
+            count = {}
+            for oid in e['out']:
+                count[self.m.el[oid]['name']] = count.get(self.m.el[oid]['name'], 0) + 1
 
-            def call(args, names=None):
+            def run_call(args, names):
                 saved = self.rt.where, self.rt.cell
                 self.rt.where, self.rt.cell = name, ''
                 try:
@@ -4167,15 +4646,19 @@ class Run(object):
                         target = self.m.el[tid]
                         ref = target.get('t')
                         if value is not None and ref:
-                            value = self._fit_argument(value, ref)
-                            why = self.m.mismatch(value, ref, self.rt)
+                            tu = target.get('u', 0)
+                            value = self._fit_argument(value, ref, tu)
+                            why = self.m.mismatch(tu, value, ref, self.rt)
                             if why:
                                 return self.rt.warn('BAD_ARGUMENT', '"%s" was called with a value that does not fit "%s" of type %s: %s. So the call gives null.' % (name, params[i], ref, why))
                         inner.overrides[tid] = value
                     out = {}
                     for oid in e['out']:
                         target = self.m.el[oid]
-                        out[target['name']] = inner.decision(target)
+                        tu = target.get('u', 0)
+                        alias = '' if tu == u else next((a for a in self.m.aliases(u, tu) if a != ''), '')
+                        key = '%s.%s' % (alias, target['name']) if count[target['name']] > 1 and alias else target['name']
+                        out[key] = inner.decision(target)
                     for s in inner.structural:
                         self.warn_at(s.get('element'), s['code'], s['message'])
                     self.last_service = inner.results
@@ -4183,6 +4666,9 @@ class Run(object):
                     return self.fit_type(out[keys[0]] if len(keys) == 1 else out, e.get('t'), 'The result of the decision service "%s"' % name)
                 finally:
                     self.rt.where, self.rt.cell = saved
+
+            def call(args, names=None):
+                return self.within(u, lambda: run_call(args, names))
             fn = FFunc(name, params, self.recorded(e, params, call))
         self.functions[eid] = fn
         return fn
@@ -4206,7 +4692,7 @@ class Run(object):
                     ref = p[1]
                     if value is not None and ref:
                         value = date_as_datetime(self._fit_argument(value, ref), ref)
-                        why = self.m.mismatch(value, ref, self.rt)
+                        why = self.m.mismatch(self.cur[0], value, ref, self.rt)
                         if why:
                             return self.rt.warn('BAD_ARGUMENT', '"%s" was called with a value that does not fit the parameter "%s" of type %s: %s. So the call gives null.' % (name, p[2], ref, why))
                     variables[p[0]] = value
@@ -4219,7 +4705,12 @@ class Run(object):
                     self.depth -= 1
             finally:
                 self.rt.where, self.rt.cell = saved
-        return FFunc(name, params, call)
+        # the function belongs to the model whose logic made it: its types are the types of that model
+        home = self.cur[0]
+
+        def run(args, names=None):
+            return call(args, names) if self.cur[0] == home else self.within(home, lambda: call(args, names))
+        return FFunc(name, params, run)
 
     # ------------------------------------------------------------ boxed expressions
 
@@ -4800,7 +5291,7 @@ class Decider(object):
 
             def report(code, message, path=None):
                 issues.append(_issue(code, message, ds['name'], 'warning' if code == 'INPUT_FIELD' else 'error'))
-            values.append(self.model.coerce(inputs.get(params[i]['name']) if i < len(params) else None, target.get('t'), p, report, rt))
+            values.append(self.model.coerce(target.get('u', 0), inputs.get(params[i]['name']) if i < len(params) else None, target.get('t'), p, report, rt))
         value = fn.invoke(values)
         all_issues = issues + list(run.structural) + [_issue(w[0], w[1], w[2]) for w in rt.warnings]
         targets = item['targets']
@@ -4810,14 +5301,17 @@ class Decider(object):
             result[targets[0][1]] = to_json(value)
         else:
             for did, rname in targets:
-                result[rname] = to_json(one.get(self.model.el[did]['name'])) if isinstance(one, dict) else None
+                # the call names an output of an imported model with the import name when another output has its name
+                dname = self.model.el[did]['name']
+                key = rname if rname != dname and sum(1 for t, _ in targets if self.model.el[t]['name'] == dname) > 1 else dname
+                result[rname] = to_json(one.get(key)) if isinstance(one, dict) else None
         for text in wrong + [issue_text(x) for x in all_issues]:
             if text not in problems:
                 problems.append(text)
         failed = bool(wrong) or any(_is_fault(x) for x in all_issues)
         out = {'decision': name, 'status': 'decided', 'result': result}
         if explain != 'none':
-            given = [self.model.el[i]['name'] for i in ds['dec']]
+            given = [self.model.el[i].get('qn', self.model.el[i]['name']) for i in ds['dec']]
             inside = run.last_service or {}
             reasons = self._brief_why([t[0] for t in targets], inside)
             head = '"%s" is a decision service: it ran as one call%s.' % (name, ', with the values given for %s' % ', '.join('"%s"' % n for n in given) if given else '')
@@ -4836,7 +5330,7 @@ class Decider(object):
         x = d.get('x')
         k = x.get('k') if x else None
         logic = 'none' if x is None else (x.get('kind') if k == 'boxed' else self._LOGIC.get(k, k))
-        step = {'decision': d['name'], 'value': to_json(r['value']), 'logic': logic}
+        step = {'decision': d.get('qn', d['name']), 'value': to_json(r['value']), 'logic': logic}
         if k == 'table' and r.get('table'):
             step['why'] = why_text(x, r['table'], r['value'])
             rules = r['table']['selected'] or r['table']['matched']
@@ -4868,7 +5362,7 @@ class Decider(object):
         calls = []
         for c in invocations:
             call = {'function': c['function']}
-            if c['caller'] is not None and c['caller'] in self.model.el:
+            if c['caller'] is not None and c['caller'] in self.model.el and 'u' not in self.model.el[c['caller']]:
                 call['calledBy'] = self.model.el[c['caller']]['name']
             call['arguments'] = c['arguments']
             call['result'] = c['result']
@@ -4892,7 +5386,7 @@ class Decider(object):
             logic = _js_cut(text, 200)
         else:
             logic = ''
-        return ('%s is %s. %s%s' % (d['name'], show(r['value'], 200), logic, notes)).strip()
+        return ('%s is %s. %s%s' % (d.get('qn', d['name']), show(r['value'], 200), logic, notes)).strip()
 
     def _brief_why(self, targets, results):
         lines = []
