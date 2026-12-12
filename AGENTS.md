@@ -30,6 +30,13 @@ The build prints one known warning: `Import "readsDropped" will always be undefi
 `packages/workbench/src/store.ts`. It is on purpose. Only the chat host build (`packages/host-chat/src/api.ts`)
 gives that function. Do not change it.
 
+Some unit tests need more than Node.js:
+
+- Python 3.9 or newer (`python3`, `python` or `py`, or the path in `DMN_PYTHON`) for the Python and Excel targets.
+  Without it, about 26 tests are skipped.
+- A writable npm cache. Some tests run `npm pack` and `npm install --offline`. In a sandbox that cannot write to
+  the normal cache, set `npm_config_cache` to a folder that it can write.
+
 Before you push, run what the first CI job runs:
 
 ```
@@ -80,7 +87,7 @@ hand. Make them with the command in the table and commit them with the source.
 | Files | Made by | Commit them |
 |---|---|---|
 | `plugin/extensions/dmn-workbench/` (`extension.mjs`, `extension.json`, `ui/`, `wizard/`) | `npm run build` | With each change of the source. CI fails when they are not the build of the source. |
-| `codex-plugin/` and `.agents/plugins/marketplace.json` | `npm run build` when the version changes, or `npm run build -w @dmn-workbench/host-chat -- --codex-copy` | Only in a pull request that changes the version. They are the build of the last release. |
+| `codex-plugin/` and `.agents/plugins/marketplace.json` | `npm run build` when the version of DMN Workbench changes, or `npm run build -w @dmn-workbench/host-chat -- --codex-copy` | Only in a pull request that changes the version of DMN Workbench (not for a version of the npm package alone). They are the build of the last release. |
 | `claude-plugin/skills/` | `node scripts/sync-claude-plugin.mjs` | When `plugin/skills/` or `packages/host-mcp/skills/` change. |
 
 - The Copilot app refuses a file larger than 1 000 000 bytes. A test fails at 900 000 bytes
@@ -156,8 +163,9 @@ The full list is in [CONTRIBUTING.md](CONTRIBUTING.md#code-rules). The most impo
 - No business rules outside the model. The wizard and its sidecar hold only words and layout.
 - Problems are data: the engine gives a problem with a code, a plain text and a place. `parseDmn` does not throw.
 - The DMN reader keeps XML that it does not know, and the writer writes it back.
-- The hosts read and write only `.dmn`, `.tests.yaml` and `.wizard.yaml` files inside the workspace. Keep the
-  `insideRoot` checks of `packages/host-core/src/files.ts`. See [SECURITY.md](SECURITY.md).
+- The hosts read and write only `.dmn`, `.tests.yaml`, `.wizard.yaml` and `.service.yaml` files (also `.yml` for
+  the last three) inside the workspace. Keep the `insideRoot` checks of `packages/host-core/src/files.ts`. See
+  [SECURITY.md](SECURITY.md).
 - An assistant action that changes the model, the tests or the sidecar makes a proposal. The user accepts it.
 - Keep the 1.x promises of `docs/stability.md`: the file formats, the assistant actions, the command `dmn`, the
   compiler interface (`COMPILER_API_VERSION`) and the built wizard.
@@ -197,7 +205,9 @@ documents, the change log, commit messages and pull requests.
 For automated reviews of pull requests. Flag these:
 
 - A source change without the new build in `plugin/extensions/dmn-workbench/`.
-- A version that is not the same in all files, or a version change with no part in `CHANGELOG.md`.
+- A version of DMN Workbench that is not the same in all files of `scripts/check-versions.mjs`.
+- A version change with no part in its change log: `CHANGELOG.md` for DMN Workbench,
+  `packages/wizard-cli/CHANGELOG.md` for the npm package `@trohde/dmn`.
 - A runtime dependency in `packages/engine`.
 - A host endpoint or file action without the `insideRoot` check.
 - An assistant action that changes a file directly, without a proposal.
@@ -207,6 +217,8 @@ For automated reviews of pull requests. Flag these:
 Do not flag these:
 
 - The content of built files (`plugin/extensions/`, `codex-plugin/`, `claude-plugin/skills/`).
-- `codex-plugin/` that is older than the source in a pull request that does not change the version. That is by
-  design.
+- `codex-plugin/` that is older than the source in a pull request that does not change the version of DMN
+  Workbench. That is by design.
+- A version of `@trohde/dmn` (`packages/wizard-cli`) that is different from the version of DMN Workbench. The two
+  versions do not follow each other.
 - Short, plain sentences, British spelling or repeated words in the text. That is the house style.
