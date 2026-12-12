@@ -368,7 +368,14 @@ try {
   await frame.waitForFunction(() => window.__workbench.getState().toast?.text.includes('changed on disk'));
   assert.equal(await readFile(path, 'utf8'), external);
   assert.equal((await action('get_model_summary')).unsavedChanges, true);
-  console.log('Loan round trip passed: ' + baseline.total + ' baseline cases, unsaved threshold, contextual Ask, proposed note, review, accept, save and reopen.');
+  // The Help says how Ask works in ChatGPT, and that the workspace is the folder of the model.
+  await frame.locator('[data-layout-menu]').click();
+  await frame.locator('[data-tile-view="help"]').click();
+  if (await frame.locator('.layout-list').isVisible()) await page.keyboard.press('Escape');
+  await frame.locator('#help-copilot [data-ask-host="chat"]').waitFor();
+  assert.match(await frame.locator('[data-ask-host="chat"]').textContent(), /goes to the chat that opened the workbench/);
+  assert.match(await frame.locator('#help-files').textContent(), /the workspace is the folder of the open model/);
+  console.log('Loan round trip passed: ' + baseline.total + ' baseline cases, unsaved threshold, contextual Ask, proposed note, review, accept, save, reopen and the Help for ChatGPT.');
   if (!live) {
     // Choosing another model leaves an unsaved draft intact when the user cancels the switch.
     await frame.getByRole('button', { name: 'Models', exact: true }).click();

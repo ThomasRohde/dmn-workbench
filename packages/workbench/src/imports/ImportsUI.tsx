@@ -266,7 +266,7 @@ export function ImportsPanel() {
     <Dialog label="Imports" cls="imports-dialog" onClose={closeImports}>
       <header class="dialog-head">
         <IconImport /><h2>Imports</h2>
-        <HelpLink section="imports" about="imported models" />
+        <HelpLink section="imports" about="imported models" leave={closeImports} back={openImports} />
         <span class="grow" />
         <button class="btn ghost sm icon" aria-label="Close" title="Close (Esc)" onClick={closeImports}><IconClose /></button>
       </header>

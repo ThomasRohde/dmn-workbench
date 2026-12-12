@@ -27,6 +27,13 @@
 .hp-search.none .hp-search-count { color: var(--color-warning-ink); }
 .hp-search-clear { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg-2); padding: 0; }
 .hp-search-clear:hover { background: var(--bg-muted); color: var(--fg-brand); }
+.hp-search-step { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg-2); padding: 0; }
+.hp-search-step:hover { background: var(--bg-muted); color: var(--fg-brand); }
+/* the link to the next section, at the end of each section */
+.hp-section .hp-next { margin-top: 32px; padding-top: 12px; border-top: 1px dashed var(--border-1); font-size: 14px; color: var(--fg-2); }
+.hp-section .hp-next a { font-weight: 500; }
+/* the copy of the text that prints (see HelpView): only on paper */
+.hp-print-copy { display: none; }
 .hp-body { flex: 1 1 0; min-height: 0; display: flex; }
 .hp-scroll { flex: 1 1 0; min-width: 0; overflow: auto; outline: none; scroll-padding-top: 12px; }
 .hp-doc { max-width: 880px; margin: 0 auto; padding: 28px 40px 96px; font-size: 15px; line-height: 24px; color: var(--fg-1); }
@@ -244,7 +251,8 @@
 .hp-section code.hp-fn-name { background: var(--color-navy-50); color: var(--color-navy-500); font-weight: 500; white-space: nowrap; }
 .hp-fn-more { margin-top: 8px; font-size: 14px; line-height: 26px; color: var(--fg-2); }
 .hp-policies { display: flex; flex-direction: column; gap: 10px; }
-.hp-policy-score { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--fg-2); }
+.hp-policy-score { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; color: var(--fg-2); }
+.hp-policy-score label { display: inline-flex; align-items: center; gap: 10px; }
 .hp-policy-score .input { width: 110px; height: 34px; }
 .hp-policy-list { margin: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border-1); }
 .hp-policy-row { display: grid; grid-template-columns: minmax(130px, 180px) 1fr; gap: 4px 16px; padding: 10px 0; border-bottom: 1px solid var(--border-1); }
@@ -255,7 +263,7 @@
 
 /* ---------------------------------------------------------------- narrow panel */
 .hp.narrow .hp-bar { padding: 8px 16px; gap: 8px; flex-wrap: wrap; }
-.hp.narrow .hp-bar h1, .hp.narrow .hp-print { display: none; }
+.hp.narrow .hp-bar h1 { display: none; }
 .hp.narrow .hp-search { flex: 1 1 160px; }
 .hp.narrow .hp-doc { padding: 20px 16px 72px; font-size: 15px; }
 .hp.narrow .hp-section h2 { font-size: 22px; line-height: 30px; }
@@ -263,8 +271,6 @@
 .hp.narrow .hp-kinds, .hp.narrow .hp-keygroups, .hp.narrow .hp-legend { grid-template-columns: 1fr; }
 .hp.narrow .hp-defs > div, .hp.narrow .hp-fn, .hp.narrow .hp-policy-row { grid-template-columns: 1fr; gap: 2px; }
 .hp.narrow .hp-kind.wide { flex-wrap: wrap; gap: 8px 16px; }
-.hp.narrow .hp-search-count { display: none; }
-.hp.narrow .hp-search.none .hp-search-count { display: inline; }
 /* very wide panel: more room for the text and the contents */
 .app.wide .hp-toc { flex-basis: 320px; padding-left: 40px; }
 .app.wide .hp-doc { max-width: 960px; font-size: 16px; line-height: 26px; }
@@ -272,10 +278,13 @@
 /* ---------------------------------------------------------------- print */
 @media print {
   html, body, #app { height: auto !important; overflow: visible !important; }
+  /* Print from the help: only the copy of the text, in a tile too */
+  html.hp-printing body > :not(.hp-print-copy) { display: none !important; }
+  html.hp-printing .hp-print-copy { display: block; }
   .app.view-help { display: block; height: auto; }
   .app.view-help > :not(.hp) { display: none !important; }
   .hp { display: block; }
-  .hp-bar, .hp-toc, .hp-menu, .hp-ex-reset, .hp-policy-score, .hp-nothing .btn { display: none !important; }
+  .hp-bar, .hp-toc, .hp-menu, .hp-ex-reset, .hp-policy-score, .hp-nothing .btn, .hp-next { display: none !important; }
   .hp-body { display: block; }
   .hp-scroll { overflow: visible; }
   .hp-doc { max-width: none; margin: 0; padding: 0; font-size: 11pt; line-height: 1.45; }

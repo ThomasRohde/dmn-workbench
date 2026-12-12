@@ -112,6 +112,9 @@ export async function neutralChecks({ browser, startServer, samples, port, check
       await page.waitForSelector('.hp .hp-section');
       const sections = await page.evaluate(() => [...document.querySelectorAll('[data-help-section]')].map(el => el.dataset.helpSection));
       check(`${kind}: Help has the section Assistants in place of the Copilot section`, sections.includes('assistant') && !sections.includes('copilot') && sections.length === 13, sections.join());
+      // the way to an assistant depends on the host: the desktop app has the dialog "Connect an assistant"; with no assistant, Help says so
+      const how = await page.evaluate(() => [...document.querySelectorAll('[data-assistant-host]')].map(el => el.dataset.assistantHost).join());
+      check(`${kind}: Help says how an assistant connects in this host`, how === (kind === 'mcp' ? 'desktop' : 'none') && (kind === 'mcp') === /Connect an assistant/.test(await text('#help-assistant')), how);
       await clean('in Help');
 
       // a model without a sidecar, and an empty model

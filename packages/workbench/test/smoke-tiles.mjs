@@ -149,6 +149,11 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await page.locator('.tile-map [data-help-link]').first().click();
     await page.waitForTimeout(400);
     check('tiles: a help link opens the Help again when its tile was closed', !closed.includes('Help') && (await tabs()).includes('Help') && (await page.locator('.tile-help').isVisible()), JSON.stringify(await tabs()));
+    check('tiles: the Help says which tile it goes back to', /Back to Map/.test(await page.locator('.tile-help [data-help-back]').textContent()), await page.locator('.tile-help [data-help-back]').textContent());
+    await page.locator('.tile-help .hp-search-input').focus();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    check('tiles: Esc in the empty search box of the Help brings the tile of the help link to the front, with the focus on the link', (await page.locator('.tile-map').isVisible()) && !(await page.locator('.tile-help').isVisible()) && (await page.evaluate(() => !!document.activeElement?.closest('.tile-map') && document.activeElement.matches('[data-help-link]'))), JSON.stringify(await tabs()));
 
     await views('tests');
     await page.waitForTimeout(300);
@@ -173,7 +178,20 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     const groupsAfter = await groups();
     check('tiles: a drag of a tab to the side of a view makes a new group', groupsAfter === groupsBefore + 1, `${groupsBefore} to ${groupsAfter}`);
     const helpTile = await box('.tile-help');
-    check('tiles: the Help has the narrow form when its tile is less wide than 720, and only then', !!helpTile && (helpTile.width < 720) === ((await page.locator('.tile-help .hp.narrow, .tile-help .narrow').count()) > 0), `${Math.round(helpTile?.width ?? 0)}`);    await shot('tiles-3-split');
+    // the Help shows its contents as a menu below 900 pixels: the text keeps room for its tables
+    check('tiles: the Help has the narrow form when its tile is less wide than 900, and only then', !!helpTile && (helpTile.width < 900) === ((await page.locator('.tile-help .hp.narrow').count()) > 0), `${Math.round(helpTile?.width ?? 0)}`);
+    await shot('tiles-3-split');
+    // the print dialog does not open in a test: the copy stays until "afterprint"
+    await page.evaluate(() => { window.print = () => {}; });
+    await page.locator('.tile-help [data-help-print]').click();
+    await page.emulateMedia({ media: 'print' });
+    const printed = await page.evaluate(() => {
+      const copy = document.querySelector('.hp-print-copy');
+      return { sections: copy?.querySelectorAll('[data-help-section]').length ?? 0, text: copy?.textContent.length ?? 0, shown: copy ? getComputedStyle(copy).display : 'none', others: [...document.body.children].filter(el => el !== copy && getComputedStyle(el).display !== 'none').length };
+    });
+    await page.emulateMedia({ media: 'screen' });
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    check('tiles: Print in the Help tile prints the whole help and nothing else of the page', printed.sections === 13 && printed.text > 50000 && printed.shown === 'block' && printed.others === 0 && (await page.locator('.hp-print-copy').count()) === 0, JSON.stringify(printed));
 
     // ---- the theme
     await page.evaluate(() => window.__workbench.setTheme('dark'));

@@ -11,6 +11,7 @@ import { importedTypeNames } from '../imports/registry';
 import { openImports } from '../imports/state';
 import { IconClose, IconPlus, IconTrash } from './icons';
 import { CopilotButton } from '../copilot/CopilotUI';
+import { HelpLink } from '../help/nav';
 
 /**
  * Calls `fn` for every object of the model that can name a type in `typeRef`: types and their fields,
@@ -53,6 +54,7 @@ export function TypesEditor() {
         <h1 class="title">Data types</h1>
         <div class="pills"><span class="pill">{defs.length} {defs.length === 1 ? 'type' : 'types'}</span></div>
         <CopilotButton cls="btn outline sm" label={chatName} targets={[{ place: 'types' }]} />
+        <HelpLink section="focus-types" about="data types" />
       </header>
       <p class="muted">A type says what an input or a result can be. Fields and permitted values become form fields in test cases and in the wizard.</p>
       <div class="type-list">

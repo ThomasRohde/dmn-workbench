@@ -168,7 +168,16 @@ try {
   await frame.locator('[data-tile-view="wizard"]').click();
   if (await frame.locator('.layout-list').isVisible()) await page.keyboard.press('Escape');
   await frame.frameLocator('.wv-frame').locator('.wz').first().waitFor();
-  console.log('Claude extension passed: manifest, model chooser, full screen, Ask, proposal, accept, save and the live wizard, with a host of the MCP Apps standard only.');
+  // The Help says how Ask works in Claude (the user sends the request), and that the workspace is the folder of the model.
+  await frame.locator('[data-layout-menu]').click();
+  await frame.locator('[data-tile-view="help"]').click();
+  if (await frame.locator('.layout-list').isVisible()) await page.keyboard.press('Escape');
+  await frame.locator('#help-copilot [data-ask-host="claude"]').waitFor();
+  assert.match(await frame.locator('[data-ask-host="claude"]').textContent(), /chat input of Claude.*press Enter/);
+  assert.match(await frame.locator('#help-files').textContent(), /the workspace is the folder of the open model/);
+  assert.match(await frame.locator('#help-quick-start').textContent(), /first open a model, or the practice copy/);
+  assert.equal(await frame.locator('#help-copilot').textContent().then(t => /Not connected to Claude/.test(t)), false);
+  console.log('Claude extension passed: manifest, model chooser, full screen, Ask, proposal, accept, save, the live wizard and the Help for Claude, with a host of the MCP Apps standard only.');
 } finally {
   await browser?.close();
   await client?.close();

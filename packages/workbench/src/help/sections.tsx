@@ -2,15 +2,15 @@
  * The text of the Help view, section by section. Plain English: short sentences, one idea in each,
  * the same word for the same thing. Describe only what the workbench does.
  */
-import { chatName } from '../chat-name';
+import { chatName, inChatApp } from '../chat-name';
 import { hasThemeSelector } from '../theme';
 import type { ComponentChildren } from 'preact';
 import { BUILTIN_NAMES } from '../engine';
 import { shortcuts } from '../components/Dialogs';
-import { hasChat, Who } from '../assistant';
+import { assistantKind, hasChat, Who } from '../assistant';
 import { BUILTIN_GROUPS, EXAMPLE_CONTEXT_TEXT, FEEL_GROUPS, HIT_POLICY_DEMOS, PROBLEM_EXAMPLES, type BuiltinGroup } from './feel-data';
 import { FeelTry, HitPolicyList, ProblemTry } from './FeelTry';
-import { HitDemoTable, Keys, LinePicture, MapPicture, NodePicture, ScreenPicture, TinyTable, type LineKindName, type NodeKindName } from './pictures';
+import { Keys, LinePicture, MapPicture, NodePicture, ScreenPicture, TinyTable, type LineKindName, type NodeKindName } from './pictures';
 import { NODE_ICON_PATHS, type NodeIconName } from '../node-icons';
 
 export interface HelpSection {
@@ -100,14 +100,14 @@ function BuiltinList() {
         const withUse = g.functions.filter(f => f.use), bare = g.functions.filter(f => !f.use);
         return (
           <section class="hp-fn-group" data-fn-group={g.id}>
-            <h4>{g.title}</h4>
+            <h4 id={`help-${g.id}`} data-help-anchor={g.id} tabIndex={-1}>{g.title}</h4>
             <dl class="hp-fn-list">
               {withUse.map(f => (
                 <div class="hp-fn" data-fn={f.name}>
                   <dt><code class="hp-fn-name">{f.name}</code></dt>
                   <dd>
                     <span>{f.use}</span>
-                    {f.example && <FeelTry feel={f.example} label={`Example of ${f.name}. You can change it.`} />}
+                    {f.example && <FeelTry feel={f.example} label={`Example of the function ${f.name}: ${f.example}. You can change it.`} />}
                   </dd>
                 </div>
               ))}
@@ -120,6 +120,13 @@ function BuiltinList() {
   );
 }
 
+/** The last step of a request, and where the answer comes. It is not the same in each app. */
+function AskLastStep() {
+  if (chatName === 'Claude') return <p data-ask-host="claude">The request goes into the chat input of Claude. It is not sent yet: read it there and press <Keys k="Enter" />. Claude answers in the chat. When it gives the answer to the workbench too, the answer shows in a panel at the side. A proposal shows at the top of the workbench.</p>;
+  if (inChatApp) return <p data-ask-host="chat">The request goes to the chat that opened the workbench. {chatName} answers in the chat. When it gives the answer to the workbench too, the answer shows in a panel at the side. If the window says that it has no chat, open DMN Workbench from a chat: ask {chatName} to open it.</p>;
+  return <p data-ask-host="copilot">The answer comes in a panel at the side. The chat button in the top bar shows the panel again.</p>;
+}
+
 const SECTIONS: HelpSection[] = [
   // ------------------------------------------------------------------ 1
   {
@@ -128,7 +135,7 @@ const SECTIONS: HelpSection[] = [
     body: () => (
       <>
         <p class="hp-lead">DMN Workbench is a place to write business decisions, to test them, and to see why each result came out.</p>
-        <p data-help-examples><b>Examples.</b> Two full models, one from banking and one from IT, show what the workbench is for. Each has its test cases, its sources and a wizard. They are on the web page: <a href="https://thomasrohde.github.io/dmn-workbench/#examples" target="_blank" rel="noreferrer">thomasrohde.github.io/dmn-workbench</a>.</p>
+        <p data-help-examples><b>Examples.</b> Three full models, from banking and from IT, show what the workbench is for. Each has its test cases, its sources and a wizard. They are on the web page: <a href="https://thomasrohde.github.io/dmn-workbench/#examples" target="_blank" rel="noreferrer">thomasrohde.github.io/dmn-workbench</a>.</p>
         <Sub id="intro-dmn">DMN in five sentences</Sub>
         <ol class="hp-five">
           <li><b>DMN</b> (Decision Model and Notation) is a standard way to write down how a business decision is made. A <b>decision</b> is a question with an answer, such as “Is this loan pre-approved?”.</li>
@@ -145,7 +152,7 @@ const SECTIONS: HelpSection[] = [
 
         <Sub id="intro-workbench">The workbench</Sub>
         <p>The workbench opens a DMN file (<File>.dmn</File>) of your workspace. You change the model on the screen. The decision engine runs all test cases again after every change. So you see at once what a change does.</p>
-        <p>Next to the model there can be two more files. The tests file has the test cases. The wizard sidecar has the wording of a questionnaire that is made from the model. <a href="#help-files" data-help-go="files">Files and saving</a> says more.</p>
+        <p>Next to the model there can be three more files. The tests file has the test cases. The wizard sidecar has the wording of a questionnaire that is made from the model. The service file keeps the decision service and the version that a build exports. <a href="#help-files" data-help-go="files">Files and saving</a> says more.</p>
         {hasChat()
           ? <p>{chatName} can read the model, check it and propose changes. You accept or reject each proposal. <a href="#help-copilot" data-help-go="copilot">{chatName}</a> says more.</p>
           : <p>An assistant that you connect can read the model, check it and propose changes. You accept or reject each proposal. <a href="#help-assistant" data-help-go="assistant">Assistants</a> says more.</p>}
@@ -187,15 +194,16 @@ const SECTIONS: HelpSection[] = [
     body: () => (
       <>
         <p>These eight steps build the first part of the loan sample: the decision “Credit risk category”. The full sample is the file <File>loan-pre-approval.dmn</File>.</p>
+        {inChatApp && <Note>In {chatName}, the workbench works in the folder of the open model. So first open a model, or the practice copy of the loan sample (<Ui>Loan pre-approval</Ui> on the start page). The new model goes in the same folder. Type the file name without a folder.</Note>}
         <ol class="hp-steps">
-          <li><b>Make a model.</b> Press <Keys k="Ctrl|K" /> and choose <Ui>New model…</Ui>. Type a file name, for example <File>models/loan.dmn</File>. The Map is empty.</li>
+          <li><b>Make a model.</b> Press <Keys k="Ctrl|K" /> and choose <Ui>New model…</Ui>. Type a file name, for example <File>loan.dmn</File>. The Map is empty.</li>
           <li><b>Add the input.</b> On the Map, press <Ui>Input data</Ui> in the <Ui>Add</Ui> row. Type the name <Code>Applicant</Code> and press <Keys k="Enter" />.</li>
           <li><b>Give the input a type.</b> Press <Keys k="Ctrl|K" /> and choose <Ui>Data types</Ui>. Press <Ui>Structure</Ui> to add a type with fields. Name it <Code>tApplicant</Code> and give it two number fields: <Code>age</Code> and <Code>credit score</Code>. Then open Applicant and set its <Ui>Type</Ui> to <Code>tApplicant</Code>.</li>
           <li><b>Make the decision.</b> On the Map, drag from the small circle at the top of Applicant to empty space. Choose <Ui>Decision</Ui>. Name it <Code>Credit risk category</Code>. The line is drawn for you.</li>
           <li><b>Choose a decision table.</b> Double-click the decision. Focus asks how to write the logic. Choose <Ui>Decision table</Ui>.</li>
           <li><b>Fill the table.</b> Type <Code>Applicant.credit score</Code> in the first column head. Add an input column for <Code>Applicant.age</Code>. Then type the four rules of the picture below. <Keys k="Ctrl|Enter" /> adds a rule. <Keys k="Tab" /> goes to the next cell.</li>
           <li><b>Check the table.</b> The letter U in the corner of the table is the hit policy Unique: only one rule may match. The pill above the table says <Ui>No gaps or overlaps</Ui> when every input value has exactly one rule. If it does not, press the pill to see what is missing.</li>
-          <li><b>Add a test case.</b> In the test rail, press <Ui>Add case</Ui>. Give the age 34 and the credit score 668. Type <Code>Medium</Code> as the expected result of the decision. The case shows <Ui>Pass</Ui>. Press <Keys k="Ctrl|S" /> to save.</li>
+          <li><b>Add a test case.</b> In the test rail, press <Ui>Add case</Ui> (<Ui>+ Case</Ui> on a narrow panel). Give the age 34 and the credit score 668. Type <Code>Medium</Code> as the expected result of the decision. The case shows <Ui>Pass</Ui>. Press <Keys k="Ctrl|S" /> to save.</li>
         </ol>
         <TinyTable policy="U" inputs={['Applicant.credit score', 'Applicant.age']} outputs={['Credit risk category']} hit={1}
           rules={[['>= 720', '-', '"Low"'], ['[620..720)', '>= 25', '"Medium"'], ['[620..720)', '< 25', '"High"'], ['< 620', '-', '"High"']]}
@@ -348,11 +356,18 @@ const SECTIONS: HelpSection[] = [
         <p>A column can have a list of allowed values: the values that the input can have, or that the output can give. Press <Ui>Allowed values</Ui> in the toolbar. A row opens under the column heads. Type the list as FEEL, for example <Code>"Low", "Medium", "High"</Code> or <Code>[0..100]</Code>. A table that has such a list shows the row always.</p>
         <p>A column without its own list takes the permitted values of its data type. You set them under <a href="#help-focus-types" data-help-go="focus-types">Data types</a>. The cell editor offers the values: press <Keys k="Ctrl|Space" /> in a cell to see them. The gap check uses them too: with the values <Code>"Low", "Medium", "High"</Code> it knows that a table without a rule for <Code>"High"</Code> has a gap.</p>
         <h4>Default output</h4>
-        <p>The default output is the result when no rule matches. Press <Ui>Allowed values</Ui>. The row <Ui>Default</Ui> opens under the output columns. Type the value there, for example <Code>"High"</Code>. In the list of allowed values, the default output is underlined, as in the DMN notation. Without a default output, the result is null when no rule matches.</p>
+        <p>The default output is the result when no rule matches. Press <Ui>Allowed values</Ui>. The row <Ui>Default</Ui> opens under the output columns. Type the value there, for example <Code>"High"</Code>. In the list of allowed values, the default output is underlined, as in the DMN notation.</p>
+        <p>When no rule matches, the result depends on the hit policy:</p>
+        <dl class="hp-defs" data-no-match>
+          <div><dt>Unique, Any, First, Priority</dt><dd>The default output. Without a default output, the result is null, and the problems list says that no rule matched.</dd></div>
+          <div><dt>Collect with sum, minimum or maximum</dt><dd>The default output. Without a default output, the result is null.</dd></div>
+          <div><dt>Collect with count</dt><dd>Always 0. The default output is not used.</dd></div>
+          <div><dt>Collect, Rule order, Output order</dt><dd>A list. It is empty, or it has the default output as its one item.</dd></div>
+        </dl>
+        <p>So a test case can tell 0, an empty list and null apart. Write the expected result that the hit policy gives.</p>
 
         <Sub id="focus-hit-policies">Hit policies</Sub>
         <p>The hit policy says what happens when more than one rule matches. Its letter stands in the corner cell of the table. Click the corner cell, or go to it with the arrow keys and press <Keys k="Enter" />. A menu lists every hit policy with its letter, its name and what it means. The examples below use one small table. The engine computes each result here.</p>
-        <HitDemoTable />
         <HitPolicyList demos={HIT_POLICY_DEMOS} />
         <Note>Priority and Output order need a list of allowed values on the output column. The order of the list is the priority. Collect has five lines in the menu: a list (C), the sum (C+), the minimum (C&lt;), the maximum (C&gt;) and the count (C#).</Note>
 
@@ -362,13 +377,13 @@ const SECTIONS: HelpSection[] = [
           <li>A <b>gap</b> is a set of input values that no rule covers.</li>
           <li>An <b>overlap</b> is a set of input values that more than one rule covers. With the hit policy Unique, an overlap is a mistake.</li>
         </ul>
-        <p>The pill above the table gives the result: <span class="pill ok">No gaps or overlaps</span> or, for example, <span class="pill warn">1 gap, 1 overlap</span>. Press the pill to open the list. A table with a hit policy that lets more than one rule match, such as First or Priority, can say <span class="pill ok">No gaps. Overlaps are allowed</span>: rules match together, and the hit policy decides the result. A table that collects (Collect, Rule order, Output order) can say <span class="pill ok">No gaps that matter</span>: for some input values no rule matches, and the table gives an empty list there. Press the pill to see those values.</p>
+        <p>The pill above the table gives the result: <span class="pill ok">No gaps or overlaps</span> or, for example, <span class="pill warn">1 gap, 1 overlap</span>. Press the pill to open the list. A table with a hit policy that lets more than one rule match, such as First or Priority, can say <span class="pill ok">No gaps. Overlaps are allowed</span>: rules match together, and the hit policy decides the result. A table that collects (Collect, Rule order, Output order) can say <span class="pill ok">No gaps that matter</span>: for some input values no rule matches, and the table gives an empty list there (or 0 with count). Press the pill to see those values.</p>
         <ul>
           <li>Each gap is said in plain English. <Ui>Add a rule for this gap</Ui> makes a rule with the input cells filled in. You give it a result.</li>
           <li>Each overlap names its rules. <Ui>Show rules …</Ui> marks them in the table.</li>
           {hasChat() && <li><Ui>Ask {chatName} to fix the table</Ui> sends the list to {chatName}.</li>}
         </ul>
-        <Note tone="warn">The check works when the input cells compare with fixed values, such as <Code>&gt;= 620</Code> or <Code>"High"</Code>. When a cell uses another name or a function, the pill says that the table cannot be checked, and why.</Note>
+        <Note tone="warn">The check works when the input cells compare with fixed values, such as <Code>&gt;= 620</Code>, <Code>"High"</Code> or <Code>&gt;= date("2026-01-01")</Code>. Some tables cannot be checked: a cell that uses another name, text compared with &lt; or &gt; or a range (such as <Code>&gt; "A"</Code>), a column with values of different types, a very large number, or too many combinations of values. Then the pill says <Ui>Cannot be checked</Ui>. Press it to read the reason. A table that cannot be checked can still have gaps.</Note>
 
         <Sub id="focus-why">Why this result</Sub>
         <p>Select a test case in the test rail. Focus then explains the result of the open decision for that case.</p>
@@ -438,35 +453,8 @@ const SECTIONS: HelpSection[] = [
   },
   // ------------------------------------------------------------------ 5
   {
-    id: 'feel', title: 'FEEL in short', about: 'A reference with examples that you can change and run.',
-    subs: [{ id: 'feel-try', title: 'Try FEEL' }, ...FEEL_GROUPS.map(g => ({ id: g.id, title: g.title })), { id: 'feel-functions', title: 'Built-in functions' }],
-    body: () => (
-      <>
-        <p>FEEL is the formula language of DMN. Every example here is a small editor. Change the text, and the engine gives the new result at once.</p>
-        <div class="hp-context" aria-label="The values that the examples can use">
-          <span class="cap">The examples can use these values from the loan sample</span>
-          {EXAMPLE_CONTEXT_TEXT.map(line => <code>{line}</code>)}
-        </div>
-        <Sub id="feel-try">Try FEEL</Sub>
-        <p>Type any expression. The result and the problems show under it.</p>
-        <FeelTry big feel={'if Applicant.credit score >= 720 then "Low"\nelse if Applicant.credit score >= 620 then "Medium"\nelse "High"'} label="FEEL scratch pad. Type any expression." />
-        {FEEL_GROUPS.map(g => (
-          <>
-            <Sub id={g.id}>{g.title}</Sub>
-            <p>{g.intro}</p>
-            <div class="hp-examples">{g.examples.map(e => <FeelTry key={e.feel} feel={e.feel} note={e.note} />)}</div>
-          </>
-        ))}
-        <Sub id="feel-functions">Built-in functions</Sub>
-        <p>The engine has {BUILTIN_NAMES.length} built-in functions. A function name can have spaces: <Code>string length("abc")</Code>. The common ones have one line and an example.</p>
-        <BuiltinList />
-      </>
-    ),
-  },
-  // ------------------------------------------------------------------ 6
-  {
     id: 'tests', title: 'Tests', about: 'The tests file, test cases, expected values and the test rail.',
-    subs: [{ id: 'tests-cases', title: 'Test cases' }, { id: 'tests-rail', title: 'The test rail' }, { id: 'tests-edit', title: 'Edit a case' }, { id: 'tests-file', title: 'The tests file' }, { id: 'tests-wizard', title: 'A wizard run as a case' }],
+    subs: [{ id: 'tests-cases', title: 'Test cases' }, { id: 'tests-rail', title: 'The test rail' }, { id: 'tests-sources', title: 'Sources of the rules' }, { id: 'tests-edit', title: 'Edit a case' }, { id: 'tests-file', title: 'The tests file' }, { id: 'tests-wizard', title: 'A wizard run as a case' }],
     body: () => (
       <>
         <Sub id="tests-cases">Test cases</Sub>
@@ -474,6 +462,12 @@ const SECTIONS: HelpSection[] = [
         <ul>
           <li><b>Inputs:</b> one value for each input data node, by its name.</li>
           <li><b>Expected results:</b> by decision name. Only the decisions that you list are checked. A case without expected results runs, but it cannot pass or fail.</li>
+        </ul>
+        <p data-help-compare>How a result is compared with the expected value:</p>
+        <ul>
+          <li><b>A group of values</b> (a structure) is checked only for the fields that the case gives. A field that the case leaves out is not checked.</li>
+          <li><b>A number</b> is compared at the precision that you wrote. The expected value 1100.3 accepts the result 1100.27, and 1100.27 accepts 1100.2727. Write more digits for a stricter check.</li>
+          <li><b>Today and now.</b> A model that uses <Code>today()</Code> or <Code>now()</Code> can give another result tomorrow. Give the tests file a fixed time: see <a href="#help-tests-file" data-help-go="tests-file">The tests file</a>.</li>
         </ul>
         <p>The <b>selected case</b> is special. Its values show on the Map, in the table and in the live values of Focus.</p>
 
@@ -485,9 +479,8 @@ const SECTIONS: HelpSection[] = [
           <li><b>Lists and groups.</b> A result that is a list or a group of values shows as a summary, for example “6 rows”. Click it to see the full value as a table. In that window, <Ui>FEEL</Ui> shows the exact FEEL text. The workbench remembers your choice.</li>
           <li><b>Numbers and dates.</b> A value for people follows the language settings of your system. A Danish system shows 362.000 and 1. mar. 2026. An American system shows 362,000 and Mar 1, 2026. FEEL text and the fields that you type in keep the plain form: 362000 and 2026-03-01.</li>
           <li><b>What differs.</b> When a case expects a list or a group and the result is not the same, the red cell says “what differs?”. Click it to see the result beside the expected value, with a mark on each value that differs.</li>
-          <li>The small blocks at the top show all cases at a glance: green passed, red failed. Click a block to select that case.</li>
-          <li><b>Coverage.</b> The button <Ui>Coverage</Ui> opens a list of each rule and each decision, with its source and the count of the test cases that reach it. It marks a rule with no test case, a rule with no note, a rule whose note starts with “Assumption:”, and a decision with no expected result. Click a rule to open its table. In a decision table, a small orange dot beside the number of a rule says the same: no test case reaches this rule.</li>
-          <li data-help-sources><b>Sources with a link.</b> A source can say more than its clause: the document (a knowledge source of the model), a web address and a quote. Right-click a rule and choose <Ui>Sources of this rule</Ui>, or use <Ui>Add a source</Ui> under the logic of a decision. The clause then shows as a small label: point at it to read the quote, and click it to open the text. A knowledge source has fields for the address and the version of its document. In <Ui>Coverage</Ui>, <Ui>Group by document</Ui> lists the clauses under their document. The documentation export has a table of the sources with the links.</li>
+          <li>The small blocks at the top show all cases at a glance: blue passed, red failed, orange passed with a warning, and light blue has no expected result. Click a block to select that case.</li>
+          <li><b>Coverage.</b> The button <Ui>Coverage</Ui> (or <Keys k="Ctrl|K" /> and “Coverage”, when a narrow panel has no room for the button) opens a list of each rule and each decision, with its source and the count of the test cases that reach it. It marks a rule with no test case, a rule with no note, a rule whose note starts with “Assumption:”, and a decision with no expected result. Click a rule to open its table. In a decision table, a small orange dot beside the number of a rule says the same: no test case reaches this rule.</li>
           <li><b>Warnings.</b> A case can pass for a wrong reason. When an input value does not fit the model, the model reads “no value”, and a rule for “no value” can still give the expected result. So the workbench checks the input of each case: a wrong kind of value, a list in a wrong form, a field or an input that the model does not have, a value that is not allowed, and an input with no value. Such a case has a small <Ui>!</Ui> beside its result and an orange block, and the top says for example “39 passed · 20 with warnings”. Open the case to read the warning. A warning does not make a case fail.</li>
           <li><b>BKM columns.</b> A function has a column too, just before the first decision that calls it. It shows the result of its first call in each case. “×2” means two calls.</li>
           <li>Click a column head to open that decision or function in Focus.</li>
@@ -495,6 +488,14 @@ const SECTIONS: HelpSection[] = [
           <li><Ui>Run tests</Ui>, the button with the triangle in the top bar, runs all cases again and says how many passed.</li>
         </ul>
         <KeyList titles={['Test cases']} />
+
+        <Sub id="tests-sources">Sources of the rules</Sub>
+        <p data-help-sources>A source says where a rule or a decision comes from: a clause of a policy or a law. It can say more than its clause: the document, a web address and a quote. The document is a knowledge source on the Map. Open the knowledge source in Focus to give the address and the version of its document.</p>
+        <ul>
+          <li>Right-click a rule and choose <Ui>Sources of this rule</Ui>, or use <Ui>Add a source</Ui> under the logic of a decision.</li>
+          <li>The clause then shows as a small label: point at it to read the quote, and click it to open the text.</li>
+          <li>In <Ui>Coverage</Ui>, <Ui>Group by document</Ui> lists the clauses under their document. The documentation export has a table of the sources with the links.</li>
+        </ul>
 
         <Sub id="tests-edit">Edit a case</Sub>
         <p>Double-click a case, or press <Keys k="Enter" />, to open it. Each row also has buttons to edit, copy and delete the case.</p>
@@ -527,13 +528,19 @@ cases:
       Credit risk category: Medium
       Pre-approval: Approved`}</pre>
         <p>You can write this file by hand. When the workbench saves, it keeps your comments, blank lines and the order of the keys. Only the values that changed are written again.</p>
+        <p>A model that uses <Code>today()</Code> or <Code>now()</Code> needs a fixed time for its tests. Put the key <Code>now</Code> above <Code>cases</Code>, as ISO text with a time zone:</p>
+        <pre class="hp-code">{`model: expense-check.dmn
+now: "2026-12-01T10:00:00Z"
+cases:
+  - ...`}</pre>
+        <p>The workbench, the command <Code>npx @trohde/dmn test</Code> and each build use that time for every case. The command also checks the form of the file, and warns about a key that the model does not use: <Code>npx @trohde/dmn help tests</Code> tells more.</p>
 
         <Sub id="tests-wizard">A wizard run as a case</Sub>
         <p>In the Wizard view, fill in a form wizard to its result page. Then press <Ui>Save as test case</Ui>. The values that you typed become the inputs of a new case. The results become its expected values. <Ui>Use example values</Ui> in the wizard goes the other way: it fills the wizard with the values of the selected test case.</p>
       </>
     ),
   },
-  // ------------------------------------------------------------------ 7
+  // ------------------------------------------------------------------ 6
   {
     id: 'wizards', title: 'Wizards', about: 'Form mode, guided mode, the sidecar, the preview and the HTML file.',
     subs: [{ id: 'wizards-what', title: 'What a wizard is' }, { id: 'wizards-form', title: 'Form mode' }, { id: 'wizards-guided', title: 'Guided mode' }, { id: 'wizards-sidecar', title: 'The sidecar' }, { id: 'wizards-preview', title: 'The preview' }, { id: 'wizards-look', title: 'The look' }, { id: 'wizards-build', title: 'Build HTML file' }, { id: 'wizards-record', title: 'The decision record' }],
@@ -549,7 +556,7 @@ cases:
         <p>Form mode works for any model. It also works without a sidecar.</p>
         <ul>
           <li><b>The first screen</b> has the name of the model, one sentence that says what is answered and in how many steps, what each step needs, and the button <Ui>Start</Ui>.</li>
-          <li><b>The steps</b> are the input data nodes that the decision needs. One step for each input. The names of the steps stand in a line at the top. A step that you visited is a link. Under the step, one line for each earlier step says what was entered, with <Ui>Change</Ui>.</li>
+          <li><b>The steps</b> are the input data nodes that the decision needs. By default there is one step for each input. The sidecar can put several inputs on one step, or the fields of one input on several steps (see <a href="#help-wizards-sidecar" data-help-go="wizards-sidecar">The sidecar</a>). The names of the steps stand in a line at the top. A step that you visited is a link. Under the step, one line for each earlier step says what was entered, with <Ui>Change</Ui>.</li>
           <li><b>The fields</b> come from the data types: number, text, date, time, and Yes or No for true and false. Permitted values become choices: cards for up to five values, a list for more. A structure is a group.</li>
           <li><b>Lists.</b> A list type starts empty, with a button such as <Ui>Add a vehicle</Ui>. Each item is one line that opens for editing, with <Ui>Done</Ui>, <Ui>Move up</Ui>, <Ui>Move down</Ui>, <Ui>Duplicate</Ui> and <Ui>Remove</Ui>. <Keys k="Alt|↑" /> and <Keys k="Alt|↓" /> move the item. So does a drag of its number, with the mouse or a finger. A list with 10 items or more has a search box, and so has a choice list with 10 choices or more. A small item is edited as a row of a table when the screen is wide enough.</li>
           <li><b>Use example values.</b> In the workbench, the wizard has this button on the first screen and on each step. It fills in the values of the selected test case.</li>
@@ -566,6 +573,7 @@ cases:
           <li><Ui>Copy answer log</Ui> copies the answers of one route as JSON. <Ui>Load answer log</Ui> plays a route again.</li>
         </ul>
         <p>When a model has a decision that looks like an intake decision and no sidecar yet, the Wizard view offers <Ui>Create guided sidecar</Ui>.</p>
+        <p>The check of a guided wizard asks the first question. A fault there is an error. Then it follows the routes: it gives each answer of a question, for up to 100 evaluations, and it follows only the first way to each question. A fault that it finds later is a warning, with the answers that lead to it. So a clean check does not cover every route. Walk the important routes yourself, also with the smallest and the largest values that a question allows.</p>
 
         <Sub id="wizards-sidecar">The sidecar</Sub>
         <p>The sidecar of <File>loan-pre-approval.dmn</File> is <File>loan-pre-approval.wizard.yaml</File>. The Wizard view has an editor for it. <Ui>Create sidecar</Ui> makes a starter from the model, with a step for each input and a label for each field. In form mode every key is optional.</p>
@@ -588,17 +596,24 @@ results:
         <dl class="hp-defs keys">
           <div><dt><Code>schemaVersion</Code></dt><dd>The version of the sidecar format. Now 1.</dd></div>
           <div><dt><Code>mode</Code></dt><dd><Code>form</Code> or <Code>guided</Code>. Not needed: a sidecar with <Code>model.intakeDecision</Code> is guided, any other is form.</dd></div>
-          <div><dt><Code>model</Code></dt><dd><Code>file</Code> is the DMN file. <Code>decision</Code> is the decision that the wizard answers. Without it, the wizard takes the top decision of the model. In guided mode: <Code>intakeDecision</Code> and <Code>intakeInput</Code>.</dd></div>
+          <div><dt><Code>model</Code></dt><dd><Code>file</Code> is the DMN file. <Code>decision</Code> is the decision that the wizard answers. Without it, the wizard takes the top decision of the model: the decision that no other decision reads. When there are more, it takes the first one, and the check warns. In guided mode: <Code>intakeDecision</Code> and <Code>intakeInput</Code>.</dd></div>
           <div><dt><Code>presentation</Code></dt><dd>The words around the questions: <Code>title</Code>, <Code>intro</Code> (the text on the first screen), <Code>disclaimer</Code>, and the button texts <Code>start</Code>, <Code>back</Code>, <Code>restart</Code>, <Code>next</Code> and <Code>showResult</Code>.</dd></div>
-          <div><dt><Code>steps</Code></dt><dd>The order and the wording of the steps. Each step names an <Code>input</Code> and can have a <Code>title</Code>, an <Code>intro</Code> and <Code>fields</Code>. Inputs that are not listed follow in the order of the model.</dd></div>
+          <div><dt><Code>steps</Code></dt><dd>The order and the wording of the steps. Each step names an <Code>input</Code> and can have a <Code>title</Code>, an <Code>intro</Code> and <Code>fields</Code>. Inputs that are not listed follow in the order of the model. <Code>inputs: [Loan request, Applicant]</Code> shows two inputs on one step. <Code>only: [vehicles]</Code> with <Code>input</Code> shows some fields of an input: the other fields go on other steps. <Code>blocks</Code> adds headings, notes and texts to a step. <Code>showIf</Code> on a field or a block shows it only while a FEEL condition is true, for example <Code>showIf: employment = "Self-employed"</Code>. It only hides a question: the rules stay in the model.</dd></div>
           <div><dt><Code>fields</Code></dt><dd>By field name, with dots for a field inside a field (<Code>address.city</Code>). Each field can have a <Code>label</Code>, a <Code>unit</Code>, a <Code>help</Code> text, a <Code>placeholder</Code>, a <Code>widget</Code> and <Code>choices</Code> (a label for each permitted value). <Code>required: true</Code> makes the step wait while the field is empty. For a list: <Code>itemName</Code> is the word for one item (vehicle), and <Code>item</Code> is the label of one item, with field names in braces.</dd></div>
           <div><dt><Code>results</Code></dt><dd><Code>title</Code>, <Code>reasonsTitle</Code>, and <Code>values</Code>: for each result value a <Code>tone</Code> (positive, caution, negative or neutral), a <Code>title</Code> and a <Code>message</Code>. <Code>default</Code> is for the other values. <Code>decisions</Code> gives a decision another <Code>label</Code> or hides it. <Code>why</Code> lists the decisions to show under “Why”, in order. <Code>headline</Code> names the fields to show large when the result is a group of values. <Code>format</Code> sets the decimals and the unit of a number. <Code>fields</Code> gives a field of a group result, or a column of a list of groups, another label.</dd></div>
           <div><dt><Code>record</Code></dt><dd>The decision record: its <Code>title</Code>, its <Code>sections</Code> (result, reasons, inputs, problems) and a <Code>note</Code>.</dd></div>
-          <div><dt><Code>export</Code></dt><dd><Code>explicitActions</Code>: the extra buttons of the result page, such as print. With <Code>submit</Code> and the key <Code>submit</Code>, a wizard inside another page sends its result to that page.</dd></div>
+          <div><dt><Code>export</Code></dt><dd><Code>explicitActions</Code>: the extra buttons of the result page, such as print. With <Code>submit</Code>, a wizard inside another page (an <Code>iframe</Code>) gets a Submit button that sends its result to that page. Then <Code>submit.targetOrigin</Code> is necessary: the address of the page that gets the result, with the scheme and the port when it has one, and no path. The build stops without it. See the example below.</dd></div>
           <div><dt><Code>language</Code></dt><dd>The language of the built-in words: <Code>en</Code> (the default), <Code>da</Code>, <Code>sv</Code>, <Code>nb</Code> or <Code>de</Code>. Dates and numbers follow the system of the user.</dd></div>
           <div><dt><Code>labels</Code></dt><dd>Other words for the built-in texts of the wizard, such as Confirm and Copy record. They win over the words of the language. In a guided wizard a heading or a note can be an empty text: then the page leaves it out.</dd></div>
-          <div><dt><Code>look</Code></dt><dd>How the page looks: the <Code>layout</Code> (card, focus, document or conversation), where the <Code>help</Code> goes, the <Code>density</Code>, the <Code>fields</Code> of a form (short fields two in a row, or one in each row), the <Code>theme</Code> (mode, accent colour, surface, corners, font names) and a <Code>logo</Code>. The <Ui>Look</Ui> tab sets them with buttons. It also sets <Code>navigation</Code> (where the steps or the route show, and the text above the title), the <Code>language</Code> and the Print button of the result page. A wizard less than 480 pixels wide has one button above the card that opens the steps or the route from the bottom.</dd></div>
+          <div><dt><Code>look</Code></dt><dd>How the page looks: the <Code>layout</Code> (card, focus, document, or conversation for guided wizards), where the <Code>help</Code> goes, the <Code>density</Code>, the <Code>fields</Code> of a form (short fields two in a row, or one in each row), the <Code>theme</Code> (mode, accent colour, surface, corners, font names) and a <Code>logo</Code>. The <Ui>Look</Ui> tab sets them with buttons. It also sets <Code>navigation</Code> (where the steps or the route show, and the text above the title), the <Code>language</Code> and the Print button of the result page. A wizard less than 480 pixels wide has one button above the card that opens the steps or the route from the bottom.</dd></div>
         </dl>
+        <p>A wizard in a SharePoint page that sends its result to that page:</p>
+        <pre class="hp-code" data-help-submit>{`export:
+  explicitActions: [submit]
+  submit:
+    targetOrigin: https://example.sharepoint.com
+    label: Submit assessment`}</pre>
+        <p>The Submit button shows on the result page of the built wizard. To try it, build the HTML file and press <Ui>Preview</Ui>: a stand-in page receives the result (see <a href="#help-wizards-build" data-help-go="wizards-build">Build HTML file</a>).</p>
         <p>The editor helps you write the file.</p>
         <KeyList titles={['Wizard sidecar']} />
         <ul>
@@ -628,7 +643,8 @@ results:
         <Sub id="wizards-look">The look</Sub>
         <p>Above the sidecar, <Ui>Text</Ui> shows the sidecar as text, and <Ui>Look</Ui> shows the keys of <Code>look</Code> as buttons and fields. A change goes into the sidecar text at once, and the preview shows it with your answers.</p>
         <ul>
-          <li><Ui>Layout</Ui>: <Ui>Card</Ui> (the default), <Ui>Focus</Ui> (one question, large, with the route behind a button; for phones and kiosks) or <Ui>Document</Ui> (all parts on one page; a part that is done is one line; for forms that people print).</li>
+          <li><Ui>Layout</Ui>: <Ui>Card</Ui> (the default), <Ui>Focus</Ui> (one question, large, with the route behind a button; for phones and kiosks), <Ui>Document</Ui> (all parts on one page; a part that is done is one line; for forms that people print) or <Ui>Chat</Ui> (the answers so far as a chat, and the question after them; for short guided routes, so a form cannot use it). In the sidecar, Chat is <Code>conversation</Code>.</li>
+          <li><Ui>Language</Ui>: the built-in words in English, Danish, Swedish, Norwegian or German. <Code>labels</Code> in the sidecar wins over them. Your own words are not translated.</li>
           <li><Ui>Help texts</Ui>, <Ui>Density</Ui>, <Ui>Mode</Ui>, <Ui>Page behind the card</Ui>, <Ui>Corners</Ui> and <Ui>Font names</Ui> set the rest of the look. <Ui>Logo</Ui> names a picture file next to the model.</li>
           <li><Ui>Accent colour</Ui> must have white text that is easy to read on it (4.5 to 1). A lighter colour stays in the field with the reason, and the sidecar keeps the last good colour.</li>
           <li>A value that is the default is not written: the sidecar stays short. Undo works as for a typed change.</li>
@@ -648,6 +664,34 @@ results:
       </>
     ),
   },
+  // ------------------------------------------------------------------ 7
+  {
+    id: 'feel', title: 'FEEL in short', about: 'A reference with examples that you can change and run.',
+    subs: [{ id: 'feel-try', title: 'Try FEEL' }, ...FEEL_GROUPS.map(g => ({ id: g.id, title: g.title })), { id: 'feel-functions', title: 'Built-in functions' }, ...BUILTIN_GROUPS.map(g => ({ id: g.id, title: `Functions: ${g.title}` }))],
+    body: () => (
+      <>
+        <p>FEEL is the formula language of DMN. Every example here is a small editor. Change the text, and the engine gives the new result at once.</p>
+        <p>This part is a reference: read the part that you need. To find one function, go to the <a href="#help-feel-functions" data-help-go="feel-functions">Built-in functions</a>.</p>
+        <div class="hp-context" aria-label="The values that the examples can use">
+          <span class="cap">The examples can use these values from the loan sample</span>
+          {EXAMPLE_CONTEXT_TEXT.map(line => <code>{line}</code>)}
+        </div>
+        <Sub id="feel-try">Try FEEL</Sub>
+        <p>Type any expression. The result and the problems show under it.</p>
+        <FeelTry big feel={'if Applicant.credit score >= 720 then "Low"\nelse if Applicant.credit score >= 620 then "Medium"\nelse "High"'} label="FEEL scratch pad. Type any expression." />
+        {FEEL_GROUPS.map(g => (
+          <>
+            <Sub id={g.id}>{g.title}</Sub>
+            <p>{g.intro}</p>
+            <div class="hp-examples">{g.examples.map(e => <FeelTry key={e.feel} feel={e.feel} note={e.note} />)}</div>
+          </>
+        ))}
+        <Sub id="feel-functions">Built-in functions</Sub>
+        <p>The engine has {BUILTIN_NAMES.length} built-in functions. A function name can have spaces: <Code>string length("abc")</Code>. The common ones have one line and an example.</p>
+        <BuiltinList />
+      </>
+    ),
+  },
   // ------------------------------------------------------------------ 8
   {
     id: 'copilot', title: chatName, about: `Ask ${chatName}, the ready-made requests, proposals, and what the agent can do.`,
@@ -657,7 +701,7 @@ results:
         <Sub id="copilot-ask">Ask {chatName}</Sub>
         <p>Press <Ui>Ask {chatName}</Ui>, the button with the {chatName} icon in the top bar, or <Keys k="Ctrl|I" />. A window opens with requests that fit what is selected. Choose one, change the text if you want, and send it. <Keys k="Ctrl|Enter" /> sends.</p>
         <p>The request goes to {chatName} with the context that it needs: the file, the selected node as text, the gap and overlap check, the selected test case with its results, and the problems. You do not have to explain where you are.</p>
-        <p>The answer comes in a panel at the side. The chat button in the top bar shows the panel again.</p>
+        <AskLastStep />
         <p>There are more doors to the same window: <Ui>Ask {chatName}</Ui> in the head of Focus, <Ui>Ask {chatName} to fix this</Ui> beside a problem, and <Ui>Ask {chatName} why</Ui> on a failed test case.</p>
 
         <Sub id="copilot-menus">{chatName} where you work</Sub>
@@ -679,7 +723,7 @@ results:
           <div><dt>The Wizard view</dt><dd>Write a first sidecar. Improve the wording of one text or of the whole wizard. Fix or explain a problem of the sidecar.</dd></div>
         </dl>
         <p>Each request says what comes back: an explanation in the panel, a proposal that you accept or reject, or two or three choices. A request that needs more from you, such as a policy text, opens the window so that you can write it. Paste the text there, or press <Ui>Choose a file…</Ui> to take the text of a text file or a Markdown file (<File>.txt</File>, <File>.md</File>). A PDF or a Word file is not read: copy its text and paste it.</p>
-        <Note>A request from a menu is about that one thing only. <Ui>Fix this cell</Ui> changes that cell, not the rest of the table.</Note>
+        <Note>A request from a menu asks for a change of that one thing only. <Ui>Fix this cell</Ui> asks {chatName} to change that cell, not the rest of the table. A proposal can still have more than one change: look at all of them before you accept.</Note>
 
         <Sub id="copilot-requests">The ready-made requests</Sub>
         <p>The window offers the requests that fit the selection.</p>
@@ -713,33 +757,37 @@ results:
         <dl class="hp-defs">
           <div><dt>Explain</dt><dd>Read the model: a summary, one element in full (also an imported one), what you selected, the imports, the DMN text, and the wizard sidecar. It can also select a node or a test case, so that you see what it talks about.</dd></div>
           <div><dt>Check</dt><dd>Check the whole model, check one table for gaps and overlaps, and check the wizard.</dd></div>
-          <div><dt>Test</dt><dd>Run all test cases, evaluate one case or new input values with the reasons, and propose new test cases.</dd></div>
-          <div><dt>Build</dt><dd>Propose a change of the model, the tests or the sidecar. A proposal can add, rename or remove an import and make lines to imported elements. List and open the models of the workspace. Build the HTML file of the wizard.</dd></div>
+          <div><dt>Test</dt><dd>Run all test cases, evaluate one case or many cases at a time with the reasons, and propose new test cases.</dd></div>
+          <div><dt>Build</dt><dd>Propose a change of the model, the tests or the sidecar. A proposal can add, rename or remove an import and make lines to imported elements. List and open the models of the workspace. Make a new, empty model file: this needs no Accept, and a file that exists is never replaced. Build the HTML file of the wizard.</dd></div>
         </dl>
         <Note>{chatName} cannot change the model without your <Ui>Accept</Ui>. It cannot open another model or build the HTML file while you have changes that are not saved.</Note>
-        <Note tone="warn">Without a connection to {chatName}, the window says “Not connected to {chatName}”. The request is then not sent. The panel shows the text that {chatName} would get. You can copy it into a chat.</Note>
+        {!inChatApp && <Note tone="warn">Without a connection to {chatName}, the window says “Not connected to {chatName}”. The request is then not sent. The panel shows the text that {chatName} would get. You can copy it into a chat.</Note>}
       </>
     ),
   },
   // ------------------------------------------------------------------ 9
   {
-    id: 'files', title: 'Files and saving', about: 'The four files, undo, unsaved changes and changes on disk.',
+    id: 'files', title: 'Files and saving', about: 'The model and its three companion files, undo, unsaved changes, changes on disk and export.',
     subs: [{ id: 'files-kinds', title: 'The files' }, { id: 'files-save', title: 'Saving' }, { id: 'files-undo', title: 'Undo and redo' }, { id: 'files-unsaved', title: 'Unsaved changes' }, { id: 'files-disk', title: 'Changes on disk' }, { id: 'files-export', title: 'Export' }],
     body: () => (
       <>
         <Sub id="files-kinds">The files</Sub>
-        <p>A model is up to four files with the same name, next to each other.</p>
-        <div class="hp-files">
+        <p>A model is one file, and up to three companion files with the same name, next to it. Keep them together when you move or copy a model.</p>
+        <div class="hp-files" data-help-files>
           <div class="hp-filecard"><File>name.dmn</File><b>The model</b><span>DMN XML. The workbench reads DMN 1.1 to 1.6 and writes DMN 1.6. XML that it does not know is kept and written back.</span></div>
           <div class="hp-filecard"><File>name.tests.yaml</File><b>The test cases</b><span>Made when you save the first test case. Comments and layout are kept.</span></div>
           <div class="hp-filecard"><File>name.wizard.yaml</File><b>The wizard sidecar</b><span>The wording of the wizard. Made when you create a sidecar and save.</span></div>
-          <div class="hp-filecard"><File>name.wizard.html</File><b>The built wizard</b><span>Written by <Ui>Build HTML file</Ui>. One file that runs alone.</span></div>
+          <div class="hp-filecard"><File>name.service.yaml</File><b>The service file</b><span>The decision service and the version that a build exports. Written by <Ui>Save the choice</Ui> under <a href="#help-files-export" data-help-go="files-export">Export</a>.</span></div>
         </div>
+        <p>A companion file can also end in <File>.yml</File>, for example <File>name.tests.yml</File>. The workbench then reads and writes that file. A new file always ends in <File>.yaml</File>.</p>
+        <p>The workbench also writes files that are made from the model, next to it: the built wizard (<File>name.wizard.html</File>, from <Ui>Build HTML file</Ui>) and the exports (<File>name.diagram.svg</File>, <File>name.diagram.png</File>, <File>name.docs.html</File>, <File>name.docs.md</File>). Make them again after a change: they do not change by themselves.</p>
         <p>Click the file name in the top bar, or press <Keys k="Ctrl|K" />, to open another model of the workspace or to make a new one.</p>
+        {inChatApp && <Note>In {chatName}, the workspace is the folder of the open model. The list of models, a new model and an import use that folder only, not the folders inside it. A file name has no folder: <File>loan.dmn</File>, not <File>models/loan.dmn</File>. To work in another folder, open a model there.</Note>}
         <p>A model can also use other models: see <a href="#help-imports" data-help-go="imports">Imported models</a>. An imported model is a <File>.dmn</File> file of its own, somewhere in the workspace. The model that imports it keeps only the name of the import, the namespace and the place of the file. Saving never writes to an imported file.</p>
 
         <Sub id="files-save">Saving</Sub>
         <p><Ui>Save</Ui> (<Keys k="Ctrl|S" />) writes the model, the tests and the sidecar in one go. The diagram is saved in the model file: the positions of the nodes and the bends of the lines.</p>
+        <p>The service file is not a part of Save. <Ui>Save the choice</Ui> in Export writes it at once, and Undo does not take it back.</p>
 
         <Sub id="files-undo">Undo and redo</Sub>
         <p>Every change is one undo step: a cell, a rule, a moved node, a renamed type, a test case, a line of the sidecar, an accepted proposal. <Keys k="Ctrl|Z" /> takes the last step back. <Keys k="Ctrl|Y" /> does it again. A short message says what was undone. The Undo button in the top bar names the next step.</p>
@@ -760,7 +808,7 @@ results:
         </ul>
 
         <Sub id="files-export">Export</Sub>
-        <p>The button with the arrow up in the top bar opens <Ui>Export</Ui>. It gives the Map as a picture, and the model as documentation, for a wiki page such as Confluence, a document, a mail or a chat.</p>
+        <p>The button with the arrow up in the top bar opens <Ui>Export</Ui>. When a narrow panel has no room for the button, press <Keys k="Ctrl|K" /> and type “Export”. It gives the Map as a picture, and the model as documentation, for a wiki page such as Confluence, a document, a mail or a chat.</p>
         <p>The diagram:</p>
         <ul>
           <li><Ui>Copy as picture</Ui> puts the diagram on the clipboard. Paste it where you want it.</li>
@@ -775,13 +823,21 @@ results:
           <li><Ui>Save as Markdown file</Ui> writes <File>name.docs.md</File>, for a wiki or a repository. With the diagram, it also writes <File>name.diagram.svg</File>, and the text points to it. <Ui>Copy as Markdown</Ui> puts the same text on the clipboard.</li>
           <li><Ui>What</Ui> chooses the whole model or one element, for example one decision table. For the whole model, you choose if the data types, the test cases and the diagram are a part of it.</li>
         </ul>
-        <p>An export shows the model as it is now, with the changes that are not saved.</p>
-        <p>The picture shows the model as it is now, also with changes that are not saved. It is always in the light colours. The values of a test case and the selection are not in it.</p>
-        <p>The decision service is for a program or an agent. A build on the command line (for example <Code>npx @trohde/dmn build name.dmn --target apm</Code>) makes the decisions of one decision service with the engine. The target <Code>apm</Code> makes an APM package with a skill for an agent. The target <Code>js</Code> makes a JavaScript package, with TypeScript types, for a web page or a program. The target <Code>batch</Code> makes a script that decides each case of a CSV file, and compares two versions of the model on the same cases.</p>
+        <p>The picture and the documentation show the model as it is now, also with changes that are not saved. The picture is always in the light colours. The values of a test case and the selection are not in it.</p>
+        <h4>The decisions for a program or an agent</h4>
+        <p>The part <Ui>Decision service</Ui> of Export is for a build on the command line, for example <Code>npx @trohde/dmn build name.dmn --target apm</Code>. A build reads the saved files, not the changes on the screen. It runs the test cases first and stops at a case that fails. So save, run <Code>npx @trohde/dmn test name.dmn</Code>, and fix the failures before you build.</p>
+        <dl class="hp-defs" data-help-targets>
+          <div><dt>apm</dt><dd>An APM package (Agent Package Manager): a skill with a script, so that an agent can make the decisions.</dd></div>
+          <div><dt>js</dt><dd>A JavaScript package, with TypeScript types, for a web page or a program.</dd></div>
+          <div><dt>batch</dt><dd>A script that decides each case of a CSV file or a JSON Lines file, and compares two versions of the model on the same cases. A CSV file needs a map from its columns to the inputs.</dd></div>
+          <div><dt>python</dt><dd>One Python file, with the standard library only. The build checks it against the engine with each test case. The check needs Python 3.9 or later on the computer of the build: without it, the build gives a warning.</dd></div>
+          <div><dt>excel</dt><dd>An Excel workbook. Type the inputs of a case in a row, and a cell gives the decision and the reason. It uses Python in Excel, so your Excel must have that feature. The build checks the workbook against the engine, as for <Code>python</Code>.</dd></div>
+        </dl>
+        <p>With no service chosen, a build offers each decision service of the model. A model with no decision service offers its top decisions: the decisions that no other decision reads. The command <Code>npx @trohde/dmn help &lt;target&gt;</Code> tells more about a target, for example <Code>npx @trohde/dmn help excel</Code>.</p>
         <ul>
-          <li><Ui>Service</Ui> chooses the decision service. The part shows its inputs, the input decisions that the caller gives, and its results.</li>
+          <li><Ui>Service</Ui> chooses one decision service. The part shows its inputs, the input decisions that the caller gives, and its results.</li>
           <li><Ui>Save the choice</Ui> writes the service and the <Ui>Version of the model</Ui> into <File>name.service.yaml</File> next to the model. A build on the command line reads it, so it makes the same. The file is saved at once: it is not a part of Undo or Save.</li>
-          <li>With a chosen service, the test rail runs each case as that service, as the build does. A case that the build would stop at fails, with the reason.</li>
+          <li>With a saved service, the test rail runs each case as that service, as the build does. A case that the build would stop at fails, with the reason. The values in the columns of the rail still come from the whole model. When the two differ, a remark on the case says so.</li>
           <li><Ui>Copy command</Ui> puts the command that builds the <Ui>Target</Ui> on the clipboard. Run it in the folder of the model. Save a changed version first: a build reads it from the service file.</li>
           <li><Ui>Make a decision service</Ui> proposes a service with the top decisions as its results. Accept it or reject it.</li>
         </ul>
@@ -804,7 +860,7 @@ results:
         <Note>Imported elements are read only. To change one, open its own model: <Ui>Open in its own model</Ui>.</Note>
 
         <Sub id="imports-panel">The Imports panel</Sub>
-        <p>Open it with the small <Ui>Imports</Ui> button beside the file name, with <Ui>Imports</Ui> in the toolbar of the Map, or with <Keys k="Ctrl|K" /> and “Imports”.</p>
+        <p>Open it with the small <Ui>Imports</Ui> button beside the file name, or with <Keys k="Ctrl|K" /> and “Imports”. <Ui>Imports</Ui> in the toolbar of the Map opens it too when the model has no import yet. When it has one, that button opens the list of imported elements: press <Ui>Manage imports…</Ui> there.</p>
         <dl class="hp-defs">
           <div><dt>Add an import</dt><dd>Choose a <File>.dmn</File> file of the workspace and press <Ui>Add import</Ui>. The name comes from the name of that model, made safe for FEEL. The file and the namespace are filled in.</dd></div>
           <div><dt>Rename</dt><dd>Type a new name and press <Keys k="Enter" />. The names in FEEL, in types, in the test cases and in the wizard sidecar change with it, in one undo step.</dd></div>
@@ -877,7 +933,7 @@ results:
           {PROBLEM_EXAMPLES.map(p => (
             <section class="hp-problem" data-problem={p.code}>
               <h4>{p.title}</h4>
-              <ProblemTry feel={p.feel} />
+              <ProblemTry feel={p.feel} title={p.title} />
               <p><b>What to do.</b> {p.fix}</p>
             </section>
           ))}
@@ -929,8 +985,8 @@ results:
         <h4>In this help</h4>
         <dl class="hp-keylist solo">
           <dt><Keys k="/" /></dt><dd>Go to the search box</dd>
-          <dt><Keys k="Enter" /></dt><dd>In the search box: go to the next match (Shift: the match before)</dd>
-          <dt><Keys k="Esc" /></dt><dd>Empty the search box. With an empty box: go back to the view that you came from</dd>
+          <dt><Keys k="Enter" /></dt><dd>In the search box: go to the next match (Shift: the match before). A heading that matches comes first. The box then says which match it is, for example “3 of 41”</dd>
+          <dt><Keys k="Esc" /></dt><dd>In the search box: empty it. With an empty box, or outside a box: go back to the view or the tile that you came from. In the contents menu of a narrow panel: close the menu</dd>
         </dl>
       </>
     ),
@@ -943,16 +999,16 @@ results:
       <>
         <p>These things do not work yet, or work in a limited way.</p>
         <dl class="hp-defs">
-          <div><dt>Imported models</dt><dd>Imported elements are read only: open the imported model to change them. The files must be in the workspace: a web address is not loaded. A type of an imported model is written <Code>rates.tCustomer</Code>; the older way with an XML prefix is kept in the file but not understood. A model that is imported under two names has one set of input values. Lines between two imported elements are not drawn. The list of problems covers the open model: open an imported model to see its own problems.</dd></div>
+          <div><dt>Imported models</dt><dd>Imported elements are read only: open the imported model to change them. The files must be in the workspace: a web address is not loaded. A type of an imported model is written <Code>rates.tCustomer</Code>; the older way with an XML prefix is kept in the file but not understood. A model that is imported under two names has one set of input values. A line between two imported elements shows in a lighter tone, and you cannot change it. The problems of an imported model are listed, but you correct them in its own model: <Ui>Manage imports…</Ui> shows them at the import.</dd></div>
           <div><dt>Java and PMML functions</dt><dd>They are kept in the file. A call gives null and a message.</dd></div>
-          <div><dt>Numbers</dt><dd>Numbers have 34 digits. The functions <Code>sqrt</Code>, <Code>log</Code>, <Code>exp</Code>, <Code>stddev</Code> and <Code>median</Code>, and powers that are not whole numbers, work with 15 digits.</dd></div>
+          <div><dt>Numbers</dt><dd>Numbers have 34 digits. The functions <Code>sqrt</Code>, <Code>log</Code>, <Code>exp</Code> and <Code>stddev</Code>, and powers that are not whole numbers, work with 15 digits.</dd></div>
           <div><dt>Names with spaces</dt><dd>A name with spaces is read correctly when it is known: a node, a field of a type, a parameter, or a name that the expression defines itself.</dd></div>
-          <div><dt>The standard test suite</dt><dd>The engine passes all tests of DMN compliance level 2, and about 96 % of level 3. What still fails: flags of regular expressions in <Code>matches</Code>, some type conversions and time zone equality.</dd></div>
-          <div><dt>The gap and overlap check</dt><dd>It works on cells that compare with fixed values. A table with other cells cannot be checked.</dd></div>
-          <div><dt>Wizards</dt><dd>The built-in texts are English, unless <Code>labels</Code> in the sidecar replaces them. A wizard saves nothing between visits. The build checks only the first question of a guided wizard: walk the routes yourself.</dd></div>
-          <div><dt>Required fields in a wizard</dt><dd>A DMN model does not say which values are needed. So the sidecar says it: <Code>required: true</Code> on a step makes each of its fields needed, and <Code>required: true</Code> or <Code>required: false</Code> on a field is for that field only.</dd></div>
+          <div><dt>The standard test suite</dt><dd>The engine passes all 126 tests of DMN compliance level 2. Of level 3, 3,377 of 3,397 checks pass (99 %, December 2026), and 18 more are skipped because they call a function directly. Of the 20 that fail, 14 need Java functions, 4 ask that a group with a missing field does not fit its type, 1 gives a value as input for an imported decision, and 1 expects <Code>exp(-1)</Code> with fewer digits.</dd></div>
+          <div><dt>The gap and overlap check</dt><dd>It works on cells that compare with fixed values. Some tables cannot be checked, for example a table that compares text with &lt; or &gt;. The pill gives the reason. See <a href="#help-focus-check" data-help-go="focus-check">The gap and overlap check</a>.</dd></div>
+          <div><dt>Wizards</dt><dd>The built-in texts come in English, Danish, Swedish, Norwegian Bokmål and German (<Ui>Language</Ui> in the Look tab). <Code>labels</Code> in the sidecar replaces one of them. Your own words (titles, questions, help) are not translated. A wizard saves nothing between visits. The check of a guided wizard follows its routes for up to 100 steps, and takes only the first way to each question: walk the important routes yourself.</dd></div>
+          <div><dt>Required fields in a wizard</dt><dd>A DMN model does not say which values are needed. So the sidecar says it. <Code>required: true</Code> on a step makes its fields needed, with two exceptions: a list (an empty list is often right) and a yes or no switch (a switch that is off is an answer). Give such a field <Code>required: true</Code> of its own when it is needed. A field with <Code>required: false</Code> stays optional on a required step. Test it: try to go on with the step empty.</dd></div>
           <div><dt>The rename of a field of a type</dt><dd>The workbench changes the name in FEEL text, in tables and in test cases where it can read the use for sure. It names the other elements, so that you can check them. In the test of a boxed filter, a field is changed when the model says the type of the list. When it does not, the element is named.</dd></div>
-          <div><dt>A sum with no rule</dt><dd>A table with the hit policy Collect and a sum, a minimum or a maximum gives no value when no rule matches. The check shows that as a gap. Add a first rule with the value 0 when 0 is right.</dd></div>
+          <div><dt>A sum with no rule</dt><dd>A table with the hit policy Collect and a sum, a minimum or a maximum gives null when no rule matches. The check shows that as a gap. When 0 is the right result there, give the output the default output 0 (<Ui>Allowed values</Ui>, then <Ui>Default</Ui>): it is used only when no rule matches. Do not add a rule with a dash in each input cell: it matches every case, so it changes each minimum and maximum. A rule that covers only the gap also works. Test a case that matches and a case in the gap.</dd></div>
           <div><dt>One diagram</dt><dd>The Map shows the first diagram of the file.</dd></div>
         </dl>
       </>
@@ -986,9 +1042,9 @@ function RailPicture() {
         <table class="hp-rail">
           <thead><tr><th>Case</th><th class="fn">Monthly instalment</th><th>Affordability</th><th>Credit risk category</th><th>Pre-approval</th><th>Result</th></tr></thead>
           <tbody>
-            <tr class="on"><th>Medium risk, can pay</th><td class="fn">1100.2727</td><td>true <i class="tick">✓</i></td><td>"Medium" <i class="tick">✓</i></td><td>"Approved" <i class="tick">✓</i></td><td class="ok">Pass</td></tr>
-            <tr><th>Low risk</th><td class="fn">875.6466</td><td>true</td><td>"Low" <i class="tick">✓</i></td><td>"Approved" <i class="tick">✓</i></td><td class="ok">Pass</td></tr>
-            <tr><th>Score at limit 620</th><td class="fn">948.9741</td><td>true</td><td>"Medium"</td><td class="fail">"Approved" <span>expected "Referred"</span></td><td class="bad">Fail</td></tr>
+            <tr class="on"><th>Medium risk, can pay</th><td class="fn">1100.2727</td><td>Yes <i class="tick">✓</i></td><td>Medium <i class="tick">✓</i></td><td>Approved <i class="tick">✓</i></td><td class="ok">Pass</td></tr>
+            <tr><th>Low risk</th><td class="fn">875.6466</td><td>Yes</td><td>Low <i class="tick">✓</i></td><td>Approved <i class="tick">✓</i></td><td class="ok">Pass</td></tr>
+            <tr><th>Score at limit 620</th><td class="fn">948.9741</td><td>Yes</td><td>Medium</td><td class="fail">Approved <span>expected Referred</span></td><td class="bad">Fail</td></tr>
           </tbody>
         </table>
       </div>
@@ -1017,16 +1073,33 @@ function WizardPicture() {
   );
 }
 
-/** In place of the Copilot section, for a host where an assistant works through the actions only (an MCP server). */
-const ASSISTANT_SECTION: HelpSection = {
-  id: 'assistant', title: 'Assistants', about: 'Proposals from an assistant that you connect, and what it can do.',
-  subs: [{ id: 'assistant-connect', title: 'Connect an assistant' }, { id: 'assistant-proposals', title: 'Proposals' }, { id: 'assistant-actions', title: 'What an assistant can do' }],
-  body: () => (
-    <>
-      <Sub id="assistant-connect">Connect an assistant</Sub>
+/** How an assistant reaches the workbench when the page cannot send it a request. It is not the same in each app. */
+function AssistantConnect() {
+  if (inChatApp) return (
+    <div data-assistant-host="chat">
+      <p>This window cannot send a request to {chatName}. Write your request in the chat of {chatName}. {chatName} uses the tools of DMN Workbench with the model that is open here. It sees the model as it is on your screen, with the changes that are not saved.</p>
+    </div>
+  );
+  if (assistantKind() === 'none') return <p data-assistant-host="none">No assistant is connected to this workbench. You can still do all the work yourself: the model, the tests and the wizard.</p>;
+  return (
+    <div data-assistant-host="desktop">
       <p>The workbench has no assistant of its own. It has an MCP server. An AI assistant that you already have can connect to it, when that assistant is an MCP client. You write your requests in that assistant, not here.</p>
       <p>The dialog <Ui>Connect an assistant</Ui> of the app has the settings for your assistant. The connection has a secret token. For a program that cannot send a token, switch <Ui>Ask for the token</Ui> off. Then each program on your computer can connect. A web page and another computer cannot.</p>
       <p>The assistant then works with the model that is open here. It sees the model as it is on your screen, with the changes that are not saved.</p>
+    </div>
+  );
+}
+
+/** The title of the first part of the section Assistants: how an assistant reaches the workbench in this host. */
+const connectTitle = () => (inChatApp ? `Ask ${chatName} in the chat` : assistantKind() === 'none' ? 'No assistant' : 'Connect an assistant');
+/** In place of the Copilot section, for a host where an assistant works through the actions only (an MCP server). */
+const assistantSection = (): HelpSection => ({
+  id: 'assistant', title: 'Assistants', about: 'Proposals from an assistant that you connect, and what it can do.',
+  subs: [{ id: 'assistant-connect', title: connectTitle() }, { id: 'assistant-proposals', title: 'Proposals' }, { id: 'assistant-actions', title: 'What an assistant can do' }],
+  body: () => (
+    <>
+      <Sub id="assistant-connect">{connectTitle()}</Sub>
+      <AssistantConnect />
 
       <Sub id="assistant-proposals">Proposals</Sub>
       <p>An assistant does not change your model. It makes a <b>proposal</b>. A bar at the top says what it proposes.</p>
@@ -1045,16 +1118,16 @@ const ASSISTANT_SECTION: HelpSection = {
       <dl class="hp-defs">
         <div><dt>Explain</dt><dd>Read the model: a summary, one element in full (also an imported one), what you selected, the imports, the DMN text, and the wizard sidecar. It can also select a node or a test case, so that you see what it talks about.</dd></div>
         <div><dt>Check</dt><dd>Check the whole model, check one table for gaps and overlaps, and check the wizard.</dd></div>
-        <div><dt>Test</dt><dd>Run all test cases, evaluate one case or new input values with the reasons, and propose new test cases.</dd></div>
-        <div><dt>Build</dt><dd>Propose a change of the model, the tests or the sidecar. A proposal can add, rename or remove an import and make lines to imported elements. List and open the models of the workspace. Build the HTML file of the wizard.</dd></div>
+        <div><dt>Test</dt><dd>Run all test cases, evaluate one case or many cases at a time with the reasons, and propose new test cases.</dd></div>
+        <div><dt>Build</dt><dd>Propose a change of the model, the tests or the sidecar. A proposal can add, rename or remove an import and make lines to imported elements. List and open the models of the workspace. Make a new, empty model file: this needs no Accept, and a file that exists is never replaced. Build the HTML file of the wizard.</dd></div>
       </dl>
       <Note>An assistant cannot change the model without your <Ui>Accept</Ui>. It cannot open another model or build the HTML file while you have changes that are not saved.</Note>
     </>
   ),
-};
+});
 
 /** The sections of the Help view for this host. */
-export const helpSections = (): HelpSection[] => (hasChat() ? SECTIONS : SECTIONS.map(section => (section.id === 'copilot' ? ASSISTANT_SECTION : section)));
+export const helpSections = (): HelpSection[] => (hasChat() ? SECTIONS : SECTIONS.map(section => (section.id === 'copilot' ? assistantSection() : section)));
 
 function ProposalPicture() {
   return (
