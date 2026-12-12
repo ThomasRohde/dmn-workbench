@@ -220,8 +220,10 @@ A value that is not in the list or fails the check gives a warning, not a stop: 
 `#null`, or a number as text), No to type it again. A text that Excel changes when it is typed (`12`, `1/2`, `TRUE`, a
 text with no letter) is not put in a drop-down list: the note names the allowed values. The values of the lists are on
 the hidden sheet `Lists`, with a name for each list (`DMN_list_1`). The sheet `About` lists each input column and what
-it takes. Each sheet of cases and of test cases prints across the page, repeats its header row on each page, and has
-the sheet name and the page number at the foot.
+it takes. Each sheet of cases and of test cases prints across the page (landscape), made smaller to fit the width of
+the page: a sheet with columns of up to 300 characters takes one page across, a wider sheet one more page for each 300
+characters (so the text is at least about half size). Each page repeats the header row and the first column (the name
+of the case), and has the sheet name and the page number at the foot.
 
 ### Why the program is in cells
 

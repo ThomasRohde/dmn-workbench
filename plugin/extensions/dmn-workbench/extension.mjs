@@ -41,7 +41,7 @@ async function askSession(session, prompt, timeout) {
 }
 
 // ../host-core/src/version.ts
-var HOST_VERSION = "1.26.0";
+var HOST_VERSION = "1.26.1";
 
 // ../wizard/src/targets.ts
 var WIZARD_TARGETS = ["standard", "confluence"];
