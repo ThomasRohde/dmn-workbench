@@ -1,0 +1,76 @@
+---
+import Page from '../layouts/Page.astro';
+import Shot from '../components/Shot.astro';
+import { examples, examplesData } from '../data/example-list';
+import { base, href, repo } from '../data/site';
+import examplePsd2 from '../assets/shots/example-psd2.png';
+
+const title = 'Examples: three full DMN models with wizards, from banking and from IT';
+const description = 'Try the wizards of three worked DMN examples in your browser, with no install: PSD2 strong customer authentication, an AWS disaster recovery plan and an EU bank workload placement. Download each model with its test cases and sources.';
+---
+<Page path="examples/" title={title} description={description} ogImage={examplePsd2}>
+  <section class="page-head">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="wrap">
+      <p class="kicker">Examples</p>
+      <h1>Three full models, from banking and from IT</h1>
+      <p class="lead">Each example is a real question. It has the model, the test cases, the source of each rule, the assumptions, a wizard and a document. Try the wizard here in your browser: you need no account and no install. Or download the folder and open it in the workbench.</p>
+      <nav class="cta" aria-label="The examples">
+        {examples.map((e) => <a class="btn" href={`#${e.id}`}>{e.name}</a>)}
+      </nav>
+    </div>
+  </section>
+
+  <section class="examples" aria-label="The examples">
+    <div class="wrap">
+        {examples.map(e => (
+          <article class="example" id={e.id} aria-labelledby={`${e.id}-title`}>
+            <div class="example-text">
+              <p class="way-label">{e.field}</p>
+              <h2 class="example-title" id={`${e.id}-title`}>{e.title}</h2>
+              <p>{e.text}</p>
+              <dl class="example-facts">
+                <div><dt>{e.data.decisions}</dt><dd>decisions</dd></div>
+                <div><dt>{e.data.rules}</dt><dd>{e.data.models > 1 ? `rules in the model and the ${e.data.models - 1} models that it imports, each with a source or the mark of an assumption` : 'rules, each with a source or the mark of an assumption'}</dd></div>
+                <div><dt>{e.data.cases}</dt><dd>test cases, all pass</dd></div>
+              </dl>
+              <ul class="ticks">
+                {e.points.map(point => <li>{point}</li>)}
+              </ul>
+              <div class="example-cta">
+                <a class="btn primary" href={`${base}examples/${e.data.wizard}`} target="_blank" rel="noopener">Try the wizard<span class="sr-only">: {e.title} (new tab)</span></a>
+                <a class="btn" href={`${base}examples/${e.data.file}`} download>
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
+                  Download the example<span class="sr-only">: {e.title}</span>
+                </a>
+              </div>
+              <p class="small">The download is a zip file of {Math.round(e.data.bytes / 1024)} KB. In the workbench, open <code>{e.data.model}</code>{e.data.models > 1 ? ', and keep the other models of the folder next to it' : ''}. Also: <a href={`${base}examples/${e.data.docs}`} target="_blank" rel="noopener">the model as a document</a> and <a href={`${repo}/tree/main/examples/${e.id}`}>the folder on GitHub</a>. {e.note}</p>
+            </div>
+            <div class="example-shots">
+              <Shot src={e.shot} alt={e.shotAlt} sizes="(min-width: 1000px) 640px, 94vw" />
+              <Shot src={e.wizardShot} alt={e.wizardAlt} sizes="(min-width: 1000px) 640px, 94vw" />
+            </div>
+          </article>
+        ))}
+
+        <div class="example-open">
+          <h2 class="example-title">Open an example in the workbench</h2>
+          <ol class="mini-steps">
+            <li>Download the example and unzip it. Put the folder in your project, or open it with “Open folder” in the desktop app.</li>
+            <li>Open the model that the example names, for example <code>psd2-sca-exemptions.dmn</code>. The bank example has six models: open <code>workload-placement.dmn</code>, which imports the other five. The workbench shows three tiles: the Map, Focus and Tests. Read the notes on the Map first. Select a note, and Focus shows its full text.</li>
+            <li>In the tile Tests, all test cases pass. Select “Coverage” there: it shows the rules of the open model, each with its test cases and its source. The rules of an imported model are in that model.</li>
+            <li>Change a limit in a decision table. The tile Tests shows at once which cases fail.</li>
+          </ol>
+          <p class="small">All the examples in one file: <a href={`${base}examples/${examplesData.all.file}`} download>{examplesData.all.file}</a> ({Math.round(examplesData.all.bytes / 1024)} KB). The examples are not advice. Each folder has a README that gives the source and the assumptions.</p>
+        </div>
+
+      <div class="next-page">
+        <div>
+          <b>Run the test cases and build packages from the command line</b>
+          <p>The command <code>dmn</code> runs the test cases of an example and builds its wizard, an agent skill or a package.</p>
+        </div>
+        <a class="btn primary" href={`${href('cli/')}#start`}>First steps with dmn</a>
+      </div>
+    </div>
+  </section>
+</Page>

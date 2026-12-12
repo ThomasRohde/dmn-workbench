@@ -1,0 +1,143 @@
+---
+// The frame of each page: the head, the top bar, the foot and the copy buttons of the commands.
+import '@fontsource-variable/inter';
+import '../styles/site.css';
+import { getImage } from 'astro:assets';
+import tiles from '../assets/shots/tiles.png';
+import { base, href, pages, release, repo, docs } from '../data/site';
+
+interface Props {
+  /** The path of the page, as in the list of the pages ('' is the home page). */
+  path: string;
+  title: string;
+  description: string;
+  /** A picture for a link preview. Default: the workbench with three tiles. */
+  ogImage?: ImageMetadata;
+}
+const { path, title, description, ogImage = tiles } = Astro.props;
+const og = await getImage({ src: ogImage, format: 'png', width: 1200 });
+const ogUrl = new URL(og.src, Astro.site).href;
+const pageUrl = new URL(href(path), Astro.site).href;
+const nav = pages.filter((p) => p.nav);
+const current = (p: string) => (p === path ? 'page' : undefined);
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={pageUrl} />
+  <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+  <link rel="icon" type="image/png" sizes="32x32" href={`${base}favicon-32.png`} />
+  <link rel="icon" type="image/png" sizes="192x192" href={`${base}favicon-192.png`} />
+  <link rel="apple-touch-icon" sizes="180x180" href={`${base}apple-touch-icon.png`} />
+  <link rel="sitemap" href={`${base}sitemap.xml`} />
+  <meta name="theme-color" content="#003755" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="DMN Workbench" />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:url" content={pageUrl} />
+  <meta property="og:image" content={ogUrl} />
+  <meta name="twitter:card" content="summary_large_image" />
+  <slot name="head" />
+</head>
+<body>
+  <a class="skip" href="#main">Go to the content</a>
+
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href={base} aria-current={current('')}>
+        <img src={`${base}favicon.svg`} width="28" height="28" alt="" />
+        <span>DMN Workbench</span>
+      </a>
+      <nav class="nav-links" aria-label="Pages">
+        {nav.map((p) => <a href={href(p.path)} aria-current={current(p.path)}>{p.nav}</a>)}
+        <a href={repo}>GitHub</a>
+      </nav>
+      <a class="btn primary sm" href={href('install/')} aria-current={current('install/')}>Install</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <slot />
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-map">
+      <div>
+        <a class="foot-brand" href={base}>DMN Workbench</a>
+        <p>Build, test and manage DMN 1.6 decision models. Give the decisions to people as a wizard, and to programs and agents as a package.</p>
+      </div>
+      <nav aria-label="Start">
+        <h2>Start</h2>
+        <a href={href('install/')}>Install</a>
+        <a href={href('examples/')}>Examples</a>
+        <a href={href('dmn/')}>DMN and FEEL</a>
+      </nav>
+      <nav aria-label="Product">
+        <h2>Product</h2>
+        <a href={href('tour/')}>Tour</a>
+        <a href={href('wizards/')}>Wizards</a>
+        <a href={href('cli/')}>Command line</a>
+        <a href={href('desktop/')}>Desktop app</a>
+      </nav>
+      <nav aria-label="More">
+        <h2>More</h2>
+        <a href={repo}>Source code on GitHub</a>
+        <a href={`${docs}/README.md`}>Documents</a>
+        <a href={`${repo}/blob/main/CHANGELOG.md`}>Changes</a>
+        <a href={`${repo}/issues`}>Problems and ideas</a>
+      </nav>
+    </div>
+    <div class="wrap foot-in">
+      <span>DMN Workbench {release.version}. Copyright © 2026 Thomas Klok Rohde. MIT licence.</span>
+    </div>
+    <div class="wrap foot-legal">DMN and Decision Model and Notation are trademarks of the Object Management Group. GitHub and GitHub Copilot are trademarks of GitHub, Inc. OpenAI, ChatGPT, Codex and the OpenAI logo are trademarks of OpenAI. Claude is a trademark of Anthropic, PBC. Microsoft, Excel, Teams and SharePoint are trademarks of the Microsoft group of companies. Confluence is a trademark of Atlassian. This project is not a product of these organizations, and they do not endorse it.</div>
+  </footer>
+
+  <p class="sr-only" aria-live="polite" id="copy-status"></p>
+
+  <script>
+    // A copy button on each command and file (a pre element without the class "out"). Without a clipboard there
+    // is no button: the user selects the text. The copy is the whole text, also when a long line wraps.
+    const status = document.getElementById('copy-status');
+    // one status for all buttons: a new copy keeps its text for the full 2 seconds
+    let statusTimer: ReturnType<typeof setTimeout> | undefined;
+    if (navigator.clipboard && status) {
+      for (const pre of document.querySelectorAll<HTMLPreElement>('pre:not(.out)')) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'copy';
+        const word = document.createElement('span');
+        word.textContent = 'Copy';
+        const more = document.createElement('span');
+        more.className = 'sr-only';
+        more.textContent = pre.dataset.what ? ` ${pre.dataset.what}` : ' the text';
+        button.append(word, more);
+        let wordTimer: ReturnType<typeof setTimeout> | undefined;
+        button.addEventListener('click', async () => {
+          let done = true;
+          try {
+            await navigator.clipboard.writeText((pre.textContent ?? '').replace(/\n$/, ''));
+          } catch {
+            done = false;
+          }
+          word.textContent = done ? 'Copied' : 'Not copied';
+          status.textContent = done ? 'Copied.' : 'The browser did not let the page copy. Select the text and copy it.';
+          clearTimeout(wordTimer);
+          clearTimeout(statusTimer);
+          wordTimer = setTimeout(() => { word.textContent = 'Copy'; }, 2000);
+          statusTimer = setTimeout(() => { status.textContent = ''; }, 2000);
+        });
+        const box = document.createElement('div');
+        box.className = 'pre-box';
+        pre.replaceWith(box);
+        box.append(pre, button);
+      }
+    }
+  </script>
+</body>
+</html>
