@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
-import { acceptProposal, evaluateAll, filesMark, getState, isDirty, keepWaiting, propose, rejectProposal, restoreWaiting, setState, update } from '../src/store';
+import { acceptProposal, answerLimit, evaluateAll, filesMark, getState, isDirty, keepWaiting, propose, rejectProposal, restoreWaiting, setState, update } from '../src/store';
 import { setImportedModels } from '../src/imports/registry';
 import { parseTests } from '../src/tests-file';
 import { snapshotAnswer } from '../../host-core/src/snapshot';
@@ -44,6 +44,29 @@ beforeEach(() => {
 });
 
 describe('a proposal that waits', () => {
+  it('has the answers of its review again, with their test cases (since 1.28.0)', async () => {
+    const score = { title: 'Score from 600', operations: [{ op: 'set_cell', decision: 'Credit risk category', rule: 2, column: 1, text: '[600..720)' }] };
+    expect(await proposeAndKeep(score)).toBe(true);
+    const q = getState().proposal!.review!.limits.findIndex(x => x.limit === 600);
+    expect(q).toBeGreaterThanOrEqual(0);
+    const medium = getState().proposal!.review!.limits[q].choices.findIndex(c => c.value === 'Medium');
+    answerLimit(q, 1, medium);
+    answerLimit(q, 2, 'unclear');
+    const before = getState().proposal!;
+    expect(before.tests.cases.some(c => c.name.endsWith('(review)'))).toBe(true);
+    // closed and opened again: the proposal, the answers and the test case of the answer are there
+    open();
+    expect(await restoreWaiting(PATH, 'm1')).toBe(true);
+    const after = getState().proposal!;
+    expect(after.answers).toEqual(before.answers);
+    expect(after.tests.cases.map(c => c.name)).toEqual(before.tests.cases.map(c => c.name));
+    // an answer taken back is not there after the next opening
+    answerLimit(q, 1, null);
+    answerLimit(q, 2, null);
+    open();
+    expect(await restoreWaiting(PATH, 'm1')).toBe(true);
+    expect(getState().proposal!.answers ?? {}).toEqual({});
+  });
   it('is not read from an entry that has no time or no title', async () => {
     expect(await proposeAndKeep(rename)).toBe(true);
     const entry = JSON.parse(localStorage.getItem(KEY)!);

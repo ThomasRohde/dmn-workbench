@@ -833,7 +833,11 @@ const WAITING_KEY = 'dmnwb.waitingProposal';
 const WAITING_MAX_CHARS = 150_000;
 /** An entry that is older is dropped: the user has forgotten the question by then. */
 const WAITING_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
-interface Waiting { workspace: string; path: string; mark: string; stamp: string; title: string; input: ProposalInput; at: number }
+interface Waiting {
+  workspace: string; path: string; mark: string; stamp: string; title: string; input: ProposalInput; at: number;
+  /** The answers of the user to the limit questions of the review, by the id of the proposal (since 1.28.0). */
+  answers?: Record<string, Record<string, number | 'unclear'>>;
+}
 
 /** A short mark of a text (not a secret, only to see that the text is the same). */
 function textMark(text: string): string {
@@ -903,6 +907,7 @@ export async function restoreWaiting(path: string, mark: string): Promise<boolea
     if (session !== openSession || readWaiting()?.stamp !== w.stamp) return false;
     if (state.filePath !== path || state.proposal || isDirty()) return false;
     showMade(w.input, w.stamp);
+    restoreAnswers(w);
   } catch { return drop(); }
   toast(`The proposal "${w.title}" waited for you. It is here again.`);
   return true;
@@ -935,8 +940,39 @@ const answered = (p: Proposal) => { const a = reviewAnswers(p); return a.length 
  */
 export function answerLimit(question: number, at: number, choice: number | 'unclear' | null) {
   const p = state.proposal;
-  const q = p?.review?.limits[question], c = q?.cases[at];
-  if (!p || !q || !c || (typeof choice === 'number' && !q.choices[choice])) return;
+  if (!p) return;
+  const next = withAnswer(p, question, at, choice);
+  if (next === p) return;
+  setState({ proposal: next, proposalOptions: state.proposalOptions.map(o => (o === p ? next : o)) });
+  keepAnswers(next);
+}
+/** The answers stay with the proposal that waits: after the workbench is opened again, they and their test cases are there. */
+function keepAnswers(p: Proposal) {
+  const w = readWaiting();
+  if (!w || !p.id.startsWith(w.stamp) || w.path !== state.filePath) return;
+  const answers = { ...w.answers, [p.id]: { ...p.answers } };
+  if (!Object.keys(p.answers ?? {}).length) delete answers[p.id];
+  try { localStorage.setItem(WAITING_KEY, JSON.stringify({ ...w, answers })); } catch { /* no store: the answers are not kept */ }
+}
+/** After a proposal that waited is shown again: give it the answers that the user gave then. */
+function restoreAnswers(w: Waiting) {
+  if (!w.answers || typeof w.answers !== 'object' || !state.proposal) return;
+  const replay = (p: Proposal) => {
+    let x = p;
+    for (const [id, a] of Object.entries(w.answers?.[p.id] ?? {})) {
+      const [question, at] = id.split(':').map(Number);
+      if (Number.isInteger(question) && Number.isInteger(at) && (typeof a === 'number' || a === 'unclear')) x = withAnswer(x, question, at, a);
+    }
+    return x;
+  };
+  const shown = state.proposal, options = state.proposalOptions.map(replay);
+  const i = state.proposalOptions.indexOf(shown);
+  setState({ proposal: i >= 0 ? options[i] : replay(shown), proposalOptions: options });
+}
+/** The proposal with one answer more, another answer, or (null) one answer less. The same proposal when the question is not there. */
+function withAnswer(p: Proposal, question: number, at: number, choice: number | 'unclear' | null): Proposal {
+  const q = p.review?.limits[question], c = q?.cases[at];
+  if (!q || !c || (typeof choice === 'number' && !q.choices[choice])) return p;
   const id = `${question}:${at}`;
   const answers = { ...p.answers }, made = { ...p.made };
   let cases = p.tests.cases;
@@ -950,8 +986,7 @@ export function answerLimit(question: number, at: number, choice: number | 'uncl
   }
   const tests = { ...p.tests, cases };
   const changes: Change[] = [...p.changes.filter(x => !x.review), ...Object.values(made).map(name => ({ kind: 'test' as const, review: true, text: `New test case "${name}" (from your review)` }))];
-  const next: Proposal = { ...p, tests, answers, made, changes, ...evaluateAll(p.model, tests) };
-  setState({ proposal: next, proposalOptions: state.proposalOptions.map(o => (o === p ? next : o)) });
+  return { ...p, tests, answers, made, changes, ...evaluateAll(p.model, tests) };
 }
 
 /** Take the proposal into the model. Gives `true` when the model has it now. */

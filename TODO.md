@@ -461,9 +461,9 @@ the extension files.
     for the handoff, 12 synthetic cases that a fresh person finishes alone, with a bad log, a changed answer and a
     release that does not match.
 - **The review of a change (1.28.0): what is not there yet.** Questions only at number limits: not at dates, text
-  values or a limit that is a name. Only for a decision table with one result and outputs that are fixed texts, numbers or true/false values.
-  The answers are lost when the workbench is opened again (the proposal that waits is made again from the input of
-  the assistant). The command `dmn` has no review yet (`batch compare` compares two versions on a file of cases).
+  values or a limit that is a name. Only for a decision table with one result and outputs that are fixed texts,
+  numbers or true/false values. The command `dmn` has no review yet (`batch compare` compares two versions on a
+  file of cases).
 
 - **Copilot apps before 1.5.** The extension has a second way to start, for an app that has the SDK
   as `@github/copilot-sdk` (`packages/host-canvas/src/extension.ts`, test `sdk-shapes.test.ts`).
