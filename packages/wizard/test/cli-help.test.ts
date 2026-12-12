@@ -172,6 +172,10 @@ describe('a key of results.values that the decision does not give', () => {
   it('knows the texts of a decision when the model says them all', () => {
     expect(answersOf(table(['"Approved"', '"Referred"', '"Approved"']))).toEqual(['Approved', 'Referred']);
     expect(answersOf(table(['"A"'], { outputValues: { text: '"A", "B", "C"' } }))).toEqual(['A', 'B', 'C']);
+    // the default output comes when no rule matches, also when the output values do not list it
+    expect(answersOf(table(['"A"'], { outputValues: { text: '"A"' }, defaultOutputEntry: { text: '"B"' } }))).toEqual(['A', 'B']);
+    expect(answersOf(table(['"A"'], { defaultOutputEntry: { text: '"B"' } }))).toEqual(['A', 'B']);
+    expect(answersOf(table(['"A"'], { outputValues: { text: '"A"' }, defaultOutputEntry: { text: 'Other decision' } }))).toBeUndefined();
     expect(answersOf(literal('// a note\nif Affordability and Risk != "High" then "Approved" else "Referred"'))).toEqual(['Approved', 'Referred']);
     expect(answersOf(literal('if a then "X" else if b then "Y" else "Z"'))).toEqual(['X', 'Y', 'Z']);
     expect(answersOf(literal('"Always"'))).toEqual(['Always']);

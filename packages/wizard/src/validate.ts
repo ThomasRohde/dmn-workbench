@@ -1439,13 +1439,14 @@ export function answersOf(decision: EngineDrgElement, types: readonly EngineItem
   if (x.kind === 'decisionTable') {
     // COLLECT, RULE ORDER and OUTPUT ORDER give a list, not one text
     if (x.outputs?.length !== 1 || ['COLLECT', 'RULE ORDER', 'OUTPUT ORDER'].includes(x.hitPolicy ?? '')) return undefined;
+    // the default output is given when no rule matches, also when it is not in the output values
+    const fallback = x.outputs[0].defaultOutputEntry ? [stringLiteral(x.outputs[0].defaultOutputEntry.text)] : [];
     const listed = x.outputs[0].outputValues?.text.trim();
     if (listed) {
-      const values = [...listed.matchAll(FEEL_STRING)].map((m) => stringLiteral(m[0]));
-      return values.length && values.every((v) => v !== undefined) && !listed.replace(FEEL_STRING, '').replace(/[\s,]/g, '') ? (values as string[]) : undefined;
+      const values = [...[...listed.matchAll(FEEL_STRING)].map((m) => stringLiteral(m[0])), ...fallback];
+      return values.length && values.every((v) => v !== undefined) && !listed.replace(FEEL_STRING, '').replace(/[\s,]/g, '') ? [...new Set(values as string[])] : undefined;
     }
-    const cells = [...(x.rules ?? []).map((r) => r.outputEntries[0]?.text ?? ''), ...(x.outputs[0].defaultOutputEntry ? [x.outputs[0].defaultOutputEntry.text] : [])];
-    const values = cells.map(stringLiteral);
+    const values = [...(x.rules ?? []).map((r) => stringLiteral(r.outputEntries[0]?.text ?? '')), ...fallback];
     return values.length && values.every((v) => v !== undefined) ? [...new Set(values as string[])] : undefined;
   }
   if (x.kind !== 'literal' || typeof x.text !== 'string') return undefined;
