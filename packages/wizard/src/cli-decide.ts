@@ -53,10 +53,13 @@ function parse(command: string, args: string[]) {
   return { files, options };
 }
 
-function readJson(path: string, io: CliIo): unknown {
+function readJson(path: string, io: CliIo, record = false): unknown {
   const text = path === '-' ? (io.stdin?.() ?? inputText(readFileSync(0))) : inputText(readFileSync(requireFile(path)));
   try { return JSON.parse(text.replace(/^\uFEFF/, '')); }
-  catch { throw new UsageError(`Invalid JSON in ${path === '-' ? 'standard input' : path}. Give one JSON object.`); }
+  catch {
+    const help = record ? 'Give one record. From an APM file, select one line and pass it with --record -.' : 'Give one JSON object.';
+    throw new UsageError(`Invalid JSON in ${path === '-' ? 'standard input' : path}. ${help}`);
+  }
 }
 
 /** A real case when there is one. A template with explicit blanks otherwise. */
@@ -155,7 +158,7 @@ function decide(command: string, source: Source, options: Options, io: CliIo) {
 function replay(file: string, options: Options, io: CliIo) {
   const path = options['--record'];
   if (!path) throw new UsageError('Give --record and the file with the decision record.');
-  const saved = savedRun(readJson(path, io));
+  const saved = savedRun(readJson(path, io, true));
   if (typeof saved === 'string') throw new UsageError(saved);
   const now = clock(saved.now);
   const run = (model: string) => {

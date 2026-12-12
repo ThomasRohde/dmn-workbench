@@ -47,6 +47,8 @@ describe('the help of dmn', () => {
     expect(OVERVIEW.split('\n').length).toBeLessThan(45);
     for (const word of ['build <model.dmn>', 'check <model.dmn>', 'test <model.dmn>', 'targets', '<name>.wizard.yaml', '<name>.tests.yaml', '<name>.service.yaml', 'dmn help decide', '--target <where>']) expect(OVERVIEW).toContain(word);
     for (const name of HELP_NAMES) expect(OVERVIEW).toContain(name);
+    const index = OVERVIEW.split('Help: dmn help ').at(-1);
+    for (const name of ['inspect', 'decide', 'explain', 'diff', 'replay']) expect(index).toContain(name);
     // with no command: the overview, and the exit code of a wrong command line
     const none = await run();
     expect([none.code, none.out]).toEqual([2, '']);

@@ -59,7 +59,8 @@ Start here:
 
 To decide one case directly or from a package, see "dmn help decide".
 
-Help: dmn help build | check | test | targets | sidecar | tests | service | decide | all, or a target: dmn help excel
+Help: dmn help inspect | decide | explain | diff | replay | build | check | test | targets | sidecar | tests | service | all
+For a target, try "dmn help excel".
 Exit code: 0 it worked, 1 an error or difference, 2 a wrong command or file, 4 more inputs needed to decide.`;
 
 export const BUILD_HELP = `Usage: dmn build <model.dmn | sidecar.yaml> [options]

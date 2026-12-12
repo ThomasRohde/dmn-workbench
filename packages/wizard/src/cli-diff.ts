@@ -51,8 +51,10 @@ function compare(before: string, after: string, options: Options) {
     const changes = [];
     const incomplete = [];
     for (const [index, c] of old.cases.entries()) {
-      const a = decideCase(left.decider, d.name, c.inputs, { now, explain: 'full' });
-      const b = decideCase(right.decider, match.name, c.inputs, { now, explain: 'full' });
+      // These are test cases. The test runner reads an omitted input as null on both sides.
+      const run = { now, explain: 'full' as const, allowMissing: true };
+      const a = decideCase(left.decider, d.name, c.inputs, run);
+      const b = decideCase(right.decider, match.name, c.inputs, run);
       const place = { name: c.name, number: index + 1 };
       if (a.status !== 'decided' || b.status !== 'decided') incomplete.push({ ...place,
         before: { ...summary(a), problems: a.problems }, after: { ...summary(b), problems: b.problems } });

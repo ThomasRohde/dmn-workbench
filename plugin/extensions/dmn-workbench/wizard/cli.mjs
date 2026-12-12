@@ -164,7 +164,8 @@ Start here:
 
 To decide one case directly or from a package, see "dmn help decide".
 
-Help: dmn help build | check | test | targets | sidecar | tests | service | decide | all, or a target: dmn help excel
+Help: dmn help inspect | decide | explain | diff | replay | build | check | test | targets | sidecar | tests | service | all
+For a target, try "dmn help excel".
 Exit code: 0 it worked, 1 an error or difference, 2 a wrong command or file, 4 more inputs needed to decide.`;
 var BUILD_HELP = `Usage: dmn build <model.dmn | sidecar.yaml> [options]
 
@@ -549,7 +550,7 @@ function helpOf(name) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.28.0";
+var WIZARD_VERSION = "1.28.1";
 
 // ../wizard/src/out-guard.ts
 import { existsSync as existsSync2, realpathSync, statSync } from "node:fs";
@@ -8794,7 +8795,7 @@ function tableLimits(model, elementId, options = {}) {
 }
 
 // ../engine/src/index.ts
-var ENGINE_VERSION = "1.28.0";
+var ENGINE_VERSION = "1.28.1";
 
 // ../wizard/src/model-files.ts
 var engine = src_exports;
@@ -9209,8 +9210,9 @@ function compare(before2, after, options) {
     const changes = [];
     const incomplete = [];
     for (const [index, c] of old.cases.entries()) {
-      const a = decideCase(left.decider, d.name, c.inputs, { now, explain: "full" });
-      const b = decideCase(right.decider, match.name, c.inputs, { now, explain: "full" });
+      const run = { now, explain: "full", allowMissing: true };
+      const a = decideCase(left.decider, d.name, c.inputs, run);
+      const b = decideCase(right.decider, match.name, c.inputs, run);
       const place = { name: c.name, number: index + 1 };
       if (a.status !== "decided" || b.status !== "decided") incomplete.push({
         ...place,
@@ -9333,12 +9335,13 @@ function parse(command, args) {
   if (options["--tests"] && !options["--case"] && !["inspect", "diff"].includes(command)) throw new UsageError("Use --tests with --case.");
   return { files, options };
 }
-function readJson(path, io) {
+function readJson(path, io, record = false) {
   const text = path === "-" ? io.stdin?.() ?? inputText(readFileSync3(0)) : inputText(readFileSync3(requireFile(path)));
   try {
     return JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch {
-    throw new UsageError(`Invalid JSON in ${path === "-" ? "standard input" : path}. Give one JSON object.`);
+    const help = record ? "Give one record. From an APM file, select one line and pass it with --record -." : "Give one JSON object.";
+    throw new UsageError(`Invalid JSON in ${path === "-" ? "standard input" : path}. ${help}`);
   }
 }
 function example(source, info, tests) {
@@ -9439,7 +9442,7 @@ function decide(command, source, options, io) {
 function replay(file, options, io) {
   const path = options["--record"];
   if (!path) throw new UsageError("Give --record and the file with the decision record.");
-  const saved = savedRun(readJson(path, io));
+  const saved = savedRun(readJson(path, io, true));
   if (typeof saved === "string") throw new UsageError(saved);
   const now = clock(saved.now);
   const run = (model) => {
