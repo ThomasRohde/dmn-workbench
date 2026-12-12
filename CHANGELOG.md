@@ -11,6 +11,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Tests: a test file with `inputs`, `expect` or `expected` that is not a map (`inputs: [2]`, `expect: 99`) is an
   error, with the words of the command `dmn`. Before, the case ran with an empty map and could pass, and a save
   wrote an empty map over the values.
+- Help: a rule with a dash in each input cell and the value 0 can change the minimum or the maximum of a table. The
+  Help said that it changes each one. The maximum of 0 and 5 is still 5.
 
 ## [1.27.1] - 2026-12-12
 
