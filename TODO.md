@@ -8,9 +8,8 @@ bar, and the view is kept in a file of the user; version 0.8.0: the tiled layout
 assumptions in descriptions and notes in `get_coverage` and the Coverage view, and the rule for
 "decision table or FEEL expression" in the skill `dmn-modeling`).
 
-State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 1.23.1. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
-have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4, 0.9.0, 0.10.0, 1.0.0, 1.1.0, 1.1.1, 1.2.0, 1.2.1, 1.3.0, 1.4.0, 1.5.0, 1.5.1, 1.6.0, 1.7.0, 1.7.1, 1.8.0, 1.9.0, 1.10.0, 1.11.0, 1.12.0, 1.12.1, 1.12.2, 1.13.0, 1.13.1, 1.14.0, 1.14.1, 1.15.0, 1.16.0, 1.16.1, 1.17.0, 1.17.1, 1.17.2, 1.17.3, 1.17.4, 1.17.5, 1.18.0, 1.19.0, 1.20.0, 1.21.0, 1.22.0, 1.22.1, 1.23.0 and 1.23.1 have their tags, each with the installer of the desktop app in the release. Version 1.2.3 got no release of its own: its changes came out with 1.3.0.
+State: the version is in `package.json`. Each version from 0.3.0 has its tag and its release on GitHub, except
+1.2.3: its changes came out with 1.3.0. The open pull requests are on GitHub. Coding agents: read `AGENTS.md`.
 
 Release from 1.3.0 on: merge a version pull request. The workflow "Tag a new version" (`.github/workflows/tag.yml`) makes the tag and starts the release: at once after the merge when the pull request had the same files as `main` now and its CI passed (from 1.10.0 on), else when the checks of `main` pass. No command by hand is necessary. The first release after 1.3.0 is the first real use of that workflow: watch it.
 
