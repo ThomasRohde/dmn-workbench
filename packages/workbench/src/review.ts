@@ -10,7 +10,7 @@
  * The limit questions are for a decision table with one result (hit policy UNIQUE, ANY, FIRST or PRIORITY), a
  * column that reads input data directly, and outputs that are fixed values.
  */
-import type { DecisionResult, DecisionTable, DmnModel } from './engine';
+import type { DecisionResult, DecisionTable, DmnModel, Issue } from './engine';
 import * as engine from './engine';
 import type { TestsDoc } from './tests-file';
 import type { CaseResult } from './store';
@@ -26,7 +26,7 @@ export interface ResultChange {
 export interface ExpectationChange { case: string; what: 'changed' | 'removed' | 'new' | 'inputs'; decision?: string; before?: unknown; after?: unknown }
 export interface CaseError {
   case: string; text: string;
-  /** The case gave an error before the change too. */
+  /** The same error was there before the change too. */
   before: boolean;
   /** The old test case, as it was before the proposal: the proposal removes it or changes its inputs. */
   old?: boolean;
@@ -107,8 +107,24 @@ export function decimals(n: number): number {
   return Math.min(20, Math.max(0, places));
 }
 
-/** The fixed values that the table can give, from the rules now and with the change. Null when an output is not a fixed value. */
-function choicesOf(tables: DecisionTable[]): Choice[] | null {
+const PLAIN: Record<string, string> = { string: 'string', number: 'number', boolean: 'boolean' };
+/**
+ * True when the engine gives the value of an output cell as it is: null, or a text, a number or a true/false value
+ * that fits the type of the output. The engine changes other values to the type (a list of one item becomes the
+ * item, for example), so those are not choices.
+ */
+function plain(v: unknown, ...typeRefs: (string | undefined)[]): boolean {
+  if (v === null) return true;
+  if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') return false;
+  return typeRefs.every(t => { const name = t?.trim().replace(/^feel:/, '').toLowerCase(); return !name || !(name in PLAIN) || PLAIN[name] === typeof v; });
+}
+
+/**
+ * The fixed values that the table can give, from the rules now and with the change. Null when an output is not a
+ * fixed, plain value. `decisionType` is the type of the decision: the engine fits the result of a table of one
+ * output to it too.
+ */
+function choicesOf(tables: DecisionTable[], decisionType?: string): Choice[] | null {
   const out: Choice[] = [];
   const add = (value: unknown) => { if (!out.some(c => same(c.value, value))) out.push({ label: value === null ? 'No result' : choiceLabel(value), value }); };
   // A fixed value gives the same at two different times: an output such as today() is not a choice.
@@ -119,7 +135,7 @@ function choicesOf(tables: DecisionTable[]): Choice[] | null {
   /** Adds the value of one row of output texts. False when a text is not a fixed value. */
   const addRow = (t: DecisionTable, texts: string[]): boolean => {
     const row = texts.map(valueOf);
-    if (row.some(x => !x.ok)) return false;
+    if (row.some((x, i) => !x.ok || !plain(x.json, t.outputs[i]?.typeRef, t.outputs.length === 1 ? decisionType : undefined))) return false;
     add(t.outputs.length === 1 ? row[0].json : Object.fromEntries(t.outputs.map((o, i) => [o.name ?? `Output ${i + 1}`, row[i].json])));
     return true;
   };
@@ -147,6 +163,27 @@ function changedDecisions(before: DmnModel, after: DmnModel): string[] {
 
 const errorOf = (r: CaseResult | undefined): string | undefined =>
   !r ? undefined : r.error ?? (r.evaluation && !r.evaluation.ok ? r.evaluation.issues.find(i => i.severity === 'error')?.message ?? 'A decision gives an error.' : undefined);
+
+interface Fault { key: string; text: string }
+/** The errors in a list of issues: one key for each kind of error at each element and field. */
+const faultsIn = (issues: Issue[]): Fault[] =>
+  issues.filter(i => i.severity === 'error').map(i => ({ key: [i.code, i.importName ?? '', i.elementId ?? '', i.path ?? ''].join('|'), text: i.message }));
+/** The errors of the run of a test case. */
+function faultsOf(r: CaseResult | undefined): Fault[] {
+  if (!r) return [];
+  if (r.error) return [{ key: `run|${r.error}`, text: r.error }];
+  const list = faultsIn(r.evaluation?.issues ?? []);
+  return list.length || !r.evaluation || r.evaluation.ok ? list : [{ key: 'failed', text: 'A decision gives an error.' }];
+}
+/**
+ * The error of a case with the change, compared with the errors now one by one: a new error shows also when the
+ * case had another error before. Undefined when the case has no error with the change.
+ */
+function compareFaults(now: Fault[], later: Fault[]): { text: string; before: boolean } | undefined {
+  if (!later.length) return undefined;
+  const fresh = later.find(f => !now.some(x => x.key === f.key));
+  return fresh ? { text: fresh.text, before: false } : { text: later[0].text, before: true };
+}
 
 /**
  * The review of a change. `before` is the model, the tests and the results now; `after` is the proposal. The old
@@ -189,17 +226,16 @@ export function reviewChange(before: Side, after: Side, evaluate: Evaluate): Rev
   // 3. the test cases that give an error with the change
   const errors: CaseError[] = [];
   after.tests.cases.forEach((c, i) => {
-    const text = errorOf(after.results[i]);
-    if (!text) return;
     const j = before.tests.cases.findIndex(x => x.name === c.name);
-    errors.push({ case: c.name, text, before: j >= 0 && !!errorOf(before.results[j]) });
+    const e = compareFaults(j >= 0 ? faultsOf(before.results[j]) : [], faultsOf(after.results[i]));
+    if (e) errors.push({ case: c.name, ...e });
   });
   // the old test cases with the change: a proposal that removes a test case or changes its inputs cannot hide an error
   before.tests.cases.forEach((c, i) => {
     const n = newCases.get(c.name);
     if (n && same(n.inputs ?? {}, c.inputs ?? {})) return;
-    const text = errorOf(oldWithChange[i]);
-    if (text) errors.push({ case: c.name, text, before: !!errorOf(before.results[i]), old: true });
+    const e = compareFaults(faultsOf(before.results[i]), faultsOf(oldWithChange[i]));
+    if (e) errors.push({ case: c.name, ...e, old: true });
   });
 
   // 4. questions at the number limits that the change moves
@@ -211,7 +247,7 @@ export function reviewChange(before: Side, after: Side, evaluate: Evaluate): Rev
     if (el.kind !== 'decision' || t1?.kind !== 'decisionTable' || t0?.kind !== 'decisionTable' || same(t0, t1)) continue;
     const l0 = engine.tableLimits(before.model, el.id), l1 = engine.tableLimits(after.model, el.id);
     if (!l0 || !l1 || !ONE_RESULT.has(l1.hitPolicy) || !ONE_RESULT.has(l0.hitPolicy)) continue;
-    const choices = choicesOf([t0, t1]);
+    const choices = choicesOf([t0, t1], el.variable?.typeRef);
     if (!choices) continue;
     // the old cases that reach this decision with no error: the start of each limit case
     const starts = before.tests.cases.map((c, i) => ({ c, r: before.results[i] })).filter(x => x.r?.evaluation?.decisions[el.id] && !errorOf(x.r));
@@ -243,17 +279,18 @@ export function reviewChange(before: Side, after: Side, evaluate: Evaluate): Rev
     const r0 = evaluate(before.model, probe), r1 = evaluate(after.model, probe);
     const note = (t: DecisionTable, r: number | undefined) => (r === undefined ? undefined : t.rules[r]?.annotationEntries[0]?.trim() || undefined);
     // the error of the decision (for example two rules of a Unique table that match), or of the run
-    const fault = (r: CaseResult | undefined, x: DecisionResult | undefined) => (x ? x.issues.find(i => i.severity === 'error')?.message : errorOf(r) ?? 'The decision gives no result.');
+    const fault = (r: CaseResult | undefined, x: DecisionResult | undefined): Fault[] => (x ? faultsIn(x.issues) : faultsOf(r).length ? faultsOf(r) : [{ key: 'none', text: 'The decision gives no result.' }]);
     let k = 0;
     for (const a of asked) {
       const cases: LimitCase[] = a.values.map(v => {
         const x = r0[k]?.evaluation?.decisions[el.id], y = r1[k]?.evaluation?.decisions[el.id];
-        const nowError = fault(r0[k], x), changeError = fault(r1[k], y);
+        const f0 = fault(r0[k], x), e1 = compareFaults(f0, fault(r1[k], y));
+        const nowError = f0[0]?.text, changeError = e1?.text;
         k++;
         const nowRule = x?.table?.selectedRules[0], changeRule = y?.table?.selectedRules[0];
         // a new error at a limit case is an error of the change, also when nobody answers the question
         const name = `${a.q.decision}: ${a.q.column} ${v.value} (limit case)`;
-        if (changeError && !nowError && !errors.some(e => e.case === name)) errors.push({ case: name, text: changeError, before: false });
+        if (e1 && !e1.before && !errors.some(e => e.case === name)) errors.push({ case: name, text: e1.text, before: false });
         return {
           ...v, now: x ? x.json : null, withChange: y ? y.json : null,
           ...(nowRule !== undefined ? { nowRule: nowRule + 1, nowNote: note(t0, nowRule) } : {}),

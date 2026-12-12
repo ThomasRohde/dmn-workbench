@@ -206,6 +206,39 @@ describe('the review of a proposal', () => {
     expect(r.expectations).toEqual([{ case: 'bee', what: 'removed' }]);
   });
 
+  it('a new error shows also when the test case had another error before', () => {
+    const table = (id: string, name: string, rules: [string, string][]) => `
+  <decision id="${id}" name="${name}">
+    <variable name="${name}" typeRef="string"/>
+    <informationRequirement id="r_${id}"><requiredInput href="#in_s"/></informationRequirement>
+    <decisionTable id="t_${id}" hitPolicy="UNIQUE">
+      <input id="i_${id}" label="s"><inputExpression id="e_${id}" typeRef="string"><text>s</text></inputExpression></input>
+      <output id="o_${id}" name="${name}" typeRef="string"/>
+      ${rules.map(([when, then], n) => `<rule id="${id}_${n}"><inputEntry id="${id}_i${n}"><text>${when}</text></inputEntry><outputEntry id="${id}_o${n}"><text>${then}</text></outputEntry></rule>`).join('\n      ')}
+    </decisionTable>
+  </decision>`;
+    // E1 has an overlap at "B" already; the proposal makes a second overlap at "B" in E2
+    const two = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Two" namespace="urn:two">
+  <inputData id="in_s" name="s"><variable name="s" typeRef="string"/></inputData>${table('e1', 'E1', [['"A","B"', '"x"'], ['"B"', '"y"']])}${table('e2', 'E2', [['"B"', '"p"'], ['"C"', '"q"']])}
+</definitions>`;
+    load(two, 'model: two.dmn\ncases:\n  - name: bee\n    inputs: {s: B}\n');
+    expect(getState().results[0].evaluation!.ok).toBe(false);
+    propose({ title: 'Any letter in E2', operations: [{ op: 'set_cell', decision: 'E2', rule: 2, column: 1, part: 'input', text: '-' }] as never });
+    const r = getState().proposal!.review!;
+    expect(r.errors.map(e => [e.case, e.before])).toEqual([['bee', false]]);
+    expect(r.errors[0].text).toMatch(/E2/);
+  });
+
+  it('an output that the engine changes to its type is not a choice: no limit questions', () => {
+    // a list of one item in a column of type string: the engine gives the item, not the list
+    const lists = SMALL.replace('<text>"A"</text>', '<text>["A"]</text>').replace('<text>"B"</text>', '<text>["B"]</text>');
+    load(lists, 'model: small.dmn\ncases:\n  - name: nine\n    inputs: {x: 9}\n    expect: {D: A}\n');
+    expect(getState().results[0].evaluation!.values.D).toBe('A');
+    propose({ title: 'Limit 12', operations: [{ op: 'set_cell', decision: 'D', rule: 1, column: 1, part: 'input', text: '< 12' }] as never });
+    expect(getState().proposal!.review!.limits).toEqual([]);
+  });
+
   it('a change of a knowledge model shows the results of the decisions that use it, also with no expected value', () => {
     const bkm = `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Fees" namespace="urn:fees">
