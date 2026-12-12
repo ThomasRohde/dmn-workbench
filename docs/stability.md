@@ -105,6 +105,17 @@ The compiler that makes a built wizard is a public interface, version 1 (`COMPIL
 
 The other functions of `compile.mjs` are internal. The text of a problem is not a promise.
 
+## Run a case from the source
+
+From their first release, `dmn inspect`, `decide`, `explain`, `diff`, `replay` and `test --watch` are
+part of the 1.x promise. [Run one case](run-case.md) lists their options, the fields of the JSON output
+and exit codes 0, 1, 2 and 4. Code 4 means that the decision needs inputs.
+
+`dmn decide --record` writes a version 1 decision record as for the APM package. Its boolean field
+`allowMissing` says whether the run read missing inputs as null. It is optional in a record from an
+earlier writer. A reader must accept a record without it. A replay without an evaluation clock can
+show an answer but cannot verify the original run.
+
 ## The APM package (since version 1.17)
 
 [apm-package.md](apm-package.md) is the reference. The promise:

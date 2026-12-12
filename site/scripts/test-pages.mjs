@@ -156,6 +156,15 @@ try {
     // a phone: long lines wrap there
     const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+    // Check both the exact text the page sends and the full text the system returns.
+    // Edge on Windows puts CRLF on the clipboard, even when the page sends LF.
+    await context.addInitScript(() => {
+      const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = (text) => {
+        window.lastCopy = text;
+        return write(text);
+      };
+    });
     const page = await context.newPage();
     let copied = 0;
     for (const path of pages) {
@@ -178,7 +187,10 @@ try {
         await button.click();
         await page.waitForFunction((n) => document.querySelectorAll('.pre-box > button.copy')[n].textContent?.startsWith('Copied'), i);
         const text = await page.evaluate(() => navigator.clipboard.readText());
-        if (text !== texts[i].replace(/\n$/, '')) fail(`${base}${path}: Copy button ${i + 1} copied "${text.slice(0, 60)}", not the whole text.`);
+        const expected = texts[i].replace(/\n$/, '');
+        if (await page.evaluate(() => window.lastCopy) !== expected) fail(`${base}${path}: Copy button ${i + 1} sent the wrong text.`);
+        const native = process.platform === 'win32' ? expected.replace(/\n/g, '\r\n') : expected;
+        if (text !== native) fail(`${base}${path}: Copy button ${i + 1} copied "${text.slice(0, 60)}", not the whole text.`);
         const status = await page.locator('#copy-status').textContent();
         if (status !== 'Copied.') fail(`${base}${path}: after a copy the status says "${status}", not "Copied.".`);
         copied += 1;

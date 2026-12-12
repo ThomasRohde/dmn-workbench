@@ -19,11 +19,13 @@
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { COMPILER_API_VERSION, buildBatchPackage, buildDecisionPackage, buildExcelWorkbook, buildJsPackage, buildPythonPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport, type CompileInput } from './compile';
+import { COMPILER_API_VERSION, buildBatchPackage, buildDecisionPackage, buildExcelWorkbook, buildJsPackage, buildPythonPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testClock, testModel, textReport, type CompileInput } from './compile';
 import { BUILD_OPTIONS, DEFAULT_TARGET, findOption, findTarget, listTargets, optionFitsTarget, quotedList, targetNames, whereAllowed } from './targets';
 import { HELP_NAMES, OVERVIEW, helpOf, wrap } from './cli-help';
 import { WIZARD_VERSION } from './version';
 import { isModelFileName, modelInputs, overwriteProblem, placeProblem } from './out-guard';
+import { runSource, SOURCE_COMMANDS } from './cli-decide';
+import { watchTests } from './cli-watch';
 
 /** The help of the commands, with their options (a test compares them with the list in targets.ts). */
 export { USAGE } from './cli-help';
@@ -31,6 +33,8 @@ export { USAGE } from './cli-help';
 export interface CliIo {
   out: (text: string) => void;
   err: (text: string) => void;
+  stdin?: () => string;
+  signal?: AbortSignal;
 }
 
 /** The options that take a value (also their short names), and the options that take none. The list is in targets.ts. */
@@ -53,15 +57,14 @@ export async function runCli(argv: string[], io: CliIo = { out: (t) => console.l
 }
 
 /** The commands of `dmn`. */
-const COMMANDS = ['build', 'check', 'test', 'targets', 'help'];
+const COMMANDS = ['build', 'check', 'test', ...SOURCE_COMMANDS, 'targets', 'help'];
 
 /**
  * A word that is not a command, but that a user (or an agent) tries: what to do instead. The black box test of
  * 2026-12-12 tried `help sidecar`, `init` and `sidecar`; `decide` is the next try after a build.
  */
-const DECIDE = 'A package that you build makes the decisions: see "dmn help decide".';
+const DECIDE = 'Try "dmn decide model.dmn --input inputs.json". See "dmn help decide".';
 const INSTEAD: Readonly<Record<string, string>> = {
-  decide: DECIDE,
   run: DECIDE,
   eval: DECIDE,
   evaluate: DECIDE,
@@ -109,7 +112,7 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
   }
   if (!COMMANDS.includes(command)) {
     const instead = INSTEAD[command.toLowerCase()];
-    return usage(`There is no command "${command}". The commands: build, check, test, targets and help.${instead ? ` ${instead}` : ''}`);
+    return usage(`There is no command "${command}". The commands: ${COMMANDS.join(', ')}.${instead ? ` ${instead}` : ''}`);
   }
   // `dmn build --help`: the help of that command, not a build
   if (argv.slice(1, optionsEnd(argv)).some((a) => a === '-h' || a === '--help')) {
@@ -117,6 +120,7 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
     return 0;
   }
   if (command === 'targets') return runTargets(argv.slice(1), io, usage);
+  if (SOURCE_COMMANDS.includes(command)) return runSource(command, argv.slice(1), io);
 
   let input: string | undefined;
   const options: Record<string, string> = {};
@@ -125,6 +129,7 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
   let noSidecar = false;
   let noTests = false;
   let json = false;
+  let watch = false;
   const isOption = (v: string) => VALUE_OPTIONS.includes(v) || FLAGS.includes(v) || /^--[a-z-]+=/.test(v);
   let rest = false;
   for (let i = 1; i < argv.length; i++) {
@@ -147,7 +152,8 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
     else if (rest) {
       if (input === undefined) input = a;
       else return usage(`Give one input file. "${a}" is one too many.`);
-    } else if (a === '--no-sidecar') { noSidecar = true; given.push(a); }
+    } else if (a === '--watch' && command === 'test') watch = true;
+    else if (a === '--no-sidecar') { noSidecar = true; given.push(a); }
     else if (a === '--no-tests') { noTests = true; given.push(a); }
     else if (a === '--json') { json = true; given.push(a); }
     else if (a.startsWith('-')) return usage(`Unknown option "${a}".`);
@@ -162,6 +168,13 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
     if (json && options['--reporter'] !== undefined) return usage('Give --json or --reporter, not both: --json is --reporter json.');
     if (options['--out'] !== undefined && existsSync(options['--out']) && statSync(options['--out']).isDirectory()) return usage(`--out "${options['--out']}" is a folder. Give a file for the report.`);
     if (options['--service'] !== undefined && decisions.length) return usage('Give --service or --decision, not both: --service is one decision service.');
+    if (watch) {
+      if (json || options['--out'] || (options['--reporter'] && options['--reporter'] !== 'text')) return usage('--watch writes text to the terminal. Leave out --json, --out and other reporters.');
+      if (!/\.(dmn|xml)$/i.test(input) || !statSync(input).isFile()) return usage('Give a DMN file to watch.');
+      const time = testClock(options['--now'], '--now');
+      if (time.error) return usage(time.error);
+      return watchTests({ dmnPath: input, testsPath: options['--tests'], now: options['--now'], service: options['--service'], decisions }, io, io.signal);
+    }
     return runTests(input, options, decisions, json, io, usage);
   }
   const target = findTarget(options['--target'] ?? DEFAULT_TARGET);

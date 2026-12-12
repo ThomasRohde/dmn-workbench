@@ -17,6 +17,13 @@ and as a function. Use it in a build script or a release pipeline, without the w
 ```
 npm install --global @trohde/dmn
 
+dmn inspect model.dmn                       # the decisions, inputs and results
+dmn decide model.dmn --input inputs.json    # one decision, without a build
+dmn explain model.dmn --case "Large order"  # the steps of a saved case
+dmn test model.dmn --watch                  # test again after a save
+dmn diff old.dmn new.dmn --html review.html # original cases with both models
+dmn replay model.dmn --record record.json   # a record from dmn decide --record
+
 dmn build model.dmn                         # writes model.wizard.html, with model.wizard.yaml when it is there
 dmn build model.dmn --sidecar other.yaml --out public/wizard.html
 dmn check model.dmn                         # only check; exit code 1 when there is an error
@@ -33,6 +40,10 @@ dmn build model.dmn --target excel          # an Excel workbook: a =PY cell deci
 dmn test model.dmn --reporter junit         # run model.tests.yaml; JUnit XML for a CI system
 dmn targets                                 # the targets of "build", with their options
 ```
+
+Select a service with `--service` or a decision with `--decision`. Use `--input -` to read JSON from standard
+input. `dmn decide` and `dmn explain` give exit code 4 when inputs are missing. `diff` and `replay` give 1
+for differences or an incomplete check. See [Run a case](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/run-case.md).
 
 `dmn --help` gives a short overview. `dmn help <command>` (or `dmn <command> --help`) gives the options of one
 command. `dmn help sidecar`, `dmn help tests` and `dmn help service` give the format of each file next to a model,

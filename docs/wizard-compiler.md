@@ -32,6 +32,9 @@ DMN Workbench. The package has no dependencies and needs Node.js 20 or newer.
 
 ## The command `dmn`
 
+See [Run a case](run-case.md) for the source commands `inspect`, `decide`, `explain`, `diff`, `replay`,
+their options and exit codes, and `test --watch`. The build and test commands follow.
+
 ```
 dmn build <model.dmn | sidecar.yaml> [options]   build the wizard
 dmn check <model.dmn | sidecar.yaml> [options]   only check; write nothing

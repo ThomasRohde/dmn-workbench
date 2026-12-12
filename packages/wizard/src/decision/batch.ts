@@ -24,6 +24,7 @@ import { createDecider, type Decider, type DecisionInfo, type DecisionInputInfo,
 import { identityOf, type DecisionIdentity } from './identity';
 import type { JsonSchema } from './schema';
 import { inputText } from './script';
+import { decideCase } from './case';
 
 /** The file `model/manifest.json` of a batch export. The build writes it; see batch-package.ts. */
 export interface BatchManifest {
@@ -478,33 +479,9 @@ export function factsOf(decider: Pick<Decider, 'info'>, info: DecisionInfo): Dec
  * of the case, as `check` does: a historical case has the facts, not the value of that decision.
  */
 export function runBatchCases(decider: Decider, decision: string, cases: BatchCase[], options: { now: string; explain?: ExplainLevel; allowMissing?: boolean }): BatchCaseResult[] {
-  const info = decider.info(decision)!;
   const explain = options.explain ?? 'none';
-  const base = { now: options.now, ...(options.allowMissing ? { allowMissing: true } : {}) };
-  /** One case: its input decisions first, then the decision. */
   const runCase = (head: Pick<BatchCaseResult, 'line' | 'id'>, facts: Record<string, unknown>): BatchCaseResult => {
-    // each input decision is made from the facts of the case; the facts that only an input decision reads are
-    // removed after all of them are made (two input decisions can read the same fact)
-    let given = facts;
-    const used: string[] = [];
-    for (const i of info.inputs) {
-      if (!i.fromDecision || facts[i.name] !== undefined) continue;
-      // a decision that reads no input (a constant) is made too; with missing inputs allowed, also one whose facts
-      // are all missing (they are read as null, as for every other input)
-      if (i.fromDecision.inputs.length && !options.allowMissing && !i.fromDecision.inputs.some((n) => facts[n] !== undefined)) continue;
-      const made = decider.decide(facts, { ...base, decision: i.fromDecision.name, explain: 'none' });
-      if (made.status !== 'decided' || !made.result) {
-        return { ...head, status: made.status, ...(made.needs ? { needs: made.needs.map((n) => n.name) } : {}), problems: (made.problems ?? [`decide gives the status "${made.status}".`]).map((p) => `${i.fromDecision!.name}: ${p}`) };
-      }
-      if (given === facts) given = { ...facts };
-      given[i.name] = made.result[i.fromDecision.name] ?? null;
-      used.push(...i.fromDecision.inputs);
-    }
-    if (used.length) {
-      const own = new Set(info.inputs.map((x) => x.name));
-      for (const n of used) if (!own.has(n)) delete given[n];
-    }
-    const out: DecisionOutcome = decider.decide(given, { ...base, decision, explain });
+    const out = decideCase(decider, decision, facts, { ...options, explain });
     return {
       ...head,
       status: out.status,
@@ -573,8 +550,8 @@ function canonical(value: unknown): string {
 }
 const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 
-/** What is not the same between two runs of the same cases. */
-export function compareRuns(before: BatchRunResult, after: BatchRunResult): BatchCompareResult {
+/** Changes to the contract matter even if a test does not use a changed field. */
+export function compareSignatures(before: Pick<BatchRunResult, 'decision' | 'signature'>, after: Pick<BatchRunResult, 'decision' | 'signature'>): BatchCompareResult['compatibility'] {
   const diff = <T extends { name: string; type?: string; schema?: string }>(a: T[], b: T[]) => ({
     added: b.filter((x) => !a.some((y) => y.name === x.name)).map((x) => x.name),
     removed: a.filter((x) => !b.some((y) => y.name === x.name)).map((x) => x.name),
@@ -597,6 +574,12 @@ export function compareRuns(before: BatchRunResult, after: BatchRunResult): Batc
     resultsChanged: results.changed,
   };
   compatibility.same = !compatibility.decision && ![inputs.added, inputs.removed, inputs.changed, results.added, results.removed, results.changed].some((l) => l.length);
+  return compatibility;
+}
+
+/** What is not the same between two runs of the same cases. */
+export function compareRuns(before: BatchRunResult, after: BatchRunResult): BatchCompareResult {
+  const compatibility = compareSignatures(before, after);
   const changed: BatchCompareResult['changed'] = [];
   const problems: string[] = [];
   if (before.cases.length !== after.cases.length) problems.push(`The two runs read ${before.cases.length} and ${after.cases.length} cases from the file: only the cases at the same place are compared.`);
