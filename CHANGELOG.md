@@ -12,6 +12,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   find the first change in a range and review two tests with your own expected values.
 - **Challenge my tests** tries a change at a number limit. Give your answer before you see the two results.
   **Replay** checks a saved decision against the open model and an optional original file.
+- **Policy tools** in Coverage. Send examples on an offline page and review the returned answers as tests.
+  Teach a table from examples. Follow a clause to its rules, assumptions, tests and decision services.
 
 ## [1.28.1] - 2026-12-12
 

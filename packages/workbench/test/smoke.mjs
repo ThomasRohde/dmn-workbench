@@ -31,6 +31,7 @@ import { exportChecks } from './smoke-export.mjs';
 import { warningChecks } from './smoke-warnings.mjs';
 import { typeChecks } from './smoke-types.mjs';
 import { exploreChecks } from './smoke-explore.mjs';
+import { policyChecks } from './smoke-policy.mjs';
 import { coverageChecks } from './smoke-coverage.mjs';
 import { tilesChecks } from './smoke-tiles.mjs';
 import { notesChecks } from './smoke-notes.mjs';
@@ -689,6 +690,7 @@ try {
   if (want('neutral')) await timed('neutral', () => neutralChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 2, check }));
   if (want('export')) await timed('export', async () => { try { await exportChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 4, check }); } catch (e) { check('the export part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); } });
   if (want('coverage')) await timed('explore', async () => { try { await exploreChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 14, check }); } catch (e) { check('Explore ran to its end', false, String(e?.stack ?? e).slice(0, 700)); } });
+  if (want('coverage')) await timed('policy', async () => { try { await policyChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 15, check }); } catch (e) { check('Policy tools ran to the end', false, String(e?.stack ?? e).slice(0, 700)); } });
   if (want('coverage')) await timed('coverage', async () => { try { await coverageChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 6, check }); } catch (e) { check('the coverage part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); } });
   if (want('tiles')) await timed('tiles', async () => { try { await tilesChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 7, check }); } catch (e) { check('the tiles part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); } });
   if (want('notes')) await timed('notes', async () => { try { await notesChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 8, check }); } catch (e) { check('the notes part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); } });

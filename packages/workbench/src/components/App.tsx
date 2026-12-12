@@ -229,8 +229,8 @@ export function App() {
         return;
       }
       // Export and Coverage close themselves when they have the focus. After "Go to" opens one, the focus can be outside it.
-      if (s.exploreOpen) {
-        if (e.key === 'Escape') { e.preventDefault(); setState({ exploreOpen: undefined }); }
+      if (s.exploreOpen || s.policyOpen) {
+        if (e.key === 'Escape') { e.preventDefault(); setState({ exploreOpen: undefined, policyOpen: undefined }); }
         return;
       }
       // A key from inside the window does not come here. So this key is from the page below, and what the page did with it does not count.

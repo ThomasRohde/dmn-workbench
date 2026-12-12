@@ -47,6 +47,8 @@ table editor and the diagram. The project does not use dmn-js or KIE.
   that more than one rule covers.
 - **Sources.** A rule or a decision can name where it comes from: the document, the clause, a web
   address and a quote. Coverage shows the sources, the assumptions and the rules with no test case.
+- **[Policy tools](docs/policy-tools.md).** Send up to five examples as one offline page. Review the
+  answers as tests, teach a table from examples or follow a revised clause to the rules that use it.
 - **Imported models.** A model can use the decisions, inputs, BKMs and data types of another model
   of the workspace. Imported elements are read only.
 - **Wizards.** A wizard is a questionnaire made from the model. A YAML file (the "sidecar") adds the

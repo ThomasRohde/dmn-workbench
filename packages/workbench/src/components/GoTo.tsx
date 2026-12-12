@@ -91,6 +91,11 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       out.push({ key: 'cmd:wizard', kind: 'command', label: 'Show Wizard', hint: 'View', run: () => setView('wizard') });
       if (!narrow) out.push({ key: 'cmd:tiles', kind: 'command', label: tilesOn() ? 'Layout: one view at a time' : 'Layout: tiles', hint: 'The views as tabs that you can drag, split and maximize', run: () => { setTiles(!tilesOn()); setState({ goTo: false }); } });
       out.push({ key: 'cmd:coverage', kind: 'command', label: 'Coverage: rules with no test or no source', hint: 'Which test cases reach each rule, and where each rule comes from', run: () => setState({ coverageOpen: true, goTo: false }) });
+      out.push({ key: 'cmd:explore', kind: 'command', label: 'Explore a case', hint: 'Compare results, challenge tests or replay a record', run: () => setState({ exploreOpen: 'compare', goTo: false }) });
+      out.push({ key: 'cmd:questions', kind: 'command', label: 'Send policy questions', hint: 'Offline examples for a policy owner', run: () => setState({ policyOpen: 'ask', goTo: false }) });
+      out.push({ key: 'cmd:answers', kind: 'command', label: 'Read policy answers', hint: 'Review answers and propose tests', run: () => setState({ policyOpen: 'answers', goTo: false }) });
+      out.push({ key: 'cmd:teach', kind: 'command', label: 'Teach a table by example', hint: 'Policy tools', run: () => setState({ policyOpen: 'teach', goTo: false }) });
+      out.push({ key: 'cmd:clause', kind: 'command', label: 'Follow a revised clause', hint: 'Policy tools', run: () => setState({ policyOpen: 'clause', goTo: false }) });
       out.push({ key: 'cmd:export', kind: 'command', label: 'Export the diagram or the documentation', hint: 'Picture, formatted copy, HTML, Markdown', run: () => setState({ exportOpen: true, goTo: false }) });
       out.push({ key: 'cmd:build-wizard', kind: 'command', label: 'Build HTML file of the wizard', hint: 'Wizard', run: () => { setView('wizard'); buildWizardFile(); } });
       if (s.sidecar === null) out.push({ key: 'cmd:create-sidecar', kind: 'command', label: 'Create wizard sidecar', hint: 'Wizard', run: () => { setView('wizard'); createSidecar('form'); } });
