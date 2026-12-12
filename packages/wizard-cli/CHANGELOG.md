@@ -10,6 +10,15 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+## [1.29.1] - 2026-12-12
+
+### Fixed
+
+- A record of an APM skill (`decide.mjs --record`) now has `allowMissing`. So `dmn replay` reads a missing input
+  as that run did. Before, a case decided with `--allow-missing` gave `needs-input` in the replay.
+- `docs/run-case.md` shows how to give one line of an APM record file to `dmn replay`, and which records a replay
+  can verify.
+
 ## [1.29.0] - 2026-12-12
 
 ### Added
