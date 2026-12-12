@@ -253,7 +253,7 @@ Decider.decide = _wrong
     writeFileSync(join(dir, 'cookie.dmn'), '<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="c" name="coding: ascii" namespace="urn:cookie"><decision id="d" name="Out"><literalExpression><text>"\u00e9"</text></literalExpression></decision></definitions>');
     const cookie = await buildPythonPackage({ dmnPath: join(dir, 'cookie.dmn'), outDir: join(dir, 'cookie'), tests: false });
     expect(cookie.ok).toBe(true);
-    const cookieRun = spawnSync(python!.command, ['-I', join(dir, 'cookie', readdirSync(join(dir, 'cookie')).find((f) => f.endsWith('.py'))!), 'decide', '-'], { input: '{}', encoding: 'utf8' });
+    const cookieRun = spawnSync(python!.command, ['-I', '-X', 'utf8', join(dir, 'cookie', readdirSync(join(dir, 'cookie')).find((f) => f.endsWith('.py'))!), 'decide', '-'], { input: '{}', encoding: 'utf8' });
     expect(cookieRun.status, cookieRun.stderr).toBe(0);
     expect(JSON.parse(cookieRun.stdout).result).toEqual({ Out: '\u00e9' });
 
@@ -675,7 +675,7 @@ Decider.decide = _wrong
     // repeat ("a" of "ab"), Python the text of the last; a use of that text gives no result
     const behind = py(join(dir, 'out'), ['-c', 'import texts; rt = texts.Rt(); print(texts._b_replace(["abc", "(?<=(a|b){2})c", "$1"], rt), texts._b_replace(["abc", "(?<=(a|b){2})c", "x"], rt), texts._b_matches(["abc", "(?<=(a|b){2})c"], rt), texts._b_split(["abcd", "(?<=(a|b){2})c"], rt), texts._b_replace(["abc", "(?<=(?:(a)|b){2})c", "$1"], rt), texts._b_replace(["abc", "(?<=(a)(b))c", "$2$1"], rt)); print(texts._compile_regexp("(?<=(a|b){2})c\\\\1", None)); print(rt.warnings[0][1]); print(rt.warnings[1][1])']);
     expect(behind.code, behind.err).toBe(0);
-    const behindLines = behind.out.split('\n');
+    const behindLines = behind.out.split(/\r?\n/);
     expect(behindLines[0]).toBe('None abx True None None abba');
     expect(behindLines[1]).toMatch(/^the pattern "\(\?<=\(a\|b\)\{2\}\)c\\1" has a back reference to a group inside a repeated group \(or to a repeated group inside a look-behind\)/);
     expect(behindLines[2]).toMatch(/^replace: the pattern .* \(or a repeated group inside a look-behind\), and the replacement uses its text/);
@@ -1095,13 +1095,30 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     expect(parts['xl/worksheets/sheet2.xml']).toContain('<pageSetup orientation="landscape" fitToWidth="2" fitToHeight="0"/>');
     expect(parts['xl/worksheets/sheet3.xml']).toContain('<pageSetup orientation="landscape" fitToWidth="3" fitToHeight="0"/>');
     expect(parts['xl/worksheets/sheet4.xml']).not.toContain('<pageSetup');
+    // Eight input columns. A case links to Status and a test skips the expected result to reach Check.
+    const entry = parts['xl/worksheets/sheet2.xml'];
+    const report = parts['xl/worksheets/sheet3.xml'];
+    expect(entry).toContain(`<hyperlink ref="A1" location="'About'!A1"`);
+    expect(entry).toContain(`<hyperlink ref="A2" location="'Cases'!J2"`);
+    expect(report).toContain(`<hyperlink ref="A7" location="'Test cases'!K7"`);
+    expect(report).toContain('<mergeCell ref="B3:');
+    expect(entry).toContain('<c r="B1" s="11"');
+    expect(entry).toContain('<c r="J1" s="12"');
+    expect(entry).toContain('<c r="K2" s="13"/>');
+    for (let i = 1; i <= 5; i++) expect(parts[`xl/worksheets/sheet${i}.xml`]).toContain('showGridLines="0"');
     // the input cells of the test cases have the same help
     const tests = rules(parts['xl/worksheets/sheet3.xml']);
     expect(tests['Customer.level']).toEqual({ ...cases['Customer.level'], range: 'C7:C7' });
     expect(tests['Customer.score'].formula).toBe('AND(ISNUMBER(D7),D7>=0,D7<=100)');
     const about = parts['xl/worksheets/sheet4.xml'];
+    expect(about).toContain(`location="'Cases'!A1"`);
+    expect(about).toContain(`location="'Test cases'!A1"`);
+    expect(about).toContain('<mergeCell ref="A1:B1"/>');
     expect(about).toContain('<t xml:space="preserve">The inputs</t>');
     expect(about).toContain(`<t xml:space="preserve">A date, such as 2026-12-11. ${long.trim()}</t>`);
+    expect(report).toContain('<conditionalFormatting sqref="A2">');
+    expect(report).toContain('1 of 1 test cases pass in Excel.');
+    expect(lists).toContain('state="frozen"');
     expect(about).toContain('<t xml:space="preserve">Customer.the number of visits in the last twelve months</t>');
     // the =PY cells give the same results with the help in the cells
     const results = inExcel(join(dir, 'club.xlsx'));

@@ -6,6 +6,9 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Excel workbooks have a guide with links to each visible sheet. Select a case name to go to its result or a
+  test name to go to its check. Blue cells show inputs, grey cells show expected values and green cells show results.
+
 ## [1.27.1] - 2026-12-12
 
 ### Changed

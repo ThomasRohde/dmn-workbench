@@ -166,6 +166,11 @@ The workbook has these sheets:
 | `About` | How to use the workbook, what each input column takes, where the data goes, and the identity of the model. |
 | `Lists` (hidden) | The values of the drop-down lists of the input cells (since 1.25). Only when a list is needed. |
 
+Select **Open guide** at the top left of a case or test sheet to go to `About`. Its index links to each visible
+sheet. Select a case name to go to its status, or a test name to go to its check. The name stays on the left as
+you scroll. The green result columns show what the model decided. On a test sheet, compare them with the grey
+expected values. The test count stays at the top as you scroll.
+
 The first rows of a sheet of cases are test cases of the model (at most 25: those that a row can hold exactly),
 then 10 empty rows. For more rows, copy the last row down: the `=PY` cell goes with it. A row shows the first three
 lines of the reason: make the row higher to see all of it. (The rows have a fixed height, because Excel makes a row

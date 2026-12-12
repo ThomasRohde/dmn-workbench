@@ -471,8 +471,19 @@ const TITLE = 7;
 const NOTE = 8;
 /** An expected result: light grey, with a border. */
 const EXPECT = 9;
-/** A group of columns over the header: white bold text on blue, centred. */
+/** A group of columns over the header: white bold text on blue. */
 const GROUP = 10;
+const INPUT_HEAD = 11;
+const RESULT_HEAD = 12;
+const RESULT = 13;
+const STATUS = 14;
+const LINK = 15;
+const NAV = 16;
+const KEY = 17;
+const EXPECT_HEAD = 18;
+const SUMMARY = 19;
+const DETAIL = 20;
+const LONG_INPUT = 21;
 /** The differential styles of conditional formats (dxfs): green, red, amber. */
 const GOOD = 0;
 const BAD = 1;
@@ -482,6 +493,9 @@ interface ConditionalFormat {
   range: string;
   rules: { text: string; style: number }[];
 }
+
+const link = (ref: string, sheet: string, target: string, tip: string) =>
+  `<hyperlink ref="${ref}" location="${xml(sheetRef(sheet))}!${target}" tooltip="${xml(tip)}"/>`;
 
 function sheetXml(
   rows: string[],
@@ -493,21 +507,23 @@ function sheetXml(
     protect?: boolean;
     filter?: string;
     merges?: string[];
+    links?: string[];
     formats?: ConditionalFormat[];
     /** The checks and notes of input cells (`validationXml`). */
     validations?: string[];
     /** Print across the page (landscape), as wide as the page, with the name of the sheet and the page number at the foot of each page. */
     print?: boolean;
+    portrait?: boolean;
   },
 ): string {
   const f = options.freeze;
   const cols = f?.columns ?? 0;
   const pane = f ? `<pane${cols ? ` xSplit="${cols}"` : ''}${f.rows ? ` ySplit="${f.rows}"` : ''} topLeftCell="${columnName(cols)}${f.rows + 1}" activePane="${cols ? (f.rows ? 'bottomRight' : 'topRight') : 'bottomLeft'}" state="frozen"/>` : '';
-  const view = `<sheetViews><sheetView workbookViewId="0"${options.selected ? ' tabSelected="1"' : ''}>${pane}</sheetView></sheetViews>`;
+  const view = `<sheetViews><sheetView workbookViewId="0" showGridLines="0" zoomScale="90"${options.selected ? ' tabSelected="1"' : ''}>${pane}</sheetView></sheetViews>`;
   const widths = options.widths?.length ? `<cols>${options.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}"${options.styles?.[i] ? ` style="${options.styles[i]}"` : ''} customWidth="1"/>`).join('')}</cols>` : '';
   let priority = 0;
   const formats = (options.formats ?? []).map((c) => `<conditionalFormatting sqref="${c.range}">${c.rules.map((r) => `<cfRule type="cellIs" dxfId="${r.style}" priority="${++priority}" operator="equal"><formula>${xml(JSON.stringify(r.text))}</formula></cfRule>`).join('')}</conditionalFormatting>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${MAIN}" xmlns:r="${REL}">${options.print ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}${view}<sheetFormatPr defaultRowHeight="15"/>${widths}<sheetData>${rows.join('')}</sheetData>${options.protect ? '<sheetProtection sheet="1" objects="1" scenarios="1"/>' : ''}${options.filter ? `<autoFilter ref="${options.filter}"/>` : ''}${options.merges?.length ? `<mergeCells count="${options.merges.length}">${options.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${formats}${options.validations?.length ? `<dataValidations count="${options.validations.length}">${options.validations.join('')}</dataValidations>` : ''}${options.print ? printXml(options.widths ?? []) : ''}</worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${MAIN}" xmlns:r="${REL}">${options.print ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}${view}<sheetFormatPr defaultRowHeight="15"/>${widths}<sheetData>${rows.join('')}</sheetData>${options.protect ? '<sheetProtection sheet="1" objects="1" scenarios="1"/>' : ''}${options.filter ? `<autoFilter ref="${options.filter}"/>` : ''}${options.merges?.length ? `<mergeCells count="${options.merges.length}">${options.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${formats}${options.validations?.length ? `<dataValidations count="${options.validations.length}">${options.validations.join('')}</dataValidations>` : ''}${options.links?.length ? `<hyperlinks>${options.links.join('')}</hyperlinks>` : ''}${options.print ? printXml(options.widths ?? []) : options.portrait ? '<pageMargins left="0.35" right="0.35" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' : ''}</worksheet>`;
 }
 
 /**
@@ -568,6 +584,28 @@ const fit = (header: string, base: number) => Math.max(base, Math.min(48, Math.c
 const fitValues = (cells: (Cell | undefined)[], base: number) =>
   Math.max(base, Math.min(48, Math.ceil(Math.max(0, ...cells.map((c) => (c ? String(c.value).length : 0))) / 3) + 2));
 
+// Allow space for word breaks. Excel cannot fit the height of merged text.
+function textHeight(text: string, width: number, minimum = 30): number {
+  const capacity = Math.max(1, Math.floor((width - 4) * 0.88));
+  let lines = 0;
+  for (const paragraph of text.split('\n')) {
+    let used = 0;
+    lines++;
+    for (const word of paragraph.split(/\s+/)) {
+      if (used && used + word.length + 1 > capacity) {
+        lines++;
+        used = 0;
+      }
+      used += word.length + (used ? 1 : 0);
+      while (used > capacity) {
+        lines++;
+        used -= capacity;
+      }
+    }
+  }
+  return Math.min(405, Math.max(minimum, lines * 16 + 10));
+}
+
 const LOADER = (name: string) =>
   [
     'def _dmn_line(r):',
@@ -583,25 +621,47 @@ const LOADER = (name: string) =>
 
 const font = (inner: string) => `<font>${inner}<name val="Calibri"/><family val="2"/></font>`;
 const solid = (rgb: string) => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor indexed="64"/></patternFill></fill>`;
-const LINE = '<left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/>';
+const LINE = '<left/><right style="thin"><color rgb="FFFFFFFF"/></right><top/><bottom style="thin"><color rgb="FFD7E2EA"/></bottom><diagonal/>';
 const xf = (fontId: number, fillId: number, borderId: number, alignment = '') =>
   `<xf numFmtId="0" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"${fontId ? ' applyFont="1"' : ''}${fillId ? ' applyFill="1"' : ''}${borderId ? ' applyBorder="1"' : ''}${alignment ? ` applyAlignment="1"><alignment ${alignment}/></xf>` : '/>'}`;
 const dxf = (text: string, fill: string) => `<dxf><font><color rgb="${text}"/></font><fill><patternFill><bgColor rgb="${fill}"/></patternFill></fill></dxf>`;
+const topAligned = 'vertical="top" wrapText="1"';
+const middle = 'vertical="center" wrapText="1"';
+const inset = `horizontal="left" indent="1" ${middle}`;
 const CELL_XFS = [
   xf(0, 0, 0),
-  xf(1, 0, 0), // BOLD
-  `<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>`, // CODE
-  xf(3, 2, 1, 'vertical="center" wrapText="1"'), // HEAD
-  xf(0, 3, 1, 'vertical="top" wrapText="1"'), // INPUT
-  xf(0, 0, 1, 'vertical="top" wrapText="1"'), // CELL
-  xf(0, 0, 1, 'vertical="top" wrapText="1"'), // WRAP
-  xf(4, 0, 0), // TITLE
-  xf(5, 0, 0), // NOTE
-  xf(0, 4, 1, 'vertical="top" wrapText="1"'), // EXPECT
-  xf(3, 5, 1, 'horizontal="center" vertical="center"'), // GROUP
+  xf(3, 5, 0, inset), // BOLD
+  xf(2, 0, 0), // CODE
+  xf(3, 2, 1, middle), // HEAD
+  xf(6, 3, 1, middle), // INPUT
+  xf(0, 0, 1, topAligned), // CELL
+  xf(5, 0, 1, topAligned), // WRAP
+  xf(4, 2, 0, inset), // TITLE
+  xf(5, 4, 0, inset), // NOTE
+  xf(0, 4, 1, topAligned), // EXPECT
+  xf(3, 5, 1, inset), // GROUP
+  xf(3, 6, 1, middle), // INPUT_HEAD
+  xf(3, 7, 1, middle), // RESULT_HEAD
+  xf(7, 8, 1, topAligned), // RESULT
+  xf(1, 4, 1, 'horizontal="center" vertical="center" wrapText="1"'), // STATUS
+  xf(8, 9, 1, inset), // LINK
+  xf(9, 2, 0, inset), // NAV
+  xf(1, 4, 1, inset), // KEY
+  xf(3, 10, 1, middle), // EXPECT_HEAD
+  xf(7, 8, 0, inset), // SUMMARY
+  xf(0, 0, 1, inset), // DETAIL
+  xf(6, 3, 1, topAligned), // LONG_INPUT
 ];
+const ink = (colour: string, face = '', size = 11) => font(`${face}<sz val="${size}"/><color rgb="FF${colour}"/>`);
+const fonts = [
+  ink('21364A'), ink('19344C', '<b/>'),
+  '<font><sz val="10"/><color rgb="FF334F65"/><name val="Consolas"/><family val="3"/></font>',
+  ink('FFFFFF', '<b/>'), ink('FFFFFF', '<b/>', 18), ink('42596D'), ink('114F91'),
+  ink('075E56', '<b/>'), ink('12558D', '<u/>'), ink('AEF2E0', '<b/><u/>'),
+];
+const colours = ['142D45', 'E3F1FF', 'EFF3F7', '294962', '205C9B', '096C63', 'E1F5EF', 'F5F9FC', '526679'];
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="${MAIN}"><fonts count="6">${font('<sz val="11"/>')}${font('<b/><sz val="11"/>')}<font><sz val="10"/><name val="Consolas"/><family val="3"/></font>${font('<b/><sz val="11"/><color rgb="FFFFFFFF"/>')}${font('<b/><sz val="14"/><color rgb="FF1F4E79"/>')}${font('<i/><sz val="10"/><color rgb="FF595959"/>')}</fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${solid('FF1F4E79')}${solid('FFDDEBF7')}${solid('FFF2F2F2')}${solid('FF2E75B6')}</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${LINE}</border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${CELL_XFS.length}">${CELL_XFS.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="3">${dxf('FF006100', 'FFC6EFCE')}${dxf('FF9C0006', 'FFFFC7CE')}${dxf('FF9C5700', 'FFFFEB9C')}</dxfs></styleSheet>`;
+<styleSheet xmlns="${MAIN}"><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${colours.length + 2}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${colours.map((c) => solid('FF' + c)).join('')}</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${LINE}</border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${CELL_XFS.length}">${CELL_XFS.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="3">${dxf('FF075847', 'FFB6E9D7')}${dxf('FF93223D', 'FFFFD9DF')}${dxf('FF804408', 'FFFFE8B4')}</dxfs></styleSheet>`;
 
 const METADATA = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <metadata xmlns="${MAIN}" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray"><metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/></metadataTypes><futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata><cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>`;
@@ -708,11 +768,11 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
   // the sheet "Python": the loader, then the program
   const lines = text.replace(/\n$/, '').split('\n');
   scripts.push(LOADER(name));
-  const pyRows = [row(1, [pyCell('A1', 0, [`A2:A${lines.length + 1}`]), cellXml('B1', str('The program of the decisions (protected, with no password): do not change it. Build the workbook again when the model changes.'))])];
+  const pyRows = [row(1, [pyCell('A1', 0, [`A2:A${lines.length + 1}`], SUMMARY), cellXml('B1', str('The program of the decisions (protected, with no password): do not change it. Build the workbook again when the model changes.'), NOTE)], 54)];
   lines.forEach((l, i) => pyRows.push(row(i + 2, l ? [cellXml(`A${i + 2}`, str(l), CODE)] : [])));
   // protected (with no password): a line typed by mistake must not change the program
   // hidden, as the users of the workbook need the cases, not the code (Unhide shows it)
-  sheets.push({ name: 'Python', xml: sheetXml(pyRows, { widths: [120], styles: { 0: CODE }, protect: true }), hidden: true });
+  sheets.push({ name: 'Python', xml: sheetXml(pyRows, { widths: [120, 56], freeze: { rows: 1 }, styles: { 0: CODE }, protect: true }), hidden: true });
 
   // a sheet of cases for each decision
   const names = sheetNames(decisions);
@@ -728,35 +788,39 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     const results = sheet.info.results.map((r) => r.name);
     const statusCol = n + 1;
     const whyCol = statusCol + results.length + 2;
-    const head = [cellXml('A1', str('Case'), HEAD), ...sheet.columns.map((c, i) => cellXml(`${columnName(first + i)}1`, str(c.path), HEAD)), ...['Status', ...results, 'Message', 'Why'].map((t, i) => cellXml(`${columnName(statusCol + i)}1`, str(t), HEAD))];
-    const rows = [row(1, head)];
+    const links = [link('A1', 'About', 'A1', 'Open the guide and sheet index')];
+    const head = [cellXml('A1', str('Case    /    Open guide ↗'), NAV), ...sheet.columns.map((c, i) => cellXml(`${columnName(first + i)}1`, str(c.path), INPUT_HEAD)), ...['Status', ...results, 'Message', 'Why'].map((t, i) => cellXml(`${columnName(statusCol + i)}1`, str(t), i <= results.length ? RESULT_HEAD : HEAD))];
+    const rows: string[] = [];
     const call = decisions.length === 1 ? 'assess(xl(%P2%), xl(%P3%))' : `assess(xl(%P2%), xl(%P3%), ${pyString(sheet.decision)})`;
     // a decision with no inputs has one result: one row
     const all = n ? [...sheet.rows, ...Array.from({ length: EMPTY_ROWS }, () => undefined)] : [undefined];
     all.forEach((r, k) => {
       const at = k + 2;
-      const cells: string[] = [r ? cellXml(`A${at}`, str(r.name), CELL) : `<c r="A${at}" s="${CELL}"/>`];
+      const cells: string[] = [r ? cellXml(`A${at}`, str(r.name), LINK) : `<c r="A${at}" s="${CELL}"/>`];
+      if (r) links.push(link(`A${at}`, sheet.name, `${columnName(statusCol)}${at}`, 'Go to the result of this case'));
       // the cells of the inputs are blue, also when empty: there a user types a case
       sheet.columns.forEach((_, i) => {
         const ref = `${columnName(first + i)}${at}`;
         const c = r?.cells[i];
-        cells.push(c ? cellXml(ref, c, INPUT) : `<c r="${ref}" s="${INPUT}"/>`);
+        cells.push(c ? cellXml(ref, c, String(c.value).length > 45 ? LONG_INPUT : INPUT) : `<c r="${ref}" s="${INPUT}"/>`);
       });
       const range = (rr: string) => `${columnName(first)}${rr}:${columnName(last)}${rr}`;
-      cells.push(pyCell(`${columnName(statusCol)}${at}`, scripts.length, [`$${columnName(first)}$1:$${columnName(last)}$1`, range(String(at))], CELL));
+      cells.push(pyCell(`${columnName(statusCol)}${at}`, scripts.length, [`$${columnName(first)}$1:$${columnName(last)}$1`, range(String(at))], STATUS));
       // the cells that the =PY cell fills: a border, and the reason wraps
-      for (let col = statusCol + 1; col <= whyCol; col++) cells.push(`<c r="${columnName(col)}${at}" s="${col === whyCol ? WRAP : CELL}"/>`);
+      for (let col = statusCol + 1; col <= whyCol; col++) cells.push(`<c r="${columnName(col)}${at}" s="${col === whyCol ? WRAP : col === whyCol - 1 ? CELL : RESULT}"/>`);
       scripts.push(call);
       rows.push(row(at, cells, CASE_ROW));
     });
     const widths = [36, ...sheet.columns.map((c, i) => fitValues(sheet.rows.map((r) => r.cells[i]), fit(c.path, 16))), 13, ...results.map((r) => fit(r, 24)), 32, 80];
+    const labels = ['Case', ...sheet.columns.map((c) => c.path), 'Status', ...results, 'Message', 'Why'];
+    rows.unshift(row(1, head, Math.max(...labels.map((t, i) => textHeight(t, widths[i], 42)))));
     const lastRow = all.length + 1;
     // a drop-down list, a check and a note for the input cells of each column
     const rules = rulesOf(sheet.info, sheet.columns);
     const validations = sheet.columns.map((c, i) => validationXml({ range: `${columnName(first + i)}2:${columnName(first + i)}${lastRow}`, title: c.path, rule: rules[i] }, lists));
     sheets.push({
       name: sheet.name,
-      xml: sheetXml(rows, { widths, freeze: { rows: 1, columns: 1 }, selected: sheet === caseSheets[0], formats: [statusFormats(`${columnName(statusCol)}2:${columnName(statusCol)}${lastRow}`)], validations, print: true }),
+      xml: sheetXml(rows, { widths, links, freeze: { rows: 1, columns: 1 }, selected: sheet === caseSheets[0], formats: [statusFormats(`${columnName(statusCol)}2:${columnName(statusCol)}${lastRow}`)], validations, print: true }),
       printRows: '$1:$1',
       printColumns: '$A:$A',
     });
@@ -786,6 +850,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     const rows: string[] = [];
     const merges: string[] = [];
     const formats: ConditionalFormat[] = [];
+    const links = [link('A1', 'About', 'A1', 'Open the guide and sheet index')];
     const checks: string[] = [];
     const validations: string[] = [];
     const total = parts.reduce((t, x) => t + x.rows.length, 0);
@@ -813,7 +878,10 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
       const e0 = n + 1;
       const e1 = e0 + sec.expected.length - 1;
       const results = sec.info.results.map((r) => r.name);
-      if (parts.length > 1) rows.push(row(at, [cellXml(`A${at++}`, str(sec.decision), BOLD)]));
+      if (parts.length > 1) {
+        rows.push(row(at, [cellXml(`A${at}`, str(sec.decision), BOLD)], textHeight(sec.decision, 36)));
+        at++;
+      }
       // the groups over the columns: the inputs, the expected results, the results in Excel (one blue band)
       const groups: [number, number, string][] = [[0, 0, '']];
       if (n) groups.push([1, n, 'Inputs']);
@@ -825,7 +893,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
         for (let col = a; col <= b; col++) groupCells.push(col === a && text ? cellXml(`${columnName(col)}${at}`, str(text), GROUP) : `<c r="${columnName(col)}${at}" s="${GROUP}"/>`);
         if (b > a && text) merges.push(`${columnName(a)}${at}:${columnName(b)}${at}`);
       }
-      rows.push(row(at++, groupCells));
+      rows.push(row(at++, groupCells, 25));
       headRow = at;
       const heads: string[] = Array.from({ length: whyCol + 1 }, () => '');
       heads[0] = 'Test case';
@@ -845,17 +913,22 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
       });
       heads[messageCol] = 'Message';
       heads[whyCol] = 'Why';
-      rows.push(row(at++, heads.map((t, i) => (t ? cellXml(`${columnName(i)}${headRow}`, str(t), HEAD) : `<c r="${columnName(i)}${headRow}" s="${HEAD}"/>`))));
+      const headers = heads.map((t, i) => {
+        const style = i >= first && i <= last && n ? INPUT_HEAD : i >= e0 && i <= e1 ? EXPECT_HEAD : i >= checkCol && i < messageCol ? RESULT_HEAD : HEAD;
+        return cellXml(`${columnName(i)}${headRow}`, str(t), style);
+      });
+      rows.push(row(at++, headers, Math.max(...heads.map((t, i) => textHeight(t, widths[i], 36)))));
       const decision = decisions.length === 1 && sec.decision === decisions[0] ? 'None' : pyString(sec.decision);
       // the test clock of the build (now of the test file, or --now): the sheet gives the results of the build's tests
       const clock = prepared.now ? `, ${pyString(prepared.now)}` : '';
       const call = `test(xl(%P2%), xl(%P3%), xl(%P4%), xl(%P5%), ${decision}, ${slots}${clock})`;
       const firstRow = at;
       for (const r of sec.rows) {
-        const cells: string[] = [cellXml(`A${at}`, str(r.name), CELL)];
+        const cells: string[] = [cellXml(`A${at}`, str(r.name), LINK)];
+        links.push(link(`A${at}`, sheetName, `${columnName(checkCol)}${at}`, 'Go to the check for this test'));
         sec.columns.forEach((_, i) => {
           const ref = `${columnName(first + i)}${at}`;
-          cells.push(r.cells[i] ? cellXml(ref, r.cells[i]!, INPUT) : `<c r="${ref}" s="${INPUT}"/>`);
+          cells.push(r.cells[i] ? cellXml(ref, r.cells[i]!, LONG_INPUT) : `<c r="${ref}" s="${INPUT}"/>`);
         });
         r.expected.forEach((c, i) => {
           const ref = `${columnName(e0 + i)}${at}`;
@@ -863,10 +936,18 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
         });
         const inputs = [`$${columnName(first)}$${headRow}:$${columnName(last)}$${headRow}`, `${columnName(first)}${at}:${columnName(last)}${at}`];
         const expected = [`$${columnName(e0)}$${headRow}:$${columnName(e1)}$${headRow}`, `${columnName(e0)}${at}:${columnName(e1)}${at}`];
-        cells.push(pyCell(`${columnName(checkCol)}${at}`, scripts.length, [...inputs, ...expected], CELL));
+        cells.push(pyCell(`${columnName(checkCol)}${at}`, scripts.length, [...inputs, ...expected], STATUS));
         scripts.push(call);
-        for (let col = checkCol + 1; col <= whyCol; col++) cells.push(`<c r="${columnName(col)}${at}" s="${col === whyCol ? WRAP : CELL}"/>`);
-        rows.push(row(at++, cells, CASE_ROW));
+        for (let col = checkCol + 1; col <= whyCol; col++) {
+          const style = col === checkCol + 1 ? STATUS : col === whyCol ? WRAP : col === messageCol ? CELL : RESULT;
+          cells.push(`<c r="${columnName(col)}${at}" s="${style}"/>`);
+        }
+        // Give structured values more space. Keep a very large record within one screen.
+        const heights = [str(r.name), ...r.cells, ...r.expected].map((c, i) => textHeight(String(c?.value ?? ''), widths[i]));
+        r.expected.forEach((c, i) => {
+          if (c) heights.push(textHeight(String(c.value), widths[checkCol + 2 + i] ?? 24));
+        });
+        rows.push(row(at++, cells, Math.min(202, Math.max(CASE_ROW, ...heights))));
       }
       const lastRow = at - 1;
       // the input cells of a test case: the same lists, checks and notes as on the sheet of the decision
@@ -878,11 +959,18 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
       at++;
     }
     for (let i = 0; i < widths.length; i++) if (!widths[i]) widths[i] = 16;
+    // Keep the summary in the frozen column. The note fits in the first screen of a wide sheet.
+    let span = 1;
+    let width = widths[1];
+    while (width < 68 && span < whyCol) width += widths[++span];
+    for (const r of [1, 2, 3]) merges.push(`B${r}:${columnName(span)}${r}`);
+    // The total turns green only after all checks pass.
+    formats.push({ range: 'A2', rules: [{ text: `${total} of ${total} test cases pass in Excel.`, style: GOOD }] });
     const top = [
-      row(1, [cellXml('A1', str(sheetName), TITLE)]),
+      row(1, [cellXml('A1', str('Open guide ↗'), NAV), cellXml('B1', str(sheetName), TITLE)], 40),
       // the count of the rows that pass: Excel counts them when the =PY cells are done
-      row(2, [`<c r="A2" s="${BOLD}" t="str"><f>${xml(`SUM(${checks.map((c) => `COUNTIF(${c},"pass")`).join(',')})&" of ${total} test cases pass in Excel."`)}</f></c>`]),
-      row(3, [cellXml('A3', str(note), NOTE)]),
+      row(2, [`<c r="A2" s="${KEY}" t="str"><f>${xml(`SUM(${checks.map((c) => `COUNTIF(${c},"pass")`).join(',')})&" of ${total} test cases pass in Excel."`)}</f></c>`, cellXml('B2', str('Select a test name to see its check and results.'), NOTE)], 42),
+      row(3, [cellXml('A3', str('How to read the tests'), KEY), cellXml('B3', str(note), NOTE)], textHeight(note, width)),
     ];
     // one part: its header stays at the top, with a filter on each column
     const one = parts.length === 1;
@@ -890,7 +978,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     const shown = one ? widths.map((w) => Math.min(50, w + 2)) : widths;
     return {
       name: sheetName,
-      xml: sheetXml([...top, ...rows], { widths: shown, ...(one ? { freeze: { rows: headRow, columns: 1 }, filter: `A${headRow}:${columnName(whyCol)}${at - 2}` } : { freeze: { rows: 0, columns: 1 } }), merges, formats, validations, print: true }),
+      xml: sheetXml([...top, ...rows], { widths: shown, links, ...(one ? { freeze: { rows: headRow, columns: 1 }, filter: `A${headRow}:${columnName(whyCol)}${at - 2}` } : { freeze: { rows: 2, columns: 1 } }), merges, formats, validations, print: true }),
       // one part: each page repeats the groups and the header of the columns
       ...(one ? { printRows: `$${headRow - 1}:$${headRow}` } : {}),
       printColumns: '$A:$A',
@@ -904,7 +992,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
       testSheet(
         'Test cases',
         sections.slice(0, offered),
-        `Each row is a test case of the model, run as "dmn test" runs it: a blank input is read as null. Check is pass when each expected result (grey) is the same. The build ran the same cases in Python and in the engine.${inside ? ' The sheet "Test cases inside" has the test cases of the decisions inside the service.' : ''}${notOn}`,
+        `A blank input means null. Check shows pass if every result matches the expected value in grey. The build compared Python with the DMN engine.${inside ? ' See "Test cases inside" for decisions inside the service.' : ''}${notOn}`,
       ),
     );
   if (inside)
@@ -919,11 +1007,16 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
   // the sheet "About"
   const rebuild = rebuildCommand('excel', dirname(outFile), dmnPath, input, basename(outFile));
   const first = names[0];
+  const directory = sheets.filter((sheet) => !sheet.hidden);
   const about: [string, string?][] = [
     [`${name} ${version}`],
     [`The ${decisions.length === 1 ? 'decision' : 'decisions'} ${decisions.map((d) => `"${d}"`).join(', ')} of the DMN model "${decider.model.name}", made with Python in Excel.`],
     [''],
+    ['Open a sheet'],
+    ...directory.map((sheet, i): [string, string] => [sheet.name, caseSheets[i]?.decision ?? (sheet.name === 'Test cases' ? 'Compare results with the expected values.' : 'Check decisions inside the service.')]),
+    [''],
     ['How to use it'],
+    ['Select a case name to go to its result. On a test sheet, select a test name to go to its check. Select Open guide to return here.'],
     [`On the sheet "${first}"${names.length > 1 ? ' (and each sheet of a decision)' : ''}, type the inputs of a case in a row, in the blue cells: one column for each input, or for each field of an input structure. The cell in the column Status then shows the decision, and the cells next to it the results, a message and the reason (Why).`],
     ['Select an input cell to see what to type in it. A cell with allowed values, or TRUE and FALSE, has a drop-down list: click the arrow at the right of the cell and choose a value. A value that is not allowed gives a warning: choose Yes to keep it, No to type it again.'],
     ['A blank cell: the value is missing. #null: null ("does not apply"). TRUE and FALSE: true and false. A list: a;b;c, or JSON text. A structure, or a list of structures: JSON text. A date: an Excel date, or ISO text such as 2026-12-11.'],
@@ -961,26 +1054,44 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     ['Engine', identity.engine],
     ['Built with', `@trohde/dmn ${identity.builtWith}`],
   ];
-  const headings = new Set(['How to use it', 'The inputs', 'Where the data goes', 'The program', 'Identity of the model']);
+  const headings = new Set(['Open a sheet', 'How to use it', 'The inputs', 'Where the data goes', 'The program', 'Identity of the model']);
   const sheetTitles = new Set(caseSheets.length > 1 ? caseSheets.map((sheet) => `Sheet "${sheet.name}"${sheet.name === sheet.decision ? '' : ` (${sheet.decision})`}`) : []);
-  const aboutRows = about.map(([a, b], i) => row(i + 1, [...(a ? [cellXml(`A${i + 1}`, str(a), i === 0 || headings.has(a) || (!b && sheetTitles.has(a)) ? BOLD : 0)] : []), ...(b ? [cellXml(`B${i + 1}`, str(b))] : [])]));
-  // column A holds the name of each input column: as wide as the longest (at most 48)
-  const keyWidth = Math.max(18, ...about.filter(([, b]) => b !== undefined).map(([a]) => Math.min(48, a.length + 2)));
-  sheets.push({ name: 'About', xml: sheetXml(aboutRows, { widths: [keyWidth, 100] }) });
+  const directoryStart = about.findIndex(([title]) => title === 'Open a sheet') + 1;
+  const keyWidth = Math.max(28, ...about.filter(([, b]) => b !== undefined).map(([a]) => Math.min(32, a.length + 4)));
+  const guideWidth = 88;
+  const valueWidth = guideWidth - keyWidth;
+  const merges: string[] = [];
+  const links: string[] = [];
+  const aboutRows = about.map(([a, b], i) => {
+    const r = i + 1;
+    if (b !== undefined) {
+      const entry = directory[i - directoryStart];
+      if (entry) links.push(link(`A${r}`, entry.name, 'A1', `Open ${entry.name}`));
+      return row(r, [cellXml(`A${r}`, str(a), entry ? LINK : KEY), cellXml(`B${r}`, str(b), DETAIL)], Math.max(textHeight(a, keyWidth), textHeight(b, valueWidth)));
+    }
+    if (!a) return row(r, [], 12);
+    merges.push(`A${r}:B${r}`);
+    const style = i === 0 ? TITLE : headings.has(a) ? BOLD : sheetTitles.has(a) ? SUMMARY : NOTE;
+    return row(r, [cellXml(`A${r}`, str(a), style)], i === 0 ? textHeight(a, 50, 48) : textHeight(a, guideWidth, 34));
+  });
+  sheets.push({ name: 'About', xml: sheetXml(aboutRows, { portrait: true, widths: [keyWidth, valueWidth], merges, links, freeze: { rows: 1 } }) });
 
   // the hidden sheet "Lists": the values of the drop-down lists, a column for each list
   if (lists.columns.length) {
     const height = Math.max(...lists.columns.map((c) => c.values.length));
-    const listRows = [row(1, lists.columns.map((c, i) => cellXml(`${columnName(i)}1`, str(c.head), HEAD)))];
+    const widths = lists.columns.map((c) => Math.max(fit(c.head, 18), ...c.values.map((v) => Math.min(54, String(v).length + 5))));
+    const styles = Object.fromEntries(widths.map((_, i) => [i, DETAIL]));
+    const listRows = [row(1, lists.columns.map((c, i) => cellXml(`${columnName(i)}1`, str(c.head), HEAD)), Math.max(...lists.columns.map((c, i) => textHeight(c.head, widths[i], 36))))];
     for (let r = 0; r < height; r++) {
       const cells: string[] = [];
       lists.columns.forEach((c, i) => {
         const v = c.values[r];
         if (v !== undefined) cells.push(cellXml(`${columnName(i)}${r + 2}`, typeof v === 'number' ? { kind: 'n', value: v } : typeof v === 'boolean' ? { kind: 'b', value: v } : str(v)));
       });
-      listRows.push(row(r + 2, cells));
+      const heights = lists.columns.map((c, i) => textHeight(String(c.values[r] ?? ''), widths[i]));
+      listRows.push(row(r + 2, cells, Math.max(...heights)));
     }
-    sheets.push({ name: 'Lists', xml: sheetXml(listRows, { widths: lists.columns.map((c) => fitValues(c.values.map((v) => ({ kind: 's', value: String(v) })), fit(c.head, 16))), protect: true }), hidden: true });
+    sheets.push({ name: 'Lists', xml: sheetXml(listRows, { freeze: { rows: 1 }, widths, styles, protect: true }), hidden: true });
   }
 
   const bytes = zipFiles(workbookFiles(sheets, scripts, 1, lists));

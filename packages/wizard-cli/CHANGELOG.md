@@ -10,6 +10,9 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+- Excel workbooks have a guide with links to each visible sheet. Select a case name to go to its result or a
+  test name to go to its check. Blue cells show inputs, grey cells show expected values and green cells show results.
+
 ## [1.27.0] - 2026-12-12
 
 ### Added
