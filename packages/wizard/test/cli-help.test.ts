@@ -183,6 +183,12 @@ describe('a key of results.values that the decision does not give', () => {
     expect(answersOf(table(['"Don\\\'t"']))).toBeUndefined();
     expect(answersOf(literal('"\\U01F600"'))).toBeUndefined();
     expect(answersOf(literal('"Tab\\tthere"'))).toEqual(['Tab\tthere']);
+    // a decision or an output of a list type makes a list of one text ("A" gives ["A"])
+    const types = [{ name: 'tCodes', typeRef: 'string', isCollection: true, components: [] }, { name: 'tMore', typeRef: 'tCodes', isCollection: false, components: [] }];
+    expect(answersOf({ ...literal('"A"'), variable: { name: 'D', typeRef: 'tCodes' } }, types)).toBeUndefined();
+    expect(answersOf({ ...literal('"A"'), variable: { name: 'D', typeRef: 'tMore' } }, types)).toBeUndefined();
+    expect(answersOf({ ...table(['"A"'], { typeRef: 'tCodes' }) }, types)).toBeUndefined();
+    expect(answersOf({ ...literal('"A"'), variable: { name: 'D', typeRef: 'string' } }, types)).toEqual(['A']);
     // a table that gives a list gives no texts to compare
     for (const hitPolicy of ['COLLECT', 'RULE ORDER', 'OUTPUT ORDER']) expect(answersOf({ ...table(['"A"']), expression: { ...table(['"A"']).expression, hitPolicy } })).toBeUndefined();
     // not all texts are in the model: the check cannot tell, and says nothing

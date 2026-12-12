@@ -10,6 +10,7 @@ import {
   type EngineApi,
   type EngineDrgElement,
   type EngineIssue,
+  type EngineItemDefinition,
   type EngineModel,
   type FormSidecar,
   type GuidedSidecar,
@@ -1373,6 +1374,14 @@ function sectionProblem(name: string, parts: FormPart[], several: boolean): stri
   return `The input "${part.input}" has no field "${rest}". The fields on this step are: ${quote(names.map((n) => prefix + n))}.`;
 }
 
+/** A type of the model that is a list, also through the types that it is made from. */
+function isListType(typeRef: string | undefined, types: readonly EngineItemDefinition[], depth = 0): boolean {
+  const name = typeRef?.trim().replace(/^feel:/, '');
+  const type = name ? types.find((t) => t.name === name) : undefined;
+  if (!type || depth > 8) return false;
+  return type.isCollection || isListType(type.typeRef, types, depth + 1);
+}
+
 const FEEL_STRING = /"((?:[^"\\]|\\.)*)"/g;
 /**
  * The text of a FEEL string literal, or undefined when the text is not one string. A FEEL escape that JSON does not
@@ -1422,9 +1431,11 @@ function feelTokens(text: string): FeelToken[] {
  * branch. Else undefined: the check then cannot tell. For the keys of `results.values` (a second black box test,
  * 2026-12-12: a typo in a key gave no problem).
  */
-export function answersOf(decision: EngineDrgElement): string[] | undefined {
+export function answersOf(decision: EngineDrgElement, types: readonly EngineItemDefinition[] = []): string[] | undefined {
   const x = decision.expression;
   if (!x) return undefined;
+  // a type that is a list makes a list of one text ("A" gives ["A"]): no texts to compare
+  if (isListType(decision.variable?.typeRef, types) || (x.kind === 'decisionTable' && isListType(x.outputs?.[0]?.typeRef, types))) return undefined;
   if (x.kind === 'decisionTable') {
     // COLLECT, RULE ORDER and OUTPUT ORDER give a list, not one text
     if (x.outputs?.length !== 1 || ['COLLECT', 'RULE ORDER', 'OUTPUT ORDER'].includes(x.hitPolicy ?? '')) return undefined;
@@ -1465,7 +1476,7 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
   // a key of results.values that the decision cannot give is a typo: the wizard would never show its words
   const values = s?.results && isObj(s.results as unknown) && isObj((s.results as { values?: unknown }).values) ? Object.keys((s.results as { values: Obj }).values) : [];
   const element = decisions.find((d) => d.id === plan.decision.id);
-  const answers = values.length && element ? answersOf(element) : undefined;
+  const answers = values.length && element ? answersOf(element, model.itemDefinitions) : undefined;
   if (answers) {
     for (const k of values) if (!answers.includes(k)) c.warn(join('results.values', k), `The decision "${plan.decision.name}" does not give "${k}", so these words never show. It gives: ${quote(answers)}. A key of "values" is a result value, as the model writes it.`);
   }
