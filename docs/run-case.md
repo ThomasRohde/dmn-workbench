@@ -31,6 +31,7 @@ Shipping is 25. The steps show a line total of 48. The one line has 12 cups, so 
 - `--now <time>` fixes the clock. Give a time with an offset such as `2026-12-12T10:00:00+01:00`.
   Without it, a saved case uses the test clock if present. Otherwise the command uses the time of the run.
 - `--explain none` gives the answer alone. The default is `brief`. `--explain full` gives the steps too.
+  An input decision that runs on the facts of the case shows its reasons and steps first.
   `dmn explain` is the same as `dmn decide --explain full`.
 - `--json` gives one JSON object. A decision has a `status`, the `decision` name, the time `now` and
   any `warnings`. A decided case has `result` with all the named results. `why` gives the reasons and
@@ -74,7 +75,7 @@ The command reports changed answers and
 incomplete cases separately. It compares all result fields. It groups changes by the first different step
 in the trace. That step is a place to investigate. The report also shows changes to the service interface
 and to the test files. Use `--tests <file>` for one common test file. In that case the command does not
-compare test files. `--service` or `--decision` selects the same name on both sides.
+read or compare the test files next to the models. `--service` or `--decision` selects the same name on both sides.
 
 `--html <new.html>` writes a page with no scripts. Its case names and results can contain personal data.
 `--json` includes both model identities, the clock and the changes. A clean comparison applies only to

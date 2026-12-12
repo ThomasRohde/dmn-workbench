@@ -13,6 +13,7 @@ import { stringifyTests, type TestCase, type TestsDoc } from './tests-file';
 export interface Comparison {
   caseIndex?: number;
   commandArgs?: string[];
+  trial?: { original: Facts; field?: string; part: string; locked: string[]; compare: number };
   name: string;
   other: string;
   field: string;

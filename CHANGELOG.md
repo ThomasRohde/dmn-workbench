@@ -9,7 +9,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **Explore** in Test cases. Try inputs without changing a file. Compare the steps on the Map and in Focus,
-  find the first change in a range and review two tests with your own expected values.
+  find the first change in a range and review two tests with your own expected values. You can try
+  another split of the quantity you found and copy the command that runs it.
 - **Challenge my tests** tries a change at a number limit. Give your answer before you see the two results.
   **Replay** checks a saved decision against the open model and an optional original file.
 
