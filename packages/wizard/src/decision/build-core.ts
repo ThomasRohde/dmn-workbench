@@ -4,7 +4,7 @@
  * nothing half new. The APM package (package.ts) uses them; a new target of this kind uses them too.
  */
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { basename, dirname, relative, resolve } from 'node:path';
 import YAML from 'yaml';
 import { parseClock } from '@dmn-workbench/engine';
 import { findImportedFiles } from '../model-files';
@@ -167,6 +167,13 @@ export function prepareDecisions(input: DecisionModelInput): { prepared: Prepare
     if (!existsSync(testsPath)) return fail(`The test file "${input.tests}" does not exist.`, 'tests');
     const read = readTestCases(readFileSync(testsPath, 'utf8'));
     if (read.error) return fail(read.error, 'tests');
+    // keys that a run does not use, and a file with no cases, as in `dmn test`: a build must not pass as "0 of 0"
+    const unused = (read.warnings ?? []).map((message) => ({ severity: 'warning' as const, path: 'tests', message }));
+    if (!read.cases.length) {
+      const message = `The test file ${basename(testsPath)} has no test cases, so the build cannot check the decisions. Put the cases in a list under "cases:", each with name, inputs and expect (see "dmn help tests"), or build with no tests (--no-tests).`;
+      return { failed: { problems: [{ severity: 'error', path: 'tests', message }, ...unused] } };
+    }
+    problems.push(...unused);
     cases = read.cases;
     now ??= read.now;
     // a model that reads the clock gives other results later: with no test time, `check` can fail one day

@@ -83,7 +83,7 @@ The exit code:
 | Code | Meaning |
 |---|---|
 | `0` | It worked. Warnings do not change the code. |
-| `1` | The model or the sidecar has an error, or (for `--target apm`, `--target js`, `--target batch`, `--target python`, `--target excel` and `test`) a test case fails, or (for `test`, since 1.27.0) the test file has no test cases (before, "0 of 0 test cases pass" was `0`), or (for `--target python` and `--target excel`) the Python code does not give the result of the engine. Nothing was written. Also a program fault: one line "dmn stopped: …" (since 1.17.5; with `--json`, a JSON value with `ok: false`). |
+| `1` | The model or the sidecar has an error, or (for `--target apm`, `--target js`, `--target batch`, `--target python`, `--target excel` and `test`) a test case fails, or (for `test`, since 1.27.0, and for the five package targets, since `@trohde/dmn` 1.27.1) the test file has no test cases (before, "0 of 0 test cases pass" was `0`), or (for `--target python` and `--target excel`) the Python code does not give the result of the engine. Nothing was written. Also a program fault: one line "dmn stopped: …" (since 1.17.5; with `--json`, a JSON value with `ok: false`). |
 | `2` | The command line is wrong, or a file does not exist. Since 1.17.5 also: an option that takes no value given one (`--no-tests=yes`), `--out` that is a folder where a file is needed (or a file where `--target apm`, `js` or `batch` needs a folder), a wrong `--name`, `--package-version` or `--now`, a `--decision` that the model does not have, and for `test` a missing test file or `--json` together with `--reporter`. |
 
 Without `--json`, the problems go to the error output, one on each line:
