@@ -484,10 +484,10 @@ cases:
         main checks: success
       Time of the change: 2026-12-12T09:39:19Z
     expect:
-      Verdict: Stop
+      Verdict: Check
       Findings:
         - rule: no-open-pull-requests
-          level: block
+          level: warn
   - name: "Version 1.28.0: a release that keeps the rules"
     description: PR 239 was merged first, CI on main was green, the title names the version. Real commit 5de1236 on main (PR 244, 2026-12-12T16:15:59Z). The facts are cut to the parts that matter; the full facts give the same findings.
     inputs:

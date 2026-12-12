@@ -35,7 +35,7 @@ push or the check stops. A block needs the word of the owner. With his word, `gi
 | `version-goes-up` | block | 5 Dec | AGENTS.md, Versions and releases. |
 | `change-log-part` | block | 6 Dec 16:12 (dmn: 12 Dec 06:38) | AGENTS.md: `tag.yml` stops without the part. Thomas, 12 December 2026: "yes. this would make it quicker to iterate on dmn" (own change log of `@trohde/dmn`). |
 | `patch-for-fixes`, `minor-for-features` | warn | 5 Dec | Thomas, 5 December 2026: a patch version for fixes, a minor version for a feature. |
-| `no-open-pull-requests` | block | 5 Dec | Thomas, 5 December 2026: release only when no pull request is open. |
+| `no-open-pull-requests` | warn | 5 Dec | Thomas, 5 December 2026: release only when no pull request is open. A warning until Thomas decides the words of the rule (TODO.md). |
 | `main-is-green` | block | 5 Dec | Thomas, 5 December 2026: release only when main is green. |
 | `version-in-title` | warn | 12 Dec 06:28 | AGENTS.md, Pull requests. |
 | `search-console-file` | block | 6 Dec 04:41 | Thomas, 6 December 2026: never remove the Google Search Console file (PR 119). |

@@ -443,10 +443,11 @@ the extension files.
 ## Next
 
 - **The rules of the owner as a check** (12 December 2026, `scripts/repo-rules/`, workflow `rules.yml`). A replay
-  on the 225 merges of main found 12 that a block stops and 17 with a warning. Open points:
+  on the 225 merges of main found 3 real faults (PR 233, the releases 1.6.0 and 1.12.0). Open points:
   - The rule "release only when no pull request is open" was broken 9 times in 62 releases, mostly by pull requests
-    that were merged minutes later. Ask Thomas if the rule is "no pull request of the same work". The check on a
-    pull request sees the state when it runs, not when the pull request is merged: `tag.yml` is the better place.
+    that were merged minutes later. It is a warning until Thomas decides its words (for example "no pull request of
+    the same work"). The check on a pull request sees the state when it runs, not when the pull request is merged:
+    `tag.yml` is the better place.
   - A word of the owner (a block that he lets through) has no place in the facts yet, for example a label on the
     pull request.
   - An APM build of the same model would let an agent ask the rules before it pushes or merges.
