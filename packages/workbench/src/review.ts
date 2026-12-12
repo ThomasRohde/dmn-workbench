@@ -274,9 +274,10 @@ export function reviewChange(before: Side, after: Side, evaluate: Evaluate): Rev
       }
     });
     if (!asked.length) continue;
-    // one run of all limit cases of this table with the model now, and one with the change
-    const probe: TestsDoc = { ...before.tests, cases: asked.flatMap(a => a.values.map(v => ({ name: `${a.q.column} ${v.value}`, inputs: v.inputs, expect: {} }))) };
-    const r0 = evaluate(before.model, probe), r1 = evaluate(after.model, probe);
+    // one run of all limit cases of this table with the model now, and one with the change. Each run has the
+    // settings of its own test file (the clock `now:`): an answer becomes a test case of the proposal.
+    const cases = asked.flatMap(a => a.values.map(v => ({ name: `${a.q.column} ${v.value}`, inputs: v.inputs, expect: {} })));
+    const r0 = evaluate(before.model, { ...before.tests, cases }), r1 = evaluate(after.model, { ...after.tests, cases });
     const note = (t: DecisionTable, r: number | undefined) => (r === undefined ? undefined : t.rules[r]?.annotationEntries[0]?.trim() || undefined);
     // the error of the decision (for example two rules of a Unique table that match), or of the run
     const fault = (r: CaseResult | undefined, x: DecisionResult | undefined): Fault[] => (x ? faultsIn(x.issues) : faultsOf(r).length ? faultsOf(r) : [{ key: 'none', text: 'The decision gives no result.' }]);

@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
 import { answerLimit, buildSnapshot, evaluateAll, getState, propose, rejectProposal, setState, testCounts, type State } from '../src/store';
 import { parseTests } from '../src/tests-file';
-import { decimals, same, type Review } from '../src/review';
+import { decimals, reviewChange, same, type Review } from '../src/review';
 import { setImportedModels } from '../src/imports/registry';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -237,6 +237,22 @@ describe('the review of a proposal', () => {
     expect(getState().results[0].evaluation!.values.D).toBe('A');
     propose({ title: 'Limit 12', operations: [{ op: 'set_cell', decision: 'D', rule: 1, column: 1, part: 'input', text: '< 12' }] as never });
     expect(getState().proposal!.review!.limits).toEqual([]);
+  });
+
+  it('the limit cases with the change use the clock of the test file of the proposal', () => {
+    // a second column reads today(): rule 1 needs a date from 2025. The test file now says 2020; the proposal says 2030.
+    const clocked = SMALL.replace('<input id="i1" label="x"><inputExpression id="e1" typeRef="number"><text>x</text></inputExpression></input>',
+      '<input id="i1" label="x"><inputExpression id="e1" typeRef="number"><text>x</text></inputExpression></input>\n      <input id="i2" label="Today"><inputExpression id="e2" typeRef="date"><text>today()</text></inputExpression></input>')
+      .replace('<inputEntry id="c1"><text>&lt; 10</text></inputEntry>', '<inputEntry id="c1"><text>&lt; 10</text></inputEntry><inputEntry id="c1b"><text>&gt;= date("2025-01-01")</text></inputEntry>');
+    const s0 = load(clocked, 'model: small.dmn\nnow: 2020-06-01T00:00:00Z\ncases:\n  - name: nine\n    inputs: {x: 9}\n');
+    propose({ title: 'Limit 12', operations: [{ op: 'set_cell', decision: 'D', rule: 1, column: 1, part: 'input', text: '< 12' }] as never });
+    const p = getState().proposal!;
+    const later = { ...p, tests: { ...p.tests, extra: { ...p.tests.extra, now: '2030-06-01T00:00:00Z' } } };
+    const run = (m: typeof s0.model, t: typeof s0.tests) => evaluateAll(m, t).results;
+    const r = reviewChange({ model: s0.model, tests: s0.tests, results: s0.results }, { ...later, results: run(later.model, later.tests) }, run);
+    const q = r.limits.find(x => x.limit === 12)!;
+    // at 11: B now (2020 is before 2025), A with the change (2030)
+    expect(q.cases.map(c => [c.value, c.now, c.withChange])).toEqual([[11, 'B', 'A'], [12, 'B', 'B'], [13, 'B', 'B']]);
   });
 
   it('a change of a knowledge model shows the results of the decisions that use it, also with no expected value', () => {
