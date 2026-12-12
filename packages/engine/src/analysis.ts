@@ -8,7 +8,7 @@
  * It works when the cells use fixed values. A cell that uses a variable cannot be checked.
  */
 import type { DecisionTable, DmnModel, Expression, ItemDefinition } from './model';
-import type { EngineOptions, TableAnalysis } from './api';
+import type { EngineOptions, TableAnalysis, TableLimits } from './api';
 import { EngineImpl } from './engine';
 import { Runtime, Scope, evaluate, evaluateTests } from './feel/interp';
 import type { Node } from './feel/parser';
@@ -707,4 +707,44 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const summary = [gaps.length ? count(gaps.length, 'gap') : '', overlaps.length ? count(overlaps.length, 'overlap') : ''].filter(Boolean).join(', ');
   return { status: 'problems', summary, ...allowedPart, ...emptyPart, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
+}
+
+/**
+ * The number limits of each input column of a decision of the model (since 1.28.0). The review of a change uses
+ * them: it makes cases just below, on and just above a limit that the change moves. `numbers` is empty when a
+ * cell of the column uses other values (a name) or compares with something that is not a number. `path` is set
+ * when the column reads input data of the model itself: the name of the input data and its fields.
+ */
+export function tableLimits(model: DmnModel, elementId: string, options: EngineOptions = {}): TableLimits | undefined {
+  const engine = new EngineImpl(model, options);
+  const element = engine.find(elementId);
+  if (element?.kind !== 'decision' || element.expression?.kind !== 'decisionTable') return undefined;
+  const table = element.expression;
+  const rt = new Runtime();
+  rt.muted++;
+  const none = new Map<string, string | undefined>();
+  const columns = table.inputs.map((input, c) => {
+    const text = input.expression.text.trim();
+    const points: FeelValue[] = [];
+    let fixed = true;
+    for (const rule of table.rules) {
+      const compiled = engine.compile(rule.inputEntries[c]?.text ?? '', 'unaryTests');
+      if (!compiled.node || !isStatic(compiled.node)) fixed = false;
+      else if (compiled.node.type !== 'any') limits(compiled.node, rt, points);
+    }
+    const numbers = fixed && points.every((p) => typeof p === 'number') ? [...new Set(points as number[])].sort((a, b) => a - b) : [];
+    // the path of input data of this model: `Workload.RTO minutes` gives ["Workload", "RTO minutes"]
+    let path: string[] | undefined;
+    const compiled = engine.compile(text, 'expression');
+    let n: Node | undefined = compiled.node;
+    const fields: string[] = [];
+    while (n?.type === 'path') {
+      fields.unshift(n.name);
+      n = n.expr;
+    }
+    const head = n?.type === 'name' ? engine.byName.get(n.name) : undefined;
+    if (head?.kind === 'inputData' && model.drgElements.some((e) => e.id === head.id)) path = [head.name, ...fields];
+    return { text, ...(input.label ? { label: input.label } : {}), numbers, whole: domainOf(engine, text).whole, ...(path ? { path } : {}), source: sourceOf(engine, text, none) };
+  });
+  return { hitPolicy: table.hitPolicy, columns };
 }

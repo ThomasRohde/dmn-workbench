@@ -9,7 +9,7 @@
  */
 import * as real from '@dmn-workbench/engine';
 import type { DmnModel, Issue } from '../../engine/src/model';
-import type { TableAnalysis, EngineInput, ResolvedImports, AsyncImportLoader, ParseDmnResult } from '../../engine/src/api';
+import type { TableAnalysis, TableLimits, EngineInput, ResolvedImports, AsyncImportLoader, ParseDmnResult } from '../../engine/src/api';
 import { importedModels, importsVersion, dmnImports, importFor } from './imports/registry';
 
 export {
@@ -312,6 +312,16 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
     return fn(model, elementId, withImports());
   } catch (e) {
     return { status: 'unknown', summary: 'Cannot be checked', reason: 'The check stopped with an error: ' + String((e as Error)?.message ?? e), gaps: [], overlaps: [] };
+  }
+}
+
+/** The number limits of the input columns of a decision table, for the review of a change. `undefined` with the stub engine. */
+export function tableLimits(model: DmnModel, elementId: string): TableLimits | undefined {
+  const fn = pick<(m: DmnModel, id: string, o?: unknown) => TableLimits | undefined>('tableLimits');
+  try {
+    return fn?.(model, elementId, withImports());
+  } catch {
+    return undefined;
   }
 }
 

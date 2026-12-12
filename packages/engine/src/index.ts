@@ -26,7 +26,7 @@ export type { StaticType } from './feel/types';
 export type { FeelTypes, FeelTypesOptions, ModelTypes, TypedName } from './type-check';
 export { listImports, resolveImports, resolveImportsAsync } from './imports';
 export type { Engine, InvokeResult } from './engine';
-export { analyzeTable } from './analysis';
+export { analyzeTable, tableLimits } from './analysis';
 export { evaluateFeel, evaluateUnaryTests, checkFeel, unknownNamesInFeel, renameInFeel, renameFieldInFeel } from './feel';
 export type { FieldTypes } from './feel';
 export type { FeelMode } from './feel';
@@ -47,4 +47,4 @@ export {
 } from './feel/values';
 export type { FeelValue, FeelContext, FeelTypeName } from './feel/values';
 
-export const ENGINE_VERSION = '1.27.1';
+export const ENGINE_VERSION = '1.28.0';

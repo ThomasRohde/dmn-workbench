@@ -216,6 +216,22 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
   before = await st();
   const made = await answer(ask, { title: 'Score from 600', operations: [{ op: 'set_cell', decision: 'Credit risk category', rule: 2, column: 1, text: '[600..720)' }] });
   check('set_cell changes one rule, and the answer has the check of the table', made.result?.changes?.length === 1 && /rule 2 changes/.test(made.result.changes[0]) && made.result.tableChecks?.length === 1, JSON.stringify(made).slice(0, 300));
+  // the review of the change (since 1.28.0): counts in the bar, and a window with the questions at the limits
+  check('the answer of propose_change has the review with the limit cases', made.result?.review?.limitCases?.some(q => q.limit === 600), JSON.stringify(made.result?.review ?? null).slice(0, 400));
+  check('the bar says what changes and has a Review button with questions', /expected values? changes?/.test(await text('.proposal [data-review-facts]')) && /^Review \(\d+ questions?\)$/.test(await text('.proposal [data-review-open]')), await text('.proposal'));
+  await page.click('.proposal [data-review-open]');
+  await page.waitForSelector('.review-dialog [data-review-limit="600"]');
+  check('a limit case shows no result before the answer', (await count('.review-dialog [data-review-answer]')) === 0 && !/With the change/.test(await text('.review-dialog [data-review="limits"]')));
+  await page.click('.review-dialog [data-review-limit="600"] [data-review-case="600"] .rv-choices button:text-is("Medium")');
+  await page.waitForSelector('.review-dialog [data-review-answer]');
+  // [600..720) overlaps the rule "< 620" of this table (hit policy Unique): 600 gives an error with the change
+  check('after the answer, the results now and with the change show, the review finds the overlap at 600, and the answer is a test case of the proposal',
+    /Now: High.*With the change: error/.test(await text('.review-dialog [data-review-answer]')) && (await count('.review-dialog [data-review-answer] [data-review-error]')) === 1
+      && (await page.getAttribute('.review-dialog [data-review-answer]', 'data-review-answer')) === 'differs'
+      && await page.evaluate(() => window.__workbench.getState().proposal.tests.cases.some(c => c.name === 'Credit risk category: Credit score 600 (review)')), await text('.review-dialog [data-review-answer]'));
+  await shot('29-review-limits');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.review-dialog', { state: 'detached' });
   await accept();
   check('the cell proposal is accepted', /^\[600\.\.720\) /.test((await st()).risk[1]), (await st()).risk[1]);
   await undo();

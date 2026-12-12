@@ -1,6 +1,6 @@
 {
   "name": "dmn-workbench",
-  "version": "1.27.1",
+  "version": "1.28.0",
   "description": "Open local DMN models, revisit recent files and review ChatGPT proposals before saving.",
   "license": "MIT",
   "extensions": {

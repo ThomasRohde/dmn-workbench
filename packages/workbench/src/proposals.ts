@@ -10,7 +10,7 @@ import { attachedTo, connect, createNode, exprOf, findByName, findByNameOrImport
 import { growNote, placeNote, syncDiagram, NOTE_SIDES, type NoteSide } from './diagram';
 import { copyRuleSources, documentVersion, readSources, refsFrom, setDocumentVersion, setElementSources, setRuleSources } from './sources';
 
-export interface Change { kind: 'add' | 'change' | 'remove' | 'test'; text: string; elementId?: string; /** The change is in the wizard sidecar. */ sidecar?: boolean }
+export interface Change { kind: 'add' | 'change' | 'remove' | 'test'; text: string; elementId?: string; /** The change is in the wizard sidecar. */ sidecar?: boolean; /** A test case that an answer in the review made. */ review?: boolean }
 
 export interface Operation { op: string; [key: string]: any }
 

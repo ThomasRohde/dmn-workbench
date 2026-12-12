@@ -22,6 +22,7 @@ import { activeDoc, eachWindow } from '../windows';
 import { TilesView } from './TilesView';
 import { setTiles, tilesOn, useTileControl, useTiles } from '../tiles';
 import { useValues } from '../value-viewer';
+import { reviewCounts } from '../review';
 import { ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
 import { hasChat, proposalFrom, Who } from '../assistant';
 import { IconChat, IconCheck, IconExport, IconKeyboard, IconMoon, IconPlay, IconRedo, IconSave, IconSearch, IconAssistant, IconSun, IconThemeAuto, IconTiles, IconUndo, KindGlyph } from './icons';
@@ -132,6 +133,10 @@ function ProposalBar({ s }: { s: State }) {
   const [open, setOpen] = useState(false);
   const before = testCounts(s.results), after = testCounts(p.results);
   const errors = p.issues.filter(i => i.severity === 'error').length;
+  const rc = p.review ? reviewCounts(p.review) : null;
+  // the limit cases that have no answer yet
+  const unanswered = p.review ? p.review.limits.reduce((n, q, qi) => n + q.cases.filter((_c, ci) => p.answers?.[`${qi}:${ci}`] === undefined).length, 0) : 0;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   return (
     <section class="proposal" aria-label={proposalFrom()}>
       <div class="proposal-text">
@@ -139,11 +144,13 @@ function ProposalBar({ s }: { s: State }) {
         <span><b>{Who()} proposes: {p.title}.</b> {p.description}</span>
         <span class="proposal-facts">
           <button class="link" aria-expanded={open} onClick={() => setOpen(!open)}>{p.changes.length} {p.changes.length === 1 ? 'change' : 'changes'}</button>
+          {rc && <span data-review-facts>· {plural(rc.results, 'result changes', 'results change')} · {plural(rc.expectations, 'expected value changes', 'expected values change')}{rc.errors > 0 && <> · <b class="bad-text">{plural(rc.errors, 'new error', 'new errors')}</b></>}</span>}
           <span>· Tests with this change: <b class="ok-text">{after.passed} passed</b>{after.failed > 0 && <>, <b class="bad-text">{after.failed} failed</b></>} (now {before.passed} passed{before.failed ? `, ${before.failed} failed` : ''})</span>
           {errors > 0 && <span class="bad-text">· {errors} {errors === 1 ? 'error' : 'errors'} in the proposed model</span>}
         </span>
         {open && <ul class="proposal-list">{p.changes.map(c => <li class={c.kind}>{c.sidecar ? <button class="link" onClick={() => setView('wizard')}>{c.text}</button> : c.elementId ? <button class="link" onClick={() => setState({ selectedId: c.elementId!, selectedIds: [c.elementId!], showTypes: false })}>{c.text}</button> : c.text}</li>)}</ul>}
       </div>
+      {rc && <button class={`btn${unanswered ? ' primary' : ''}`} data-review-open onClick={() => setState({ reviewOpen: true })} title="Compare with the test cases as they were, and check the limits that the change moves.">{unanswered ? `Review (${plural(unanswered, 'question', 'questions')})` : 'Review'}</button>}
       <button class="btn dark" onClick={() => { acceptProposal(); }} title={(s.proposalOptions.length > 1 ? 'Take the way that is shown into the model.' : 'Take the proposal into the model.') + ' The files do not change until you save. Undo takes it out again.'}>Accept</button>
       <button class="btn" onClick={() => { void acceptProposalAndSave(); }} title="Take it into the model and save the model, the tests and the wizard sidecar in one step.">Accept and save</button>
       <button class="btn" onClick={rejectProposal}>{s.proposalOptions.length > 1 ? 'Reject all' : 'Reject'}</button>
@@ -203,7 +210,7 @@ export function App() {
       }
       // Export and Coverage close themselves when they have the focus. After "Go to" opens one, the focus can be outside it.
       // A key from inside the window does not come here. So this key is from the page below, and what the page did with it does not count.
-      if (e.key === 'Escape' && (s.exportOpen || s.coverageOpen || s.sourcesEdit)) { e.preventDefault(); setState(s.sourcesEdit ? { sourcesEdit: null } : { exportOpen: false, coverageOpen: false }); return; }
+      if (e.key === 'Escape' && (s.exportOpen || s.coverageOpen || s.reviewOpen || s.sourcesEdit)) { e.preventDefault(); setState(s.sourcesEdit ? { sourcesEdit: null } : { exportOpen: false, coverageOpen: false, reviewOpen: false }); return; }
       // in the editor of a note, Ctrl K makes a link and Ctrl I makes italic text: the editor took the key already
       if (mod && key === 'k' && !e.defaultPrevented) { e.preventDefault(); setState({ goTo: !s.goTo, ask: null, help: false }); return; }
       if (mod && key === 's') { e.preventDefault(); (activeDoc().activeElement as HTMLElement | null)?.blur?.(); setTimeout(save, 0); return; }

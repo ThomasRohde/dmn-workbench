@@ -19,6 +19,7 @@ import { tableCheck, checkLabel, looseEnds } from './insight';
 import { buildPrompt, type AskContext } from './ask';
 import { findNode, decisionsOf, exprOf, neighbours, describeLogic, attachedTo, notesOf, notesOn, fieldsOf, baseType, allowedList, type AnyNode } from './model-ops';
 import { applyOperations, describeChanges, type Change, type Operation } from './proposals';
+import { answerCase, reviewChange, reviewForAgent, type Review } from './review';
 import { loadSidecar, validateWizard, type Problem, type Sidecar } from '@dmn-workbench/wizard';
 import { baseName, normalizeText, sidecarPathFor } from './wizard/files';
 import { servicePathFor } from './companions';
@@ -68,6 +69,12 @@ export interface Proposal {
   baseRev: number;
   /** The request from the canvas that this proposal answers, when the workbench knows it. */
   source?: { title: string; actionId?: string };
+  /** The review: what changes for the test cases as they were, and the questions at the limits (since 1.28.0). */
+  review?: Review;
+  /** The answers of the user to the limit questions, by `question:case`: the place of the choice, or 'unclear'. */
+  answers?: Record<string, number | 'unclear'>;
+  /** The test cases that the answers made, by `question:case`. They are new test cases of the proposal. */
+  made?: Record<string, string>;
 }
 /** The check of the wizard: the model as XML, the sidecar as data, and the problems. */
 export interface WizardCheck {
@@ -155,7 +162,9 @@ export interface State {
   acceptedNote: { title: string; rev: number } | null;
   /** All choices, when Copilot proposed more than one way. `proposal` is the one that is shown. */
   proposalOptions: Proposal[];
-  decided: { id: string; title: string; status: 'accepted' | 'rejected' }[];
+  /** The window "Review the change" of the proposal is open. */
+  reviewOpen: boolean;
+  decided: { id: string; title: string; status: 'accepted' | 'rejected'; reviewAnswers?: ReviewAnswer[] }[];
   /** Go to (Ctrl K) is open. A group opens it with that filter, for example `file` from the name of the model. */
   goTo: boolean | GoToGroup;
   /** The Export dialog is open. */
@@ -199,7 +208,7 @@ let state: State = {
   sidecar: null, sidecarSaved: null, serviceText: null, serviceRun: null, wizardBuild: null, building: false, sidecarJump: null,
   undo: [], redo: [], rev: 0, savedRev: 0, saving: false, diskChanged: false,
   view: 'split', selectedId: null, selectedIds: [], selectedLink: null, showTypes: false, caseIndex: 0, results: [], issues: [],
-  proposal: null, acceptedNote: null, proposalOptions: [], decided: [], goTo: false, exportOpen: false, coverageOpen: false, sourcesEdit: null, editCase: null, railOpen: true, toast: null,
+  proposal: null, acceptedNote: null, proposalOptions: [], reviewOpen: false, decided: [], goTo: false, exportOpen: false, coverageOpen: false, sourcesEdit: null, editCase: null, railOpen: true, toast: null,
   ask: null, asks: [], answerOpen: false, confirm: null, help: false, flagged: null,
   imports: [], importIssues: [], importPaths: {}, importsRev: 0, importsPanel: false, railImported: [],
   wizardPlace: null, wizardShow: null,
@@ -494,7 +503,7 @@ export async function openFile(path: string, stillWanted?: () => boolean): Promi
     setState({
       ready: true, files, filePath: path, loadError: null, model, tests: doc, testsError: error ?? null, sidecar, sidecarSaved: sidecar, serviceText: serviceFile ? normalizeText(serviceFile.content) : null, wizardBuild: state.filePath === path ? state.wizardBuild : null, sidecarJump: null,
       undo: [], redo: [], rev: 0, savedRev: 0, diskChanged: false,
-      selectedId: first?.id ?? null, selectedIds: first ? [first.id] : [], selectedLink: null, showTypes: false, caseIndex: 0, proposal: null, acceptedNote: null, results: [], issues: [], editCase: null, flagged: null,
+      selectedId: first?.id ?? null, selectedIds: first ? [first.id] : [], selectedLink: null, showTypes: false, caseIndex: 0, proposal: null, acceptedNote: null, reviewOpen: false, results: [], issues: [], editCase: null, flagged: null,
       ...importsPatch,
     });
     try { localStorage.setItem('dmnwb.file:' + (state.info?.workspace ?? ''), path); } catch { /* ignore */ }
@@ -750,6 +759,9 @@ function makeProposal(input: ProposalInput, id: string) {
     id, title: input.title?.trim() || `Change from ${who()}`, description: input.description?.trim() ?? '',
     model, tests, sidecar, changes, ...evaluateAll(model, tests), baseRev: state.rev, source: sourceOf(input.requestRef),
   };
+  // the review compares with the test cases as they are now: the old cases also run with the change
+  const run = (m: DmnModel, t: TestsDoc) => evaluateAll(m, t).results;
+  try { proposal.review = reviewChange({ model: state.model, tests: state.tests, results: run(state.model, state.tests) }, proposal, run); } catch { /* the proposal stays usable without a review */ }
   const wizard = sidecar !== state.sidecar || changes.some(c => !c.sidecar && c.kind !== 'test') ? checkWizard(model, sidecar, state.filePath) : null;
   const counts = testCounts(proposal.results);
   const answer = {
@@ -759,6 +771,7 @@ function makeProposal(input: ProposalInput, id: string) {
     issues: proposal.issues.map(i => `${i.severity}: ${i.message}`),
     tableChecks: [...new Set(changes.map(c => c.elementId))].map(id => findNode(model, id)).filter((el): el is AnyNode => !!el && hasTable(el)).map(el => describeCheck(model, el)),
     testsWithThisChange: { passed: counts.passed, failed: counts.failed, failedCases: tests.cases.filter((_c, i) => proposal.results[i]?.pass === false).map(c => c.name) },
+    ...(proposal.review ? { review: reviewForAgent(proposal.review) } : {}),
     ...(wizard ? { wizardWithThisChange: { mode: wizard.mode, ok: wizard.ok, problems: wizard.problems.map(problemLine) } } : {}),
   };
   return { proposal, answer };
@@ -768,7 +781,7 @@ function makeProposal(input: ProposalInput, id: string) {
 function showProposal(proposal: Proposal, options: Proposal[]) {
   const focusId = proposal.changes.find(c => c.elementId && findNode(state.model, c.elementId))?.elementId;
   const onlySidecar = proposal.changes.every(c => c.sidecar);
-  setState({ proposal, proposalOptions: options, flagged: null, ...(focusId ? { selectedId: focusId, selectedIds: [focusId], showTypes: false } : {}), ...(onlySidecar ? { view: 'wizard' as View } : {}) });
+  setState({ proposal, proposalOptions: options, reviewOpen: false, flagged: null, ...(focusId ? { selectedId: focusId, selectedIds: [focusId], showTypes: false } : {}), ...(onlySidecar ? { view: 'wizard' as View } : {}) });
   if (onlySidecar) askTile('wizard');
 }
 
@@ -820,7 +833,11 @@ const WAITING_KEY = 'dmnwb.waitingProposal';
 const WAITING_MAX_CHARS = 150_000;
 /** An entry that is older is dropped: the user has forgotten the question by then. */
 const WAITING_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
-interface Waiting { workspace: string; path: string; mark: string; stamp: string; title: string; input: ProposalInput; at: number }
+interface Waiting {
+  workspace: string; path: string; mark: string; stamp: string; title: string; input: ProposalInput; at: number;
+  /** The answers of the user to the limit questions of the review, by the id of the proposal (since 1.28.0). */
+  answers?: Record<string, Record<string, number | 'unclear'>>;
+}
 
 /** A short mark of a text (not a secret, only to see that the text is the same). */
 function textMark(text: string): string {
@@ -890,6 +907,7 @@ export async function restoreWaiting(path: string, mark: string): Promise<boolea
     if (session !== openSession || readWaiting()?.stamp !== w.stamp) return false;
     if (state.filePath !== path || state.proposal || isDirty()) return false;
     showMade(w.input, w.stamp);
+    restoreAnswers(w);
   } catch { return drop(); }
   toast(`The proposal "${w.title}" waited for you. It is here again.`);
   return true;
@@ -899,6 +917,78 @@ export function pickProposal(index: number) {
   const p = state.proposalOptions[index];
   if (p && state.proposal && state.proposalOptions.includes(state.proposal)) showProposal(p, state.proposalOptions);
 }
+/** One answer of the user to a limit question, for the assistant. */
+export interface ReviewAnswer { decision: string; column: string; value: number; userExpects: unknown; withChange: unknown; errorWithChange?: string; agrees?: boolean }
+/** The answers of the user to the limit questions of a proposal. */
+export function reviewAnswers(p: Proposal): ReviewAnswer[] {
+  const out: ReviewAnswer[] = [];
+  for (const [id, a] of Object.entries(p.answers ?? {})) {
+    const [qi, ci] = id.split(':').map(Number);
+    const q = p.review?.limits[qi], c = q?.cases[ci];
+    if (!q || !c) continue;
+    const expects = a === 'unclear' ? 'unclear' : q.choices[a]?.value;
+    // as the test case compares (a number at the precision of the answer); a result with an error never agrees
+    out.push({ decision: q.decision, column: q.column, value: c.value, userExpects: expects, withChange: c.withChange, ...(c.changeError ? { errorWithChange: c.changeError } : {}), ...(a === 'unclear' ? {} : { agrees: !c.changeError && matchesExpected(expects, c.withChange) }) });
+  }
+  return out;
+}
+const answered = (p: Proposal) => { const a = reviewAnswers(p); return a.length ? { reviewAnswers: a } : {}; };
+
+/**
+ * The answer of the user to one limit question of the proposal: the place of a choice, 'unclear', or null to take
+ * the answer back. A choice becomes a test case of the proposal, with the value that the user expects.
+ */
+export function answerLimit(question: number, at: number, choice: number | 'unclear' | null) {
+  const p = state.proposal;
+  if (!p) return;
+  const next = withAnswer(p, question, at, choice);
+  if (next === p) return;
+  setState({ proposal: next, proposalOptions: state.proposalOptions.map(o => (o === p ? next : o)) });
+  keepAnswers(next);
+}
+/** The answers stay with the proposal that waits: after the workbench is opened again, they and their test cases are there. */
+function keepAnswers(p: Proposal) {
+  const w = readWaiting();
+  if (!w || !p.id.startsWith(w.stamp) || w.path !== state.filePath) return;
+  const answers = { ...w.answers, [p.id]: { ...p.answers } };
+  if (!Object.keys(p.answers ?? {}).length) delete answers[p.id];
+  try { localStorage.setItem(WAITING_KEY, JSON.stringify({ ...w, answers })); } catch { /* no store: the answers are not kept */ }
+}
+/** After a proposal that waited is shown again: give it the answers that the user gave then. */
+function restoreAnswers(w: Waiting) {
+  if (!w.answers || typeof w.answers !== 'object' || !state.proposal) return;
+  const replay = (p: Proposal) => {
+    let x = p;
+    for (const [id, a] of Object.entries(w.answers?.[p.id] ?? {})) {
+      const [question, at] = id.split(':').map(Number);
+      if (Number.isInteger(question) && Number.isInteger(at) && (typeof a === 'number' || a === 'unclear')) x = withAnswer(x, question, at, a);
+    }
+    return x;
+  };
+  const shown = state.proposal, options = state.proposalOptions.map(replay);
+  const i = state.proposalOptions.indexOf(shown);
+  setState({ proposal: i >= 0 ? options[i] : replay(shown), proposalOptions: options });
+}
+/** The proposal with one answer more, another answer, or (null) one answer less. The same proposal when the question is not there. */
+function withAnswer(p: Proposal, question: number, at: number, choice: number | 'unclear' | null): Proposal {
+  const q = p.review?.limits[question], c = q?.cases[at];
+  if (!q || !c || (typeof choice === 'number' && !q.choices[choice])) return p;
+  const id = `${question}:${at}`;
+  const answers = { ...p.answers }, made = { ...p.made };
+  let cases = p.tests.cases;
+  if (made[id]) { cases = cases.filter(x => x.name !== made[id]); delete made[id]; }
+  if (choice === null) delete answers[id];
+  else answers[id] = choice;
+  if (typeof choice === 'number') {
+    const tc = answerCase(q, c, q.choices[choice], new Set(cases.map(x => x.name)));
+    cases = [...cases, tc];
+    made[id] = tc.name;
+  }
+  const tests = { ...p.tests, cases };
+  const changes: Change[] = [...p.changes.filter(x => !x.review), ...Object.values(made).map(name => ({ kind: 'test' as const, review: true, text: `New test case "${name}" (from your review)` }))];
+  return { ...p, tests, answers, made, changes, ...evaluateAll(p.model, tests) };
+}
+
 /** Take the proposal into the model. Gives `true` when the model has it now. */
 export function acceptProposal(): boolean {
   const p = state.proposal;
@@ -907,12 +997,12 @@ export function acceptProposal(): boolean {
   // since then, accepting it would throw those changes away without a word. So it is not applied.
   if (state.rev !== p.baseRev) {
     forgetWaiting();
-    setState({ proposal: null, proposalOptions: [], decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected' }] });
+    setState({ proposal: null, proposalOptions: [], reviewOpen: false, decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected', ...answered(p) }] });
     toast('The model changed after this proposal was made, so the proposal was not applied. Your changes are kept. Ask ' + who() + ' for the change again.', 'error');
     return false;
   }
   forgetWaiting();
-  setState({ proposal: null, proposalOptions: [], decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'accepted' }] });
+  setState({ proposal: null, proposalOptions: [], reviewOpen: false, decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'accepted', ...answered(p) }] });
   const done = update('Accept: ' + p.title, (model, tests, side) => {
     for (const k of Object.keys(model)) delete (model as any)[k];
     Object.assign(model, structuredClone(p.model));
@@ -934,7 +1024,7 @@ export function rejectProposal() {
   const p = state.proposal;
   if (!p) return;
   forgetWaiting();
-  setState({ proposal: null, proposalOptions: [], decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected' }] });
+  setState({ proposal: null, proposalOptions: [], reviewOpen: false, decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected', ...answered(p) }] });
 }
 
 // ------------------------------------------------------------------ the wizard
@@ -1189,8 +1279,21 @@ export function buildSnapshot(s: State = state) {
     } : null,
     tests: describeTests(s),
     wizard: model && s.filePath ? { sidecarFile: sidecarPathFor(s.filePath), hasSidecar: s.sidecar !== null } : null,
-    proposal: s.proposal ? { id: s.proposal.id, title: s.proposal.title, status: 'waiting', ...(s.proposalOptions.length > 1 ? { alternatives: s.proposalOptions.map(p => p.title) } : {}) } : null,
+    proposal: s.proposal ? { id: s.proposal.id, title: s.proposal.title, status: 'waiting', ...(s.proposalOptions.length > 1 ? { alternatives: s.proposalOptions.map(p => p.title) } : {}), ...proposalReview(s.proposal) } : null,
     decidedProposals: s.decided,
+  };
+}
+
+/** The state of the review of a waiting proposal, for the assistant: the limit questions and the answers of the user. */
+function proposalReview(p: Proposal) {
+  if (!p.review?.limits.length) return {};
+  const answers = reviewAnswers(p);
+  const against = answers.filter(a => a.agrees === false);
+  return {
+    review: {
+      limitQuestions: p.review.limits.reduce((n, q) => n + q.cases.length, 0), answered: answers.length, answers,
+      ...(against.length ? { note: 'Where "agrees" is false, the user expects another result than the proposal gives at a limit. Each answer is a test case of the proposal, so that case fails. Make a new proposal that gives the result the user expects, or ask the user.' } : {}),
+    },
   };
 }
 

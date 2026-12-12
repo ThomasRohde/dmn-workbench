@@ -6,6 +6,24 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-12
+
+### Added
+
+- Review a change before you accept it. A proposal has a new button **Review**. The review compares with the test
+  cases as they were before the proposal, so a changed expected value cannot hide a changed result. It shows the
+  results that change, the expected values that the proposal changes or removes, and the test cases and limit cases
+  that give an error with the change. The proposal bar counts them.
+- Questions at the limits. When a proposal moves a number limit in a decision table, the review makes cases just
+  below, on and just above each limit that changes, from a test case. You choose the result that the policy gives
+  (or "Unclear") before you see the result now and with the change, with the rule and its note. Each answer is a
+  new test case of the proposal: when the change gives another result, that test case fails. For a table with one
+  result (hit policy Unique, Any, First or Priority), a column that reads an input, and outputs that are fixed
+  texts, numbers or true/false values.
+- Assistants: the answer of `propose_change` has the `review` (the results and the expected values that change,
+  the errors and the limit cases), and `get_proposal_status` has the answers of the user to the limit questions.
+- Engine: `tableLimits` gives the number limits of each input column of a decision table.
+
 ### Changed
 
 - The web page has pages of its own: Examples, Learn DMN, Tour, Wizards, Command line, Install and Desktop app.
