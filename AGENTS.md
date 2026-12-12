@@ -134,7 +134,8 @@ There are two versions, each with its own tag and release. The table is in `CONT
   (`Engine:`, `Wizard:`, `Workbench:`, `CI:`). Add the version when the pull request changes it, for example
   `Excel workbook: print to the page width (1.26.1)`. Pull requests are squash merged.
 - In the same pull request:
-  - add a line to `CHANGELOG.md` for each change that a user can notice;
+  - add a line to `CHANGELOG.md` for each change that a user can notice; a change of the command `dmn` goes in
+    `packages/wizard-cli/CHANGELOG.md` (in both, when the workbench shows it too);
   - update `TODO.md` (see below);
   - update the Help text (`packages/workbench/src/help/sections.tsx`) when the user interface changes;
   - update the documents in `docs/` when a format, a command or an interface changes;
@@ -197,7 +198,8 @@ documents, the change log, commit messages and pull requests.
 For automated reviews of pull requests. Flag these:
 
 - A source change without the new build in `plugin/extensions/dmn-workbench/`.
-- A version that is not the same in all files, or a version change with no part in `CHANGELOG.md`.
+- A version of DMN Workbench that is not the same in all files, or a version change with no part in its change log
+  (`CHANGELOG.md`, or `packages/wizard-cli/CHANGELOG.md` for `@trohde/dmn`).
 - A runtime dependency in `packages/engine`.
 - A host endpoint or file action without the `insideRoot` check.
 - An assistant action that changes a file directly, without a proposal.
@@ -209,4 +211,5 @@ Do not flag these:
 - The content of built files (`plugin/extensions/`, `codex-plugin/`, `claude-plugin/skills/`).
 - `codex-plugin/` that is older than the source in a pull request that does not change the version. That is by
   design.
+- A version of `packages/wizard-cli/package.json` that is not the version of DMN Workbench. That is by design.
 - Short, plain sentences, British spelling or repeated words in the text. That is the house style.
