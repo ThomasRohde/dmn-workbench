@@ -138,7 +138,7 @@ conditional; (3) and (4) are done in 1.19.0 (the `why` of a decision service wit
 the decisions inside it, and its result is in the type of the service); (5) a decision or a
 business knowledge model of an imported model cannot be offered by itself; (6) a key given two times in the
 inputs JSON: the last one counts, with no warning; (7) the CI runs the scripts with Node.js 20 only (a step with
-Node.js 18 would keep the promise of `SKILL.md`); (8) `dmn-wizard check` of a wizard does not warn of a type that
+Node.js 18 would keep the promise of `SKILL.md`); (8) `dmn check` of a wizard does not warn of a type that
 the model does not define (the APM build does).
 
 **Wizards in Confluence Cloud** (8 December 2026): Thomas asked how a wizard can run in Confluence Cloud and keep
@@ -302,9 +302,8 @@ Schema) has each key of the check. Add each new key of phase 5 to the table.
 part and sent seven requests. One small pull request for each. All seven are in version 1.6.0.
 
 1. Done: a build without inline scripts (`scripts: "external"`, `scriptBaseUrl`).
-2. Done: a public compiler API with a version (`docs/wizard-compiler.md`), the npm package `dmn-wizard`
-   (`packages/wizard-cli`) and the command `dmn-wizard`. Open: the first publish to npm needs the npm
-   account of Thomas (see below).
+2. Done: a public compiler API with a version (`docs/wizard-compiler.md`), the npm package (`packages/wizard-cli`,
+   since 1.18 `@trohde/dmn` with the command `dmn`) on npm (see below).
 3. Done: builds that give the same bytes for the same input (`builtAt`: `inputs`, `now`, `none`).
 4. Done: sidecar overrides at compile time (`sidecarOverrides`, `--overrides`).
 5. Done: more in the Submit message (`fields`: types and labels; `about`: versions), its JSON Schema
@@ -314,24 +313,19 @@ part and sent seven requests. One small pull request for each. All seven are in 
 7. Done: a waiting proposal stays after the workbench opens again (when the files are the same); the
    bar "Accepted, not saved yet" and the button "Accept and save".
 
-The npm package (since 1.18 `@trohde/dmn`; until 1.25.0 also `dmn-wizard` with the same files): the workflow
-Release packs `trohde-dmn-<version>.tgz` and adds it to the release (since `@trohde/dmn` 1.26.2 only the release of the package, tag `dmn-v<version>`, in the job `npm` of `release.yml`). It
-publishes to npm only when the repository has the secret `NPM_TOKEN` (a token of the npm account that
-owns `dmn-wizard`), or the variable `NPM_TRUSTED_PUBLISHING` with the value `true` (after the package has a
-trusted publisher on npmjs.com). Until then the job says that it did not publish. The trusted publisher
-(npmjs.com, package `dmn-wizard`, Settings, Trusted publishing, GitHub Actions): organization or user
-`ThomasRohde`, repository `dmn-workbench`, workflow filename `release.yml`, no environment. `tag.yml` does
-not need `id-token: write`: it starts `release.yml` as a run of its own (`gh workflow run`, not
-`workflow_call`), so npm sees `release.yml`. The `npm` job of `release.yml` has `id-token: write`. npm can
-add a trusted publisher only to a package that exists. The release of 1.7.0 tried the first publish with
-`NPM_TOKEN`, and npm refused it with `EOTP` (it asks for a one-time password). So the first version goes to
-npm by hand: `npm publish https://github.com/ThomasRohde/dmn-workbench/releases/download/v1.7.0/dmn-wizard-1.7.0.tgz`.
-Thomas did that on 7 December 2026 (1.7.0 is on npm), added the trusted publisher, set the variable
-`NPM_TRUSTED_PUBLISHING`, and deleted the token. The trusted publisher must publish once before 9 December
-2026, 20:39 UTC, or it expires: version 1.7.1 does that. The job does not publish a version that is on npm
-already, and the web page is built again also when the npm job fails. When the trusted publisher allows only
-`npm stage publish`, `npm publish` fails and the job stages the version (`npm stage publish`); then the owner
-approves it on npmjs.com (Staged Packages, with 2FA).
+The npm package `@trohde/dmn` (the command `dmn`): since its version 1.26.2 it has its own version and its own
+release (CONTRIBUTING.md, part Releases). The merge of a pull request that changes the version in
+`packages/wizard-cli/package.json` makes the tag `dmn-v<version>`. The job `npm` of `release.yml` then tests and
+packs the package, makes a release on GitHub (not the latest) with `trohde-dmn-<version>.tgz`, and publishes the
+package on npm by trusted publishing, with no token. The trusted publisher of `@trohde/dmn` (npmjs.com, the
+package, Settings, Trusted publishing, GitHub Actions): user `ThomasRohde`, repository `dmn-workbench`, workflow
+filename `release.yml`, no environment; it allows `npm publish`. The repository has the variable
+`NPM_TRUSTED_PUBLISHING` with the value `true` and no secret `NPM_TOKEN`. `tag.yml` does not need
+`id-token: write`: it starts `release.yml` as a run of its own (`gh workflow run`, not `workflow_call`), so npm
+sees `release.yml`. The job does not publish a version that is on npm already. When the trusted publisher allows
+only `npm stage publish`, `npm publish` fails and the job stages the version (`npm stage publish`); then the owner
+approves it on npmjs.com (Staged Packages, with 2FA). npm can add a trusted publisher only to a package that
+exists, so a new package goes to npm the first time by hand (`npm publish <address of the .tgz of a release>`).
 
 Not done, from point 1: the Wizard view has no control for external scripts (the button always builds
 one file). The preview does not load the script files from disk: it shows a copy with inline scripts.
