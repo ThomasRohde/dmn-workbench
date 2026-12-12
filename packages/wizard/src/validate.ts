@@ -1439,15 +1439,14 @@ export function answersOf(decision: EngineDrgElement, types: readonly EngineItem
   if (x.kind === 'decisionTable') {
     // COLLECT, RULE ORDER and OUTPUT ORDER give a list, not one text
     if (x.outputs?.length !== 1 || ['COLLECT', 'RULE ORDER', 'OUTPUT ORDER'].includes(x.hitPolicy ?? '')) return undefined;
-    // the default output is given when no rule matches, also when it is not in the output values
-    const fallback = x.outputs[0].defaultOutputEntry ? [stringLiteral(x.outputs[0].defaultOutputEntry.text)] : [];
-    const listed = x.outputs[0].outputValues?.text.trim();
-    if (listed) {
-      const values = [...[...listed.matchAll(FEEL_STRING)].map((m) => stringLiteral(m[0])), ...fallback];
-      return values.length && values.every((v) => v !== undefined) && !listed.replace(FEEL_STRING, '').replace(/[\s,]/g, '') ? [...new Set(values as string[])] : undefined;
-    }
-    const values = [...(x.rules ?? []).map((r) => stringLiteral(r.outputEntries[0]?.text ?? '')), ...fallback];
-    return values.length && values.every((v) => v !== undefined) ? [...new Set(values as string[])] : undefined;
+    // the engine gives the output of each rule and the default output (when no rule matches) as they are:
+    // the output values do not limit them. So each of them must be a text, or the check cannot tell.
+    const out = x.outputs[0];
+    const given = [...(x.rules ?? []).map((r) => r.outputEntries[0]?.text ?? ''), ...(out.defaultOutputEntry ? [out.defaultOutputEntry.text] : [])].map(stringLiteral);
+    if (!given.length || given.some((v) => v === undefined)) return undefined;
+    // a text in the output values is a text that the model allows: its words are not a typo
+    const listed = [...(out.outputValues?.text ?? '').matchAll(FEEL_STRING)].map((m) => stringLiteral(m[0])).filter((v) => v !== undefined);
+    return [...new Set([...(given as string[]), ...(listed as string[])])];
   }
   if (x.kind !== 'literal' || typeof x.text !== 'string') return undefined;
   const t = feelTokens(x.text);
