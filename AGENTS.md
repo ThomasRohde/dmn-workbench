@@ -141,7 +141,8 @@ There are two versions, each with its own tag and release. The table is in `CONT
   (`Engine:`, `Wizard:`, `Workbench:`, `CI:`). Add the version when the pull request changes it, for example
   `Excel workbook: print to the page width (1.26.1)`. Pull requests are squash merged.
 - In the same pull request:
-  - add a line to `CHANGELOG.md` for each change that a user can notice;
+  - add a line to `CHANGELOG.md` for each change that a user can notice; a change of the command `dmn` goes in
+    `packages/wizard-cli/CHANGELOG.md` (in both, when the workbench shows it too);
   - update `TODO.md` (see below);
   - update the Help text (`packages/workbench/src/help/sections.tsx`) when the user interface changes;
   - update the documents in `docs/` when a format, a command or an interface changes;

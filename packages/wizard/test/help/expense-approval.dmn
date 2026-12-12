@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/"
+             id="expense_approval" name="Expense approval" namespace="https://example.org/dmn/expense-approval">
+  <description>Decides if an expense claim of an employee is approved, rejected, or goes to a manager.</description>
+  <itemDefinition id="t_category" name="tCategory">
+    <typeRef>string</typeRef>
+    <allowedValues><text>"Travel", "Meals", "Equipment", "Training"</text></allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_level" name="tLevel">
+    <typeRef>string</typeRef>
+    <allowedValues><text>"Junior", "Senior", "Manager"</text></allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_outcome" name="tOutcome">
+    <typeRef>string</typeRef>
+    <allowedValues><text>"Approved", "Rejected", "Manager review"</text></allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_claim" name="tClaim">
+    <itemComponent id="t_claim_amount" name="amount"><typeRef>number</typeRef></itemComponent>
+    <itemComponent id="t_claim_category" name="category"><typeRef>tCategory</typeRef></itemComponent>
+    <itemComponent id="t_claim_receipt" name="receipt attached"><typeRef>boolean</typeRef></itemComponent>
+    <itemComponent id="t_claim_date" name="expense date"><typeRef>date</typeRef></itemComponent>
+  </itemDefinition>
+
+  <inputData id="in_claim" name="Claim">
+    <variable name="Claim" typeRef="tClaim"/>
+  </inputData>
+  <inputData id="in_level" name="Employee level">
+    <variable name="Employee level" typeRef="tLevel"/>
+  </inputData>
+
+  <decision id="d_limit" name="Approval limit">
+    <question>Up to which amount can the claim be approved without a manager?</question>
+    <variable name="Approval limit" typeRef="number"/>
+    <informationRequirement id="ir_l1"><requiredInput href="#in_level"/></informationRequirement>
+    <informationRequirement id="ir_l2"><requiredInput href="#in_claim"/></informationRequirement>
+    <decisionTable id="dt_limit" hitPolicy="UNIQUE">
+      <input id="dt_limit_i1" label="Employee level"><inputExpression id="dt_limit_ie1" typeRef="tLevel"><text>Employee level</text></inputExpression></input>
+      <input id="dt_limit_i2" label="Category"><inputExpression id="dt_limit_ie2" typeRef="tCategory"><text>Claim.category</text></inputExpression></input>
+      <output id="dt_limit_o1" name="Approval limit" typeRef="number"/>
+      <rule id="r_l1"><inputEntry id="r_l1_a"><text>"Junior"</text></inputEntry><inputEntry id="r_l1_b"><text>"Equipment"</text></inputEntry><outputEntry id="r_l1_c"><text>200</text></outputEntry></rule>
+      <rule id="r_l2"><inputEntry id="r_l2_a"><text>"Junior"</text></inputEntry><inputEntry id="r_l2_b"><text>not("Equipment")</text></inputEntry><outputEntry id="r_l2_c"><text>500</text></outputEntry></rule>
+      <rule id="r_l3"><inputEntry id="r_l3_a"><text>"Senior"</text></inputEntry><inputEntry id="r_l3_b"><text>-</text></inputEntry><outputEntry id="r_l3_c"><text>1500</text></outputEntry></rule>
+      <rule id="r_l4"><inputEntry id="r_l4_a"><text>"Manager"</text></inputEntry><inputEntry id="r_l4_b"><text>-</text></inputEntry><outputEntry id="r_l4_c"><text>5000</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+
+  <decision id="d_age" name="Claim age in days">
+    <variable name="Claim age in days" typeRef="number"/>
+    <informationRequirement id="ir_a1"><requiredInput href="#in_claim"/></informationRequirement>
+    <literalExpression id="expr_age"><text>(today() - Claim.expense date).days</text></literalExpression>
+  </decision>
+
+  <decision id="d_outcome" name="Expense decision">
+    <question>Is the expense claim approved?</question>
+    <variable name="Expense decision" typeRef="tOutcome"/>
+    <informationRequirement id="ir_o1"><requiredInput href="#in_claim"/></informationRequirement>
+    <informationRequirement id="ir_o2"><requiredDecision href="#d_limit"/></informationRequirement>
+    <informationRequirement id="ir_o3"><requiredDecision href="#d_age"/></informationRequirement>
+    <decisionTable id="dt_outcome" hitPolicy="FIRST">
+      <input id="dt_o_i1" label="Amount"><inputExpression id="dt_o_ie1" typeRef="number"><text>Claim.amount</text></inputExpression></input>
+      <input id="dt_o_i2" label="Receipt attached"><inputExpression id="dt_o_ie2" typeRef="boolean"><text>Claim.receipt attached</text></inputExpression></input>
+      <input id="dt_o_i3" label="Claim age in days"><inputExpression id="dt_o_ie3" typeRef="number"><text>Claim age in days</text></inputExpression></input>
+      <input id="dt_o_i4" label="Approval limit"><inputExpression id="dt_o_ie4" typeRef="number"><text>Approval limit</text></inputExpression></input>
+      <output id="dt_o_o1" name="Expense decision" typeRef="tOutcome"/>
+      <annotation name="Reason"/>
+      <rule id="r_o1"><inputEntry id="r_o1_a"><text>-</text></inputEntry><inputEntry id="r_o1_b"><text>-</text></inputEntry><inputEntry id="r_o1_c"><text>&gt; 90</text></inputEntry><inputEntry id="r_o1_d"><text>-</text></inputEntry><outputEntry id="r_o1_e"><text>"Rejected"</text></outputEntry><annotationEntry><text>Claims older than 90 days are not paid</text></annotationEntry></rule>
+      <rule id="r_o2"><inputEntry id="r_o2_a"><text>&gt; 25</text></inputEntry><inputEntry id="r_o2_b"><text>false</text></inputEntry><inputEntry id="r_o2_c"><text>-</text></inputEntry><inputEntry id="r_o2_d"><text>-</text></inputEntry><outputEntry id="r_o2_e"><text>"Rejected"</text></outputEntry><annotationEntry><text>A receipt is needed above 25</text></annotationEntry></rule>
+      <rule id="r_o3"><inputEntry id="r_o3_a"><text>-</text></inputEntry><inputEntry id="r_o3_b"><text>-</text></inputEntry><inputEntry id="r_o3_c"><text>-</text></inputEntry><inputEntry id="r_o3_d"><text>&lt; Claim.amount</text></inputEntry><outputEntry id="r_o3_e"><text>"Manager review"</text></outputEntry><annotationEntry><text>Above the approval limit</text></annotationEntry></rule>
+      <rule id="r_o4"><inputEntry id="r_o4_a"><text>-</text></inputEntry><inputEntry id="r_o4_b"><text>-</text></inputEntry><inputEntry id="r_o4_c"><text>-</text></inputEntry><inputEntry id="r_o4_d"><text>-</text></inputEntry><outputEntry id="r_o4_e"><text>"Approved"</text></outputEntry><annotationEntry><text>Within the limit</text></annotationEntry></rule>
+    </decisionTable>
+  </decision>
+
+  <decisionService id="ds_check" name="Expense check">
+    <variable name="Expense check"/>
+    <outputDecision href="#d_outcome"/>
+    <outputDecision href="#d_limit"/>
+    <encapsulatedDecision href="#d_age"/>
+    <inputData href="#in_claim"/>
+    <inputData href="#in_level"/>
+  </decisionService>
+</definitions>

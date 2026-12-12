@@ -34,8 +34,10 @@ dmn test model.dmn --reporter junit         # run model.tests.yaml; JUnit XML fo
 dmn targets                                 # the targets of "build", with their options
 ```
 
-`dmn --help` lists all options. The exit code is 0 when it worked, 1 when the model or the sidecar
-has an error, and 2 for a wrong command line.
+`dmn --help` gives a short overview. `dmn help <command>` (or `dmn <command> --help`) gives the options of one
+command. `dmn help sidecar`, `dmn help tests` and `dmn help service` give the format of each file next to a model,
+with an example, and `dmn help decide` says how to decide a case with a package that you built. The exit code is 0
+when it worked, 1 when the model, a file or a test case has an error, and 2 for a wrong command line.
 
 Without an install: `npx @trohde/dmn build model.dmn`.
 

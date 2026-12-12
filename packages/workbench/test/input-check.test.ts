@@ -40,7 +40,7 @@ describe('the notes of a test case', () => {
   });
   it('says a wrong kind of value', () => {
     const n = notes({ Applicant: { ...applicant, age: 'old' }, 'Loan request': request });
-    expect(n.inputWarnings).toEqual(['The input "Applicant.age" must be of type number, but the value is "old".']);
+    expect(n.inputWarnings).toEqual(['The input "Applicant.age" must be of type number, but the value is "old". Write a number such as 1250.5, with no unit.']);
   });
   it('says a value that is not a list, where the type is a list', () => {
     const n = notes({ Applicant: applicant, 'Loan request': request, 'Co applicants': applicant });

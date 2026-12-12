@@ -10,6 +10,7 @@ import {
   type EngineApi,
   type EngineDrgElement,
   type EngineIssue,
+  type EngineItemDefinition,
   type EngineModel,
   type FormSidecar,
   type GuidedSidecar,
@@ -1373,6 +1374,96 @@ function sectionProblem(name: string, parts: FormPart[], several: boolean): stri
   return `The input "${part.input}" has no field "${rest}". The fields on this step are: ${quote(names.map((n) => prefix + n))}.`;
 }
 
+/** A type of the model that is a list, also through the types that it is made from. */
+function isListType(typeRef: string | undefined, types: readonly EngineItemDefinition[], depth = 0): boolean {
+  const name = typeRef?.trim().replace(/^feel:/, '');
+  const type = name ? types.find((t) => t.name === name) : undefined;
+  if (!type || depth > 8) return false;
+  return type.isCollection || isListType(type.typeRef, types, depth + 1);
+}
+
+const FEEL_STRING = /"((?:[^"\\]|\\.)*)"/g;
+/**
+ * The text of a FEEL string literal, or undefined when the text is not one string. A FEEL escape that JSON does not
+ * have (\' or \U01F600) also gives undefined: the check then does not guess the text.
+ */
+function stringLiteral(text: string): string | undefined {
+  const t = text.trim();
+  if (!/^"(?:[^"\\]|\\.)*"$/.test(t)) return undefined;
+  try {
+    return JSON.parse(t) as string;
+  } catch {
+    return undefined;
+  }
+}
+
+type FeelToken = { kind: 'string' | 'word' | 'other'; value: string };
+/** The parts of a FEEL text: strings (with their value), words and other signs. Comments are left out, but not in a string. */
+function feelTokens(text: string): FeelToken[] {
+  const out: FeelToken[] = [];
+  for (let i = 0; i < text.length; ) {
+    const c = text[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      const value = j < text.length ? stringLiteral(text.slice(i, j + 1)) : undefined;
+      out.push(value === undefined ? { kind: 'other', value: text.slice(i) } : { kind: 'string', value });
+      i = j + 1;
+    } else if (text.startsWith('//', i)) {
+      const j = text.indexOf('\n', i);
+      i = j < 0 ? text.length : j;
+    } else if (text.startsWith('/*', i)) {
+      const j = text.indexOf('*/', i + 2);
+      i = j < 0 ? text.length : j + 2;
+    } else if (/\s/.test(c)) i++;
+    else {
+      const word = /^[A-Za-z_]\w*/.exec(text.slice(i))?.[0];
+      out.push(word ? { kind: 'word', value: word } : { kind: 'other', value: c });
+      i += word ? word.length : 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * The texts that a decision can give, when the model says them all: a decision table with one output whose cells
+ * are strings (or its output values), or a literal expression that is a string or an if with a string in each
+ * branch. Else undefined: the check then cannot tell. For the keys of `results.values` (a second black box test,
+ * 2026-12-12: a typo in a key gave no problem).
+ */
+export function answersOf(decision: EngineDrgElement, types: readonly EngineItemDefinition[] = []): string[] | undefined {
+  const x = decision.expression;
+  if (!x) return undefined;
+  // a type that is a list makes a list of one text ("A" gives ["A"]): no texts to compare
+  if (isListType(decision.variable?.typeRef, types) || (x.kind === 'decisionTable' && isListType(x.outputs?.[0]?.typeRef, types))) return undefined;
+  if (x.kind === 'decisionTable') {
+    // COLLECT, RULE ORDER and OUTPUT ORDER give a list, not one text
+    if (x.outputs?.length !== 1 || ['COLLECT', 'RULE ORDER', 'OUTPUT ORDER'].includes(x.hitPolicy ?? '')) return undefined;
+    // the engine gives the output of each rule and the default output (when no rule matches) as they are:
+    // the output values do not limit them. So each of them must be a text, or the check cannot tell.
+    const out = x.outputs[0];
+    const given = [...(x.rules ?? []).map((r) => r.outputEntries[0]?.text ?? ''), ...(out.defaultOutputEntry ? [out.defaultOutputEntry.text] : [])].map(stringLiteral);
+    if (!given.length || given.some((v) => v === undefined)) return undefined;
+    // a text in the output values is a text that the model allows: its words are not a typo
+    const listed = [...(out.outputValues?.text ?? '').matchAll(FEEL_STRING)].map((m) => stringLiteral(m[0])).filter((v) => v !== undefined);
+    return [...new Set([...(given as string[]), ...(listed as string[])])];
+  }
+  if (x.kind !== 'literal' || typeof x.text !== 'string') return undefined;
+  const t = feelTokens(x.text);
+  if (t.length === 1 && t[0].kind === 'string') return [t[0].value];
+  const is = (k: FeelToken | undefined, word: string) => k?.kind === 'word' && k.value === word;
+  if (!is(t[0], 'if')) return undefined;
+  // each branch (after then, and after an else that is not "else if") must be a string alone
+  const values: string[] = [];
+  for (let k = 0; k < t.length; k++) {
+    if (!is(t[k], 'then') && !is(t[k], 'else')) continue;
+    if (is(t[k], 'else') && is(t[k + 1], 'if')) continue;
+    if (t[k + 1]?.kind !== 'string' || (k + 2 < t.length && !is(t[k + 2], 'else'))) return undefined;
+    values.push(t[k + 1].value);
+  }
+  return values.length ? [...new Set(values)] : undefined;
+}
+
 function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: EngineApi, c: Check) {
   const decisions = model.drgElements.filter((e) => e.kind === 'decision');
   if (!decisions.length) return c.error('model.decision', 'The model has no decision, so there is nothing to answer.');
@@ -1382,6 +1473,13 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
   }
   const plan = buildFormPlan(engine, model, s);
   for (const note of plan.notes) c.warn('model.decision', note);
+  // a key of results.values that the decision cannot give is a typo: the wizard would never show its words
+  const values = s?.results && isObj(s.results as unknown) && isObj((s.results as { values?: unknown }).values) ? Object.keys((s.results as { values: Obj }).values) : [];
+  const element = decisions.find((d) => d.id === plan.decision.id);
+  const answers = values.length && element ? answersOf(element, model.itemDefinitions) : undefined;
+  if (answers) {
+    for (const k of values) if (!answers.includes(k)) c.warn(join('results.values', k), `The decision "${plan.decision.name}" does not give "${k}", so these words never show. It gives: ${quote(answers)}. A key of "values" is a result value, as the model writes it.`);
+  }
   // columns: with many steps, most columns are thin bars
   if (s?.navigation?.style === 'columns' && plan.steps.length >= COLUMNS_WARN_FROM) c.warn('navigation.style', `The form has ${plan.steps.length} steps. With columns, most of them are thin bars. Use tabs or outline for a form with ${COLUMNS_WARN_FROM} steps or more.`);
   if (!plan.steps.length) c.warn('model.decision', `The decision "${plan.decision.name}" needs no input, so the wizard only shows the result.`);

@@ -4295,6 +4295,8 @@ class Model(object):
         return value
 
     _HINTS = {
+        'number': ' Write a number such as 1250.5, with no unit.',
+        'boolean': ' Write true or false.',
         'date': ' Write a date as "2026-01-31".',
         'time': ' Write a time as "13:45:00".',
         'date and time': ' Write it as "2026-01-31T13:45:00".',
@@ -5847,8 +5849,13 @@ def main(argv=None):
         else:
             with open(source, encoding='utf-8-sig') as f:
                 text = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        # a file that is not there, or not UTF-8, is not a fault of the JSON: say which file (exit code 2)
+        where = 'The standard input' if source in (None, '-') else 'The file of inputs "%s"' % source
+        return fail('%s cannot be read: %s' % (where, getattr(e, 'strerror', None) or e))
+    try:
         inputs = _read_json(text)
-    except (OSError, ValueError) as e:
+    except ValueError as e:
         return fail('The inputs are not a JSON object: %s' % e)
     out = decide(inputs, opts['decision'], opts['explain'], opts['allow_missing'], opts['now'])
     sys.stdout.write(json_text(out, 2) + '\n')

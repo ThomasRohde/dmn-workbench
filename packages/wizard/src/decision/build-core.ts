@@ -25,11 +25,15 @@ export function testClock(value: unknown, where: string): { now?: string; error?
   return { now: text };
 }
 
+/** The keys of a test file, and of a case in it (docs/tests-file.md). The workbench keeps other keys; `dmn test` warns. */
+export const TEST_FILE_KEYS = ['model', 'now', 'cases'];
+export const TEST_CASE_KEYS = ['name', 'description', 'inputs', 'expect', 'expected'];
+
 /**
  * Reads a tests.yaml file into cases. A file that is not in the right form gives a problem. `now` at the top is
  * the time for `now()` and `today()` in all cases (the same in the workbench, `dmn test` and the package).
  */
-export function readTestCases(text: string): { cases: TestCaseLike[]; now?: string; error?: string } {
+export function readTestCases(text: string): { cases: TestCaseLike[]; now?: string; error?: string; keys?: string[]; warnings?: string[] } {
   let raw: unknown;
   try { raw = YAML.parse(text); } catch (e) { return { cases: [], error: `The test file is not valid YAML: ${String((e as Error).message).split('\n')[0]}` }; }
   if (raw === null || raw === undefined) return { cases: [] };
@@ -38,15 +42,24 @@ export function readTestCases(text: string): { cases: TestCaseLike[]; now?: stri
   if (!isMap(raw)) return { cases: [], error: 'The test file must start with "cases:".' };
   const clock = testClock(raw.now, 'The test file is not in the right form: "now"');
   if (clock.error) return { cases: [], error: clock.error };
-  const now = clock.now ? { now: clock.now } : {};
+  // keys that are not used: a case under "tests:" or "outputs:" is not tested, and must not look as if it is
+  const warnings: string[] = [];
+  const unused = Object.keys(raw).filter((k) => !TEST_FILE_KEYS.includes(k));
+  if (unused.length) warnings.push(`The test file has ${unused.length === 1 ? 'the key' : 'the keys'} ${unused.map((k) => `"${k}"`).join(', ')}, which a test run does not use. The keys of the file: model, now and cases.`);
+  const now = { ...(clock.now ? { now: clock.now } : {}), keys: Object.keys(raw), ...(warnings.length ? { warnings } : {}) };
   const cases = raw.cases;
   if (cases === undefined || cases === null) return { cases: [], ...now };
   if (!Array.isArray(cases)) return { cases: [], error: 'The test file is not in the right form: "cases:" must be a list.' };
   // a case that is not a map is a fault of the file, as in the workbench: it must not pass the gate by going away
   const wrong = cases.findIndex((c) => !isMap(c));
   if (wrong >= 0) return { cases: [], error: `The test file is not in the right form: case ${wrong + 1} must have a name, inputs and expected values.` };
+  (cases as Record<string, unknown>[]).forEach((c, i) => {
+    const other = Object.keys(c).filter((k) => !TEST_CASE_KEYS.includes(k));
+    if (other.length) warnings.push(`Case ${i + 1}${typeof c.name === 'string' ? ` ("${c.name}")` : ''} has ${other.length === 1 ? 'the key' : 'the keys'} ${other.map((k) => `"${k}"`).join(', ')}, which a test run does not use. The keys of a case: name, description, inputs and expect.`);
+  });
   return {
     ...now,
+    ...(warnings.length ? { warnings } : {}),
     cases: (cases as Record<string, unknown>[]).map((c, i) => ({
       name: String(c.name ?? `Case ${i + 1}`),
       inputs: isMap(c.inputs) ? c.inputs : {},

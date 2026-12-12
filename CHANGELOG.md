@@ -6,12 +6,29 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-12
+
+### Added
+
+- Batch runner (`--target batch`): a column of the column map can have `values`, the value for a cell text, for
+  example `{"column": "Receipt", "values": {"yes": true, "no": false}}` or a code for an allowed value.
+- Wizard check: a warning for a key of `results.values` that the decision does not give (a typo), when the model gives
+  all the texts of the decision.
+
 ### Changed
 
 - The npm package `@trohde/dmn` (the command `dmn`) has its own version and its own release since its version 1.26.2
   (tag `dmn-v<version>`), so a change of the command can come out in about a minute. A release of DMN Workbench no
   longer publishes it and no longer has the file `trohde-dmn-<version>.tgz`: the release of the package has it. The
-  changes of the package are in [packages/wizard-cli/CHANGELOG.md](packages/wizard-cli/CHANGELOG.md).
+  changes of the package are in [packages/wizard-cli/CHANGELOG.md](packages/wizard-cli/CHANGELOG.md). Its version
+  1.27.0 explains itself much better: see there.
+- A wrong number or boolean input says what to write ("Write a number such as 1250.5, with no unit.", "Write true or
+  false."), in the engine, the wizard, the packages and the Python module.
+- Batch runner: a key of the column map that it does not know is an error, not ignored.
+- JavaScript package with no test cases: `examples/node.mjs` shows the fields of each input, and the README says how to
+  import the package folder.
+- Python module: a file of inputs that cannot be read says so, not "not a JSON object". Excel workbook with no test
+  cases: the sheet About no longer says that the first rows are test cases.
 
 ## [1.26.1] - 2026-12-12
 

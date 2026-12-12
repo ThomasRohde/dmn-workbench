@@ -929,7 +929,8 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     ['A blank cell: the value is missing. #null: null ("does not apply"). TRUE and FALSE: true and false. A list: a;b;c, or JSON text. A structure, or a list of structures: JSON text. A date: an Excel date, or ISO text such as 2026-12-11.'],
     ['For more rows, copy the last row down: the =PY cell in the column Status goes with it. A row shows the first lines of the reason: make the row higher to see all of it.'],
     ['A saved workbook opens with the results of its last calculation. A result that uses the date of today is calculated again with Ctrl+Alt+F9 (calculate all), or when you change an input of its row.'],
-    [`The first rows are test cases of the model${prepared.cases.length > EXAMPLE_ROWS ? ` (the first ${EXAMPLE_ROWS} that a row can hold)` : ''}.`],
+    // with no test cases the rows are empty: the line must not say that they hold cases
+    ...(prepared.cases.length ? ([[`The first rows are test cases of the model${prepared.cases.length > EXAMPLE_ROWS ? ` (the first ${EXAMPLE_ROWS} that a row can hold)` : ''}.`]] as [string][]) : []),
     ...(sections.length ? ([[`The sheet "Test cases" runs each test case of the model in Excel and compares the results with the expected results (grey): Check is pass or fail. Its second row counts the test cases that pass.${inside ? ' The sheet "Test cases inside" does the same for the test cases of the decisions inside the service.' : ''}${prepared.now ? ` The test cases use the time ${prepared.now} for now() and today(), as the build did.` : ''}`]] as [string][]) : []),
     [''],
     // what each input column takes: the same text as the note of its cells

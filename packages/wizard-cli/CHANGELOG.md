@@ -10,6 +10,37 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-12
+
+### Added
+
+- The command `dmn` explains itself. A black box test gave six agents only the command: they had to guess the formats
+  of the sidecar and of the test file. Now `dmn --help` is a short overview (the commands, the targets, the files next
+  to a model, where to start), and `dmn help <command>` or `dmn <command> --help` gives the options of one command.
+  New help topics, each with an example that works: `dmn help sidecar`, `dmn help tests`, `dmn help service` and
+  `dmn help decide` (how to decide a case with a package, the form of its answer and its exit codes). `dmn help
+  <target>`, for example `dmn help excel`, says what a target writes, what it needs and how to use it.
+- Batch runner (`--target batch`): a column of the column map can have `values`, the value for a cell text, for
+  example `{"column": "Receipt", "values": {"yes": true, "no": false}}` or a code for an allowed value.
+- `dmn check` and `dmn build`: a warning for a key of `results.values` that the decision does not give (a typo), when
+  the model gives all the texts of the decision.
+
+### Changed
+
+- A wrong command line gives one line that says what is wrong and which help to read, not the full help. A word that
+  is not a command (`decide`, `validate`, `init`) gives a hint. The output of `check` and `build` says what the mode of
+  the wizard means and which sidecar it used, or how to add one. A package build with no test file says how to add
+  one, and says nothing with `--no-tests`. An APM or Python build prints the command that decides a case.
+- `dmn test` with a test file that has no cases (for example `tests:` in place of `cases:`) is an error (exit code 1),
+  not "0 of 0 test cases pass". A key of the test file or of a case that a run does not use gives a warning.
+- A wrong number or boolean input says what to write ("Write a number such as 1250.5, with no unit.", "Write true or
+  false."), in the packages and in the Python module.
+- Batch runner: a key of the column map that it does not know is an error, not ignored.
+- JavaScript package with no test cases: `examples/node.mjs` shows the fields of each input, and the README says how to
+  import the package folder.
+- Python module: a file of inputs that cannot be read says so, not "not a JSON object". Excel workbook with no test
+  cases: the sheet About no longer says that the first rows are test cases.
+
 ## [1.26.3] - 2026-12-12
 
 ### Fixed

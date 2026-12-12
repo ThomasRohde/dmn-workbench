@@ -148,3 +148,14 @@ export function typeName(engine: Pick<Engine, 'findType'>, typeRef: string | und
   if (!typeRef || !typeRef.trim()) return undefined;
   return plain(typeRef) + (engine.findType(plain(typeRef), importName)?.type.isCollection ? ' (a list)' : '');
 }
+
+/**
+ * The form of a value with no values in it: a structure is a map of its fields, each other value is null. For the
+ * example of a package when the model has no test case: it shows the field names (black box test, 2026-12-12).
+ */
+export function skeletonOf(schema: JsonSchema, depth = 0): unknown {
+  const parts = [schema, ...(['allOf', 'anyOf', 'oneOf'] as const).flatMap((k) => (Array.isArray(schema[k]) ? (schema[k] as JsonSchema[]) : []))];
+  const withFields = parts.find((p) => p && typeof p.properties === 'object' && p.properties !== null);
+  if (!withFields || depth > 8) return null;
+  return Object.fromEntries(Object.entries(withFields.properties as Record<string, JsonSchema>).map(([k, v]) => [k, skeletonOf(v, depth + 1)]));
+}

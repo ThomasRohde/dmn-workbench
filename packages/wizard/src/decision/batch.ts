@@ -117,12 +117,23 @@ export interface BatchCompareResult {
   problems?: string[];
 }
 
+/** A column of the map: the column name, the separator of a list, and the value for a cell text. */
+export interface ColumnSpec {
+  column: string;
+  separator?: string;
+  /** The value for a cell text, for example `{"yes": true, "no": false}`. Upper and lower case do not matter. */
+  values?: Record<string, unknown>;
+}
+
 /** A column map: which column of a CSV file gives which input, or which field of a structure. */
 export interface ColumnMap {
   /** The column with the id of a case. */
   id?: string;
-  /** For each input (`Applicant`) or field of a structure (`Applicant.age`): the column, or the column and the separator of a list. */
-  inputs: Record<string, string | { column: string; separator?: string }>;
+  /**
+   * For each input (`Applicant`) or field of a structure (`Applicant.age`): the column, or the column with the
+   * separator of a list and the value for a cell text (`"values": {"yes": true, "no": false}`).
+   */
+  inputs: Record<string, string | ColumnSpec>;
 }
 
 const HELP_HINT = 'Run "node batch.mjs --help" for the usage.';
@@ -141,10 +152,13 @@ export const BATCH_USAGE = `Usage:
   .json             a list of such cases
   .csv, .tsv        a table with a header row; it needs a column map (--map). In a cell: empty = the value is
                     missing, #null = null ("does not apply"), TRUE and FALSE are booleans, 0 is a number.
+                    Other words (yes, no) need "values" in the column map.
 
 Options of run and compare:
   --map <file>          the column map of a CSV file: {"id": "<column>", "inputs": {"<input or input.field>":
-                        "<column>", "<list input>": {"column": "<column>", "separator": ";"}}}
+                        "<column>", "<list input>": {"column": "<column>", "separator": ";"}, "<input.field>":
+                        {"column": "<column>", "values": {"yes": true, "no": false}}}}. "map" gives one to start
+                        from, with the names of the model as the column names: change them to your columns.
   --id <name>           the column (CSV) or the key (JSON) with the id of a case; it wins over "id" of the map
   --delimiter <char>    the delimiter of a CSV file: , ; or tab (default: found from the header row)
   --decision <name>     the decision to make; needed when the export makes more than one
@@ -282,6 +296,14 @@ export function cellValue(text: string, schema: JsonSchema, separator = ';'): un
   return t;
 }
 
+/** The value that "values" of the map gives a cell (`yes` → true), with upper and lower case as one; else none. */
+function mappedValue(text: string, values: Record<string, unknown>): { value: unknown } | undefined {
+  const t = text.trim();
+  if (Object.prototype.hasOwnProperty.call(values, t)) return { value: values[t] };
+  const key = Object.keys(values).find((k) => k.trim().toLowerCase() === t.toLowerCase());
+  return key === undefined ? undefined : { value: values[key] };
+}
+
 /** The cases of a CSV file, with a column map. A problem of the map or of the header stops the run (`error`). */
 export function casesFromCsv(text: string, map: ColumnMap, info: DecisionInfo, options: { delimiter?: string; idColumn?: string; facts?: DecisionInputInfo[] } = {}): { cases: BatchCase[]; problems: string[]; error?: string } {
   const { rows } = parseCsv(text, options.delimiter);
@@ -291,7 +313,7 @@ export function casesFromCsv(text: string, map: ColumnMap, info: DecisionInfo, o
   const problems: string[] = [];
   const idColumn = options.idColumn ?? map.id;
   if (idColumn !== undefined && at(idColumn) < 0) return { cases: [], problems, error: `The id column "${idColumn}" is not in the header row of the CSV file. The columns: ${quoted(header)}.` };
-  const columns: { path: string; index: number; separator: string; target: ReturnType<typeof resolvePath> }[] = [];
+  const columns: { path: string; index: number; separator: string; values?: Record<string, unknown>; target: ReturnType<typeof resolvePath> }[] = [];
   for (const [path, spec] of Object.entries(map.inputs)) {
     const column = typeof spec === 'string' ? spec : spec.column;
     const index = at(column);
@@ -301,7 +323,7 @@ export function casesFromCsv(text: string, map: ColumnMap, info: DecisionInfo, o
       problems.push(`The map names "${path}", which is not an input of "${info.name}" or a field of one: the column "${column}" is not read.`);
       continue;
     }
-    columns.push({ path, index, separator: typeof spec === 'string' ? ';' : spec.separator ?? ';', target });
+    columns.push({ path, index, separator: typeof spec === 'string' ? ';' : spec.separator ?? ';', ...(typeof spec !== 'string' && spec.values ? { values: spec.values } : {}), target });
   }
   const cases: BatchCase[] = [];
   for (const row of rows.slice(1)) {
@@ -311,7 +333,8 @@ export function casesFromCsv(text: string, map: ColumnMap, info: DecisionInfo, o
     if (row.cells.length !== header.length) { cases.push({ ...base, error: `The row has ${row.cells.length} cells, the header row has ${header.length}.` }); continue; }
     const inputs: Record<string, unknown> = {};
     for (const c of columns) {
-      const value = cellValue(row.cells[c.index], c.target!.schema, c.separator);
+      const mapped = c.values ? mappedValue(row.cells[c.index], c.values) : undefined;
+      const value = mapped ? mapped.value : cellValue(row.cells[c.index], c.target!.schema, c.separator);
       if (value === undefined) continue;
       if (!c.target!.fields.length) { inputs[c.target!.input] = value; continue; }
       let into = inputs[c.target!.input];
@@ -378,9 +401,14 @@ export function parseColumnMap(text: string): { map?: ColumnMap; error?: string 
   try { raw = JSON.parse(text); } catch (e) { return { error: `The column map is not valid JSON: ${(e as Error).message}` }; }
   if (!isMap(raw) || !isMap(raw.inputs)) return { error: 'The column map must be a JSON object with "inputs": {"<input or input.field>": "<column>"}.' };
   if (raw.id !== undefined && typeof raw.id !== 'string') return { error: '"id" of the column map must be the name of a column.' };
+  // a key that the map does not know must not be read as if it worked (black box test: "values" was ignored)
+  const other = Object.keys(raw).find((k) => k !== 'id' && k !== 'inputs');
+  if (other !== undefined) return { error: `The column map has the key "${other}", which it does not know. A map has "id" and "inputs".` };
   for (const [path, spec] of Object.entries(raw.inputs)) {
-    const ok = typeof spec === 'string' || (isMap(spec) && typeof spec.column === 'string' && (spec.separator === undefined || (typeof spec.separator === 'string' && spec.separator !== '')));
-    if (!ok) return { error: `The column map gives "${path}" a wrong value: give the column name, or {"column": "<name>", "separator": ";"}.` };
+    const ok = typeof spec === 'string' || (isMap(spec) && typeof spec.column === 'string' && (spec.separator === undefined || (typeof spec.separator === 'string' && spec.separator !== '')) && (spec.values === undefined || isMap(spec.values)));
+    if (!ok) return { error: `The column map gives "${path}" a wrong value: give the column name, or {"column": "<name>", "separator": ";", "values": {"<cell text>": <value>}}.` };
+    const unknown = isMap(spec) ? Object.keys(spec).find((k) => k !== 'column' && k !== 'separator' && k !== 'values') : undefined;
+    if (unknown !== undefined) return { error: `The column map gives "${path}" the key "${unknown}", which it does not know. A column has "column", "separator" (for a list) and "values" (the value for a cell text, for example {"yes": true, "no": false}).` };
   }
   return { map: raw as unknown as ColumnMap };
 }

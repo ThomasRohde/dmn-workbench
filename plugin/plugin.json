@@ -1,7 +1,7 @@
 {
   "name": "dmn-workbench",
   "description": "Build, test and manage DMN decision models (decision tables, FEEL, BKMs) on a canvas, with skills that tell an agent how to drive the canvas, build a model from a policy text, write FEEL, write test cases and write a wizard.",
-  "version": "1.26.1",
+  "version": "1.27.0",
   "author": {
     "name": "Thomas Klok Rohde",
     "url": "https://github.com/ThomasRohde"

@@ -42,9 +42,17 @@ dmn build <model.dmn> --target python [options]  build a Python module that make
 dmn build <model.dmn> --target excel [options]   build an Excel workbook with Python in Excel (since 1.22)
 dmn test <model.dmn> [options]                   run the test cases of the model (since 1.17)
 dmn targets [--json]                             list the targets of "build" (since 1.19)
+dmn help [<command or topic>]                    the help (topics since 1.27.0)
 dmn --version
 dmn --help
 ```
+
+`dmn --help` is a short overview: the commands, the targets, the files next to a model and where to start.
+`dmn help <command>` and `dmn <command> --help` give the options of one command (`build`, `check`, `test`,
+`targets`). The topics give a format with an example that works: `sidecar` (the wizard sidecar), `tests` (the test
+file), `service` (the service file) and `decide` (how to decide a case with a package that you built, and the
+form of its answer). `dmn help <target>` (for example `dmn help excel`) says what a target writes, what it needs and
+how to use it. `dmn help all` gives all of it. A wrong command line gives one line that says what is wrong, and the command that shows the help.
 
 From the folder of the extension, the same command is `node <folder>/wizard/cli.mjs build …`.
 
@@ -75,7 +83,7 @@ The exit code:
 | Code | Meaning |
 |---|---|
 | `0` | It worked. Warnings do not change the code. |
-| `1` | The model or the sidecar has an error, or (for `--target apm`, `--target js`, `--target batch`, `--target python`, `--target excel` and `test`) a test case fails, or (for `--target python` and `--target excel`) the Python code does not give the result of the engine. Nothing was written. Also a program fault: one line "dmn stopped: …" (since 1.17.5; with `--json`, a JSON value with `ok: false`). |
+| `1` | The model or the sidecar has an error, or (for `--target apm`, `--target js`, `--target batch`, `--target python`, `--target excel` and `test`) a test case fails, or (for `test`, since 1.27.0) the test file has no test cases (before, "0 of 0 test cases pass" was `0`), or (for `--target python` and `--target excel`) the Python code does not give the result of the engine. Nothing was written. Also a program fault: one line "dmn stopped: …" (since 1.17.5; with `--json`, a JSON value with `ok: false`). |
 | `2` | The command line is wrong, or a file does not exist. Since 1.17.5 also: an option that takes no value given one (`--no-tests=yes`), `--out` that is a folder where a file is needed (or a file where `--target apm`, `js` or `batch` needs a folder), a wrong `--name`, `--package-version` or `--now`, a `--decision` that the model does not have, and for `test` a missing test file or `--json` together with `--reporter`. |
 
 Without `--json`, the problems go to the error output, one on each line:

@@ -257,11 +257,33 @@ Decider.decide = _wrong
     expect(cookieRun.status, cookieRun.stderr).toBe(0);
     expect(JSON.parse(cookieRun.stdout).result).toEqual({ Out: '\u00e9' });
 
-    // with no test cases there is no check, and a warning says so
-    const untested = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out'), tests: false });
+    // with no test file there is no check, and a warning says so and where the format is
+    mkdirSync(join(dir, 'alone'));
+    writeFileSync(join(dir, 'alone', 'price.dmn'), PRICE);
+    const untested = await buildPythonPackage({ dmnPath: join(dir, 'alone', 'price.dmn'), outDir: join(dir, 'out') });
     expect(untested.ok).toBe(true);
     expect(untested.checked).toBeUndefined();
-    expect(untested.problems.map((p) => p.path)).toContain('tests');
+    expect(untested.problems.find((p) => p.path === 'tests')?.message).toContain('see "dmn help tests"');
+    // the command line names a file of inputs that it cannot read; JSON that is wrong keeps its own message
+    const priceModule = join(dir, 'out', readdirSync(join(dir, 'out')).find((f) => f.endsWith('.py'))!);
+    const missing = py(dir, ['-I', priceModule, 'decide', 'no-such-inputs.json']);
+    expect([missing.code, missing.out]).toEqual([2, '']);
+    expect(missing.err).toMatch(/^The file of inputs "no-such-inputs\.json" cannot be read: .+\n$/);
+    // a file that is not UTF-8 is a wrong file too (exit code 2), not a traceback
+    writeFileSync(join(dir, 'latin.json'), Buffer.from([0x7b, 0x22, 0x41, 0xff, 0x22, 0x3a, 0x31, 0x7d]));
+    const latin = py(dir, ['-I', priceModule, 'decide', 'latin.json']);
+    expect([latin.code, latin.out]).toEqual([2, '']);
+    expect(latin.err).toMatch(/^The file of inputs "latin\.json" cannot be read: .*utf-8.*\n$/);
+    writeFileSync(join(dir, 'broken.json'), '{"Amount": ');
+    const broken = py(dir, ['-I', priceModule, 'decide', 'broken.json']);
+    expect([broken.code, broken.err.startsWith('The inputs are not a JSON object: ')]).toEqual([2, true]);
+    // a wrong number says what to write, as the engine does
+    const unit = py(dir, ['-I', priceModule, 'decide', '-', '--decision', 'Total'], '{"Amount": "100 EUR", "Rate": 0.9}');
+    expect(unit.code).toBe(1);
+    expect(JSON.parse(unit.out).problems[0]).toContain('Write a number such as 1250.5, with no unit.');
+    // --no-tests (tests: false): the user chose no check, so no warning that says to add test cases
+    const off = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out'), tests: false });
+    expect([off.ok, off.checked, off.problems.filter((p) => p.path === 'tests')]).toEqual([true, undefined, []]);
   }, 120_000);
 
 
@@ -982,6 +1004,15 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     const parts = unzip(readFileSync(join(dir, 'day.xlsx')));
     expect(parts['xl/python.xml']).toContain(', None, 1, &quot;2020-01-01T00:00:00Z&quot;)');
     expect(parts['xl/worksheets/sheet4.xml']).toContain('The test cases use the time 2020-01-01T00:00:00Z for now() and today(), as the build did.');
+    expect(parts['xl/worksheets/sheet4.xml']).toContain('The first rows are test cases of the model.');
+    // with no test cases the rows are empty: the sheet About does not say that they hold test cases
+    const none = await buildExcelWorkbook({ dmnPath: join(dir, 'day.dmn'), outFile: join(dir, 'none.xlsx'), tests: false });
+    expect(none.ok).toBe(true);
+    const noneParts = unzip(readFileSync(join(dir, 'none.xlsx')));
+    const sheets = Object.keys(noneParts).filter((n) => n.startsWith('xl/worksheets/sheet'));
+    expect(sheets.some((n) => noneParts[n].includes('The sheet "Test cases"'))).toBe(false);
+    expect(sheets.some((n) => noneParts[n].includes('Where the data goes'))).toBe(true);
+    expect(sheets.some((n) => noneParts[n].includes('The first rows are test cases'))).toBe(false);
     const results = inExcel(join(dir, 'day.xlsx'));
     expect(Object.values(results['Test cases']).map((v) => (v as unknown[][])[0].slice(0, 3))).toEqual([['pass', 'decided', 'Ann 2020-01-01']]);
     // the case sheet is for new cases: it uses the time of today
