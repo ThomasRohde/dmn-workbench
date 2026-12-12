@@ -998,12 +998,13 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
   <itemDefinition name="tLevel"><typeRef>string</typeRef><allowedValues><text>"Gold","Silver","Bronze"</text></allowedValues></itemDefinition>
   <itemDefinition name="tCode"><typeRef>string</typeRef><allowedValues><text>"1","2"</text></allowedValues></itemDefinition>
   <itemDefinition name="tScore"><typeRef>number</typeRef><allowedValues><text>[0..100]</text></allowedValues></itemDefinition>
+  <itemDefinition name="tPositiveScore"><typeRef>tScore</typeRef><allowedValues><text>&gt; 0</text></allowedValues></itemDefinition>
   <itemDefinition name="tLevels" isCollection="true"><typeRef>tLevel</typeRef></itemDefinition>
   <itemDefinition name="tCustomer">
     <itemComponent name="name"><typeRef>string</typeRef></itemComponent>
     <itemComponent name="level"><description>The level of the card.</description><typeRef>tLevel</typeRef></itemComponent>
     <itemComponent name="score"><typeRef>tScore</typeRef></itemComponent>
-    <itemComponent name="the number of visits in the last twelve months"><typeRef>number</typeRef><allowedValues><text>&gt; 0</text></allowedValues></itemComponent>
+    <itemComponent name="the number of visits in the last twelve months"><typeRef>tPositiveScore</typeRef></itemComponent>
   </itemDefinition>
   <inputData id="i1" name="Customer"><variable name="Customer" typeRef="tCustomer"/></inputData>
   <inputData id="i2" name="Member"><description>True when the customer is a member.</description><variable name="Member" typeRef="boolean"/></inputData>
@@ -1046,7 +1047,8 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     expect(cases['Customer.name']).toEqual({ prompt: 'Text.', range: 'B2:B12' });
     expect(cases['Customer.level']).toEqual({ type: 'list', style: 'warning', formula: 'DMN_list_1', prompt: 'Choose a value from the list: Gold, Silver, Bronze. The level of the card.', range: 'C2:C12' });
     expect(cases['Customer.score']).toMatchObject({ type: 'custom', style: 'warning', formula: 'AND(ISNUMBER(D2),D2>=0,D2<=100)', prompt: 'A number from 0 to 100.' });
-    expect(cases['Customer.the number of visits i…']).toMatchObject({ type: 'custom', formula: 'AND(ISNUMBER(E2),E2>0)', prompt: 'A number more than 0.' });
+    // a base type [0..100] and a bound of its own (> 0): the stricter bound counts on each side
+    expect(cases['Customer.the number of visits i…']).toMatchObject({ type: 'custom', formula: 'AND(ISNUMBER(E2),E2>0,E2<=100)', prompt: 'A number more than 0 and at most 100.' });
     expect(cases.Member).toMatchObject({ type: 'list', formula: 'DMN_list_2', prompt: 'Choose TRUE or FALSE from the list. True when the customer is a member.' });
     // a note has at most 255 characters: the sheet About has the whole text
     expect(cases.Since.type).toBeUndefined();

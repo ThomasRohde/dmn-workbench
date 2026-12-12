@@ -313,17 +313,18 @@ const KEEP = 'Choose Yes to keep it (#null is null), or No to type it again.';
 const numberText = (n: number) => String(n);
 const words = (text: string) => text.replace(/\s+/g, ' ').trim();
 
-/** The range of a number: "from 0 to 150", "more than 0", and the tests of a formula. */
+/**
+ * The range of a number: "from 0 to 150", "more than 0", and the tests of a formula. A type with a range and a bound
+ * of its own (a base type [0..100], then > 0) has both kinds of bound: the stricter one counts on each side.
+ */
 function rangeOf(schema: Schema): { text: string; tests: string[] } {
   const n = (k: string) => (typeof schema[k] === 'number' && Number.isFinite(schema[k]) ? (schema[k] as number) : undefined);
   const [min, xmin, max, xmax] = [n('minimum'), n('exclusiveMinimum'), n('maximum'), n('exclusiveMaximum')];
-  if (min !== undefined && max !== undefined) return { text: `from ${numberText(min)} to ${numberText(max)}`, tests: [`{cell}>=${numberText(min)}`, `{cell}<=${numberText(max)}`] };
-  const parts: string[] = [];
-  const tests: string[] = [];
-  if (min !== undefined) { parts.push(`at least ${numberText(min)}`); tests.push(`{cell}>=${numberText(min)}`); }
-  if (xmin !== undefined) { parts.push(`more than ${numberText(xmin)}`); tests.push(`{cell}>${numberText(xmin)}`); }
-  if (max !== undefined) { parts.push(`at most ${numberText(max)}`); tests.push(`{cell}<=${numberText(max)}`); }
-  if (xmax !== undefined) { parts.push(`less than ${numberText(xmax)}`); tests.push(`{cell}<${numberText(xmax)}`); }
+  const low = xmin !== undefined && (min === undefined || xmin >= min) ? { at: xmin, open: true } : min !== undefined ? { at: min, open: false } : undefined;
+  const high = xmax !== undefined && (max === undefined || xmax <= max) ? { at: xmax, open: true } : max !== undefined ? { at: max, open: false } : undefined;
+  const tests = [...(low ? [`{cell}${low.open ? '>' : '>='}${numberText(low.at)}`] : []), ...(high ? [`{cell}${high.open ? '<' : '<='}${numberText(high.at)}`] : [])];
+  if (low && high && !low.open && !high.open) return { text: `from ${numberText(low.at)} to ${numberText(high.at)}`, tests };
+  const parts = [...(low ? [`${low.open ? 'more than' : 'at least'} ${numberText(low.at)}`] : []), ...(high ? [`${high.open ? 'less than' : 'at most'} ${numberText(high.at)}`] : [])];
   return { text: parts.join(' and '), tests };
 }
 
