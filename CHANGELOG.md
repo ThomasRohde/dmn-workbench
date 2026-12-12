@@ -17,6 +17,9 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The command line page of the web page: a version in the service file has three numbers (`"1.0"` stops a package
+  build, also in quotes). The examples of "Decide a case" link to the loan sample and show how to build its
+  packages.
 - Tests: a test file with `inputs`, `expect` or `expected` that is not a map (`inputs: [2]`, `expect: 99`) is an
   error, with the words of the command `dmn`. Before, the case ran with an empty map and could pass, and a save
   wrote an empty map over the values.
