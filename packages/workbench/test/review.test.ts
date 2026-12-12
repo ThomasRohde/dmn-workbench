@@ -294,6 +294,20 @@ describe('the review of a proposal', () => {
     expect(q.cases.every(c => q.choices.some(x => same(x.value, c.withChange)))).toBe(true);
   });
 
+  it('an answer agrees as its test case compares: a number at the precision of the answer', () => {
+    const numbers = SMALL.replace(/typeRef="string"/g, 'typeRef="number"').replace('<text>"A"</text>', '<text>1100.2567</text>').replace('<text>"B"</text>', '<text>1100.26</text>');
+    load(numbers, 'model: small.dmn\ncases:\n  - name: nine\n    inputs: {x: 9}\n');
+    propose({ title: 'Limit 12', operations: [{ op: 'set_cell', decision: 'D', rule: 1, column: 1, part: 'input', text: '< 12' }] as never });
+    const p = getState().proposal!;
+    const qi = p.review!.limits.findIndex(q => q.limit === 12);
+    const q = p.review!.limits[qi];
+    expect(q.cases[0]).toMatchObject({ value: 11, withChange: 1100.2567 });
+    // 1100.26 is 1100.2567 at two decimal places: the test case of the answer passes, and the answer agrees
+    answerLimit(qi, 0, q.choices.findIndex(c => c.value === 1100.26));
+    expect(testCounts(getState().proposal!.results)).toMatchObject({ failed: 0 });
+    expect((buildSnapshot().proposal as any).review.answers[0]).toMatchObject({ userExpects: 1100.26, agrees: true });
+  });
+
   it('a change of a knowledge model shows the results of the decisions that use it, also with no expected value', () => {
     const bkm = `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Fees" namespace="urn:fees">

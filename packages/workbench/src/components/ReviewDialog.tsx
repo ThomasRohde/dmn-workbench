@@ -6,7 +6,8 @@
  */
 import type { ComponentChildren } from 'preact';
 import { useStore, setState, answerLimit, type Proposal } from '../store';
-import { same, type LimitQuestion } from '../review';
+import type { LimitQuestion } from '../review';
+import { matchesExpected } from '../tests-file';
 import { Dialog } from './Dialogs';
 import { lineText } from './ValueView';
 import { IconClose } from './icons';
@@ -34,8 +35,9 @@ function Question({ p, q, qi }: { p: Proposal; q: LimitQuestion; qi: number }) {
           {q.cases.map((c, ci) => {
             const a = p.answers?.[`${qi}:${ci}`];
             const expects = typeof a === 'number' ? q.choices[a]?.value : undefined;
-            // a result with an error never agrees, also when the user expects no result
-            const agrees = typeof a === 'number' ? !c.changeError && same(expects, c.withChange) : undefined;
+            // as the test case of the answer compares (a number at the precision of the answer); a result with an
+            // error never agrees, also when the user expects no result
+            const agrees = typeof a === 'number' ? !c.changeError && matchesExpected(expects, c.withChange) : undefined;
             return (
               <tr key={ci} data-review-case={c.value}>
                 <td class="rv-at"><b>{c.value}</b> <span class="muted small">{WHERE[c.where]}</span></td>

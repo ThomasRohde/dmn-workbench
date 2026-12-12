@@ -19,7 +19,7 @@ import { tableCheck, checkLabel, looseEnds } from './insight';
 import { buildPrompt, type AskContext } from './ask';
 import { findNode, decisionsOf, exprOf, neighbours, describeLogic, attachedTo, notesOf, notesOn, fieldsOf, baseType, allowedList, type AnyNode } from './model-ops';
 import { applyOperations, describeChanges, type Change, type Operation } from './proposals';
-import { answerCase, reviewChange, reviewForAgent, same, type Review } from './review';
+import { answerCase, reviewChange, reviewForAgent, type Review } from './review';
 import { loadSidecar, validateWizard, type Problem, type Sidecar } from '@dmn-workbench/wizard';
 import { baseName, normalizeText, sidecarPathFor } from './wizard/files';
 import { servicePathFor } from './companions';
@@ -922,8 +922,8 @@ export function reviewAnswers(p: Proposal): ReviewAnswer[] {
     const q = p.review?.limits[qi], c = q?.cases[ci];
     if (!q || !c) continue;
     const expects = a === 'unclear' ? 'unclear' : q.choices[a]?.value;
-    // a result with an error never agrees, also when the user expects no result
-    out.push({ decision: q.decision, column: q.column, value: c.value, userExpects: expects, withChange: c.withChange, ...(c.changeError ? { errorWithChange: c.changeError } : {}), ...(a === 'unclear' ? {} : { agrees: !c.changeError && same(expects, c.withChange) }) });
+    // as the test case compares (a number at the precision of the answer); a result with an error never agrees
+    out.push({ decision: q.decision, column: q.column, value: c.value, userExpects: expects, withChange: c.withChange, ...(c.changeError ? { errorWithChange: c.changeError } : {}), ...(a === 'unclear' ? {} : { agrees: !c.changeError && matchesExpected(expects, c.withChange) }) });
   }
   return out;
 }
