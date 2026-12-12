@@ -86,6 +86,7 @@ export function CoverageDialog() {
     <Dialog label="Coverage" cls="coverage-dialog" onClose={close}>
       <div class="dialog-head">
         <h2>Coverage</h2>
+        <button class="btn outline sm" onClick={() => setState({ coverageOpen: false, exploreOpen: 'challenge' })}>Challenge my tests</button>
         <span class="grow" />
         <button class="btn ghost icon" aria-label="Close" onClick={close}><IconClose /></button>
       </div>

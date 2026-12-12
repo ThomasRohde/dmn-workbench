@@ -143,6 +143,7 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
       {!tile && !s.railOpen && selected && !narrow && <span class="muted ellipsis">Selected case: <b class="strong">{selected.name}</b></span>}
       <span class="grow" />
       <CopilotButton label={narrow ? undefined : chatName} about="the test cases" targets={[{ place: 'rail' }, ...(selectedColumn ? columnTarget(selectedColumn.id) : [])]} />
+      <button class="btn ghost sm" data-explore title="Try a case, compare two results, challenge tests or replay a decision" onClick={() => setState({ exploreOpen: 'compare' })}>Explore</button>
       {!narrow && <button class="btn ghost sm" data-coverage-open title="Coverage: which test cases reach each rule, and where each rule comes from" onClick={() => setState({ coverageOpen: true })}>Coverage</button>}
       <RailImportedMenu s={s} narrow={narrow} />
       {!chatHost.readOnlyCompanions && <button class="btn ghost sm" onClick={() => addCase()}><IconPlus />{narrow ? 'Case' : 'Add case'}</button>}

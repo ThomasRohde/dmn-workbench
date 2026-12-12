@@ -41,7 +41,7 @@ const shared = {
 // with the page and all libraries is larger. So the libraries go into files of their own: the "lib" entry
 // points import the libraries, and esbuild puts the code that the page and a lib entry both use into a shared
 // file (lib-<hash>.js). app.js imports those files. The output of the lib entries themselves is not used.
-const LIB_ENTRIES = ['lib-editor', 'lib-engine', 'lib-other', 'lib-layout', 'lib-wizard'];
+const LIB_ENTRIES = ['lib-editor', 'lib-engine', 'lib-other', 'lib-layout', 'lib-wizard', 'lib-tools'];
 const app = {
   ...shared,
   entryPoints: { app: resolve(here, 'src/main.tsx'), ...Object.fromEntries(LIB_ENTRIES.map(name => [name, resolve(here, `src/${name}.ts`)])) },

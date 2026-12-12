@@ -116,6 +116,10 @@ and exit codes 0, 1, 2 and 4. Code 4 means that the decision needs inputs.
 earlier writer. A reader must accept a record without it. A replay without an evaluation clock can
 show an answer but cannot verify the original run.
 
+The commands `dmn explore` and `dmn test --challenge` have the same 1.x promise from their first release.
+[Explore a decision](explore.md) lists the options, exit codes and reports. The set of comparisons that
+the challenge can check and the search limits can grow.
+
 ## The APM package (since version 1.17)
 
 [apm-package.md](apm-package.md) is the reference. The promise:

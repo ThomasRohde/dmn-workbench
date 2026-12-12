@@ -4,6 +4,7 @@
  * Positions and bends go to the model's diagram, so they are saved with the file.
  */
 import { chatName } from '../chat-name';
+import { comparisonValue, shown } from '../explore';
 import { Sash } from './Sash';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
@@ -60,6 +61,12 @@ function shapePath(kind: NodeKind, w: number, h: number, divider?: number) {
 }
 
 function chipFor(s: State, model: DmnModel, node: AnyNode): { text: string; tone: 'plain' | 'bad' } | null {
+  if (s.comparison && node.kind !== 'textAnnotation') {
+    const values = comparisonValue(s.comparison, node.name);
+    if (!values) return null;
+    const short = (v: unknown) => shown(v).length > 13 ? shown(v).slice(0, 12) + '…' : shown(v);
+    return { text: values.changed ? `${short(values.a)} → ${short(values.b)}` : short(values.a), tone: 'plain' };
+  }
   const result = currentResult(s), c = currentCase(s);
   if (!c) return null;
   if (node.kind === 'decision') {
@@ -540,6 +547,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     const cls = `node kind-${n.kind}${ico ? ' has-icon' : ''}${imported ? ' imported' : ''}${imported?.missing ? ' missing' : ''}${isSel ? ' selected' : ''}${isMain ? ' main' : ''}${isGhost ? ' ghost' : ''}${!isGhost && ghost?.changed.has(n.id) ? ' changed' : ''}${!isGhost && ghost?.gone.has(n.id) ? ' gone' : ''}${conn?.over === n.id ? ' drop' : ''}${drag?.ids.includes(n.id) ? ' dragging' : ''}`;
     return (
       <g key={n.id} class={cls} transform={`translate(${b.x} ${b.y})`} data-nozoom data-node={n.id}
+        data-compared={!isGhost && n.kind !== 'textAnnotation' && comparisonValue(s.comparison, n.name)?.changed ? 'changed' : undefined}
         tabindex={isGhost ? -1 : 0} role="button" aria-label={`${imported ? 'Imported ' + KIND_LABEL[n.kind].toLowerCase() : KIND_LABEL[n.kind]}: ${label}${imported?.missing ? ', not found' : icoText}${chip ? ', value ' + chip.text : ''}${ghost?.gone.has(n.id) ? ', the proposal removes it' : ''}`} aria-pressed={isSel}
         onPointerDown={isGhost ? undefined : (e: PointerEvent) => onNodeDown(e, n.id)} onPointerMove={onNodeMove} onPointerUp={onNodeUp} onPointerCancel={onNodeUp}
         onDblClick={isGhost ? undefined : () => openFocus(n.id, narrow)}
