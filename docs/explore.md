@@ -81,6 +81,10 @@ in one input field at a time. Try the shortest examples first. Imported models s
 first version tries up to 32 changes in the main model and 100 examples per change. It does not solve
 equations or search for combinations of inputs.
 
+With `--decision` or `--service` the challenge changes only the decisions and business knowledge models that
+the selection uses. **Explore → Challenge my tests** does the same for the selected decision or service.
+The text report shows the changed line of a long expression. `--json` gives the full text.
+
 - **Caught** lists the tests that fail after the change.
 - **Question** gives an example where both models run and the named result differs.
 - **Unknown** means the search found no example. The two forms may still give different results.

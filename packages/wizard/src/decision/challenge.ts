@@ -31,8 +31,29 @@ const MAX_CHANGES = 32;
 const MAX_INPUTS = 100;
 interface Edit { cell: { text: string }; decision: string; rule?: number; after: string; limit: number }
 
+/**
+ * The ids of the decisions and BKMs that the named decisions or decision services use, through requirements,
+ * calls and the decisions of a service. An element of an imported model is not in this model.
+ */
+export function usedBy(model: DmnModel, names: string[]): Set<string> {
+  const byId = new Map(model.drgElements.map((e) => [e.id, e]));
+  const ids = new Set<string>();
+  const visit = (id?: string) => {
+    const e = id === undefined ? undefined : byId.get(id);
+    if (!e || ids.has(e.id)) return;
+    ids.add(e.id);
+    if (e.kind === 'decision') {
+      e.informationRequirements.forEach((r) => visit(r.requiredDecision));
+      e.knowledgeRequirements.forEach((r) => visit(r.requiredKnowledge));
+    } else if (e.kind === 'bkm') e.knowledgeRequirements.forEach((r) => visit(r.requiredKnowledge));
+    else if (e.kind === 'decisionService') [...e.outputDecisions, ...e.encapsulatedDecisions, ...e.inputDecisions].forEach(visit);
+  };
+  for (const e of model.drgElements) if ((e.kind === 'decision' || e.kind === 'decisionService') && names.includes(e.name)) visit(e.id);
+  return ids;
+}
+
 /** Only touch an operator of a parsed comparison. A comment or a quoted string can look like a limit. */
-function edits(model: DmnModel) {
+function edits(model: DmnModel, scope?: Set<string>) {
   const engine = createEngine(model);
   const changes: Edit[] = [];
   let decision = '';
@@ -79,6 +100,7 @@ function edits(model: DmnModel) {
     else boxedParts(x).forEach(({ part }) => visit(part.expression));
   }
   for (const e of model.drgElements) {
+    if (scope && !scope.has(e.id)) continue;
     decision = e.name;
     if (e.kind === 'decision') visit(e.expression);
     if (e.kind === 'bkm') visit(e.encapsulatedLogic);
@@ -108,13 +130,17 @@ function ask(trial: Trial, original: Decider, alternative: Decider, cases: TestC
   }
 }
 
-export function challenge(source: DecisionModelSource, cases: TestCaseLike[], now: string) {
+/**
+ * `scope`: the names of the selected decisions or decision services. Then only the logic that they use changes, so
+ * that a change that the selection can never show does not count as unknown.
+ */
+export function challenge(source: DecisionModelSource, cases: TestCaseLike[], now: string, scope?: string[]) {
   const made = createDecider(source);
   if (!made.decider) throw new Error(made.problems.join(' '));
   const baseline = made.decider.check(cases, now);
   if (baseline.failed || !baseline.passed) throw new Error('Run the tests and fix any failures first. At least one case needs an expected value.');
   const copy = createDecider(source).decider!.model;
-  const changes = edits(copy);
+  const changes = edits(copy, scope?.length ? usedBy(copy, scope) : undefined);
   const trials: Trial[] = [];
   for (const change of changes.slice(0, MAX_CHANGES)) {
     const { decision, rule, cell, after, limit } = change;
