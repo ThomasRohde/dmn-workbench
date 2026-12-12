@@ -102,7 +102,7 @@ export function decimals(n: number): number {
 /** The fixed values that the table can give, from the rules now and with the change. Null when an output is not a fixed value. */
 function choicesOf(tables: DecisionTable[]): Choice[] | null {
   const out: Choice[] = [];
-  const add = (value: unknown) => { if (!out.some(c => same(c.value, value))) out.push({ label: choiceLabel(value), value }); };
+  const add = (value: unknown) => { if (!out.some(c => same(c.value, value))) out.push({ label: value === null ? 'No result' : choiceLabel(value), value }); };
   // A fixed value gives the same at two different times: an output such as today() is not a choice.
   const valueOf = (text: string): { ok: boolean; json: unknown } => {
     const a = engine.evaluateFeel(text, {}, { now: new Date(Date.UTC(2001, 0, 1)) }), b = engine.evaluateFeel(text, {}, { now: new Date(Date.UTC(2031, 6, 15, 12)) });
@@ -115,11 +115,16 @@ function choicesOf(tables: DecisionTable[]): Choice[] | null {
     add(t.outputs.length === 1 ? row[0].json : Object.fromEntries(t.outputs.map((o, i) => [o.name ?? `Output ${i + 1}`, row[i].json])));
     return true;
   };
+  let noMatch = false;
   for (const t of tables) {
     for (const rule of t.rules) if (!addRow(t, t.outputs.map((_o, i) => rule.outputEntries[i]?.text ?? ''))) return null;
     // the default output is the result when no rule matches: a column with no default gives null
-    if (t.outputs.some(o => o.defaultOutputEntry?.text.trim()) && !addRow(t, t.outputs.map(o => o.defaultOutputEntry?.text.trim() || 'null'))) return null;
+    if (t.outputs.some(o => o.defaultOutputEntry?.text.trim())) {
+      if (!addRow(t, t.outputs.map(o => o.defaultOutputEntry?.text.trim() || 'null'))) return null;
+    } else noMatch = true;
   }
+  // a table with no default output gives no result (null) when no rule matches: the user can expect that too
+  if (noMatch) add(null);
   return out.length > 1 ? out : null;
 }
 
@@ -147,7 +152,8 @@ export function reviewChange(before: Side, after: Side, evaluate: Evaluate): Rev
   const results: ResultChange[] = [];
   before.tests.cases.forEach((c, i) => {
     const a = before.results[i]?.evaluation?.values ?? {}, b = oldWithChange[i]?.evaluation?.values ?? {};
-    for (const name of new Set([...Object.keys(c.expect ?? {}), ...changed])) {
+    // each decision: also one that the proposal does not change, but that uses a changed decision or knowledge model
+    for (const name of new Set([...Object.keys(c.expect ?? {}), ...changed, ...Object.keys(a), ...Object.keys(b)])) {
       if (!(name in a) && !(name in b)) continue;
       if (same(a[name], b[name])) continue;
       const expects = !!c.expect && name in c.expect;

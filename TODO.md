@@ -463,9 +463,7 @@ the extension files.
 - **The review of a change (1.28.0): what is not there yet.** Questions only at number limits: not at dates, text
   values or a limit that is a name. Only for a decision table with one result and outputs that are fixed values.
   The answers are lost when the workbench is opened again (the proposal that waits is made again from the input of
-  the assistant). The review compares the decisions that a test case expects and the decisions that the proposal
-  changes, not each decision in between. The command `dmn` has no review yet (`batch compare` compares two
-  versions on a file of cases).
+  the assistant). The command `dmn` has no review yet (`batch compare` compares two versions on a file of cases).
 
 - **Copilot apps before 1.5.** The extension has a second way to start, for an app that has the SDK
   as `@github/copilot-sdk` (`packages/host-canvas/src/extension.ts`, test `sdk-shapes.test.ts`).

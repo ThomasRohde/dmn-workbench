@@ -152,6 +152,40 @@ describe('the review of a proposal', () => {
     expect(r.limits[1].cases.map(c => [c.value, c.withChange])).toEqual([[11, 'A'], [12, 'B'], [13, 'B']]);
   });
 
+  it('a table with no default output can give no result: that is a choice too, and an answer with it passes', () => {
+    load(SMALL.replace(/<defaultOutputEntry id="def">.*<\/defaultOutputEntry>/, ''), 'model: small.dmn\ncases:\n  - name: nine\n    inputs: {x: 9}\n    expect: {D: A}\n');
+    propose({ title: 'Limit 12', operations: [{ op: 'set_cell', decision: 'D', rule: 1, column: 1, part: 'input', text: '< 12' }] as never });
+    const p = getState().proposal!;
+    const qi = p.review!.limits.findIndex(q => q.limit === 12);
+    const q = p.review!.limits[qi];
+    expect(q.choices).toEqual([{ label: 'A', value: 'A' }, { label: 'No result', value: null }]);
+    expect(q.cases.map(c => [c.value, c.withChange])).toEqual([[11, 'A'], [12, null], [13, null]]);
+    answerLimit(qi, 1, q.choices.findIndex(c => c.value === null));
+    const s = getState();
+    expect(s.proposal!.tests.cases.at(-1)).toMatchObject({ name: 'D: x 12 (review)', expect: { D: null } });
+    expect(testCounts(s.proposal!.results)).toMatchObject({ failed: 0 });
+  });
+
+  it('a change of a knowledge model shows the results of the decisions that use it, also with no expected value', () => {
+    const bkm = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Fees" namespace="urn:fees">
+  <inputData id="in_x" name="x"><variable name="x" typeRef="number"/></inputData>
+  <businessKnowledgeModel id="bkm" name="Fee">
+    <variable name="Fee"/>
+    <encapsulatedLogic id="fl"><formalParameter name="n" typeRef="number"/><literalExpression id="le"><text>n * 2</text></literalExpression></encapsulatedLogic>
+  </businessKnowledgeModel>
+  <decision id="tot" name="Total">
+    <variable name="Total" typeRef="number"/>
+    <informationRequirement id="r1"><requiredInput href="#in_x"/></informationRequirement>
+    <knowledgeRequirement id="k1"><requiredKnowledge href="#bkm"/></knowledgeRequirement>
+    <literalExpression id="le2"><text>Fee(x) + 1</text></literalExpression>
+  </decision>
+</definitions>`;
+    load(bkm, 'model: fees.dmn\ncases:\n  - name: three\n    inputs: {x: 3}\n');
+    propose({ title: 'Fee times 3', operations: [{ op: 'set_expression', element: 'Fee', text: 'n * 3' }] as never });
+    expect(getState().proposal!.review!.results).toEqual([{ case: 'three', decision: 'Total', now: 7, withChange: 10 }]);
+  });
+
   it('a test case that gives the input by its id is a start too; its key stays', () => {
     load(SMALL, 'model: small.dmn\ncases:\n  - name: nine\n    inputs: {in_x: 9}\n    expect: {D: A}\n');
     propose({ title: 'Limit 12', operations: [{ op: 'set_cell', decision: 'D', rule: 1, column: 1, part: 'input', text: '< 12' }] as never });
