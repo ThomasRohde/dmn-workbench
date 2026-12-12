@@ -1374,14 +1374,17 @@ function sectionProblem(name: string, parts: FormPart[], several: boolean): stri
 }
 
 const FEEL_STRING = /"((?:[^"\\]|\\.)*)"/g;
-/** The text of a FEEL string literal, or undefined when the text is not one string. */
+/**
+ * The text of a FEEL string literal, or undefined when the text is not one string. A FEEL escape that JSON does not
+ * have (\' or \U01F600) also gives undefined: the check then does not guess the text.
+ */
 function stringLiteral(text: string): string | undefined {
   const t = text.trim();
   if (!/^"(?:[^"\\]|\\.)*"$/.test(t)) return undefined;
   try {
     return JSON.parse(t) as string;
   } catch {
-    return t.slice(1, -1);
+    return undefined;
   }
 }
 
@@ -1423,11 +1426,12 @@ export function answersOf(decision: EngineDrgElement): string[] | undefined {
   const x = decision.expression;
   if (!x) return undefined;
   if (x.kind === 'decisionTable') {
-    if (x.outputs?.length !== 1 || x.hitPolicy === 'COLLECT') return undefined;
+    // COLLECT, RULE ORDER and OUTPUT ORDER give a list, not one text
+    if (x.outputs?.length !== 1 || ['COLLECT', 'RULE ORDER', 'OUTPUT ORDER'].includes(x.hitPolicy ?? '')) return undefined;
     const listed = x.outputs[0].outputValues?.text.trim();
     if (listed) {
-      const values = [...listed.matchAll(FEEL_STRING)].map((m) => stringLiteral(m[0]) as string);
-      return values.length && !listed.replace(FEEL_STRING, '').replace(/[\s,]/g, '') ? values : undefined;
+      const values = [...listed.matchAll(FEEL_STRING)].map((m) => stringLiteral(m[0]));
+      return values.length && values.every((v) => v !== undefined) && !listed.replace(FEEL_STRING, '').replace(/[\s,]/g, '') ? (values as string[]) : undefined;
     }
     const cells = [...(x.rules ?? []).map((r) => r.outputEntries[0]?.text ?? ''), ...(x.outputs[0].defaultOutputEntry ? [x.outputs[0].defaultOutputEntry.text] : [])];
     const values = cells.map(stringLiteral);

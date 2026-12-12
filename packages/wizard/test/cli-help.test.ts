@@ -178,6 +178,13 @@ describe('a key of results.values that the decision does not give', () => {
     // a comment sign in a string is part of the string; a comment outside a string is not
     expect(answersOf(literal('if a /* "Note" */ then "A/*B*/C" else "D // E" // the end'))).toEqual(['A/*B*/C', 'D // E']);
     expect(answersOf(literal('if a = "x then" then "Y" else "Z"'))).toEqual(['Y', 'Z']);
+    // an escape of FEEL that JSON does not have: the check does not guess the text
+    expect(answersOf(literal('if a then "Don\\\'t" else "Do"'))).toBeUndefined();
+    expect(answersOf(table(['"Don\\\'t"']))).toBeUndefined();
+    expect(answersOf(literal('"\\U01F600"'))).toBeUndefined();
+    expect(answersOf(literal('"Tab\\tthere"'))).toEqual(['Tab\tthere']);
+    // a table that gives a list gives no texts to compare
+    for (const hitPolicy of ['COLLECT', 'RULE ORDER', 'OUTPUT ORDER']) expect(answersOf({ ...table(['"A"']), expression: { ...table(['"A"']).expression, hitPolicy } })).toBeUndefined();
     // not all texts are in the model: the check cannot tell, and says nothing
     expect(answersOf(table(['"A"', 'Other decision']))).toBeUndefined();
     expect(answersOf(table(['200', '500']))).toBeUndefined();
