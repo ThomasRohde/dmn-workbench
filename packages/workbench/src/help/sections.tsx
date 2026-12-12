@@ -458,6 +458,11 @@ const SECTIONS: HelpSection[] = [
     body: () => (
       <>
         <Sub id="tests-cases">Test cases</Sub>
+        <p><b>Explore</b> runs a temporary copy. Select a decision service or decision. Compare with another case or edit the copy. Start with <b>New case</b> to enter the inputs yourself. The two runs use one clock. Save first to copy the terminal command for the saved case.</p>
+        <p>In Basket check, select <b>Many pieces of one product</b> and <b>Shipping</b>. Split the quantity into 6 and 6. Read the steps, select a decision for Focus or <b>Pin on Map</b>. For a range, use <b>Find the first difference</b>. The search holds all other fields fixed. With a split, it tries each ordered pair. Give a wanted result to find the first case that gives it.</p>
+        <p>Enter your own expected values under <b>Make two tests</b>. Review and accept the proposal to add the cases. Save to write them to the file. Close Explore or unpin to leave the comparison.</p>
+        <p><b>Challenge my tests</b> tries one change at each number limit in a copy. When all the tests still pass, it looks for an example that gives a different answer. Give your answer first. A search that finds no example does not prove that the two rules are the same.</p>
+        <p><b>Replay</b> checks a decision record or a wizard Submit message. Select the original file if you have it. Check the clock, engine, model and imports before you use the comparison. A record can contain personal data.</p>
         <p>A test case gives values to the inputs and says which results you expect. The engine runs all cases again after every change of the model. So a change that breaks something shows at once.</p>
         <ul>
           <li><b>Inputs:</b> one value for each input data node, by its name.</li>

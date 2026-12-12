@@ -1,0 +1,103 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { createDecider } from '../src/decision/decider';
+import { challenge } from '../src/decision/challenge';
+import { fieldOf, firstChange, replaceField, search, splitLine } from '../src/decision/explore';
+import { runCli } from '../src/cli';
+import { readTestCases } from '../src/compile';
+
+const samples = fileURLToPath(new URL('../../workbench/samples/', import.meta.url));
+const file = join(samples, 'basket-check.dmn');
+const text = readFileSync(file, 'utf8');
+const read = (s: string) => readTestCases(readFileSync(join(samples, s + '.tests.yaml'), 'utf8')).cases;
+const cases = read('basket-check');
+const source = { dmnXml: text, decisions: ['Shipping'] };
+const decider = createDecider(source).decider!;
+const now = '2026-12-12T10:00:00Z';
+const cups = cases[2].inputs;
+const name = 'Basket[1].quantity';
+const pick = ['--decision', 'Shipping', '--case', cases[2].name];
+async function cli(...args: string[]) {
+  const out: string[] = [], err: string[] = [];
+  const code = await runCli([...args, '--json'], { out: (s) => out.push(s), err: (s) => err.push(s) });
+  return { code, data: out.length ? JSON.parse(out.join('')) : null, err };
+}
+
+describe('one change at a time', () => {
+  it('finds the first different list item and respects partial test expectations', () => {
+    const field = fieldOf(cups, name);
+    const changed = replaceField(cups, field.path, 10);
+    expect(firstChange(cups, changed)).toMatchObject({ name, value: 12, after: 10 });
+    expect(firstChange({ a: [null] }, { a: [null, 2] }, true)?.name).toBe('a[2]');
+    expect(firstChange({ b: 4 }, { a: [5], b: 4 }, true)).toBeUndefined();
+    expect(firstChange({ b: 4 }, { a: [5], b: 4 })?.name).toBe('a');
+    expect(firstChange([1, 2], { 0: 1, 1: 2 })).toBeDefined();
+    expect(() => fieldOf({ a: { b: 1 }, 'a.b': 2 }, 'a.b')).toThrow('Two fields');
+    expect(() => replaceField({}, ['__proto__', 'x'], 1)).toThrow('Check');
+    expect(() => splitLine(cups, field, 12, 1)).toThrow('add up');
+    expect(fieldOf(cups, name).value).toBe(12);
+  });
+
+  it('runs all ordered splits, compares equal totals and never writes to the original case', () => {
+    const report = search(decider, 'Shipping', cups, now, { name, from: 2, to: 50, step: 1, split: true });
+    expect(report).toMatchObject({ tried: 1225, changed: 55, errors: 0, skipped: 0,
+      first: { value: 11, parts: [1, 10], before: { result: { Shipping: 25 } }, after: { result: { Shipping: 10 } } } });
+    expect(cups).toEqual({ Basket: [{ product: 'Cup', price: 4, quantity: 12 }] });
+  });
+
+  it('keeps other inputs fixed, uses a decimal step and reports limits honestly', () => {
+    const report = search(decider, 'Shipping', cups, now, { name, from: 9.8, to: 10.1, step: 0.1, want: { Shipping: 25 } });
+    expect(report).toMatchObject({ tried: 4, matches: 1, first: { value: 10.1 } });
+    expect(fieldOf(report.first!.to, 'Basket[1].price').value).toBe(4);
+    expect(() => search(decider, 'Shipping', cups, now, { name, from: 1, to: 10000, step: 1 })).toThrow('5000');
+    expect(() => search(decider, 'Shipping', cups, now, { name, from: 2, to: 150, step: 1, split: true })).toThrow('smaller range');
+    expect(() => search(decider, 'Shipping', cups, now, { name, from: 1, to: 10, step: 0 })).toThrow('positive');
+    const incomplete = search(decider, 'Shipping', { Basket: [{ quantity: 3 }] }, now, { name, from: 1, to: 3, step: 1 });
+    expect(incomplete.skipped + incomplete.errors).toBe(3);
+    expect(incomplete.first).toBeUndefined();
+  });
+
+  it('runs a direct split, a search and a reversal from the command', async () => {
+    const pair = await cli('explore', file, ...pick, '--set', name + '=12', '--split', name + '=6+6');
+    expect(pair).toMatchObject({ code: 0, data: { before: { result: { Shipping: 25 } }, after: { result: { Shipping: 10 } } } });
+    const sweep = await cli('explore', file, ...pick, '--vary', name + '=2..15', '--split', name);
+    expect(sweep.data.report.first.parts).toEqual([1, 10]);
+    const want = await cli('explore', file, ...pick, '--vary', name + '=1..12', '--want', '25');
+    expect(want.data.report.first.value).toBe(11);
+    const order = await cli('explore', file, '--decision', 'Line totals', '--reverse', 'Basket');
+    expect(order.data.difference).toMatchObject({ name: 'Line totals[1]', value: 120, after: 90 });
+    expect((await cli('explore', file, ...pick, '--split', name + '=1+6')).code).not.toBe(0);
+  });
+});
+
+describe('challenge the tests', () => {
+  it('shows a real difference at 10 and the independent answer then catches the change', () => {
+    const result = challenge(source, cases, now);
+    const trial = result.trials.find((t) => t.decision === 'Each line is small')!;
+    expect(trial).toMatchObject({ status: 'question', limit: 10, before: 'line.quantity <= 10', after: 'line.quantity < 10',
+      question: { field: name, inputs: { Basket: [{ product: 'Cup', price: 4, quantity: 10 }] }, result: 'Shipping', original: 10, alternative: 25 } });
+    const extra = { name: 'Exactly ten', inputs: trial.question!.inputs, expect: { Shipping: 10 } };
+    expect(challenge(source, [...cases, extra], now).trials.find((t) => t.limit === 10)).toMatchObject({ status: 'caught', caughtBy: ['Exactly ten'] });
+    expect(() => challenge(source, [{ ...extra, expect: { Shipping: 25 } }], now)).toThrow('fix');
+    expect(readFileSync(file, 'utf8')).toBe(text);
+  });
+
+  it('uses parsed expressions and keeps inconclusive changes separate', () => {
+    const containsText = { ...source, dmnXml: text.replace('line.quantity &lt;= 10', '"a &lt;= 10" = "a &lt;= 10" and line.quantity &lt;= 10') };
+    expect(challenge(containsText, cases, now).trials.filter((t) => t.limit === 10)).toHaveLength(1);
+    expect(challenge(source, cases, now).trials.some((t) => t.status === 'unknown')).toBe(true);
+    const other = { dmnXml: readFileSync(join(samples, 'loan-pre-approval.dmn'), 'utf8') };
+    // The sample has a deliberate failure at 620. Start with its passing medium-risk case.
+    const loan = read('loan-pre-approval');
+    expect(() => challenge(other, loan, now)).toThrow('fix');
+    expect(challenge(other, [loan[0]], now).trials.some((t) => t.rule)).toBe(true);
+  });
+
+  it('signals a demonstrated gap in CI and refuses incompatible modes', async () => {
+    const result = await cli('test', file, '--decision', 'Shipping', '--challenge');
+    expect(result).toMatchObject({ code: 1, data: { ok: false, passed: 3, questions: 1 } });
+    expect((await cli('test', file, '--challenge', '--watch')).code).toBe(2);
+  });
+});

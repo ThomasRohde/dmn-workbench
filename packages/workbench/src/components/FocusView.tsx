@@ -3,6 +3,7 @@
  * Top line: what it reads and where it is used. Then the logic. Then why the result came out.
  */
 import { chatName } from '../chat-name';
+import { FocusComparison } from './Comparison';
 import { rulesWithNoTest } from '../coverage';
 import { matchRules } from '../proposals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
@@ -436,6 +437,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
         {home
           ? <ImportedBanner s={s} node={liveNode} usedBy={neighbours(model, id).usedBy} narrow={narrow} />
           : <Breadcrumb model={viewModel} node={node} narrow={narrow} />}
+        {!proposed && s.comparison && <FocusComparison name={node.name} />}
         <header class="focus-head">
           <EditableTitle node={node} readOnly={readOnly} />
           <div class="pills">

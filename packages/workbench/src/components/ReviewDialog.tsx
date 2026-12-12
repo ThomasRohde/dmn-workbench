@@ -124,6 +124,20 @@ export function ReviewDialog() {
           </table>
         </Section>
         {added.length > 0 && <p class="small" data-review="new">New test cases: {added.join(', ')}.</p>}
+        {added.length > 0 && p.id.startsWith('local-') && <section class="rv-part" data-review="examples">
+          <h3>Check the new examples</h3>
+          {p.tests.cases.map((c, i) => {
+            if (!added.includes(c.name)) return null;
+            const result = p.results[i];
+            return <details open={added.length <= 5}>
+              <summary>{c.name} · <b class={result?.pass === false ? 'bad-text' : ''}>{result?.pass === false ? 'Fail' : result?.pass ? 'Pass' : 'No expectation'}</b></summary>
+              <p>Inputs · <code>{JSON.stringify(c.inputs)}</code></p>
+              <p>Expected · <code>{JSON.stringify(c.expect)}</code></p>
+              {result?.serviceFail ? <p>{result.serviceFail}</p> : Object.entries(result?.checks ?? {}).filter(([, check]) => !check.pass).map(([name, check]) =>
+                <p class="bad-text">{name} gave <code>{JSON.stringify(check.actual)}</code></p>)}
+            </details>;
+          })}
+        </section>}
         <Section title="Errors with the change" count={r.errors.length} data="errors">
           <ul class="rv-errors">
             {r.errors.slice(0, 50).map(x => <li><b>{x.case}</b>{x.old && <span class="muted"> (the test case as it was before the proposal)</span>}: {x.text}{x.before && <span class="muted"> (also before the change)</span>}</li>)}

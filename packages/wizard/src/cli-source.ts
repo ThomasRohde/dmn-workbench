@@ -11,6 +11,7 @@ export interface Source {
   file: string;
   identity: DecisionIdentity;
   decider: Decider;
+  modelSource: import('./decision/decider').DecisionModelSource;
   warnings: string[];
 }
 
@@ -45,7 +46,8 @@ export function readSource(path: string, options: Options): Source {
     service: service ?? (made.decider.decisions.length === 1 && made.decider.decisions[0].kind === 'decision service' ? made.decider.decisions[0].name : undefined),
     engine: WIZARD_VERSION, builtWith: WIZARD_VERSION,
   });
-  return { file, identity, decider: made.decider, warnings: [...(config?.problems ?? []), ...made.warnings].map((p) => p.message) };
+  const modelSource = { dmnXml, imports: imports.map((i) => i.text), decisions: made.decider.decisions.map((d) => d.name) };
+  return { file, identity, modelSource, decider: made.decider, warnings: [...(config?.problems ?? []), ...made.warnings].map((p) => p.message) };
 }
 
 export function oneDecision(source: Source): DecisionInfo {

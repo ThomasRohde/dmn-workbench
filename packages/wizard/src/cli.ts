@@ -25,6 +25,7 @@ import { HELP_NAMES, OVERVIEW, helpOf, wrap } from './cli-help';
 import { WIZARD_VERSION } from './version';
 import { isModelFileName, modelInputs, overwriteProblem, placeProblem } from './out-guard';
 import { runSource, SOURCE_COMMANDS } from './cli-decide';
+import { testLimits } from './cli-explore';
 import { watchTests } from './cli-watch';
 
 /** The help of the commands, with their options (a test compares them with the list in targets.ts). */
@@ -130,6 +131,7 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
   let noTests = false;
   let json = false;
   let watch = false;
+  let challenge = false;
   const isOption = (v: string) => VALUE_OPTIONS.includes(v) || FLAGS.includes(v) || /^--[a-z-]+=/.test(v);
   let rest = false;
   for (let i = 1; i < argv.length; i++) {
@@ -153,6 +155,7 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
       if (input === undefined) input = a;
       else return usage(`Give one input file. "${a}" is one too many.`);
     } else if (a === '--watch' && command === 'test') watch = true;
+    else if (a === '--challenge' && command === 'test') challenge = true;
     else if (a === '--no-sidecar') { noSidecar = true; given.push(a); }
     else if (a === '--no-tests') { noTests = true; given.push(a); }
     else if (a === '--json') { json = true; given.push(a); }
@@ -168,6 +171,10 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
     if (json && options['--reporter'] !== undefined) return usage('Give --json or --reporter, not both: --json is --reporter json.');
     if (options['--out'] !== undefined && existsSync(options['--out']) && statSync(options['--out']).isDirectory()) return usage(`--out "${options['--out']}" is a folder. Give a file for the report.`);
     if (options['--service'] !== undefined && decisions.length) return usage('Give --service or --decision, not both: --service is one decision service.');
+    if (challenge) {
+      if (watch || options['--out'] || options['--reporter'] || decisions.length > 1) return usage('Use --challenge with one decision or service. Leave out --watch, --out and --reporter. Use --json for a script.');
+      return testLimits(input, { ...options, '--decision': decisions[0] }, io, json);
+    }
     if (watch) {
       if (json || options['--out'] || (options['--reporter'] && options['--reporter'] !== 'text')) return usage('--watch writes text to the terminal. Leave out --json, --out and other reporters.');
       if (!/\.(dmn|xml)$/i.test(input) || !statSync(input).isFile()) return usage('Give a DMN file to watch.');

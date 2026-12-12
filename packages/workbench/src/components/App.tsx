@@ -11,6 +11,7 @@ import {
 import { MapView } from './MapView';
 import { FocusView } from './FocusView';
 import { TestRail } from './TestRail';
+import { ComparisonStrip } from './Comparison';
 import { ImportProblems, IconImport } from '../imports/ImportsUI';
 import { openImports } from '../imports/state';
 import { Sash } from './Sash';
@@ -209,6 +210,10 @@ export function App() {
         return;
       }
       // Export and Coverage close themselves when they have the focus. After "Go to" opens one, the focus can be outside it.
+      if (s.exploreOpen) {
+        if (e.key === 'Escape') { e.preventDefault(); setState({ exploreOpen: undefined }); }
+        return;
+      }
       // A key from inside the window does not come here. So this key is from the page below, and what the page did with it does not count.
       if (e.key === 'Escape' && (s.exportOpen || s.coverageOpen || s.reviewOpen || s.sourcesEdit)) { e.preventDefault(); setState(s.sourcesEdit ? { sourcesEdit: null } : { exportOpen: false, coverageOpen: false, reviewOpen: false }); return; }
       // in the editor of a note, Ctrl K makes a link and Ctrl I makes italic text: the editor took the key already
@@ -264,6 +269,7 @@ export function App() {
               <button class="btn sm" onClick={() => setState({ acceptedNote: null })}>Close</button>
             </div>
           )}
+          {s.comparison && <ComparisonStrip />}
           {tiles ? <TilesView /> : view === 'help' ? <HelpView narrow={narrow} /> : <>
           <main class="workspace">
             {view === 'wizard' ? <WizardView narrow={narrow} wide={width >= 1800} /> : (
