@@ -269,6 +269,11 @@ Decider.decide = _wrong
     const missing = py(dir, ['-I', priceModule, 'decide', 'no-such-inputs.json']);
     expect([missing.code, missing.out]).toEqual([2, '']);
     expect(missing.err).toMatch(/^The file of inputs "no-such-inputs\.json" cannot be read: .+\n$/);
+    // a file that is not UTF-8 is a wrong file too (exit code 2), not a traceback
+    writeFileSync(join(dir, 'latin.json'), Buffer.from([0x7b, 0x22, 0x41, 0xff, 0x22, 0x3a, 0x31, 0x7d]));
+    const latin = py(dir, ['-I', priceModule, 'decide', 'latin.json']);
+    expect([latin.code, latin.out]).toEqual([2, '']);
+    expect(latin.err).toMatch(/^The file of inputs "latin\.json" cannot be read: .*utf-8.*\n$/);
     writeFileSync(join(dir, 'broken.json'), '{"Amount": ');
     const broken = py(dir, ['-I', priceModule, 'decide', 'broken.json']);
     expect([broken.code, broken.err.startsWith('The inputs are not a JSON object: ')]).toEqual([2, true]);

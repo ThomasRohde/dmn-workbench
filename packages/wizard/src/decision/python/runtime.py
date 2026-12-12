@@ -5849,9 +5849,10 @@ def main(argv=None):
         else:
             with open(source, encoding='utf-8-sig') as f:
                 text = f.read()
-    except OSError as e:
-        # a file that is not there is not a fault of the JSON: say which file
-        return fail('The file of inputs "%s" cannot be read: %s' % (source, e.strerror or e))
+    except (OSError, UnicodeDecodeError) as e:
+        # a file that is not there, or not UTF-8, is not a fault of the JSON: say which file (exit code 2)
+        where = 'The standard input' if source in (None, '-') else 'The file of inputs "%s"' % source
+        return fail('%s cannot be read: %s' % (where, getattr(e, 'strerror', None) or e))
     try:
         inputs = _read_json(text)
     except ValueError as e:
