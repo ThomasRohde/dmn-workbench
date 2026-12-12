@@ -2,7 +2,7 @@
 // It checks the diagram as a picture: the preview, the files that the host writes next to the model, and the
 // picture on the clipboard. And the documentation: the formatted copy, the page for print and Markdown, also
 // for a model whose sources link to the web.
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,7 @@ const linkedModel = fileURLToPath(new URL('../../../examples/aws-disaster-recove
 export async function exportChecks({ browser, startServer, samples, port, check }) {
   const ws = await mkdtemp(join(tmpdir(), 'dmnwb-export-'));
   await cp(samples, join(ws, 'models'), { recursive: true });
+  await writeFile(join(ws, 'models', 'order-price.wizard.yaml'), 'schemaVersion: 1\nmode: form\nmodel:\n  file: order-price.dmn\n  decision: Price\npresentation:\n  title: Order confirmation\n');
   const url = `http://127.0.0.1:${port}/`;
   const server = await startServer(port, [], ws);
   const context = await browser.newContext({ viewport: { width: 1500, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] });
@@ -165,6 +166,55 @@ export async function exportChecks({ browser, startServer, samples, port, check 
     await page.waitForFunction(() => document.querySelector('[data-export-saved]')?.textContent.includes('disaster-recovery-plan.diagram.svg'), null, { timeout: 8000 }).catch(() => {});
     const linkedSvg = await readFile(join(ws, 'models', 'disaster-recovery-plan.diagram.svg'), 'utf8').catch(() => '');
     check('"Save as SVG" writes the diagram of that model', linkedSvg.startsWith('<svg') && !/<a[\s>]|href=/.test(linkedSvg), String(linkedSvg.length));
+    await page.keyboard.press('Escape');
+    const shot = async name => {
+      if (!process.env.SHOTS) return;
+      await mkdir(process.env.SHOTS, { recursive: true });
+      await page.screenshot({ path: join(process.env.SHOTS, 'delivery-' + name + '.png') });
+    };
+    const price = await post('dev/action/open_file', { path: 'models/order-price.dmn' });
+    if (price.error) throw new Error('open: ' + price.error);
+    await page.waitForFunction(() => window.__workbench.getState().filePath?.endsWith('order-price.dmn'));
+    await page.click('[data-export-open]');
+    await page.selectOption('[data-service-pick]', 'Pricing service');
+    await page.click('[data-export="preview-case"]');
+    await page.selectOption('[data-preview-case]', '1');
+    await shot('paper');
+    const paper = await text('[data-preview-paper]');
+    check('the form uses the title in the sidecar and the answer to the chosen case',
+      paper.includes('Order confirmation') && paper.includes('Gold, small order') && /111[,.]25/.test(paper) &&
+      await page.locator('[data-preview-check] [data-match="Same"]').count() === 1, paper);
+    check('the wizard command uses the model without a service option', await text('[data-preview-build] code') === 'npx @trohde/dmn build order-price.dmn --target standard');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-print-worksheet]')]);
+    const sheetHtml = await readFile(await download.path(), 'utf8');
+    const printed = await context.newPage();
+    await printed.emulateMedia({ media: 'print' });
+    await printed.setContent(sheetHtml);
+    const visible = await printed.locator('body').innerText();
+    check('the file for print has only this case and no script', !/<script/i.test(sheetHtml) && /111[,.]25/.test(visible) && visible.includes('Gold') && !visible.includes('Regular'), visible);
+    await printed.close();
+    await page.bringToFront();
+    await page.click('[data-preview-tab="js"]');
+    const response = JSON.parse(await text('[data-preview-json]'));
+    check('the JSON response has the named service result', response.status === 'decided' && response.result.Price === 111.25, JSON.stringify(response));
+    await page.click('[data-preview-build] button');
+    check('the copied build command has the unsaved service choice', await page.evaluate(() => navigator.clipboard.readText()) === 'npx @trohde/dmn build order-price.dmn --target js --service "Pricing service"');
+    await page.click('[data-preview-tab="excel"]');
+    const row = await page.locator('[data-preview-row] td').allTextContents();
+    check('the Excel row includes the two input cells and a forecast from those cells', row.slice(0, 5).join('|') === 'Gold, small order|100|Gold|decided|111.25', JSON.stringify(row));
+    await shot('row');
+    await page.selectOption('[data-preview-case]', '0');
+    check('another case updates the same row', (await text('[data-preview-row]')).includes('2250'));
+    await page.setViewportSize({ width: 420, height: 750 });
+    check('the wide sheet scrolls inside the preview', await page.locator('.delivery-body').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await shot('narrow');
+    await page.click('[data-preview-tab="batch"]');
+    const line = JSON.parse(await text('[data-preview-batch]'));
+    check('the batch input has one line with the case name and facts', line.id === 'Regular, large order' && line.inputs.Order.amount === 2000);
+    await page.selectOption('[data-preview-case]', '-1');
+    check('the example can start with invented facts', await page.locator('.delivery-fields input').count() > 0);
+    await page.getByText('Back to Export', { exact: true }).click();
+    check('returning to Export keeps the service choice', await page.inputValue('[data-service-pick]') === 'Pricing service');
     await page.keyboard.press('Escape');
     check('the Export dialog reports no errors', errors.length === 0, errors.join(' | '));
   } finally {

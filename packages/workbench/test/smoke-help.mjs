@@ -252,6 +252,15 @@ export async function helpWithoutModelChecks({ browser, startServer, port, check
     await page.goto(`http://127.0.0.1:${port}/`);
     await page.waitForFunction(() => !!window.__workbench?.getState().ready);
     check('a workspace with no model opens with no model', await page.evaluate(() => window.__workbench.getState().model === null));
+    await page.locator('[data-lesson]:visible').first().click();
+    await page.waitForSelector('.walk');
+    check('the lesson runs a practice copy before the first file', (await page.locator('.walk').innerText()).includes('Shipping · 25'));
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.walk', { state: 'detached' });
+    check('closing the lesson leaves the empty workspace alone', await page.evaluate(() => {
+      const state = window.__workbench.getState();
+      return state.model === null && state.files.length === 0 && !state.proposal;
+    }));
     await page.keyboard.press('Alt+5');
     await page.waitForSelector('.hp .hp-section', { timeout: 5000 }).catch(() => {});
     const sections = await page.evaluate(() => [...document.querySelectorAll('[data-help-section]')].filter(el => el.textContent.length > 400).length);

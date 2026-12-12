@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-12
+
 ### Added
 
 - **Explore** in Test cases. Try inputs without changing a file. Compare the steps on the Map and in Focus,
@@ -16,6 +18,13 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Policy tools** in Coverage. Send examples on an offline page and review the returned answers as tests.
   The page checks the JSON of a list, group or quoted answer before it saves the file.
   Teach a table from examples. Follow a clause to its rules, assumptions, tests and decision services.
+- Select and copy a range in a decision table. Review a paste before you apply it. One Undo reverses it.
+  The column headings and rule names stay in view as you scroll.
+- **Show the first difference** opens the field or list item that failed a test.
+- **Saved layouts** keeps several arrangements of the views. **Present a case** shows one decision at a
+  time. Try the five-minute lesson with a practice copy of Basket check.
+- In Export, choose a decision service and **Preview one case**. Print a worksheet, copy the JSON response,
+  check the Excel row or prepare a batch input. Compare the named results and copy the build commands.
 
 ## [1.28.1] - 2026-12-12
 

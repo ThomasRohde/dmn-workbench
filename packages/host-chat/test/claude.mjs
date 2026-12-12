@@ -12,6 +12,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { checkLesson } from './lesson.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 let chromium;
@@ -117,6 +118,7 @@ try {
   await frame.getByRole('button', { name: 'Ask Claude', exact: true }).first().locator('[data-assistant-icon="Claude"] path').waitFor();
   assert.equal(await frame.getByRole('button', { name: /ChatGPT|Copilot/ }).count(), 0);
   assert.equal(await frame.locator('[data-mark="openai-blossom"]').count(), 0);
+  await checkLesson(frame);
 
   const action = async (tool, input = {}) => {
     const reply = await client.callTool({ name: tool, arguments: { editorId, ...input } });

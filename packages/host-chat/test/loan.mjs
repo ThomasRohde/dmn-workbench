@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { connectLive } from './live-client.mjs';
+import { checkLesson } from './lesson.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 let chromium;
@@ -198,6 +199,7 @@ try {
   assert.equal(await frame.locator(mark + ' image').count(), 0);
   assert.equal(await frame.locator('.ask-btn ' + mark).first().getAttribute('data-mark'), 'openai-blossom');
   await frame.locator('.rail-head .cp-btn ' + mark + ' path').waitFor();
+  await checkLesson(frame);
   await frame.getByRole('button', { name: 'Go to', exact: true }).click();
   await frame.locator('.goto-input').fill('ChatGPT');
   await frame.locator('.goto-list ' + mark + ' path').first().waitFor();

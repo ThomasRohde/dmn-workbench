@@ -75,6 +75,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
     out.push(...paletteItems(s));
     out.push({ key: 'cmd:help', kind: 'command', label: 'Keyboard shortcuts', hint: '?', run: () => setState({ help: true }) });
     out.push({ key: 'cmd:helpview', kind: 'command', label: 'Show Help', hint: 'View', run: () => openHelp() });
+    out.push({ key: 'cmd:lesson', kind: 'command', label: 'Five-minute lesson', hint: 'Try a shipping decision with a practice copy', run: () => setState({ walk: 'lesson', goTo: false }) });
     for (const sec of helpSections()) out.push({ key: 'help:' + sec.id, kind: 'command', label: 'Help: ' + sec.title, hint: sec.about, run: () => openHelp(sec.id) });
     // the parts of each section come after all sections, so that a section comes first when both match
     for (const sec of helpSections()) for (const sub of sec.subs) out.push({ key: 'help:' + sub.id, kind: 'command', label: 'Help: ' + sub.title, hint: sec.title, run: () => openHelp(sub.id) });
@@ -92,6 +93,8 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       if (!narrow) out.push({ key: 'cmd:tiles', kind: 'command', label: tilesOn() ? 'Layout: one view at a time' : 'Layout: tiles', hint: 'The views as tabs that you can drag, split and maximize', run: () => { setTiles(!tilesOn()); setState({ goTo: false }); } });
       out.push({ key: 'cmd:coverage', kind: 'command', label: 'Coverage: rules with no test or no source', hint: 'Which test cases reach each rule, and where each rule comes from', run: () => setState({ coverageOpen: true, goTo: false }) });
       out.push({ key: 'cmd:explore', kind: 'command', label: 'Explore a case', hint: 'Compare results, challenge tests or replay a record', run: () => setState({ exploreOpen: 'compare', goTo: false }) });
+      out.push({ key: 'cmd:present', kind: 'command', label: 'Present a case', hint: 'Step through one case or a pinned comparison', run: () => setState({ walk: 'present', goTo: false }) });
+      if (!narrow) out.push({ key: 'cmd:layouts', kind: 'command', label: 'Saved layouts', hint: 'Name this layout or use a saved layout', run: () => setState({ layoutsOpen: true, goTo: false }) });
       out.push({ key: 'cmd:questions', kind: 'command', label: 'Send policy questions', hint: 'Offline examples for a policy owner', run: () => setState({ policyOpen: 'ask', goTo: false }) });
       out.push({ key: 'cmd:policy-answers', kind: 'command', label: 'Read policy answers', hint: 'Review answers and propose tests', run: () => setState({ policyOpen: 'answers', goTo: false }) });
       out.push({ key: 'cmd:teach', kind: 'command', label: 'Teach a table by example', hint: 'Policy tools', run: () => setState({ policyOpen: 'teach', goTo: false }) });

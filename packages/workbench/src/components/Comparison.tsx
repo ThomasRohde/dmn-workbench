@@ -18,13 +18,13 @@ function detailOf(x: Expression | undefined, depth = 0): string {
   return x.kind === 'decisionTable' || (x.kind === 'literal' && !depth) ? '' : summary(x);
 }
 
-function Explanation({ model, step }: { model: DmnModel; step?: TraceStep }) {
+export function Explanation({ model, step, hideValue }: { model: DmnModel; step?: TraceStep; hideValue?: boolean }) {
   if (!step) return <span class="muted">Not evaluated</span>;
   const el = model.drgElements.find((e) => e.name === step.decision);
   const x = el?.kind === 'decision' && el.expression;
   const detail = x && detailOf(x);
   return <div class="exp-why">
-    <strong>{shown(step.value)}</strong>
+    {!hideValue && <strong>{shown(step.value)}</strong>}
     <div>{reason(step)}</div>
     {detail && <code>{detail}</code>}
     {el && <SourceChips sources={elementSources(model, el).sources} />}
@@ -42,8 +42,11 @@ function Explanation({ model, step }: { model: DmnModel; step?: TraceStep }) {
 export function ComparisonStrip() {
   const { comparison: p } = useStore();
   if (!p) return null;
+  const delta = firstChange(p.from, p.to);
+  const short = delta && [delta.value, delta.after].every((v) => typeof v !== 'object' && shown(v).length < 25);
   return <div class="exp-pin" data-comparison>
-    <b>Comparing</b><span>{p.name} → {p.other}</span><code>{p.field}</code><span class="grow" />
+    <b>Comparing</b><span>{p.name} → {p.other}</span><code>{p.field}{short && ` · ${shown(delta.value)} → ${shown(delta.after)}`}</code><span class="grow" />
+    <button class="btn sm outline" onClick={() => setState({ walk: 'present' })}>Present</button>
     <button class="btn sm" onClick={() => setState({ exploreOpen: 'compare' })}>Return to Explore</button>
     <button class="btn sm ghost" onClick={() => setState({ comparison: undefined })}>Unpin</button>
   </div>;

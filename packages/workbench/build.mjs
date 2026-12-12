@@ -11,7 +11,7 @@
 //                                  They are built by that script and copied here, so the extension works when only
 //                                  plugin/extensions/dmn-workbench is present.
 import { build, context } from 'esbuild';
-import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -44,6 +44,7 @@ const shared = {
 const LIB_ENTRIES = ['lib-editor', 'lib-engine', 'lib-other', 'lib-layout', 'lib-wizard', 'lib-tools'];
 const app = {
   ...shared,
+  define: { ...shared.define, __BASKET_LESSON__: JSON.stringify((await readFile(resolve(here, 'samples/basket-check.dmn'), 'utf8')).replace(/\r\n?/g, '\n')) },
   entryPoints: { app: resolve(here, 'src/main.tsx'), ...Object.fromEntries(LIB_ENTRIES.map(name => [name, resolve(here, `src/${name}.ts`)])) },
   outdir: out,
   entryNames: '[name]',

@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { eachRoot } from '../windows';
 
 export type Pane = 'split' | 'inspector' | 'wizard' | 'rail';
+const panes: Pane[] = ['split', 'inspector', 'wizard', 'rail'];
 
 const key = (pane: Pane) => 'dmnwb.pane:' + pane;
 
@@ -35,10 +36,28 @@ function keep(pane: Pane, size: number | null) {
 
 /** The sizes that the user chose before. Call it once, when the page starts. */
 export function restorePanes() {
-  for (const pane of ['split', 'inspector', 'wizard', 'rail'] as Pane[]) {
+  for (const pane of panes) {
     let size = NaN;
     try { size = Number(localStorage.getItem(key(pane)) ?? NaN); } catch { /* ignore */ }
     if (Number.isFinite(size) && size > 0) show(pane, size);
+  }
+}
+
+export function paneSizes(): Partial<Record<Pane, number>> {
+  const result: Partial<Record<Pane, number>> = {};
+  for (const pane of panes) {
+    const size = parseInt(document.documentElement.style.getPropertyValue('--pane-' + pane), 10);
+    if (Number.isFinite(size) && size > 0) result[pane] = size;
+  }
+  return result;
+}
+
+export function applyPaneSizes(sizes: Partial<Record<Pane, number>>) {
+  for (const pane of panes) {
+    const value = sizes[pane];
+    const size = typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+    show(pane, size);
+    keep(pane, size);
   }
 }
 

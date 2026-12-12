@@ -10,6 +10,8 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-12
+
 ### Added
 
 - `dmn explore` varies one input, splits a line or reverses a list. A search reports the first match,

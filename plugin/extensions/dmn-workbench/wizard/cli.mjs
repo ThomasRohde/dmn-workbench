@@ -568,7 +568,7 @@ function helpOf(name) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.28.1";
+var WIZARD_VERSION = "1.29.0";
 
 // ../wizard/src/out-guard.ts
 import { existsSync as existsSync2, realpathSync, statSync } from "node:fs";
@@ -8813,7 +8813,7 @@ function tableLimits(model, elementId, options = {}) {
 }
 
 // ../engine/src/index.ts
-var ENGINE_VERSION = "1.28.1";
+var ENGINE_VERSION = "1.29.0";
 
 // ../wizard/src/model-files.ts
 var engine = src_exports;

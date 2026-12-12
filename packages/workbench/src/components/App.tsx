@@ -22,7 +22,7 @@ import { Overlays } from './Overlays';
 import { activeDoc, eachWindow } from '../windows';
 import { TilesView } from './TilesView';
 import { setTiles, tilesOn, useTileControl, useTiles } from '../tiles';
-import { useValues } from '../value-viewer';
+import { closeViewer, useValues, viewerOpen } from '../value-viewer';
 import { reviewCounts } from '../review';
 import { ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
 import { hasChat, proposalFrom, Who } from '../assistant';
@@ -55,6 +55,9 @@ function LayoutMenu({ tiles }: { tiles: boolean }) {
           <div class="lm-head">Layout</div>
           <button role="menuitemradio" aria-checked={tiles} data-layout="tiles" title="The views as tabs that you can drag, split and maximize" onClick={() => setTiles(true)}>{mark(tiles)}Tiles<kbd>Alt 6</kbd></button>
           <button role="menuitemradio" aria-checked={!tiles} data-layout="single" title="Map, Focus, Split, Wizard or Help: one at a time, with the names in the top bar" onClick={() => setTiles(false)}>{mark(!tiles)}One view at a time</button>
+          <button role="menuitem" data-layout-saved onClick={() => { close(); setState({ layoutsOpen: true }); }}><span class="lm-mark" />Saved layouts…</button>
+          <button role="menuitem" data-present onClick={() => { close(); setState({ walk: 'present' }); }}><span class="lm-mark" />Present a case</button>
+          <button role="menuitem" data-lesson onClick={() => { close(); setState({ walk: 'lesson' }); }}><span class="lm-mark" />Five-minute lesson</button>
           {tiles && control && (
             <>
               <hr />
@@ -197,6 +200,7 @@ function Welcome({ s }: { s: State }) {
           onKeyDown={e => { if (e.key === 'Enter' && !e.isComposing && name.trim()) { e.preventDefault(); newModel(name, ''); } }} />
         <button class="btn primary" type="button" disabled={!name.trim()} onClick={() => newModel(name, '')}>Make a new model</button>
       </div>
+      <button class="btn outline" data-lesson onClick={() => setState({ walk: 'lesson' })}>Try the five-minute lesson</button>
       <p class="hp-welcome-help">New here? <button class="link" onClick={() => openHelp('introduction')}>Read the introduction</button> or the <button class="link" onClick={() => openHelp('quick-start')}>quick start</button>.</p>
     </main>
   );
@@ -222,6 +226,10 @@ export function App() {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       // Esc closes the window on top, also when the focus is not inside it (yet)
+      if (viewerOpen()) {
+        if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); closeViewer(); }
+        return;
+      }
       if (e.key === 'Escape' && !e.defaultPrevented && !s.confirm && !s.help && !s.ask && !s.goTo && s.importsPanel) { e.preventDefault(); setState({ importsPanel: false }); return; }
       if (e.key === 'Escape' && !e.defaultPrevented && (s.confirm || s.help || s.ask || s.goTo)) {
         e.preventDefault();
@@ -229,8 +237,8 @@ export function App() {
         return;
       }
       // Export and Coverage close themselves when they have the focus. After "Go to" opens one, the focus can be outside it.
-      if (s.exploreOpen || s.policyOpen) {
-        if (e.key === 'Escape') { e.preventDefault(); setState({ exploreOpen: undefined, policyOpen: undefined }); }
+      if (s.exploreOpen || s.policyOpen || s.tablePaste || s.layoutsOpen || s.walk) {
+        if (e.key === 'Escape') { e.preventDefault(); setState({ exploreOpen: undefined, policyOpen: undefined, tablePaste: undefined, layoutsOpen: false, walk: undefined }); }
         return;
       }
       // A key from inside the window does not come here. So this key is from the page below, and what the page did with it does not count.
