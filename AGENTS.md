@@ -67,6 +67,7 @@ npm ci && npm run build   # in the root first: the page builds the wizards of th
 cd site
 npm ci
 npm run build             # writes site/dist; npm run dev serves the page
+npm test                  # links, old links and Copy buttons of site/dist in a browser (global Playwright)
 ```
 
 The pages are in `site/src/pages/`. Add a new page to the list in `site/src/data/site.ts`: the top bar, the foot and

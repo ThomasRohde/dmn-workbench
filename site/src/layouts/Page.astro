@@ -104,6 +104,8 @@ const current = (p: string) => (p === path ? 'page' : undefined);
     // A copy button on each command and file (a pre element without the class "out"). Without a clipboard there
     // is no button: the user selects the text. The copy is the whole text, also when a long line wraps.
     const status = document.getElementById('copy-status');
+    // one status for all buttons: a new copy keeps its text for the full 2 seconds
+    let statusTimer: ReturnType<typeof setTimeout> | undefined;
     if (navigator.clipboard && status) {
       for (const pre of document.querySelectorAll<HTMLPreElement>('pre:not(.out)')) {
         const button = document.createElement('button');
@@ -115,6 +117,7 @@ const current = (p: string) => (p === path ? 'page' : undefined);
         more.className = 'sr-only';
         more.textContent = pre.dataset.what ? ` ${pre.dataset.what}` : ' the text';
         button.append(word, more);
+        let wordTimer: ReturnType<typeof setTimeout> | undefined;
         button.addEventListener('click', async () => {
           let done = true;
           try {
@@ -124,7 +127,10 @@ const current = (p: string) => (p === path ? 'page' : undefined);
           }
           word.textContent = done ? 'Copied' : 'Not copied';
           status.textContent = done ? 'Copied.' : 'The browser did not let the page copy. Select the text and copy it.';
-          setTimeout(() => { word.textContent = 'Copy'; status.textContent = ''; }, 2000);
+          clearTimeout(wordTimer);
+          clearTimeout(statusTimer);
+          wordTimer = setTimeout(() => { word.textContent = 'Copy'; }, 2000);
+          statusTimer = setTimeout(() => { status.textContent = ''; }, 2000);
         });
         const box = document.createElement('div');
         box.className = 'pre-box';

@@ -43,6 +43,12 @@ npm run dev
 
 Then open the address that Astro shows. `npm run build` writes the page to `site/dist`.
 
+`npm test` tests the built page (`scripts/test-pages.mjs`): each link inside the site goes to a page and a part
+that are there, each old link of the one-page site goes to its new page, and each Copy button copies the whole
+text (also when the browser refuses, and with no clipboard). It needs a global Playwright, as the other browser
+tests of the repository: `npm install --global playwright@1.65.2`, then `playwright install chromium`. The
+workflow `pages.yml` runs it after each build of the page.
+
 ## The download
 
 The page has the extension as a zip file. `scripts/pack-extension.mjs` makes this file before each

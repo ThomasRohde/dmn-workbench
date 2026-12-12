@@ -32,7 +32,7 @@ jobs:
     # not after a release that failed
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -91,6 +91,14 @@ jobs:
           for name in wizard-submit wizard-submitted; do
             jq -e '."$id" | endswith("/schemas/'"$name"'.schema.json")' "site/dist/schemas/$name.schema.json"
           done
+      # The pages in a browser: each link inside the site, the old links of the one-page site (/#examples and the
+      # others go to the new pages) and the Copy buttons. Playwright is not a dependency of the page. The version is
+      # fixed, so that a run can be repeated.
+      - run: npm install --global playwright@1.65.2
+      - run: playwright install chromium
+      - name: Test the pages in a browser
+        run: npm test
+        working-directory: site
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:
