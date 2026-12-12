@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 import * as engineModule from '@dmn-workbench/engine';
 import { readWizardImages } from './image-files';
 import { runtimeBundler } from './runtime-bundler';
-import { findImportedModels, readModelText } from './model-files';
+import { findImportedFiles, readModelText } from './model-files';
+import { companionFiles, isModelFileName, overwriteProblem, placeProblem } from './out-guard';
 import { hasErrors, overridesProblem, parseSidecarYaml, validateWizard } from './sidecar';
 import { WIZARD_CSS } from './styles';
 import { DEFAULT_TARGET, WIZARD_TARGETS, quotedList, targetNames, type WizardTarget } from './targets';
@@ -315,6 +316,8 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
 
   // an empty text is refused: it would give a file with no build time, and "none" is the word for that
   if (input.builtAt !== undefined && (typeof input.builtAt !== 'string' || !input.builtAt.trim())) return fail('"builtAt" must be text that is not empty: "inputs", "now", "none" or a time.', 'builtAt');
+  if (input.outPath !== undefined && (typeof input.outPath !== 'string' || !input.outPath.trim())) return fail('"outPath" is empty. Give the path of the HTML file.', 'outPath');
+  if (input.outPath !== undefined && isModelFileName(input.outPath)) return fail(`The wizard would be written to "${input.outPath}", which has the name of a model file (.dmn, .tests.yaml, .wizard.yaml or .service.yaml). Give the path of an HTML file.`, 'outPath');
   /** The files that this build read: their newest change time is the default build time. */
   const readFiles: string[] = [];
   let sidecarText = input.sidecarText;
@@ -341,7 +344,8 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
     readFiles.push(dmnPath);
   }
 
-  const imports = input.imports ?? (dmnPath ? findImportedModels(dmnText, dmnPath) : []);
+  const importFiles = input.imports === undefined && dmnPath ? findImportedFiles(dmnText, dmnPath) : [];
+  const imports = input.imports ?? importFiles.map((f) => f.text);
   const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath, imports, ...(input.sidecarOverrides !== undefined ? { sidecarOverrides: input.sidecarOverrides } : {}) }, engine);
   if (!checked.ok) return { ok: false, mode: checked.mode, problems: checked.problems };
 
@@ -392,16 +396,22 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
   const html = buildWizardHtml(bundle, assets, external ? { scripts: 'external', scriptBaseUrl: input.scriptBaseUrl } : confluence ? { target: 'confluence' } : {});
   const result: CompileResult = { ok: true, mode: checked.mode, problems, html, bytes: Buffer.byteLength(html, 'utf8') };
   if (external) result.scripts = wizardScriptFiles(assets, input.scriptBaseUrl);
-  if (input.outPath) {
+  if (input.outPath !== undefined) {
     const folder = dirname(resolve(input.outPath));
+    // The script files go next to the HTML file. Where they are served from is `scriptBaseUrl`.
+    for (const file of result.scripts ?? []) file.path = resolve(folder, file.name);
+    const writes = [input.outPath, ...(result.scripts ?? []).map((f) => f.path!)];
+    // a wrong output path must not replace the model, the sidecar or another file that the build reads (since 1.27.2)
+    const reads = [...readFiles, ...importFiles.map((f) => f.path), ...(servicePath ? [servicePath] : []), ...(dmnPath ? companionFiles(dmnPath) : [])];
+    const over = overwriteProblem(writes, reads);
+    if (over) return { ok: false, mode: checked.mode, problems: [...problems, { severity: 'error', path: 'outPath', message: over }] };
+    const place = writes.map(placeProblem).find((p) => p !== undefined);
+    if (place) return { ok: false, mode: checked.mode, problems: [...problems, { severity: 'error', path: 'write', message: `${place} Nothing was written.` }] };
     mkdirSync(folder, { recursive: true });
+    // the scripts first, the HTML file last: a page that is there always has its scripts
+    for (const file of result.scripts ?? []) writeFileSync(file.path!, file.text, 'utf8');
     writeFileSync(input.outPath, html, 'utf8');
     result.outPath = resolve(input.outPath);
-    // The script files go next to the HTML file. Where they are served from is `scriptBaseUrl`.
-    for (const file of result.scripts ?? []) {
-      file.path = resolve(folder, file.name);
-      writeFileSync(file.path, file.text, 'utf8');
-    }
   }
   return result;
 }

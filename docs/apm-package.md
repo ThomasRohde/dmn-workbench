@@ -97,7 +97,8 @@ decisions; a skill of another model, or of other decisions of the same model, st
 Since 1.17.5 the build stops, and writes nothing, when:
 
 - the skill folder has a file that the build did not write (for example notes of your own: keep them outside
-  `.apm/skills/<skill>/`, because the build removes that folder);
+  `.apm/skills/<skill>/`, because the build removes that folder). Since `@trohde/dmn` 1.27.2 this is also a file
+  in `assets/` that `assets/manifest.json` does not name; before, the build removed such a file;
 - it cannot write a file of the package (a read-only file, or a file that a program keeps open);
 - the `apm.yml` that is there is not a map, or its `version` is not a version (`1.2`, `v1.2.0`). An empty
   `apm.yml` counts as none, and a missing `name` or `version` is added;

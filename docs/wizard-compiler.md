@@ -86,6 +86,21 @@ The exit code:
 | `1` | The model or the sidecar has an error, or (for `--target apm`, `--target js`, `--target batch`, `--target python`, `--target excel` and `test`) a test case fails, or (for `test`, since 1.27.0, and for the five package targets, since `@trohde/dmn` 1.27.1) the test file has no test cases (before, "0 of 0 test cases pass" was `0`), or (for `--target python` and `--target excel`) the Python code does not give the result of the engine. Nothing was written. Also a program fault: one line "dmn stopped: …" (since 1.17.5; with `--json`, a JSON value with `ok: false`). |
 | `2` | The command line is wrong, or a file does not exist. Since 1.17.5 also: an option that takes no value given one (`--no-tests=yes`), `--out` that is a folder where a file is needed (or a file where `--target apm`, `js` or `batch` needs a folder), a wrong `--name`, `--package-version` or `--now`, a `--decision` that the model does not have, and for `test` a missing test file or `--json` together with `--reporter`. |
 
+Since `@trohde/dmn` 1.27.2 the command protects its own input. These are a wrong command line (`2`), and nothing is
+written:
+
+- an empty path for `--out`, `--tests`, `--sidecar` or `--dmn` (`--out=`, or a variable of a script that is empty).
+  Before, the wizard wrote no file and said "Wrote undefined", and a package was written to the current folder;
+- `--out` with the name of a model file (`.dmn`, `.tests.yaml`, `.wizard.yaml`, `.service.yaml`, also `.yml`), for
+  a wizard and for the report of `test`. A report can be `.xml` (JUnit);
+- an output that is a file that the command reads: the model, an imported model, the test file, the sidecar, the
+  service file or a picture, also by another path (another case on Windows, a link). The same for a package folder
+  that the build replaces and that holds the model.
+
+A build also checks each place before it writes the first file: a folder where a file must go, or a file where a
+folder must be, stops the build with `1`, and no file is half new. A wizard with `--scripts external` writes its
+two script files first and the HTML file last.
+
 Without `--json`, the problems go to the error output, one on each line:
 `file:line:column  error  path: message`. With `--json`, the output is one JSON value:
 

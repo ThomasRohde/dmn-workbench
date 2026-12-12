@@ -6,6 +6,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Tests: a test file with `inputs`, `expect` or `expected` that is not a map (`inputs: [2]`, `expect: 99`) is an
+  error, with the words of the command `dmn`. Before, the case ran with an empty map and could pass, and a save
+  wrote an empty map over the values.
+
 ## [1.27.1] - 2026-12-12
 
 ### Changed

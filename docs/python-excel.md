@@ -92,7 +92,7 @@ This writes the folder `psd2-sca-exemptions-python` next to the model:
 | File | What it is |
 |---|---|
 | `<name>.py` | The module: the runtime, the name and version (`PACKAGE`), the identity of the model (`IDENTITY`), and the model as data. |
-| `examples/inputs.json` | The inputs of the first test case, for a first try. |
+| `examples/inputs.json` | The inputs of the first test case, for a first try. A build with no test cases removes the file of an earlier build, with a warning (since `@trohde/dmn` 1.27.2). |
 | `README.md` | How to use it. A README.md that you wrote yourself stays: remove its first line to have it written again. |
 
 The options are those of `--target batch` ([batch.md](batch.md#build-it)), with these differences:
