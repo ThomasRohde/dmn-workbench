@@ -11,7 +11,7 @@ assumptions in descriptions and notes in `get_coverage` and the Coverage view, a
 State: the version is in `package.json`. Each version from 0.3.0 has its tag and its release on GitHub, except
 1.2.3: its changes came out with 1.3.0. The open pull requests are on GitHub. Coding agents: read `AGENTS.md`.
 
-Release of the npm package `@trohde/dmn` alone (since its version 1.26.2, 12 December 2026): change only `packages/wizard-cli/package.json` and `packages/wizard-cli/CHANGELOG.md`; the merge makes the tag `dmn-v<version>`, and the release tests the package, publishes it on npm and makes a GitHub release that is not the latest. See CONTRIBUTING.md, Releases.
+Release of the npm package `@trohde/dmn` alone (since its version 1.26.2, 12 December 2026): change only `packages/wizard-cli/package.json`, its entry in `package-lock.json` (`npm install --package-lock-only`) and `packages/wizard-cli/CHANGELOG.md`; the merge makes the tag `dmn-v<version>`, and the release tests the package, publishes it on npm and makes a GitHub release that is not the latest. See CONTRIBUTING.md, Releases.
 
 Release from 1.3.0 on: merge a version pull request. The workflow "Tag a new version" (`.github/workflows/tag.yml`) makes the tag and starts the release: at once after the merge when the pull request had the same files as `main` now and its CI passed (from 1.10.0 on), else when the checks of `main` pass. No command by hand is necessary. The first release after 1.3.0 is the first real use of that workflow: watch it.
 

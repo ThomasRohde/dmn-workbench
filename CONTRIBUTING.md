@@ -166,8 +166,8 @@ The code base follows these rules.
   writes it back.
 - **Line ends are LF.** `.gitattributes` makes Git store and check out all text files with LF line
   ends. Do not change this.
-- **Files stay inside the workspace.** The extension reads and writes only `.dmn`, `.tests.yaml`
-  and `.wizard.yaml` files inside the workspace. Keep the checks of `packages/host-core` (`insideRoot` in `src/files.ts`) when you add an
+- **Files stay inside the workspace.** The extension reads and writes only `.dmn`, `.tests.yaml`,
+  `.wizard.yaml` and `.service.yaml` files (also `.yml` for the last three) inside the workspace. Keep the checks of `packages/host-core` (`insideRoot` in `src/files.ts`) when you add an
   endpoint. [SECURITY.md](SECURITY.md) describes the safety model.
 - **Copilot proposes, the user accepts.** A new Copilot action that changes the model, the tests or
   the sidecar must make a proposal. It must not change them directly.

@@ -176,7 +176,7 @@ Each server:
 
 ### File rules
 
-The server reads and writes only these files: `.dmn`, `.tests.yaml` or `.tests.yml`, and `.wizard.yaml` or `.wizard.yml`.
+The server reads and writes only these files: `.dmn`, `.tests.yaml` or `.tests.yml`, `.wizard.yaml` or `.wizard.yml`, and `.service.yaml` or `.service.yml`.
 Each path must be inside the workspace root. A link that leads out of the workspace is refused.
 The server does not write through a symbolic link. It writes a temporary file and then renames it.
 Some folders are not part of the workspace files, for example `node_modules`, `.git`, `dist` and `probe-output`. The full list is `SKIP_DIRS` in `packages/host-core/src/files.ts`.
