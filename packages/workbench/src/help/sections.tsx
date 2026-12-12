@@ -744,6 +744,7 @@ results:
         <ProposalPicture />
         <ul>
           <li><b>See it first.</b> The bar lists the changes and says how the tests go with the change. New nodes show on the Map with a dashed outline. In a table, a new rule has a plus, and a removed rule is struck through. A change of the sidecar shows as a list of changed lines.</li>
+          <ReviewItem />
           <li><b>Accept</b> makes the proposal part of the model. It is one undo step. The files do not change until you save: a bar says <q>Accepted, not saved yet</q> and has a <Ui>Save</Ui> button.</li>
           <li><b>Accept and save</b> does the two steps in one: the proposal goes into the model, and the model, the tests and the wizard sidecar are saved.</li>
           <li><b>Reject</b> drops it. Nothing changes.</li>
@@ -1106,6 +1107,7 @@ const assistantSection = (): HelpSection => ({
       <ProposalPicture />
       <ul>
         <li><b>See it first.</b> The bar lists the changes and says how the tests go with the change. New nodes show on the Map with a dashed outline. In a table, a new rule has a plus, and a removed rule is struck through. A change of the sidecar shows as a list of changed lines.</li>
+        <ReviewItem />
         <li><b>Accept</b> makes the proposal part of the model. It is one undo step. The files do not change until you save: a bar says <q>Accepted, not saved yet</q> and has a <Ui>Save</Ui> button.</li>
         <li><b>Accept and save</b> does the two steps in one: the proposal goes into the model, and the model, the tests and the wizard sidecar are saved.</li>
         <li><b>Reject</b> drops it. Nothing changes.</li>
@@ -1129,12 +1131,17 @@ const assistantSection = (): HelpSection => ({
 /** The sections of the Help view for this host. */
 export const helpSections = (): HelpSection[] => (hasChat() ? SECTIONS : SECTIONS.map(section => (section.id === 'copilot' ? assistantSection() : section)));
 
+/** The Review button of a proposal (since 1.28.0). */
+function ReviewItem() {
+  return <li data-help-review><b>Review</b> compares with the test cases as they were before the proposal. A pass count alone can hide a wrong change: a proposal can change a result and the expected value of its test case together. The review shows the results that change, the expected values that the proposal changes or removes, and the errors. When the change moves a number limit in a decision table, the review asks what the result must be just below, on and just above the limit. You answer first. Then you see the result now and with the change, with the rule and its note. Each answer is a new test case of the proposal: if the change gives another result, that test case fails. Choose <Ui>Unclear</Ui> when the policy does not say. The questions are for a table with one result (hit policy Unique, Any, First or Priority), a column that reads an input, and outputs that are fixed values.</li>;
+}
+
 function ProposalPicture() {
   return (
     <figure class="hp-fig">
-      <div class="hp-proposal" role="img" aria-label="The proposal bar: the title of the proposal, the number of changes, how the tests go with the change, and the buttons Accept, Accept and save, and Reject.">
-        <div><b>{Who()} proposes: Extra rule.</b> <span>1 change · Tests with this change: <b class="ok-text">8 passed</b> (now 7 passed, 1 failed)</span></div>
-        <span class="hp-fake-btn dark">Accept</span><span class="hp-fake-btn">Accept and save</span><span class="hp-fake-btn">Reject</span>
+      <div class="hp-proposal" role="img" aria-label="The proposal bar: the title of the proposal, the number of changes, the results and the expected values that change, how the tests go with the change, and the buttons Review, Accept, Accept and save, and Reject.">
+        <div><b>{Who()} proposes: Extra rule.</b> <span>1 change · 1 result changes · 0 expected values change · Tests with this change: <b class="ok-text">8 passed</b> (now 7 passed, 1 failed)</span></div>
+        <span class="hp-fake-btn">Review</span><span class="hp-fake-btn dark">Accept</span><span class="hp-fake-btn">Accept and save</span><span class="hp-fake-btn">Reject</span>
       </div>
       <figcaption>The proposal bar. Nothing changes until you press Accept.</figcaption>
     </figure>

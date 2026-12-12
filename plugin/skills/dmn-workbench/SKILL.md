@@ -34,8 +34,11 @@ A model is up to four files with the same name, next to each other:
    parts of one change in one proposal. Do not send a second proposal before the user answered the
    first one, unless you want to replace it.
 6. **Check your proposal.** The answer of `propose_change` has the problems of the proposed model,
-   the gap and overlap check of each changed table, and the test results with the change. Read them.
-   When they show a fault, send a corrected proposal.
+   the gap and overlap check of each changed table, the test results with the change, and a `review`.
+   The review compares with the test cases as they were: the results that change, the expected values
+   that you changed or removed, and the errors. When you move a number limit in a table, `limitCases`
+   has the cases just below, on and just above the limit. Check each one against the policy. A pass
+   count alone can hide a limit that is one step off. When they show a fault, send a corrected proposal.
 7. **Tell the user what waits.** After a proposal, say in one or two sentences what it changes, and
    that the user must accept it on the canvas. Use `get_proposal_status` to see what the user did.
 
@@ -79,7 +82,7 @@ start at 1.
 |---|---|
 | `propose_change` | Propose a change of the model, the tests or the sidecar. |
 | `propose_test_cases` | Propose new test cases. The answer says if each case would pass. |
-| `get_proposal_status` | See the proposal that waits, and what the user accepted or rejected. Just after a new proposal it can still show the one before for a moment. The answer of `propose_change` has the id of the new one. |
+| `get_proposal_status` | See the proposal that waits, and what the user accepted or rejected. Just after a new proposal it can still show the one before for a moment. The answer of `propose_change` has the id of the new one. It also has the answers of the user to the limit questions of the review: where `agrees` is false, the user expects another result. |
 | `open_file` | Open another `.dmn` file. Give `path`, from the workspace root. It is refused when the open model has unsaved changes. Wait for its answer before the next action: do not send it together with other actions. |
 | `create_model` | Make a new, empty model in a new `.dmn` file (`path`, `name`) and open it. A file that exists is never replaced. With unsaved changes or a waiting proposal the file is made but not opened: read `opened` and `note` in the answer. |
 | `select` | Select an element or a test case, so that the user sees it. With `sidecarPath`, show a key of the wizard sidecar: the Wizard view marks its lines and its part in the preview. It never changes the answers of the user. |

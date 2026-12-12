@@ -427,6 +427,27 @@ analyzeTable(model, 'd_price');
 //   reason: "This element has no decision table.", gaps: [], overlaps: [] }
 ```
 
+### tableLimits
+
+```ts
+tableLimits(model: DmnModel, elementId: string, options?: EngineOptions): TableLimits | undefined
+```
+
+Since 1.28.0. The number limits of each input column of the decision table of a decision. The workbench uses it
+for the review of a change: it makes cases just below, on and just above a limit that a change moves. `undefined`
+when the element is not a decision with a decision table.
+
+| Field | What it has |
+|---|---|
+| `hitPolicy` | The hit policy of the table. |
+| `columns` | One entry for each input column: `text` (the input expression), `label`, `numbers` (the numbers that the cells compare with, from low to high; empty when a cell uses other values), `whole` (the value is always a whole number, for example a count), `path` (for a column that reads input data of this model: the name of the input data and its fields) and `source` (`input` or `computed`). |
+
+```ts
+tableLimits(model, 'd_rto').columns[0];
+// { text: "Workload.RTO minutes", label: "RTO (minutes)", numbers: [1, 15, 240, 1440],
+//   whole: false, path: ["Workload", "RTO minutes"], source: "input" }
+```
+
 ## Evaluate FEEL text
 
 ### evaluateFeel
@@ -678,6 +699,7 @@ The package README has more rules and the issue codes for imports.
 | `ImportSource`, `ImportLoader`, `AsyncImportLoader`, `ResolvedImports` | `api.ts` | The types for imported models. |
 | `EngineInput`, `FoundType` | `api.ts` | The results of `inputsOf` and `findType`. |
 | `TableAnalysis` | `api.ts` | The result of `analyzeTable`. |
+| `TableLimits` | `api.ts` | The result of `tableLimits`. |
 | `Engine` | `engine.ts` | The object that `createEngine` returns. |
 | `FeelValue`, `FeelContext`, `FeelTypeName`, `FeelMode` | `feel/` | The FEEL value types. |
 | `XmlElement`, `XmlNode`, `XmlText`, `XmlComment` | `xml.ts` | Raw XML that the model keeps. |

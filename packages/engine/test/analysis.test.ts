@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { analyzeTable, createEngine, createModel, parseDmn } from '../src';
+import { analyzeTable, createEngine, createModel, parseDmn, tableLimits } from '../src';
 import type { Decision, DecisionTable, DmnModel, HitPolicy } from '../src';
 
 const loan = () => parseDmn(readFileSync(new URL('./fixtures/loan-pre-approval.dmn', import.meta.url), 'utf8')).model!;
@@ -340,5 +340,26 @@ describe('gap and overlap check', () => {
     expect(a).toMatchObject({ status: 'unknown', summary: 'Cannot be checked' });
     expect(a.reason).toBe('Rule 1, input column 1 ("> Limit") uses other values, so the check cannot know when it matches.');
     expect(analyzeTable(loan(), 'Pre-approval').reason).toBe('This element has no decision table.');
+  });
+});
+
+describe('tableLimits (since 1.28.0)', () => {
+  it('gives the number limits of each column, the path of the input and if it is a whole number', () => {
+    const l = tableLimits(loan(), 'd_risk')!;
+    expect(l.hitPolicy).toBe('UNIQUE');
+    expect(l.columns[0]).toMatchObject({ text: 'Applicant.credit score', numbers: [620, 720], path: ['Applicant', 'credit score'], source: 'input', whole: false });
+  });
+  it('a column with a name in a cell has no numbers; a count is a whole number; a computed column has no path', () => {
+    const m = model('UNIQUE', ['x', 'y'], [['< limit', '[1..2.5]', '"a"'], ['>= limit', '> 2.5', '"b"']]);
+    m.drgElements.unshift({ kind: 'inputData', id: 'in_limit', name: 'limit', variable: { name: 'limit' } });
+    tableOf(m).inputs[1].expression.text = 'count([1, 2, y])';
+    const l = tableLimits(m, 'd')!;
+    expect(l.columns[0]).toMatchObject({ numbers: [], path: ['x'], source: 'input' });
+    expect(l.columns[1]).toMatchObject({ numbers: [1, 2.5], whole: true, source: 'computed' });
+    expect(l.columns[1].path).toBeUndefined();
+  });
+  it('gives undefined for an element with no decision table', () => {
+    expect(tableLimits(loan(), 'd_affordability')).toBeUndefined();
+    expect(tableLimits(loan(), 'no such id')).toBeUndefined();
   });
 });

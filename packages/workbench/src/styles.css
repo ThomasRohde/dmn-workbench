@@ -1147,3 +1147,17 @@ html .dockview-theme-light, html .dockview-theme-dark {
 .note-read { border: 1px solid var(--border-1); border-radius: var(--radius-sm); padding: 14px 18px; min-height: 120px; display: flex; flex-direction: column; gap: 10px; min-width: 0; background: var(--bg-surface); }
 .note-read .md { font-size: 14px; line-height: 21px; color: var(--fg-2); } .note-read .md > * { margin-bottom: 9px; }
 .note-foot { font-size: 13px; } .note-foot code { font: 12px var(--font-mono); background: var(--bg-muted); border-radius: 3px; padding: 0 4px; white-space: nowrap; }
+
+/* the review of a proposal (since 1.28.0) */
+.dialog.review-dialog { width: min(980px, 100%); }
+.review-dialog .dialog-body { gap: 14px; }
+.rv-part h3 { font-size: 14px; margin: 4px 0 8px; }
+.rv-q { border: 1px solid var(--border-1); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 10px; }
+.rv-q h4 { font-size: 13px; margin: 0 0 4px; }
+.rv-at { white-space: nowrap; width: 1%; }
+.rv-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.rv-choices .pill[aria-pressed="true"] { background: var(--fg-brand); border-color: var(--fg-brand); color: var(--bg-surface); }
+.rv-answer { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; font-size: 13px; }
+.rv-answer .ok-text { color: var(--color-success); } .rv-answer .bad-text, .rv-part .bad-text { color: var(--color-danger); }
+.rv-mark { margin-left: 6px; font-size: 11px; min-height: 20px; padding: 0 8px; background: var(--color-warning-bg); color: var(--color-warning-ink); border-color: transparent; }
+.rv-errors { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }

@@ -1,0 +1,256 @@
+/**
+ * The review of a proposal (since 1.28.0). A pass count alone can hide a wrong change. Example: a proposal moves a
+ * limit from 15 to 20 and also changes the expected value of the test case at 16. Every test passes, also when the
+ * new limit is one step off. So the review compares with the test cases as they were before the proposal, and shows:
+ * - the results that change: each old test case with the model now and with the change;
+ * - the expected values that the proposal changes or removes, old and new;
+ * - the test cases that give an error with the change;
+ * - questions at each number limit that the change moves or adds: cases just below, on and just above the limit,
+ *   made from a test case. The user says what the result must be before the page shows the two results.
+ * The limit questions are for a decision table with one result (hit policy UNIQUE, ANY, FIRST or PRIORITY), a
+ * column that reads input data directly, and outputs that are fixed values.
+ */
+import type { DecisionTable, DmnModel } from './engine';
+import * as engine from './engine';
+import type { TestsDoc } from './tests-file';
+import type { CaseResult } from './store';
+import { exprOf } from './model-ops';
+
+export interface ResultChange {
+  case: string; decision: string; now: unknown; withChange: unknown;
+  /** The value that the old test case expects for this decision, when it expects one. */
+  expected?: unknown;
+  /** The proposal changes the expected value of this decision in this test case too. */
+  expectationChanges?: boolean;
+}
+export interface ExpectationChange { case: string; what: 'changed' | 'removed' | 'new' | 'inputs'; decision?: string; before?: unknown; after?: unknown }
+export interface CaseError { case: string; text: string; /** The case gave an error before the change too. */ before: boolean }
+export interface Choice { label: string; value: unknown }
+export interface LimitCase {
+  value: number; where: 'below' | 'on' | 'above'; inputs: Record<string, unknown>;
+  now: unknown; withChange: unknown;
+  /** The rule (from 1) that gives the result, and its note: the source or the assumption. */
+  nowRule?: number; nowNote?: string; changeRule?: number; changeNote?: string;
+}
+export interface LimitQuestion {
+  decisionId: string; decision: string; column: string; limit: number;
+  /** new: only the change has the limit. gone: only the model now has it. same: both have it, and a result around it changes. */
+  kind: 'new' | 'gone' | 'same';
+  baseCase: string; cases: LimitCase[]; choices: Choice[];
+}
+export interface Review {
+  results: ResultChange[]; expectations: ExpectationChange[]; errors: CaseError[]; limits: LimitQuestion[];
+  /** Limits that the change moves, but that have no questions: there are too many, or no test case to start from. */
+  skippedLimits: number;
+}
+export interface Side { model: DmnModel; tests: TestsDoc; results: CaseResult[] }
+export type Evaluate = (model: DmnModel, tests: TestsDoc) => CaseResult[];
+
+const MAX_LIMITS = 6;
+const ONE_RESULT = new Set(['UNIQUE', 'ANY', 'FIRST', 'PRIORITY']);
+
+/** One text for a value, with the keys of each group in order, so that two equal values give the same text. */
+const key = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x)) ?? 'undefined';
+export const same = (a: unknown, b: unknown) => key(a) === key(b);
+const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/** A short text of a fixed output value, for a choice. */
+export function choiceLabel(v: unknown): string {
+  if (typeof v === 'string') return v;
+  if (v && typeof v === 'object' && !Array.isArray(v)) return Object.entries(v).map(([k, x]) => `${k}: ${choiceLabel(x)}`).join(', ');
+  return v === null ? 'null' : JSON.stringify(v);
+}
+
+/** The number at a path of the input values, or undefined. */
+function numberAt(inputs: unknown, path: string[]): number | undefined {
+  let o: unknown = inputs;
+  for (const step of path) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return undefined;
+    const k = Object.keys(o).find(x => norm(x) === norm(step));
+    if (k === undefined) return undefined;
+    o = (o as Record<string, unknown>)[k];
+  }
+  return typeof o === 'number' && Number.isFinite(o) ? o : undefined;
+}
+/** A copy of the input values with another number at the path. */
+function withNumber(inputs: Record<string, unknown>, path: string[], value: number): Record<string, unknown> {
+  const out = structuredClone(inputs);
+  let o = out as Record<string, unknown>;
+  path.forEach((step, i) => {
+    const k = Object.keys(o).find(x => norm(x) === norm(step))!;
+    if (i === path.length - 1) o[k] = value;
+    else o = o[k] as Record<string, unknown>;
+  });
+  return out;
+}
+
+const decimals = (n: number) => { const m = /\.(\d+)$/.exec(String(n)); return m ? m[1].length : 0; };
+
+/** The fixed values that the table can give, from the rules now and with the change. Null when an output is not a fixed value. */
+function choicesOf(tables: DecisionTable[]): Choice[] | null {
+  const out: Choice[] = [];
+  const add = (value: unknown) => { if (!out.some(c => same(c.value, value))) out.push({ label: choiceLabel(value), value }); };
+  const valueOf = (text: string): { ok: boolean; json: unknown } => {
+    const r = engine.evaluateFeel(text);
+    return { ok: !r.issues.length && (r.json !== null || text.trim() === 'null'), json: r.json };
+  };
+  for (const t of tables) {
+    for (const rule of t.rules) {
+      const row = t.outputs.map((_o, i) => valueOf(rule.outputEntries[i]?.text ?? ''));
+      if (row.some(x => !x.ok)) return null;
+      add(t.outputs.length === 1 ? row[0].json : Object.fromEntries(t.outputs.map((o, i) => [o.name ?? `Output ${i + 1}`, row[i].json])));
+    }
+  }
+  return out.length > 1 ? out : null;
+}
+
+/** The decisions whose logic or name the proposal changes, by their name with the change. */
+function changedDecisions(before: DmnModel, after: DmnModel): string[] {
+  const old = new Map(before.drgElements.map(e => [e.id, e]));
+  return after.drgElements.filter(e => e.kind === 'decision').filter(e => {
+    const p = old.get(e.id);
+    return !p || p.name !== e.name || !same(exprOf(p) ?? null, exprOf(e) ?? null);
+  }).map(e => e.name);
+}
+
+const errorOf = (r: CaseResult | undefined): string | undefined =>
+  !r ? undefined : r.error ?? (r.evaluation && !r.evaluation.ok ? r.evaluation.issues.find(i => i.severity === 'error')?.message ?? 'A decision gives an error.' : undefined);
+
+/**
+ * The review of a change. `before` is the model, the tests and the results now; `after` is the proposal. The old
+ * test cases are run with the change too (`evaluate`), so a changed expected value cannot hide a changed result.
+ */
+export function reviewChange(before: Side, after: Side, evaluate: Evaluate): Review {
+  // 1. the results that change: the old cases, as they were, with the model now and with the change
+  const changed = changedDecisions(before.model, after.model);
+  const oldWithChange = evaluate(after.model, before.tests);
+  const newCases = new Map(after.tests.cases.map(c => [c.name, c]));
+  const results: ResultChange[] = [];
+  before.tests.cases.forEach((c, i) => {
+    const a = before.results[i]?.evaluation?.values ?? {}, b = oldWithChange[i]?.evaluation?.values ?? {};
+    for (const name of new Set([...Object.keys(c.expect ?? {}), ...changed])) {
+      if (!(name in a) && !(name in b)) continue;
+      if (same(a[name], b[name])) continue;
+      const expects = !!c.expect && name in c.expect;
+      const later = newCases.get(c.name);
+      results.push({
+        case: c.name, decision: name, now: a[name], withChange: b[name],
+        ...(expects ? { expected: c.expect[name] } : {}),
+        ...(expects && later && !same(later.expect?.[name], c.expect[name]) ? { expectationChanges: true } : {}),
+      });
+    }
+  });
+
+  // 2. the expected values that the proposal changes or removes, and its new test cases
+  const expectations: ExpectationChange[] = [];
+  for (const c of before.tests.cases) {
+    const n = newCases.get(c.name);
+    if (!n) { expectations.push({ case: c.name, what: 'removed' }); continue; }
+    for (const name of new Set([...Object.keys(c.expect ?? {}), ...Object.keys(n.expect ?? {})]))
+      if (!same(c.expect?.[name], n.expect?.[name])) expectations.push({ case: c.name, what: 'changed', decision: name, before: c.expect?.[name], after: n.expect?.[name] });
+    if (!same(c.inputs ?? {}, n.inputs ?? {})) expectations.push({ case: c.name, what: 'inputs' });
+  }
+  const oldNames = new Set(before.tests.cases.map(c => c.name));
+  for (const n of after.tests.cases) if (!oldNames.has(n.name)) expectations.push({ case: n.name, what: 'new' });
+
+  // 3. the test cases that give an error with the change
+  const errors: CaseError[] = [];
+  after.tests.cases.forEach((c, i) => {
+    const text = errorOf(after.results[i]);
+    if (!text) return;
+    const j = before.tests.cases.findIndex(x => x.name === c.name);
+    errors.push({ case: c.name, text, before: j >= 0 && !!errorOf(before.results[j]) });
+  });
+
+  // 4. questions at the number limits that the change moves
+  const limits: LimitQuestion[] = [];
+  let skippedLimits = 0;
+  for (const el of after.model.drgElements) {
+    const prev = before.model.drgElements.find(e => e.id === el.id);
+    const t1 = exprOf(el), t0 = prev ? exprOf(prev) : undefined;
+    if (el.kind !== 'decision' || t1?.kind !== 'decisionTable' || t0?.kind !== 'decisionTable' || same(t0, t1)) continue;
+    const l0 = engine.tableLimits(before.model, el.id), l1 = engine.tableLimits(after.model, el.id);
+    if (!l0 || !l1 || !ONE_RESULT.has(l1.hitPolicy) || !ONE_RESULT.has(l0.hitPolicy)) continue;
+    const choices = choicesOf([t0, t1]);
+    if (!choices) continue;
+    // the old cases that reach this decision with no error: the start of each limit case
+    const starts = before.tests.cases.map((c, i) => ({ c, r: before.results[i] })).filter(x => x.r?.evaluation?.decisions[el.id] && !errorOf(x.r));
+    const asked: { q: Omit<LimitQuestion, 'cases'>; values: { value: number; where: LimitCase['where']; inputs: Record<string, unknown> }[] }[] = [];
+    l1.columns.forEach(col => {
+      const old = l0.columns.find(x => x.text === col.text);
+      if (!old || !col.path || col.source !== 'input') return;
+      const all = [...new Set([...old.numbers, ...col.numbers])].sort((a, b) => a - b);
+      if (!all.length) return;
+      const d = col.whole ? 0 : Math.max(...all.map(decimals));
+      const step = 10 ** -d;
+      const round = (n: number) => Number(n.toFixed(d));
+      for (const limit of all) {
+        let best: { c: (typeof starts)[number]['c']; dist: number } | undefined;
+        for (const x of starts) {
+          const v = numberAt(x.c.inputs, col.path);
+          if (v !== undefined && (!best || Math.abs(v - limit) < best.dist)) best = { c: x.c, dist: Math.abs(v - limit) };
+        }
+        const kind = !old.numbers.includes(limit) ? 'new' : !col.numbers.includes(limit) ? 'gone' : 'same';
+        if (!best) { if (kind !== 'same') skippedLimits++; continue; }
+        const values = ([['below', round(limit - step)], ['on', limit], ['above', round(limit + step)]] as const).map(([where, value]) => ({ where, value, inputs: withNumber(best!.c.inputs ?? {}, col.path!, value) }));
+        asked.push({ q: { decisionId: el.id, decision: el.name, column: col.label || col.text, limit, kind, baseCase: best.c.name, choices }, values });
+      }
+    });
+    if (!asked.length) continue;
+    // one run of all limit cases of this table with the model now, and one with the change
+    const probe: TestsDoc = { ...before.tests, cases: asked.flatMap(a => a.values.map(v => ({ name: `${a.q.column} ${v.value}`, inputs: v.inputs, expect: {} }))) };
+    const r0 = evaluate(before.model, probe), r1 = evaluate(after.model, probe);
+    const note = (t: DecisionTable, r: number | undefined) => (r === undefined ? undefined : t.rules[r]?.annotationEntries[0]?.trim() || undefined);
+    let k = 0;
+    for (const a of asked) {
+      const cases: LimitCase[] = a.values.map(v => {
+        const x = r0[k]?.evaluation?.decisions[el.id], y = r1[k]?.evaluation?.decisions[el.id];
+        k++;
+        const nowRule = x?.table?.selectedRules[0], changeRule = y?.table?.selectedRules[0];
+        return {
+          ...v, now: x ? x.json : null, withChange: y ? y.json : null,
+          ...(nowRule !== undefined ? { nowRule: nowRule + 1, nowNote: note(t0, nowRule) } : {}),
+          ...(changeRule !== undefined ? { changeRule: changeRule + 1, changeNote: note(t1, changeRule) } : {}),
+        };
+      });
+      if (a.q.kind === 'same' && cases.every(c => same(c.now, c.withChange))) continue;
+      if (limits.length >= MAX_LIMITS) { skippedLimits++; continue; }
+      limits.push({ ...a.q, cases });
+    }
+  }
+  return { results, expectations, errors, limits, skippedLimits };
+}
+
+/** The test case that an answer to a limit question makes: the inputs of the limit case and the value that the user expects. */
+export function answerCase(q: LimitQuestion, c: LimitCase, choice: Choice, taken: Set<string>) {
+  let name = `${q.decision}: ${q.column} ${c.value} (review)`;
+  for (let n = 2; taken.has(name); n++) name = `${q.decision}: ${q.column} ${c.value} (review ${n})`;
+  return {
+    name, description: `From the review of a change: ${c.where === 'on' ? 'on' : `just ${c.where}`} the limit ${q.limit}. Made from the test case "${q.baseCase}".`,
+    inputs: c.inputs, expect: { [q.decision]: choice.value },
+  };
+}
+
+/** Counts for the bar: the results that change, the expected values that change or go, and the errors. */
+export function reviewCounts(r: Review) {
+  return {
+    results: r.results.length,
+    expectations: r.expectations.filter(x => x.what !== 'new').length,
+    errors: r.errors.filter(x => !x.before).length,
+    limits: r.limits.length,
+  };
+}
+
+/** The review for the assistant, in the answer of `propose_change`. Long lists are cut. */
+export function reviewForAgent(r: Review) {
+  const MAX = 25;
+  const cut = <T, U>(name: string, list: T[], map: (x: T) => U) => (list.length ? { [name]: list.slice(0, MAX).map(map), ...(list.length > MAX ? { [name + 'More']: list.length - MAX } : {}) } : {});
+  return {
+    note: 'The review compares with the test cases as they were before this proposal. A changed expected value does not hide a changed result. Check each limit case against the policy: is "withChange" right just below, on and just above the limit? The user answers these questions in the workbench before the results show, and each answer becomes a test case.',
+    ...cut('resultsThatChange', r.results, x => ({ case: x.case, decision: x.decision, now: x.now, withChange: x.withChange, ...('expected' in x ? { oldTestExpects: x.expected } : {}), ...(x.expectationChanges ? { proposalChangesTheExpectedValue: true } : {}) })),
+    ...cut('expectedValuesThatChange', r.expectations.filter(x => x.what !== 'new'), x => (x.what === 'changed' ? { case: x.case, decision: x.decision, before: x.before ?? null, after: x.after ?? null } : x.what === 'removed' ? { case: x.case, removed: true } : { case: x.case, inputsChange: true })),
+    ...cut('errors', r.errors, x => ({ case: x.case, error: x.text, ...(x.before ? { alsoBefore: true } : {}) })),
+    ...cut('limitCases', r.limits, q => ({ decision: q.decision, column: q.column, limit: q.limit, limitIs: q.kind === 'same' ? 'kept' : q.kind, from: q.baseCase, cases: q.cases.map(c => ({ value: c.value, now: c.now, withChange: c.withChange })) })),
+    ...(r.skippedLimits ? { limitsNotChecked: r.skippedLimits } : {}),
+  };
+}

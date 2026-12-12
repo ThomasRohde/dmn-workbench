@@ -170,6 +170,24 @@ export interface InvocationTrace {
   table?: TableTrace;
 }
 
+/** The number limits of the input columns of a decision table: the result of `tableLimits` (since 1.28.0). */
+export interface TableLimits {
+  hitPolicy: string;
+  columns: {
+    /** The input expression of the column, for example `Workload.RTO minutes`. */
+    text: string;
+    label?: string;
+    /** The numbers that the cells compare with, from low to high. Empty when a cell uses other values or no number. */
+    numbers: number[];
+    /** True when the value of the column is always a whole number (for example a count). */
+    whole: boolean;
+    /** For a column that reads input data of this model: the name of the input data and the names of its fields. */
+    path?: string[];
+    /** 'input': the column reads input data (or a parameter). 'computed': it is the result of other logic. */
+    source: 'input' | 'computed';
+  }[];
+}
+
 /** Result of the gap and overlap check of one decision table. */
 export interface TableAnalysis {
   /**

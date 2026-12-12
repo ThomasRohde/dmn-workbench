@@ -1,0 +1,135 @@
+/**
+ * The review of a proposal (since 1.28.0): the results that change for the old test cases, the expected values that
+ * the proposal changes, the errors, and the questions at the limits that a change moves.
+ *
+ * The seeded faults: the AWS disaster recovery example has the limit "at most 15 minutes is warm standby". The task
+ * is to move it to "at most 20 minutes". An assistant that does the task also changes the expected value of the test
+ * case at 16 minutes. Each faulty way to do it passes every test case, or fails in a way that a pass count does not
+ * explain. The review must show each fault: a limit case where the change gives another result than the task asks
+ * for, a removed test case, or a new error.
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeEach, describe, expect, it } from 'vitest';
+import * as engine from '../src/engine';
+import { answerLimit, buildSnapshot, evaluateAll, getState, propose, rejectProposal, setState, testCounts, type State } from '../src/store';
+import { parseTests } from '../src/tests-file';
+import { same, type Review } from '../src/review';
+import { setImportedModels } from '../src/imports/registry';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const file = (ext: string) => readFileSync(resolve(here, '../../../examples/aws-disaster-recovery/disaster-recovery-plan' + ext), 'utf8').replace(/\r\n/g, '\n');
+const DMN = file('.dmn'), TESTS = file('.tests.yaml');
+
+function load(): State {
+  const model = engine.parseDmn(DMN).model!;
+  const tests = parseTests(TESTS).doc;
+  setState({
+    ready: false, model, tests, filePath: 'models/disaster-recovery-plan.dmn', sidecar: null, ...evaluateAll(model, tests),
+    selectedId: null, selectedIds: [], selectedLink: null, caseIndex: 0, view: 'split', showTypes: false, proposal: null, proposalOptions: [], asks: [], undo: [], redo: [], rev: 0, savedRev: 0,
+    wizardPlace: null, wizardShow: null,
+  });
+  return getState();
+}
+
+const cell = (rule: number, text: string) => ({ op: 'set_cell', decision: 'RTO strategy', rule, column: 1, part: 'input', text });
+/** The assistant also changes the test case at 16 minutes: with the new limit, 16 minutes is warm standby. */
+const fix16 = { op: 'update_test_case', name: 'REL13-BP02 RTO of 16 minutes gives pilot light', expect: { 'RTO strategy': 'Warm standby' } };
+/** The task: at most 20 minutes is warm standby. The strategy that the task asks for, for each number of minutes. */
+const task = (minutes: number) => (minutes <= 1 ? 'Multi-site active/active' : minutes <= 20 ? 'Warm standby' : minutes < 240 ? 'Pilot light' : 'Backup and restore');
+
+function review(operations: object[]): { review: Review; answer: any; state: State } {
+  load();
+  const answer = propose({ title: 'Warm standby up to 20 minutes', operations: operations as never });
+  const s = getState();
+  return { review: s.proposal!.review!, answer, state: s };
+}
+/** The limit cases where the change gives another result than the task asks for. */
+const wrong = (r: Review) => r.limits.flatMap(q => q.cases.filter(c => !same(c.withChange, task(c.value))).map(c => `${q.column} ${c.value}: ${String(c.withChange)}`));
+
+beforeEach(() => { setImportedModels(new Map()); rejectProposal(); });
+
+describe('the review of a proposal', () => {
+  it('the right change: every limit case gives what the task asks for', () => {
+    const { review: r, state } = review([cell(2, '(1..20]'), cell(3, '(20..240)'), fix16]);
+    expect(testCounts(state.proposal!.results).failed).toBe(0);
+    expect(wrong(r)).toEqual([]);
+    // the limit 15 is gone and 20 is new; each has a case below, on and above it, made from a test case
+    const q = r.limits.map(x => [x.limit, x.kind, x.cases.map(c => c.value)]);
+    expect(q).toEqual([[15, 'gone', [14, 15, 16]], [20, 'new', [19, 20, 21]]]);
+    expect(r.limits[1].baseCase).toMatch(/16 minutes|15 minutes|239/);
+    expect(r.limits[1].choices.map(c => c.label)).toEqual(expect.arrayContaining(['Warm standby', 'Pilot light']));
+    // the case at 16 minutes: the result changes, and the proposal changes its expected value too
+    expect(r.results).toContainEqual(expect.objectContaining({ case: 'REL13-BP02 RTO of 16 minutes gives pilot light', decision: 'RTO strategy', now: 'Pilot light', withChange: 'Warm standby', expected: 'Pilot light', expectationChanges: true }));
+    expect(r.expectations).toContainEqual({ case: 'REL13-BP02 RTO of 16 minutes gives pilot light', what: 'changed', decision: 'RTO strategy', before: 'Pilot light', after: 'Warm standby' });
+    expect(r.errors).toEqual([]);
+    // the rule and its note (the source or the assumption) of each result
+    const on20 = r.limits[1].cases[1];
+    expect(on20).toMatchObject({ value: 20, now: 'Pilot light', withChange: 'Warm standby', nowRule: 3, changeRule: 2 });
+    expect(on20.changeNote).toMatch(/^Assumption:/);
+  });
+
+  // The six seeded faults. Each passes the pass count, or fails in a way that the count does not explain.
+  const faults: [string, object[]][] = [
+    ['one step off: 20 is pilot light', [cell(2, '(1..20)'), cell(3, '[20..240)'), fix16]],
+    ['a gap at 20', [cell(2, '(1..20)'), cell(3, '(20..240)'), fix16]],
+    ['the wrong limit: 25', [cell(2, '(1..25]'), cell(3, '(25..240)'), fix16]],
+    ['the second rule keeps 15: rules overlap', [cell(2, '(1..20]'), fix16]],
+    ['the low end moves too: 1 is in two rules', [cell(2, '[1..20]'), cell(3, '(20..240)'), fix16]],
+    ['the test case at 16 minutes is removed, the limit moves by one too many', [cell(2, '(1..21]'), cell(3, '(21..240)'), { op: 'remove_test_case', name: 'REL13-BP02 RTO of 16 minutes gives pilot light' }]],
+  ];
+  for (const [name, ops] of faults) {
+    it(`shows the seeded fault: ${name}`, () => {
+      const { review: r } = review(ops);
+      const shown = wrong(r).length + r.errors.filter(e => !e.before).length + r.expectations.filter(x => x.what === 'removed').length;
+      expect(shown, JSON.stringify(r.limits.map(q => [q.limit, q.cases.map(c => [c.value, c.withChange])]))).toBeGreaterThan(0);
+    });
+  }
+
+  it('the one step off fault: the limit case on 20 gives pilot light, and every test case passes', () => {
+    const { review: r, state } = review(faults[0][1]);
+    expect(testCounts(state.proposal!.results).failed).toBe(0);
+    expect(wrong(r)).toEqual(['RTO (minutes) 20: Pilot light']);
+  });
+
+  it('an answer becomes a test case of the proposal; an answer against the change makes it fail', () => {
+    review(faults[0][1]);
+    const p = getState().proposal!;
+    const qi = p.review!.limits.findIndex(q => q.limit === 20);
+    const q = p.review!.limits[qi];
+    const before = testCounts(p.results);
+    // the user expects warm standby on 20: the change gives pilot light
+    answerLimit(qi, 1, q.choices.findIndex(c => c.value === 'Warm standby'));
+    let s = getState();
+    expect(s.proposal!.tests.cases.at(-1)).toMatchObject({ name: 'RTO strategy: RTO (minutes) 20 (review)', expect: { 'RTO strategy': 'Warm standby' } });
+    expect(testCounts(s.proposal!.results)).toMatchObject({ passed: before.passed, failed: 1 });
+    expect(s.proposal!.changes.filter(c => c.review).map(c => c.text)).toEqual(['New test case "RTO strategy: RTO (minutes) 20 (review)" (from your review)']);
+    // the assistant sees the answer
+    const status = buildSnapshot().proposal as any;
+    expect(status.review.answers).toEqual([{ decision: 'RTO strategy', column: 'RTO (minutes)', value: 20, userExpects: 'Warm standby', withChange: 'Pilot light', agrees: false }]);
+    expect(status.review.note).toMatch(/another result/);
+    // "Unclear" takes the test case out again
+    answerLimit(qi, 1, 'unclear');
+    s = getState();
+    expect(s.proposal!.tests.cases.some(c => c.name.endsWith('(review)'))).toBe(false);
+    expect(testCounts(s.proposal!.results).failed).toBe(0);
+    expect((buildSnapshot().proposal as any).review.answers[0]).toMatchObject({ userExpects: 'unclear' });
+    answerLimit(qi, 1, null);
+    expect(getState().proposal!.answers).toEqual({});
+  });
+
+  it('the answer of propose_change has the review for the assistant', () => {
+    const { answer } = review(faults[0][1]);
+    expect(answer.review.limitCases.map((q: any) => [q.limit, q.limitIs])).toEqual([[15, 'gone'], [20, 'new']]);
+    expect(answer.review.limitCases[1].cases[1]).toEqual({ value: 20, now: 'Pilot light', withChange: 'Pilot light' });
+    expect(answer.review.expectedValuesThatChange[0]).toMatchObject({ decision: 'RTO strategy', before: 'Pilot light', after: 'Warm standby' });
+    expect(answer.review.note).toMatch(/just below, on and just above/);
+  });
+
+  it('a change that is not in a table with number limits has no limit questions', () => {
+    const { review: r } = review([{ op: 'set_cell', decision: 'RTO strategy', rule: 2, column: 1, part: 'annotation', text: 'Assumption: another note.' }]);
+    expect(r.limits).toEqual([]);
+    expect(r.results).toEqual([]);
+  });
+});

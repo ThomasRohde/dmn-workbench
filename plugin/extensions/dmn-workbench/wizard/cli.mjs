@@ -503,7 +503,7 @@ function helpOf(name) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.27.1";
+var WIZARD_VERSION = "1.28.0";
 
 // ../wizard/src/out-guard.ts
 import { existsSync as existsSync2, realpathSync, statSync } from "node:fs";
@@ -552,6 +552,7 @@ __export(src_exports, {
   resolveImportsAsync: () => resolveImportsAsync,
   serializeDmn: () => serializeDmn,
   serializeDmnInPlace: () => serializeDmnInPlace,
+  tableLimits: () => tableLimits,
   toJson: () => toJson,
   typeOf: () => typeOf,
   typeText: () => typeText,
@@ -8713,9 +8714,41 @@ function analyzeTable(model, elementId, options = {}) {
   const summary = [gaps.length ? count(gaps.length, "gap") : "", overlaps.length ? count(overlaps.length, "overlap") : ""].filter(Boolean).join(", ");
   return { status: "problems", summary, ...allowedPart, ...emptyPart, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
 }
+function tableLimits(model, elementId, options = {}) {
+  const engine2 = new EngineImpl(model, options);
+  const element = engine2.find(elementId);
+  if (element?.kind !== "decision" || element.expression?.kind !== "decisionTable") return void 0;
+  const table = element.expression;
+  const rt = new Runtime();
+  rt.muted++;
+  const none = /* @__PURE__ */ new Map();
+  const columns = table.inputs.map((input, c) => {
+    const text = input.expression.text.trim();
+    const points = [];
+    let fixed = true;
+    for (const rule of table.rules) {
+      const compiled2 = engine2.compile(rule.inputEntries[c]?.text ?? "", "unaryTests");
+      if (!compiled2.node || !isStatic(compiled2.node)) fixed = false;
+      else if (compiled2.node.type !== "any") limits(compiled2.node, rt, points);
+    }
+    const numbers2 = fixed && points.every((p) => typeof p === "number") ? [...new Set(points)].sort((a, b) => a - b) : [];
+    let path;
+    const compiled = engine2.compile(text, "expression");
+    let n = compiled.node;
+    const fields = [];
+    while (n?.type === "path") {
+      fields.unshift(n.name);
+      n = n.expr;
+    }
+    const head = n?.type === "name" ? engine2.byName.get(n.name) : void 0;
+    if (head?.kind === "inputData" && model.drgElements.some((e) => e.id === head.id)) path = [head.name, ...fields];
+    return { text, ...input.label ? { label: input.label } : {}, numbers: numbers2, whole: domainOf(engine2, text).whole, ...path ? { path } : {}, source: sourceOf(engine2, text, none) };
+  });
+  return { hitPolicy: table.hitPolicy, columns };
+}
 
 // ../engine/src/index.ts
-var ENGINE_VERSION = "1.27.1";
+var ENGINE_VERSION = "1.28.0";
 
 // ../wizard/src/model-files.ts
 var engine = src_exports;
