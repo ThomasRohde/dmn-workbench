@@ -25,7 +25,8 @@ const NOW = '2026-12-11T10:00:00Z';
 /** Runs Python with these arguments in the folder; gives the exit code and the output. */
 function py(dir: string, args: string[], input?: string) {
   const run = spawnSync(python!.command, ['-X', 'utf8', ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 27, ...(input !== undefined ? { input } : {}) });
-  return { code: run.status, out: run.stdout, err: run.stderr };
+  // Python writes CRLF on Windows. Compare the same lines on each system.
+  return { code: run.status, out: run.stdout.replace(/\r\n/g, '\n'), err: run.stderr.replace(/\r\n/g, '\n') };
 }
 
 /** A folder with a copy of a model, its test cases, and other files. */
@@ -675,7 +676,7 @@ Decider.decide = _wrong
     // repeat ("a" of "ab"), Python the text of the last; a use of that text gives no result
     const behind = py(join(dir, 'out'), ['-c', 'import texts; rt = texts.Rt(); print(texts._b_replace(["abc", "(?<=(a|b){2})c", "$1"], rt), texts._b_replace(["abc", "(?<=(a|b){2})c", "x"], rt), texts._b_matches(["abc", "(?<=(a|b){2})c"], rt), texts._b_split(["abcd", "(?<=(a|b){2})c"], rt), texts._b_replace(["abc", "(?<=(?:(a)|b){2})c", "$1"], rt), texts._b_replace(["abc", "(?<=(a)(b))c", "$2$1"], rt)); print(texts._compile_regexp("(?<=(a|b){2})c\\\\1", None)); print(rt.warnings[0][1]); print(rt.warnings[1][1])']);
     expect(behind.code, behind.err).toBe(0);
-    const behindLines = behind.out.split(/\r?\n/);
+    const behindLines = behind.out.split('\n');
     expect(behindLines[0]).toBe('None abx True None None abba');
     expect(behindLines[1]).toMatch(/^the pattern "\(\?<=\(a\|b\)\{2\}\)c\\1" has a back reference to a group inside a repeated group \(or to a repeated group inside a look-behind\)/);
     expect(behindLines[2]).toMatch(/^replace: the pattern .* \(or a repeated group inside a look-behind\), and the replacement uses its text/);
