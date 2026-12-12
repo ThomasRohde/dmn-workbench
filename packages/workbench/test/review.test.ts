@@ -183,6 +183,29 @@ describe('the review of a proposal', () => {
     expect((buildSnapshot().proposal as any).review.answers[0].errorWithChange).toMatch(/./);
   });
 
+  it('an error of an old test case with the change shows, also when the proposal removes that test case', () => {
+    const letters = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Letters" namespace="urn:letters">
+  <inputData id="in_s" name="s"><variable name="s" typeRef="string"/></inputData>
+  <decision id="e" name="E">
+    <variable name="E" typeRef="string"/>
+    <informationRequirement id="r1"><requiredInput href="#in_s"/></informationRequirement>
+    <decisionTable id="t" hitPolicy="UNIQUE">
+      <input id="i1" label="s"><inputExpression id="e1" typeRef="string"><text>s</text></inputExpression></input>
+      <output id="o1" name="E" typeRef="string"/>
+      <rule id="ra"><inputEntry id="c1"><text>"A"</text></inputEntry><outputEntry id="c2"><text>"x"</text></outputEntry></rule>
+      <rule id="rc"><inputEntry id="c3"><text>"C"</text></inputEntry><outputEntry id="c4"><text>"y"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>`;
+    load(letters, 'model: letters.dmn\ncases:\n  - name: bee\n    inputs: {s: B}\n');
+    const cellOf = (rule: number) => ({ op: 'set_cell', decision: 'E', rule, column: 1, part: 'input', text: '-' });
+    propose({ title: 'Any letter', operations: [cellOf(1), cellOf(2), { op: 'remove_test_case', name: 'bee' }] as never });
+    const r = getState().proposal!.review!;
+    expect(r.errors.map(e => [e.case, e.before, e.old])).toEqual([['bee', false, true]]);
+    expect(r.expectations).toEqual([{ case: 'bee', what: 'removed' }]);
+  });
+
   it('a change of a knowledge model shows the results of the decisions that use it, also with no expected value', () => {
     const bkm = `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Fees" namespace="urn:fees">

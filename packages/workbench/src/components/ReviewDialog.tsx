@@ -124,7 +124,7 @@ export function ReviewDialog() {
         {added.length > 0 && <p class="small" data-review="new">New test cases: {added.join(', ')}.</p>}
         <Section title="Errors with the change" count={r.errors.length} data="errors">
           <ul class="rv-errors">
-            {r.errors.slice(0, 50).map(x => <li><b>{x.case}</b>: {x.text}{x.before && <span class="muted"> (also before the change)</span>}</li>)}
+            {r.errors.slice(0, 50).map(x => <li><b>{x.case}</b>{x.old && <span class="muted"> (the test case as it was before the proposal)</span>}: {x.text}{x.before && <span class="muted"> (also before the change)</span>}</li>)}
           </ul>
         </Section>
       </div>

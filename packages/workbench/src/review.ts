@@ -24,7 +24,13 @@ export interface ResultChange {
   expectationChanges?: boolean;
 }
 export interface ExpectationChange { case: string; what: 'changed' | 'removed' | 'new' | 'inputs'; decision?: string; before?: unknown; after?: unknown }
-export interface CaseError { case: string; text: string; /** The case gave an error before the change too. */ before: boolean }
+export interface CaseError {
+  case: string; text: string;
+  /** The case gave an error before the change too. */
+  before: boolean;
+  /** The old test case, as it was before the proposal: the proposal removes it or changes its inputs. */
+  old?: boolean;
+}
 export interface Choice { label: string; value: unknown }
 export interface LimitCase {
   value: number; where: 'below' | 'on' | 'above'; inputs: Record<string, unknown>;
@@ -188,6 +194,13 @@ export function reviewChange(before: Side, after: Side, evaluate: Evaluate): Rev
     const j = before.tests.cases.findIndex(x => x.name === c.name);
     errors.push({ case: c.name, text, before: j >= 0 && !!errorOf(before.results[j]) });
   });
+  // the old test cases with the change: a proposal that removes a test case or changes its inputs cannot hide an error
+  before.tests.cases.forEach((c, i) => {
+    const n = newCases.get(c.name);
+    if (n && same(n.inputs ?? {}, c.inputs ?? {})) return;
+    const text = errorOf(oldWithChange[i]);
+    if (text) errors.push({ case: c.name, text, before: !!errorOf(before.results[i]), old: true });
+  });
 
   // 4. questions at the number limits that the change moves
   const limits: LimitQuestion[] = [];
@@ -284,7 +297,7 @@ export function reviewForAgent(r: Review) {
     note: 'The review compares with the test cases as they were before this proposal. A changed expected value does not hide a changed result. Check each limit case against the policy: is "withChange" right just below, on and just above the limit? The user answers these questions in the workbench before the results show, and each answer becomes a test case.',
     ...cut('resultsThatChange', r.results, x => ({ case: x.case, decision: x.decision, now: x.now, withChange: x.withChange, ...('expected' in x ? { oldTestExpects: x.expected } : {}), ...(x.expectationChanges ? { proposalChangesTheExpectedValue: true } : {}) })),
     ...cut('expectedValuesThatChange', r.expectations.filter(x => x.what !== 'new'), x => (x.what === 'changed' ? { case: x.case, decision: x.decision, before: x.before ?? null, after: x.after ?? null } : x.what === 'removed' ? { case: x.case, removed: true } : { case: x.case, inputsChange: true })),
-    ...cut('errors', r.errors, x => ({ case: x.case, error: x.text, ...(x.before ? { alsoBefore: true } : {}) })),
+    ...cut('errors', r.errors, x => ({ case: x.case, error: x.text, ...(x.before ? { alsoBefore: true } : {}), ...(x.old ? { oldTestCase: true } : {}) })),
     ...cut('limitCases', r.limits, q => ({ decision: q.decision, column: q.column, limit: q.limit, limitIs: q.kind === 'same' ? 'kept' : q.kind, from: q.baseCase, cases: q.cases.map(c => ({ value: c.value, now: c.now, withChange: c.withChange, ...(c.nowError ? { errorNow: c.nowError } : {}), ...(c.changeError ? { errorWithChange: c.changeError } : {}) })) })),
     ...(r.skippedLimits ? { limitsNotChecked: r.skippedLimits } : {}),
   };
