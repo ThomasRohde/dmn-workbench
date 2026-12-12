@@ -314,6 +314,8 @@ export function runDecisionScript(argv: string[], assets: string, io: ScriptIo):
       status: o.status,
       ...(options.now ? { now: options.now } : {}),
       inputs: list[i],
+      // a replay must read missing inputs as this run did (since @trohde/dmn 1.29.1)
+      allowMissing: options.allowMissing === true,
       ...(o.result ? { result: o.result } : {}),
       ...(decided[i].why ? { why: decided[i].why } : {}),
       ...(o.needs ? { needs: o.needs.map((n) => n.name) } : {}),
