@@ -120,6 +120,9 @@ export async function exploreChecks({ browser, startServer, samples, port, check
     await button('Try a case').click();
     await shot('narrow');
     check('Explore fits a narrow host', await page.locator('.explore .dialog-body').evaluate(el => el.scrollWidth <= el.clientWidth + 2));
+    await close();
+    check('The test rail actions fit a narrow host', await page.locator('.rail-head button').evaluateAll(buttons =>
+      buttons.every(b => b.getBoundingClientRect().right <= innerWidth + 1)));
     check('Explore reports no browser errors', errors.length === 0, errors.join(' | '));
   } catch (e) {
     await shot('stopped');

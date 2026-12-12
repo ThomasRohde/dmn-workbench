@@ -69,7 +69,8 @@ dmn diff old.dmn new.dmn --html review.html
 dmn diff old.dmn new.dmn --tests cases.tests.yaml --now 2026-12-12T10:00:00Z --json
 ```
 
-The original test inputs run on **both** models at one time. The command reports changed answers and
+The original test inputs run on **both** models at one time. As in `dmn test`, a missing input is null.
+The command reports changed answers and
 incomplete cases separately. It compares all result fields. It groups changes by the first different step
 in the trace. That step is a place to investigate. The report also shows changes to the service interface
 and to the test files. Use `--tests <file>` for one common test file. In that case the command does not

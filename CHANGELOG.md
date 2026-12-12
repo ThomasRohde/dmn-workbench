@@ -13,6 +13,13 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Challenge my tests** tries a change at a number limit. Give your answer before you see the two results.
   **Replay** checks a saved decision against the open model and an optional original file.
 
+## [1.28.1] - 2026-12-12
+
+### Changed
+
+- Accept asks again when an answer in the review disagrees with the change: "Accept anyway" or "Back to the review".
+  The proposal bar also counts the answers that disagree. A proposal with no such answer is accepted as before.
+
 ## [1.28.0] - 2026-12-12
 
 ### Added

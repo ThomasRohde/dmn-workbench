@@ -157,6 +157,19 @@ describe('records and changes', () => {
     expect((await call(['diff', old, next, '--html', old])).code).toBe(2);
   });
 
+  it('runs an empty form as the tests do when comparing two models', async () => {
+    const eu = fileURLToPath(new URL('../../../examples/eu-bank-workload-placement/workload-placement.dmn', import.meta.url));
+    const result = await call(['diff', eu, eu, '--json']);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out)).toMatchObject({ ok: true, cases: 53, compared: [{ changes: [], incomplete: [] }] });
+  });
+
+  it('explains how to choose one decision from a record file with several lines', async () => {
+    const r = await call(['replay', basket, '--record', '-'], '{}\n{}\n');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('one line');
+  });
+
   it('watches an import, recovers from a bad save and reports only changed rows', async () => {
     const dir = folder();
     for (const f of ['quote-with-rates.dmn', 'quote-with-rates.tests.yaml', 'rates.dmn']) copyFileSync(join(sample, f), join(dir, f));
