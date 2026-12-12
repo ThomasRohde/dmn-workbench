@@ -213,6 +213,27 @@ describe('records and changes', () => {
     expect(r.err).toContain('one line');
   });
 
+  it('replays an APM record made with --allow-missing as that run read the inputs', async () => {
+    const dir = folder();
+    const model = join(dir, 'order-price.dmn');
+    copyFileSync(join(sample, 'order-price.dmn'), model);
+    copyFileSync(join(sample, 'order-price.tests.yaml'), join(dir, 'order-price.tests.yaml'));
+    expect((await call(['build', model, '--target', 'apm', '--out', join(dir, 'apm')])).code).toBe(0);
+    const decide = join(dir, 'apm/.apm/skills/order-price/scripts/decide.mjs');
+    const records = join(dir, 'records.jsonl');
+    // the customer is missing: with --allow-missing it is null, and no rule matches
+    const run = (extra: string[]) => spawnSync(process.execPath, [decide, 'decide', '{"Order":{"amount":2000}}', '--now', clock, '--record', records, ...extra], { encoding: 'utf8' });
+    expect(run(['--allow-missing']).status).toBe(0);
+    expect(run([]).status).toBe(4);
+    const [loose, strict] = readFileSync(records, 'utf8').trim().split('\n');
+    expect([JSON.parse(loose).allowMissing, JSON.parse(strict).allowMissing]).toEqual([true, false]);
+    for (const line of [loose, strict]) {
+      const r = await call(['replay', model, '--record', '-', '--json'], line);
+      expect(JSON.parse(r.out).current).toMatchObject({ same: true });
+    }
+    expect((await call(['replay', model, '--record', '-'], loose)).code).toBe(0);
+  });
+
   it('watches an import, recovers from a bad save and reports only changed rows', async () => {
     const dir = folder();
     for (const f of ['quote-with-rates.dmn', 'quote-with-rates.tests.yaml', 'rates.dmn']) copyFileSync(join(sample, f), join(dir, f));
