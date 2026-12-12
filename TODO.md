@@ -415,6 +415,34 @@ skill text for both. Left: the same check with version 0.8.0.
   table" (answered with no change) and "Fix this cell". Still to see with the real agent: a
   proposal with several choices (`alternatives`).
 
+**The help of the command `dmn`** (12 December 2026, Thomas: "I suspect it will have a hard time, because the help
+is not very instructive"): a black box test with six fresh agents (three Sonnet, three Haiku) that had only the
+installed command 1.26.0 and real tasks (a wizard with own words and SharePoint scripts, test cases with JUnit, an
+APM skill and a decision with it, a JavaScript package, a batch run of a CSV with other column names and a compare
+of two versions, a service file, a Python module and an Excel workbook). All finished, but they guessed the format
+of the sidecar and of the test file, a test file with `tests:` or no cases gave "0 of 0 test cases pass" and exit
+code 0, and each one-line error came with the full help. Done (CLI_SINCE): a short `dmn --help`, the help of each
+command (`dmn help build`, `dmn build --help`), the topics `sidecar`, `tests`, `service` and `decide` with examples
+that a test keeps valid, one-line errors that name the help, hints for `decide`, `init` and other words that are not
+commands, a check message that says what the mode means and that names the sidecar, a test file with no cases is
+exit code 1 and keys that a run does not use give a warning, `values` in a column of the batch map (`yes` → true)
+and an error for a key that the map does not know, a hint in the engine for a wrong boolean or number, the decide
+command line after an APM or Python build, no "add test cases" warning with `--no-tests`, the Python module names a
+file that it cannot read, and the About sheet of a workbook with no test cases. A second round with six new agents
+on the new build and another model (a loan check with a decision service and a CSV with job codes) finished each
+task with no failed attempt (the first round needed about 12 probes for the formats). Its points, also done: `dmn
+help <target>` (what a target writes, what it needs, how to use it: the column map of a CSV, Python in Excel and the
+Microsoft cloud), the form of the answer of `decide` and its exit codes in `dmn help decide`, a warning for a key of
+`results.values` that the decision does not give (a typo), the sidecar that a build found is named in its output,
+"help" and "tip" explained, the default module name, and the fields of each input in `examples/node.mjs` of a
+JavaScript package with no test cases. Open (later): `dmn init` (a first sidecar and test file from the model); `dmn
+decide` (one decision with no package); `batch.mjs map --csv <file>` (a map from the header row); a CSV output of
+`batch.mjs run`; the exit code of `needs-input` is 4 in `decide.mjs` and 1 in the Python module and the batch runner
+(each is promised, so it stays; the help says it); `--allow-missing` gives the status `decided` (promised; the help
+warns); a sidecar with a wrong `model.decision` gives its other name errors only after that fix; a DMN error has no
+line number; `dmn test` does not say which service or decisions it ran. compile.mjs is 892 KB of the 900 KB limit of
+the extension files.
+
 ## Next
 
 - **Copilot apps before 1.5.** The extension has a second way to start, for an app that has the SDK

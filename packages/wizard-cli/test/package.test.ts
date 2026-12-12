@@ -97,7 +97,7 @@ describe('the npm package @trohde/dmn', () => {
     }
     const first = cli('build', join(dir, 'loan-pre-approval.dmn'));
     expect(first.status, first.stderr).toBe(0);
-    expect(first.stdout).toMatch(/Wrote .*loan-pre-approval\.wizard\.html \(\d+ KB, form wizard\)/);
+    expect(first.stdout).toMatch(/Wrote .*loan-pre-approval\.wizard\.html \(\d+ KB, form wizard, with the sidecar loan-pre-approval\.wizard\.yaml\)/);
     const html = readFileSync(join(dir, 'loan-pre-approval.wizard.html'), 'utf8');
     // since 1.19 the SHA-256 of the model text (LF line ends), as in the record of an APM package
     const modelSha256 = createHash('sha256').update(readFileSync(join(dir, 'loan-pre-approval.dmn'), 'utf8').replace(/\r\n?/g, '\n'), 'utf8').digest('hex');
@@ -137,16 +137,19 @@ describe('the npm package @trohde/dmn', () => {
     // one command: the old name dmn-wizard is gone since 1.26 (Thomas is its only user)
     expect(pack.bin).toEqual({ dmn: 'dist/cli.mjs' });
     expect(cli('--version').stdout.trim()).toBe(`dmn ${pack.version} (compiler API 1)`);
-    expect(cli('--help').stdout).toMatch(/dmn build <model\.dmn \| sidecar\.yaml>/);
+    expect(cli('--help').stdout).toMatch(/build <model\.dmn> +Build a wizard/);
+    expect(cli('build', '--help').stdout).toMatch(/^Usage: dmn build <model\.dmn \| sidecar\.yaml>/);
+    expect(cli('help', 'tests').stdout).toMatch(/^The test file: <name>\.tests\.yaml/);
     const ok = cli('check', join(examples, 'example-report-delivery.wizard.yaml'));
-    expect([ok.status, ok.stdout.trim()]).toEqual([0, 'OK: example-report-delivery.wizard.yaml is a valid guided wizard.']);
+    expect([ok.status, ok.stdout.trim()]).toEqual([0, 'OK: example-report-delivery.wizard.yaml is a valid guided wizard (the model chooses each question).']);
     const bad = cli('check', join(examples, 'loan-pre-approval.dmn'), '--overrides', '{"export":{"explicitActions":["submit"]}}');
     expect(bad.status).toBe(1);
-    expect(bad.stderr).toMatch(/error\s+export\.submit: .*\n\nNot built: 1 error\./);
+    expect(bad.stderr).toMatch(/error\s+export\.submit: .*\n\nNot valid: 1 error\./);
     for (const args of [[], ['make', 'x.dmn'], ['build'], ['build', join(examples, 'loan-pre-approval.dmn'), '--out', '--json'], ['build', join(examples, 'loan-pre-approval.dmn'), '--out'], ['check', join(examples, 'loan-pre-approval.dmn'), '--overrides', '-o'], ['build', join(examples, 'none.dmn')], ['build', join(examples, 'loan-pre-approval.dmn'), '--colour'], ['build', join(examples, 'loan-pre-approval.dmn'), '--script-base', 'https://a.example/'], ['check', join(examples, 'loan-pre-approval.dmn'), '--out', 'x.html']]) {
       const r = cli(...args);
       expect(r.status, args.join(' ')).toBe(2);
-      expect(r.stderr).toMatch(/Usage:/);
+      // one line that says what is wrong, and where the help is (with no command: the overview)
+      expect(r.stderr).toMatch(args.length ? /^[^\n]+\nRun "dmn help( [a-z]+)?" for the [a-z" ]+\.\n$/ : /^Give a command\.\n\ndmn makes a DMN decision model/);
     }
   });
 });

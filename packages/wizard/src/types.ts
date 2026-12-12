@@ -55,9 +55,11 @@ export interface EngineDrgElement {
     hitPolicy?: string;
     aggregation?: string;
     inputs?: { label?: string; expression: { text: string } }[];
-    outputs?: { name?: string; label?: string; typeRef?: string }[];
+    outputs?: { name?: string; label?: string; typeRef?: string; outputValues?: { text: string }; defaultOutputEntry?: { text: string } }[];
     annotations?: { name: string }[];
     rules?: { inputEntries: { text: string }[]; outputEntries: { text: string }[]; annotationEntries: string[] }[];
+    /** The FEEL text of a literal expression. */
+    text?: string;
   };
 }
 

@@ -27,7 +27,7 @@ import { prepareDecisions, readServiceFile, serviceFileOf, writeOutputFolder, ty
 import type { Decider, DecisionInfo, TestCaseLike } from './decider';
 import { identityOf, type DecisionIdentity } from './identity';
 import { firstSentence, packageNameFor, textHash, visibleScript, type DecisionPackageResult } from './package';
-import type { JsonSchema } from './schema';
+import { skeletonOf, type JsonSchema } from './schema';
 
 export interface JsPackageInput {
   /** The DMN file. */
@@ -405,14 +405,14 @@ function exampleOf(decider: Decider, info: DecisionInfo, cases: TestCaseLike[], 
 function nodeExample(decider: Decider, cases: TestCaseLike[], now: string | undefined): string {
   const info = decider.decisions[0];
   const example = exampleOf(decider, info, cases, now);
-  const inputs = example?.inputs ?? Object.fromEntries(info.inputs.map((i) => [i.name, null]));
+  const inputs = example?.inputs ?? Object.fromEntries(info.inputs.map((i) => [i.name, skeletonOf(i.schema)]));
   const one = decider.decisions.length === 1;
   const opts = (extra: string) => `{ ${one ? '' : `decision: ${JSON.stringify(info.name)}, `}${extra} }`;
   const firstInput = info.inputs[0]?.name;
   return `// Run it with Node 18 or later, in the folder of the package: node examples/node.mjs
 import { decide, describe, identity } from '../index.mjs';
 
-// ${example ? `The inputs of the test case "${commentText(example.name)}".` : 'Give a value for each input (null: "does not apply").'}
+// ${example ? `The inputs of the test case "${commentText(example.name)}".` : 'No test case gives an example: put a value in place of each null. The types are in index.d.mts.\n// A null says "does not apply": with these nulls, the decision is not the decision of a real case.'}
 const inputs = ${JSON.stringify(inputs, null, 2)};
 
 const outcome = decide(inputs, ${opts(`now: ${JSON.stringify(now ?? '2026-12-11T10:00:00Z')}`)});
@@ -436,7 +436,7 @@ console.log('Model', identity.model.name, identity.model.version ?? '', identity
 function browserExample(decider: Decider, name: string, cases: TestCaseLike[], now: string | undefined): string {
   const info = decider.decisions[0];
   const example = exampleOf(decider, info, cases, now);
-  const inputs = example?.inputs ?? Object.fromEntries(info.inputs.map((i) => [i.name, null]));
+  const inputs = example?.inputs ?? Object.fromEntries(info.inputs.map((i) => [i.name, skeletonOf(i.schema)]));
   const html = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<!doctype html>
 <!-- A page that makes the decision in the browser, with no server call. A browser does not load modules from a
@@ -489,6 +489,8 @@ if (outcome.status === 'decided') console.log(outcome.result, outcome.why);
 else if (outcome.status === 'needs-input') console.log('Give:', outcome.needs.map((n) => n.name));
 else console.log(outcome.problems);
 \`\`\`
+
+The package is a folder. Install it in your project with \`npm install ./<folder>\` to import it by its name, as above, or import its file: \`import { decide } from './<folder>/index.mjs'\`. \`index.d.mts\` has the types of the inputs, with the names of the fields.
 
 | Export | What it does |
 |---|---|

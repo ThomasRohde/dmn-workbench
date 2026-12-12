@@ -65,6 +65,12 @@ export function testModel(input: ModelTestInput): ModelTestResult {
   }
   const read = readTestCases(readFileSync(testsPath, 'utf8'));
   if (read.error) return fail(read.error, 'tests');
+  // keys that a run does not use, and a file with no cases: they passed as "0 of 0" before (black box test)
+  warnings.push(...(read.warnings ?? []).map((message) => ({ severity: 'warning' as const, path: 'tests', message })));
+  if (!read.cases.length) {
+    const message = `The test file ${basename(testsPath)} has no test cases, so nothing was tested. Put the cases in a list under "cases:", each with name, inputs and expect (see "dmn help tests").`;
+    return { ok: false, problems: [{ severity: 'error', path: 'tests', message }, ...warnings], testsPath };
+  }
   const given = testClock(input.now, '--now');
   if (given.error) return fail(given.error, 'now');
   const now = given.now ?? read.now;

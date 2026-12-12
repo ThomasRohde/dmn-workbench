@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as engine from '@dmn-workbench/engine';
 import { runCli } from '../src/cli';
 import { buildTarget } from '../src/compile';
-import { casesFromCsv, cellValue, columnMapFor, parseCsv, resolvePath, type BatchCompareResult, type BatchRunResult, type ColumnMap } from '../src/decision/batch';
+import { casesFromCsv, cellValue, columnMapFor, parseColumnMap, parseCsv, resolvePath, type BatchCompareResult, type BatchRunResult, type ColumnMap } from '../src/decision/batch';
 import { buildBatchPackage, loadBatchScript } from '../src/decision/batch-package';
 import { createDecider } from '../src/decision/decider';
 
@@ -476,6 +476,18 @@ describe('the parts of the batch runner', () => {
     const read = casesFromCsv(`${map.id},id,Case id\nexample,actual-value,x\n`, map, info);
     expect(read.cases).toEqual([{ line: 2, id: 'example', inputs: { id: 'actual-value', 'Case id': 'x' } }]);
   });
+
+  it('gives a cell text a value with "values" of the map, and refuses a key that the map does not know', () => {
+    // the black box test of 2026-12-12: a CSV with yes and no, and a guessed "values" that was ignored without a word
+    const info = { name: 'D', kind: 'decision' as const, results: [], inputs: [{ name: 'Claim', schema: { type: 'object', properties: { receipt: { type: 'boolean' }, amount: { type: 'number' } } } }] };
+    const parsed = parseColumnMap(JSON.stringify({ id: 'id', inputs: { 'Claim.receipt': { column: 'Receipt', values: { yes: true, No: false, 'n/a': null } }, 'Claim.amount': 'Amount' } }));
+    expect(parsed.error).toBeUndefined();
+    const read = casesFromCsv('id,Receipt,Amount\nc1,yes,10\nc2,NO,20\nc3,n/a,30\nc4,TRUE,40\nc5,,50\n', parsed.map!, info);
+    expect(read.cases.map((c) => c.inputs)).toEqual([{ Claim: { receipt: true, amount: 10 } }, { Claim: { receipt: false, amount: 20 } }, { Claim: { receipt: null, amount: 30 } }, { Claim: { receipt: true, amount: 40 } }, { Claim: { amount: 50 } }]);
+    expect(parseColumnMap(JSON.stringify({ inputs: { 'Claim.receipt': { column: 'Receipt', valus: { yes: true } } } })).error).toBe('The column map gives "Claim.receipt" the key "valus", which it does not know. A column has "column", "separator" (for a list) and "values" (the value for a cell text, for example {"yes": true, "no": false}).');
+    expect(parseColumnMap(JSON.stringify({ inputs: {}, columns: {} })).error).toBe('The column map has the key "columns", which it does not know. A map has "id" and "inputs".');
+    expect(parseColumnMap(JSON.stringify({ inputs: { 'Claim.receipt': { column: 'Receipt', values: ['yes'] } } })).error).toContain('a wrong value');
+  });
 });
 
 describe('the command and the API for --target batch', () => {
@@ -486,7 +498,7 @@ describe('the command and the API for --target batch', () => {
     expect(json.code, json.err).toBe(0);
     expect(JSON.parse(json.out)).toMatchObject({ ok: true, target: 'batch', name: 'credit-limit', packageVersion: '1.0.0', decisions: ['Credit check'], outDir: join(dir, 'v1', 'credit-limit-batch') });
     const text = await cli(['build', join(dir, 'v1', 'credit-limit.dmn'), '--target', 'batch', '--out', join(dir, 'other')]);
-    expect(text.out).toContain(`Wrote the batch runner credit-limit 1.0.0 in ${join(dir, 'other')} (5 files, no test cases).`);
+    expect(text.out).toContain(`Wrote the batch runner credit-limit 1.0.0 in ${join(dir, 'other')} (5 files, no test cases: add credit-limit.tests.yaml to check the decisions, see "dmn help tests").`);
     expect((await cli(['build', join(dir, 'v1', 'credit-limit.dmn'), '--target', 'batch', '--description', 'x'])).err).toContain('--description is only for --target apm and --target js.');
     expect((await cli(['build', join(dir, 'v1', 'credit-limit.dmn'), '--target', 'batch', '--name', 'Bad/Name'])).code).toBe(2);
     const api = await buildTarget({ target: 'batch', dmnPath: join(dir, 'v2', 'credit-limit.dmn'), outDir: join(dir, 'api'), batchJs });

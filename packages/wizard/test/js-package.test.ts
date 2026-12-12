@@ -341,7 +341,7 @@ describe('the command and the API for --target js', () => {
     expect(json.code, json.err).toBe(0);
     expect(JSON.parse(json.out)).toMatchObject({ ok: true, target: 'js', name: 'psd2', packageVersion: '1.0.0', decisions: ['SCA check'], outDir: join(dir, 'psd2-js') });
     const text = await cli(['build', dmn, '--target', 'js', '--no-tests', '--out', join(dir, 'other')]);
-    expect(text.out).toContain(`Wrote the JavaScript package psd2 1.0.0 in ${join(dir, 'other')} (7 files, no test cases).`);
+    expect(text.out).toContain(`Wrote the JavaScript package psd2 1.0.0 in ${join(dir, 'other')} (7 files, no test cases: --no-tests).`);
     expect(text.out).toContain('It makes: "SCA check". Try it: node ');
     expect((await cli(['build', dmn, '--target', 'js', '--sidecar', 'x.yaml'])).err).toContain('--sidecar is not for --target js: the package has no wizard.');
     expect((await cli(['build', dmn, '--target', 'js', '--name', 'Bad Name', '--no-tests'])).code).toBe(2);

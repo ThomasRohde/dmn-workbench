@@ -1373,6 +1373,56 @@ function sectionProblem(name: string, parts: FormPart[], several: boolean): stri
   return `The input "${part.input}" has no field "${rest}". The fields on this step are: ${quote(names.map((n) => prefix + n))}.`;
 }
 
+const FEEL_STRING = /"((?:[^"\\]|\\.)*)"/g;
+/** The text of a FEEL string literal, or undefined when the text is not one string. */
+function stringLiteral(text: string): string | undefined {
+  const t = text.trim();
+  if (!/^"(?:[^"\\]|\\.)*"$/.test(t)) return undefined;
+  try {
+    return JSON.parse(t) as string;
+  } catch {
+    return t.slice(1, -1);
+  }
+}
+
+/**
+ * The texts that a decision can give, when the model says them all: a decision table with one output whose cells
+ * are strings (or its output values), or a literal expression that is a string or an if with a string in each
+ * branch. Else undefined: the check then cannot tell. For the keys of `results.values` (a second black box test,
+ * 2026-12-12: a typo in a key gave no problem).
+ */
+export function answersOf(decision: EngineDrgElement): string[] | undefined {
+  const x = decision.expression;
+  if (!x) return undefined;
+  if (x.kind === 'decisionTable') {
+    if (x.outputs?.length !== 1 || x.hitPolicy === 'COLLECT') return undefined;
+    const listed = x.outputs[0].outputValues?.text.trim();
+    if (listed) {
+      const values = [...listed.matchAll(FEEL_STRING)].map((m) => stringLiteral(m[0]) as string);
+      return values.length && !listed.replace(FEEL_STRING, '').replace(/[\s,]/g, '') ? values : undefined;
+    }
+    const cells = [...(x.rules ?? []).map((r) => r.outputEntries[0]?.text ?? ''), ...(x.outputs[0].defaultOutputEntry ? [x.outputs[0].defaultOutputEntry.text] : [])];
+    const values = cells.map(stringLiteral);
+    return values.length && values.every((v) => v !== undefined) ? [...new Set(values as string[])] : undefined;
+  }
+  if (x.kind !== 'literal' || typeof x.text !== 'string') return undefined;
+  // no comments, and no strings in the condition: each branch of if-then-else must be a string
+  const text = x.text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ' ').trim();
+  const one = stringLiteral(text);
+  if (one !== undefined) return [one];
+  if (!/^if\b/.test(text)) return undefined;
+  const values: string[] = [];
+  for (const m of text.matchAll(/\b(then|else)\s+/g)) {
+    const rest = text.slice((m.index ?? 0) + m[0].length);
+    if (m[1] === 'else' && /^if\b/.test(rest)) continue;
+    const head = /^"(?:[^"\\]|\\.)*"/.exec(rest);
+    // the branch must be the string alone: then the next word is else, or the text ends
+    if (!head || !/^\s*(else\b|$)/.test(rest.slice(head[0].length))) return undefined;
+    values.push(stringLiteral(head[0]) as string);
+  }
+  return values.length ? [...new Set(values)] : undefined;
+}
+
 function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: EngineApi, c: Check) {
   const decisions = model.drgElements.filter((e) => e.kind === 'decision');
   if (!decisions.length) return c.error('model.decision', 'The model has no decision, so there is nothing to answer.');
@@ -1382,6 +1432,13 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
   }
   const plan = buildFormPlan(engine, model, s);
   for (const note of plan.notes) c.warn('model.decision', note);
+  // a key of results.values that the decision cannot give is a typo: the wizard would never show its words
+  const values = s?.results && isObj(s.results as unknown) && isObj((s.results as { values?: unknown }).values) ? Object.keys((s.results as { values: Obj }).values) : [];
+  const element = decisions.find((d) => d.id === plan.decision.id);
+  const answers = values.length && element ? answersOf(element) : undefined;
+  if (answers) {
+    for (const k of values) if (!answers.includes(k)) c.warn(join('results.values', k), `The decision "${plan.decision.name}" does not give "${k}", so these words never show. It gives: ${quote(answers)}. A key of "values" is a result value, as the model writes it.`);
+  }
   // columns: with many steps, most columns are thin bars
   if (s?.navigation?.style === 'columns' && plan.steps.length >= COLUMNS_WARN_FROM) c.warn('navigation.style', `The form has ${plan.steps.length} steps. With columns, most of them are thin bars. Use tabs or outline for a form with ${COLUMNS_WARN_FROM} steps or more.`);
   if (!plan.steps.length) c.warn('model.decision', `The decision "${plan.decision.name}" needs no input, so the wizard only shows the result.`);

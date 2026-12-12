@@ -12,117 +12,20 @@
  *   dmn build model.dmn --target excel [--out file.xlsx]
  *   dmn check model.dmn
  *   dmn test model.dmn [--reporter junit]
+ *   dmn help [build | check | test | targets | sidecar | tests | service | decide | all]
  *
+ * The help texts are in cli-help.ts.
  * The command and its options are a public interface: see docs/wizard-compiler.md.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { COMPILER_API_VERSION, buildBatchPackage, buildDecisionPackage, buildExcelWorkbook, buildJsPackage, buildPythonPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport, type CompileInput } from './compile';
-import { BUILD_OPTIONS, DEFAULT_TARGET, TARGETS, findOption, findTarget, listTargets, optionFitsTarget, quotedList, targetNames, whereAllowed } from './targets';
+import { BUILD_OPTIONS, DEFAULT_TARGET, findOption, findTarget, listTargets, optionFitsTarget, quotedList, targetNames, whereAllowed } from './targets';
+import { HELP_NAMES, OVERVIEW, helpOf, wrap } from './cli-help';
 import { WIZARD_VERSION } from './version';
 
-/** Wraps a text into lines of at most `width` characters. */
-function wrap(text: string, width: number): string[] {
-  const lines: string[] = [];
-  for (const word of text.split(' ')) {
-    if (lines.length && lines[lines.length - 1].length + 1 + word.length <= width) lines[lines.length - 1] += ` ${word}`;
-    else lines.push(word);
-  }
-  return lines;
-}
-/** The help of --target, from the list of targets: a new target is in the help without a change here. */
-const TARGET_HELP = TARGETS.flatMap((t) => wrap(`"${t.name}"${t.name === DEFAULT_TARGET ? ' (default)' : ''}: ${t.summary.charAt(0).toLowerCase()}${t.summary.slice(1)}`, 92)).map((line, i) => `${i === 0 ? '  --target <where>       ' : ' '.repeat(25)}${line}`).join('\n');
-
-export const USAGE = `Usage:
-  dmn build <model.dmn | sidecar.yaml> [options]   build the wizard: one HTML file
-  dmn check <model.dmn | sidecar.yaml> [options]   only check the model and the sidecar; write nothing
-  dmn build <model.dmn> --target apm [options]     build an APM package: a skill whose script makes the decisions
-  dmn build <model.dmn> --target js [options]      build a JavaScript package (with types) that makes the decisions
-  dmn build <model.dmn> --target batch [options]   build a batch runner: decides each case of a file, compares versions
-  dmn build <model.dmn> --target python [options]  build a Python module (one .py file) that makes the decisions
-  dmn build <model.dmn> --target excel [options]   build an Excel workbook: a =PY cell decides each row of cases
-  dmn test <model.dmn> [options]                   run the test cases of the model (<name>.tests.yaml)
-  dmn targets [--json]                             list the targets of "build"
-  dmn --version
-  dmn --help
-
-The command is in the npm package @trohde/dmn.
-
-The input:
-  <model.dmn>      The DMN file. Its sidecar is <name>.wizard.yaml (or .yml) next to it, when that file exists.
-                   Without a sidecar, the result is a form wizard with the names from the model.
-  <sidecar.yaml>   The sidecar. Its DMN file is "model.file" of the sidecar, in the same folder.
-
-Options:
-  --sidecar <file>       The sidecar, when it is not next to the model under the usual name.
-  --no-sidecar           Do not use a sidecar, also when one is next to the model.
-  --dmn <file>           The DMN file, when the input is a sidecar and the model is not next to it.
-  -o, --out <file>       The HTML file to write. Default: <name>.wizard.html next to the input.
-  --scripts <where>      "inline" (default): the scripts are in the HTML file. "external": the engine and the wizard
-                         are two .js files next to the HTML file, for a host that forbids inline scripts.
-  --script-base <addr>   With --scripts external: the address of the folder that will hold the two .js files, for
-                         example https://example.sharepoint.com/sites/team/SiteAssets/wizard/ , or a placeholder
-                         such as __SCRIPT_BASE__.
-${TARGET_HELP}
-  --built-at <value>     The build time in the file. "inputs" (default): the newest change time of the model and
-                         the sidecar, so the same files give the same bytes. "now", "none", or a text of your own.
-  --overrides <value>    Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts
-                         with "{". A map is merged key by key, null removes a key, every other value replaces.
-  --json                 Print the result as JSON (for a script). A wizard: ok, mode, problems, outPath, bytes,
-                         scripts. --target apm, js, batch, python and excel: ok, target, problems, outDir, name,
-                         packageVersion, decisions, files, tests (python and excel: also checked, the check against
-                         the engine). test: ok, model, tests, total, passed, failed, skipped, cases.
-
-Options of --target apm, js, batch, python and excel:
-  -o, --out <folder>     The package folder. Default: <name>-apm, <name>-js, <name>-batch or <name>-python next to
-                         the model. excel: the workbook (.xlsx), default <name>.xlsx next to the model.
-  --name <name>          The name of the package. apm: the name of the package and of the skill (small letters,
-                         digits, hyphens). js: the npm name, also with a scope (@team/price-check). batch: small
-                         letters, digits and - . _. python and excel: the name of the module (small letters, digits
-                         and _, for example price_check). Default: from the service file, else from the file name.
-  --package-version <v>  The version in apm.yml, package.json, model/manifest.json or the module. Default: "version"
-                         of the service file, else the version in the file that is there, else 1.0.0.
-  --description <text>   The description in apm.yml or package.json. Default: from the service file, else from
-                         the model.
-  --service <name>       The decision service that the package offers (one). Default: "service" of the service file.
-  --decision <name>      A decision or decision service that the package offers. Give it again for more. Default:
-                         the decision services of the model, else its top decisions.
-  --tests <file>         The test cases. Default: <name>.tests.yaml next to the model. All must pass. python and
-                         excel: the build also runs them in Python (python3, python or py; or DMN_PYTHON) and
-                         stops when a result is not the result of the engine.
-  --no-tests             No test cases in the package (python and excel: no check against the engine).
-  --now <time>           The time for now() and today() in the test cases, as ISO text with a time zone offset
-                         (2026-12-09T10:00:00Z or 2026-12-09T10:00:00+01:00; today() is the date at that offset).
-                         Default: "now" in the test file, else the time of the build. The APM package keeps a given
-                         time for "decide.mjs check".
-
-The service file <name>.service.yaml next to the model (optional) keeps what a build exports:
-  service: <name>                  the decision service to offer, as --service
-  version: <x.y.z>                 the version of the model: in the identity of each target, in apm.yml and
-                                   in package.json
-  targets:
-    apm: { name: <name>, description: <text> }
-    js: { name: <npm name>, description: <text> }
-    batch: { name: <name> }
-    python: { name: <name> }
-  The options of the command line win over the file.
-
-Options of test:
-  --tests <file>         The test cases. Default: <name>.tests.yaml next to the model.
-  --reporter <form>      "text" (default), "json", or "junit" (JUnit XML, for a CI system).
-  --json                 The same as --reporter json.
-  -o, --out <file>       Write the report to this file, not to the screen.
-  --now <time>           The time for now() and today() in the model, as ISO text with a time zone offset.
-                         Default: "now" in the test file, else the time of the run.
-  --service <name>       Run the cases as this decision service. Default: "service" of the service file.
-  --decision <name>      Run the cases as these decisions. Give it again for more.
-  The cases run as the packages of --target apm, js and batch run them, with the same service or decisions: a case
-  where the script gives an error fails, and a case with no expected values is skipped.
-
-An option value can also be given as --option=value. After --, every argument is the input file.
-
-Exit code: 0 when it worked, 1 when the model or the sidecar has an error (or a test case fails), 2 for a wrong
-command line or a file that does not exist.`;
+/** The help of the commands, with their options (a test compares them with the list in targets.ts). */
+export { USAGE } from './cli-help';
 
 export interface CliIo {
   out: (text: string) => void;
@@ -148,22 +51,71 @@ export async function runCli(argv: string[], io: CliIo = { out: (t) => console.l
   }
 }
 
+/** The commands of `dmn`. */
+const COMMANDS = ['build', 'check', 'test', 'targets', 'help'];
+
+/**
+ * A word that is not a command, but that a user (or an agent) tries: what to do instead. The black box test of
+ * 2026-12-12 tried `help sidecar`, `init` and `sidecar`; `decide` is the next try after a build.
+ */
+const DECIDE = 'A package that you build makes the decisions: see "dmn help decide".';
+const INSTEAD: Readonly<Record<string, string>> = {
+  decide: DECIDE,
+  run: DECIDE,
+  eval: DECIDE,
+  evaluate: DECIDE,
+  validate: 'To check a model and its sidecar, use "dmn check <model.dmn>".',
+  lint: 'To check a model and its sidecar, use "dmn check <model.dmn>".',
+  verify: 'To check a model and its sidecar, use "dmn check <model.dmn>". To run its test cases, use "dmn test <model.dmn>".',
+  compile: 'To build a wizard or a package, use "dmn build <model.dmn>" (with --target <where> for a package).',
+  export: 'To build a package, use "dmn build <model.dmn> --target <where>". "dmn targets" lists the targets.',
+  init: 'dmn does not write a first sidecar or test file. "dmn help sidecar" and "dmn help tests" give the formats with an example to copy.',
+  new: 'dmn does not write a first sidecar or test file. "dmn help sidecar" and "dmn help tests" give the formats with an example to copy.',
+  sidecar: 'The format of the sidecar (<name>.wizard.yaml), with an example: "dmn help sidecar".',
+  wizard: 'To build the wizard, use "dmn build <model.dmn>". The format of its sidecar: "dmn help sidecar".',
+  tests: 'To run the test cases, use "dmn test <model.dmn>". The format of the test file: "dmn help tests".',
+  service: 'The format of the service file (<name>.service.yaml): "dmn help service".',
+  list: 'To list the targets of "build", use "dmn targets".',
+};
+
+/** The place of `--`: the arguments after it are files, not options. */
+const optionsEnd = (argv: string[]) => (argv.includes('--') ? argv.indexOf('--') : argv.length);
+
 async function runCommand(argv: string[], io: CliIo): Promise<number> {
+  const command = argv[0];
+  // one line that says what is wrong, and where the help is: the full help would hide the line (black box test)
   const usage = (message: string) => {
-    io.err(`${message}\n\n${USAGE}`);
+    io.err(`${message}\n${COMMANDS.includes(command) && command !== 'help' ? `Run "dmn help ${command}" for the options of "${command}".` : 'Run "dmn help" for the commands.'}`);
     return 2;
   };
-  if (argv.includes('-h') || argv.includes('--help') || argv[0] === 'help') {
-    io.out(USAGE);
+  if (command === 'help' || command === '--help' || command === '-h') {
+    const name = argv[1];
+    const text = helpOf(name);
+    if (text === undefined) {
+      io.err(`There is no help for "${name}". The help: dmn help ${HELP_NAMES.join(' | ')}, or a target: ${targetNames().join(', ')}.`);
+      return 2;
+    }
+    io.out(text);
     return 0;
   }
-  if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
+  if (command === '--version' || command === '-v' || command === 'version') {
     io.out(`dmn ${WIZARD_VERSION} (compiler API ${COMPILER_API_VERSION})`);
     return 0;
   }
-  const command = argv[0];
+  if (command === undefined) {
+    io.err(`Give a command.\n\n${OVERVIEW}`);
+    return 2;
+  }
+  if (!COMMANDS.includes(command)) {
+    const instead = INSTEAD[command.toLowerCase()];
+    return usage(`There is no command "${command}". The commands: build, check, test, targets and help.${instead ? ` ${instead}` : ''}`);
+  }
+  // `dmn build --help`: the help of that command, not a build
+  if (argv.slice(1, optionsEnd(argv)).some((a) => a === '-h' || a === '--help')) {
+    io.out(helpOf(command)!);
+    return 0;
+  }
   if (command === 'targets') return runTargets(argv.slice(1), io, usage);
-  if (command !== 'build' && command !== 'check' && command !== 'test') return usage(command ? `Unknown command "${command}".` : 'Give a command: build, check, test or targets.');
 
   let input: string | undefined;
   const options: Record<string, string> = {};
@@ -277,12 +229,18 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
   if (problems.length) io.err(formatProblems(problems, shown));
   if (!result.ok) {
     const n = problems.filter((p) => p.severity === 'error').length;
-    io.err(`\nNot built: ${n} error${n === 1 ? '' : 's'}.`);
+    io.err(`\n${check ? 'Not valid' : 'Not built'}: ${n} error${n === 1 ? '' : 's'}.`);
     return 1;
   }
-  if (check) io.out(`OK: ${shown} is a valid ${result.mode} wizard.`);
+  // what the mode means, and where the words come from: "form wizard" alone said nothing to a newcomer
+  // (a second black box test: "a step for each input" was wrong for a sidecar with steps of its own)
+  const kind = result.mode === 'guided' ? 'guided wizard (the model chooses each question)' : 'form wizard (it asks for the inputs, then shows the decision)';
+  const plain = files.sidecarPath === undefined && !noSidecar ? `It has no sidecar, so it shows the names of the model. For your own words, order and look, write ${basename(base)}.wizard.yaml: see "dmn help sidecar".` : '';
+  // a sidecar found next to the model: say that the build used it
+  const found = isModel && files.sidecarPath !== undefined ? basename(files.sidecarPath) : undefined;
+  if (check) io.out(`OK: ${shown}${found ? ` (the sidecar of ${basename(input)})` : ''} is a valid ${kind}.${plain ? ` ${plain}` : ''}`);
   else {
-    io.out(`Wrote ${result.outPath} (${Math.round((result.bytes ?? 0) / 1024)} KB, ${result.mode} wizard).`);
+    io.out(`Wrote ${result.outPath} (${Math.round((result.bytes ?? 0) / 1024)} KB, ${result.mode} wizard${found ? `, with the sidecar ${found}` : ''}).${plain ? ` ${plain}` : ''}`);
     for (const file of result.scripts ?? []) io.out(`Wrote ${file.path} (${Math.round(file.bytes / 1024)} KB, the ${file.role} script). The HTML file loads it from ${file.url}`);
   }
   return 0;
@@ -329,7 +287,8 @@ async function runDecisionTarget(target: string, input: string, options: Record<
     return code;
   }
   const skipped = result.tests?.skipped ? ` (${result.tests.skipped} with no expected values)` : '';
-  const tests = result.tests ? `, ${result.tests.passed} of ${result.tests.total} test cases pass${skipped}` : ', no test cases';
+  // no test file: say what a test file gives, and where its format is (black box test: the format was a guess)
+  const tests = result.tests ? `, ${result.tests.passed} of ${result.tests.total} test cases pass${skipped}` : noTests ? ', no test cases: --no-tests' : `, no test cases: add ${basename(dmnPath).replace(/\.(dmn|xml)$/i, '')}.tests.yaml to check the decisions, see "dmn help tests"`;
   const made = (result.decisions ?? []).map((d) => `"${d}"`).join(', ');
   if (target === 'js') {
     io.out(`Wrote the JavaScript package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
@@ -340,6 +299,7 @@ async function runDecisionTarget(target: string, input: string, options: Record<
   if (target === 'python') {
     io.out(`Wrote the Python module ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).${checked}`);
     io.out(`It makes: ${made}. Try it: python "${resolve(result.outDir ?? '', `${result.name}.py`)}" --help`);
+    io.out(`Decide a case: python "${resolve(result.outDir ?? '', `${result.name}.py`)}" decide inputs.json (the inputs as JSON, see "dmn help decide")`);
     return 0;
   }
   if (target === 'excel') {
@@ -353,7 +313,9 @@ async function runDecisionTarget(target: string, input: string, options: Record<
     return 0;
   }
   io.out(`Wrote the APM package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
-  io.out(`The skill makes: ${made}. Try it: node "${resolve(result.outDir ?? '', '.apm', 'skills', result.name ?? '', 'scripts', 'decide.mjs')}" describe`);
+  const script = resolve(result.outDir ?? '', '.apm', 'skills', result.name ?? '', 'scripts', 'decide.mjs');
+  io.out(`The skill makes: ${made}. Try it: node "${script}" describe`);
+  io.out(`Decide a case: node "${script}" decide inputs.json (the inputs as JSON, see "dmn help decide")`);
   return 0;
 }
 

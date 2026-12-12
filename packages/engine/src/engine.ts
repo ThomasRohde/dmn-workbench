@@ -780,7 +780,10 @@ export class EngineImpl implements Engine {
     }
     if (type === 'date' && value instanceof FeelDateTime) return new FeelDate(value.year, value.month, value.day);
     if (type === 'date and time' && value instanceof FeelDate) return new FeelDateTime(value.year, value.month, value.day);
+    // what to write: "yes" for a boolean, or "1 250 EUR" for a number, gave no hint before (black box test)
     const hint: Record<string, string> = {
+      number: ' Write a number such as 1250.5, with no unit.',
+      boolean: ' Write true or false.',
       date: ' Write a date as "2026-01-31".',
       time: ' Write a time as "13:45:00".',
       'date and time': ' Write it as "2026-01-31T13:45:00".',

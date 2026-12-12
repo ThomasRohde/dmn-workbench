@@ -397,6 +397,8 @@ export interface TranslatedBuild {
   data: Record<string, unknown>;
   identity: DecisionIdentity;
   problems: Problem[];
+  /** The build was asked for no test cases (`tests: false`, `--no-tests`): no check, and no warning about it. */
+  noTests?: boolean;
 }
 
 /** Reads the model, the service file and the tests for a translated target, and makes the model data. */
@@ -438,7 +440,7 @@ export function prepareTranslated(input: Pick<PythonPackageInput, 'dmnPath' | 'd
     engine: ENGINE_VERSION,
     builtWith: WIZARD_VERSION,
   });
-  return { build: { decider, prepared, ...(serviceFile ? { serviceFile } : {}), ...(servicePath ? { servicePath } : {}), ...(service !== undefined ? { service } : {}), dmnPath, dmnXml, data: made.data, identity, problems } };
+  return { build: { decider, prepared, ...(serviceFile ? { serviceFile } : {}), ...(servicePath ? { servicePath } : {}), ...(service !== undefined ? { service } : {}), dmnPath, dmnXml, data: made.data, identity, problems, ...(input.tests === false ? { noTests: true } : {}) } };
 }
 
 /** The check of a translated target, as the result of the build gives it: a problem stops the build. */
@@ -448,7 +450,8 @@ export function checkTranslated(build: TranslatedBuild, moduleText: string): { c
   if (patterns) return { problem: patterns };
   const used = prepared.cases.filter((c) => c.inputs);
   if (!used.length) {
-    build.problems.push({ severity: 'warning', path: 'tests', message: 'The model has no test cases, so the build did not compare the Python code with the engine. Add test cases (<name>.tests.yaml) to have the check.' });
+    // --no-tests: the user chose no check; the summary line says "no test cases (--no-tests)"
+    if (!build.noTests) build.problems.push({ severity: 'warning', path: 'tests', message: 'The model has no test cases, so the build did not compare the Python code with the engine. Add test cases (<name>.tests.yaml, see "dmn help tests") to have the check.' });
     return {};
   }
   const outcome = checkPythonModule(moduleText, build.decider, used, prepared.now ?? new Date().toISOString().replace(/\.\d+Z$/, 'Z'));

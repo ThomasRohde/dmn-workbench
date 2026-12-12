@@ -257,11 +257,16 @@ Decider.decide = _wrong
     expect(cookieRun.status, cookieRun.stderr).toBe(0);
     expect(JSON.parse(cookieRun.stdout).result).toEqual({ Out: '\u00e9' });
 
-    // with no test cases there is no check, and a warning says so
-    const untested = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out'), tests: false });
+    // with no test file there is no check, and a warning says so and where the format is
+    mkdirSync(join(dir, 'alone'));
+    writeFileSync(join(dir, 'alone', 'price.dmn'), PRICE);
+    const untested = await buildPythonPackage({ dmnPath: join(dir, 'alone', 'price.dmn'), outDir: join(dir, 'out') });
     expect(untested.ok).toBe(true);
     expect(untested.checked).toBeUndefined();
-    expect(untested.problems.map((p) => p.path)).toContain('tests');
+    expect(untested.problems.find((p) => p.path === 'tests')?.message).toContain('see "dmn help tests"');
+    // --no-tests (tests: false): the user chose no check, so no warning that says to add test cases
+    const off = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), outDir: join(dir, 'out'), tests: false });
+    expect([off.ok, off.checked, off.problems.filter((p) => p.path === 'tests')]).toEqual([true, undefined, []]);
   }, 120_000);
 
 

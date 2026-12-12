@@ -30,15 +30,25 @@ export interface TargetInfo {
   evaluator: 'engine' | 'translated';
   /** What the target makes, in one or two sentences: for the help, `dmn targets` and the Workbench. */
   summary: string;
+  /** What the target makes, in a few words: for the list of targets in `dmn --help`. */
+  short: string;
 }
 
 export const TARGETS: readonly TargetInfo[] = [
-  { name: 'standard', from: 'wizard', output: 'file', evaluator: 'engine', summary: 'A wizard for a browser, a file, Teams, a SharePoint page.' },
+  {
+    name: 'standard',
+    from: 'wizard',
+    output: 'file',
+    evaluator: 'engine',
+    short: 'a wizard: one HTML file for a browser, Teams or a SharePoint page',
+    summary: 'A wizard for a browser, a file, Teams, a SharePoint page.',
+  },
   {
     name: 'confluence',
     from: 'wizard',
     output: 'file',
     evaluator: 'engine',
+    short: 'a wizard for a Confluence Cloud page (the macro HTML Just Add+)',
     summary: 'A wizard for the HTML macro "HTML Just Add+" in a Confluence Cloud page (paste the whole file into the macro body). No Submit, no Print, but the button "Copy for Confluence".',
   },
   {
@@ -46,6 +56,7 @@ export const TARGETS: readonly TargetInfo[] = [
     from: 'decisions',
     output: 'folder',
     evaluator: 'engine',
+    short: 'an APM package: a skill for an agent, with a script that decides',
     summary: 'Not a wizard but an APM package (a folder) with one skill. The skill has a script that makes the decisions of the model with the engine: the same inputs give the same result.',
   },
   {
@@ -53,6 +64,7 @@ export const TARGETS: readonly TargetInfo[] = [
     from: 'decisions',
     output: 'folder',
     evaluator: 'engine',
+    short: 'a JavaScript package with TypeScript types, for a program or a web page',
     summary: 'Not a wizard but a JavaScript package (a folder) for a program or a web page: the decisions of the model with the engine, with TypeScript types. No server and no network.',
   },
   {
@@ -60,6 +72,7 @@ export const TARGETS: readonly TargetInfo[] = [
     from: 'decisions',
     output: 'folder',
     evaluator: 'engine',
+    short: 'a batch runner: decides each row of a CSV or JSON Lines file, compares versions',
     summary: 'Not a wizard but a batch runner (a folder) for Node: it makes the decisions for each case of a file (JSON Lines, or CSV with a column map), and compares two versions of the model on the same cases.',
   },
   {
@@ -67,6 +80,7 @@ export const TARGETS: readonly TargetInfo[] = [
     from: 'decisions',
     output: 'folder',
     evaluator: 'translated',
+    short: 'a Python module: one .py file, standard library only',
     summary: 'Not a wizard but a Python module (a folder with one .py file, standard library only) that makes the decisions of the model. The build compares it with the engine on the test cases.',
   },
   {
@@ -74,6 +88,7 @@ export const TARGETS: readonly TargetInfo[] = [
     from: 'decisions',
     output: 'file',
     evaluator: 'translated',
+    short: 'an Excel workbook that decides each row with Python in Excel',
     summary: 'Not a wizard but an Excel workbook (.xlsx) with Python in Excel: type the inputs of a case in a row, and a =PY cell gives the decision and the reason. No add-in. The build compares the Python code with the engine on the test cases.',
   },
 ];

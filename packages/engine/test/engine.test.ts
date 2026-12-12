@@ -118,7 +118,7 @@ describe('the loan model', () => {
     const bad = e.evaluate({ ...goodCase, Applicant: { age: 'old', 'monthly income': 5200, 'credit score': 668 } });
     expect(bad.ok).toBe(false);
     expect(bad.issues[0]).toMatchObject({ severity: 'error', code: 'INPUT_TYPE', elementId: 'in_applicant' });
-    expect(bad.issues[0].message).toBe('The input "Applicant.age" must be of type number, but the value is "old".');
+    expect(bad.issues[0].message).toBe('The input "Applicant.age" must be of type number, but the value is "old". Write a number such as 1250.5, with no unit.');
 
     const child = e.evaluate({ ...goodCase, Applicant: { age: 12, 'monthly income': 5200, 'credit score': 668 } });
     expect(child.issues[0].message).toBe('The value 12 is not allowed for "Applicant.age". Allowed values: >= 18.');

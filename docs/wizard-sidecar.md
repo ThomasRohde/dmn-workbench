@@ -329,7 +329,7 @@ A widget is used only when it fits the type of the field. If it does not fit, th
 |---|---|---|---|
 | `title` | Text | The title of the result page. | The name of the decision. |
 | `reasonsTitle` | Text | The heading above the reasons. | `Why this result` |
-| `values` | Map | The wording for each result value. The key is the value as text: `Approved`, `true`, `42`. For a result that is a group of values, the key is the value of the answer field. | None. |
+| `values` | Map | The wording for each result value. The key is the value as text: `Approved`, `true`, `42`. For a result that is a group of values, the key is the value of the answer field. When the model gives all the texts of the decision (a decision table with one output of texts, or an `if` with a text in each branch), the check warns of a key that the decision does not give (since CLI_SINCE). | None. |
 | `default` | Map | The wording when no entry of `values` fits. | Tone `neutral`. |
 | `why` | List of names | The decisions to show under the reasons, in this order. Each name must be a decision behind the result, and a name can be there only once. | All decisions behind the result. |
 | `decisions` | Map | For each decision name: `label` (another name) or `hide: true` (leave it out). | The names from the model. |
