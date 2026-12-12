@@ -22,7 +22,7 @@ import { createEngine, parseDmn, type DmnModel } from '@dmn-workbench/engine';
 import { WIZARD_VERSION } from '../version';
 import { cellValue, columnMapFor, resolvePath } from './batch';
 import type { DecisionInfo, TestCaseLike } from './decider';
-import type { JsonSchema } from './schema';
+import { textForm, type JsonSchema } from './schema';
 import { checkTranslated, moduleNameFor, prepareTranslated, PYTHON_NAME, pyString, pythonModuleText, loadPythonRuntime, rebuildCommand, type PythonPackageInput, type PythonPackageResult, type TranslatedBuild } from './python-package';
 import { zipFiles } from './zip';
 
@@ -280,7 +280,7 @@ function testSection(info: DecisionInfo, cases: TestCaseLike[], room: number, us
 /** A name of a sheet: at most 31 characters, none of : \ / ? * [ ], and not the name of another sheet. */
 function sheetNames(decisions: string[]): string[] {
   if (decisions.length === 1) return ['Cases'];
-  const used = new Set(['python', 'about', 'test cases', 'test cases inside']);
+  const used = new Set(['python', 'about', 'test cases', 'test cases inside', 'lists']);
   return decisions.map((d) => {
     const base = d.replace(/[:\\/?*[\]]/g, ' ').replace(/^'+|'+$/g, '').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Cases';
     let name = base;
@@ -291,12 +291,163 @@ function sheetNames(decisions: string[]): string[] {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Help and checks of the input cells (since 1.25): a drop-down list for allowed values and for true or false, a check
+// of a number, and a note that says what to type when a cell is selected. A value that is not allowed gives a warning
+// only: a user can keep it (#null, a number as text, a value that the model refuses with a message).
+
+/** What a column of inputs takes. */
+interface InputRule {
+  /** What to type: the note of the cell, and a line of the sheet "About". */
+  help: string;
+  /** The values of a drop-down list. */
+  list?: (string | number | boolean)[];
+  /** A check by a formula; `{cell}` is the first cell of the range. */
+  check?: string;
+  /** The text of the warning when the value is not in the list or the check is false. */
+  warning?: string;
+}
+
+/** A drop-down list has at most so many values; a longer list is in the note only. */
+const LIST_MAX = 500;
+const KEEP = 'Choose Yes to keep it (#null is null), or No to type it again.';
+const numberText = (n: number) => String(n);
+const words = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/** The range of a number: "from 0 to 150", "more than 0", and the tests of a formula. */
+function rangeOf(schema: Schema): { text: string; tests: string[] } {
+  const n = (k: string) => (typeof schema[k] === 'number' && Number.isFinite(schema[k]) ? (schema[k] as number) : undefined);
+  const [min, xmin, max, xmax] = [n('minimum'), n('exclusiveMinimum'), n('maximum'), n('exclusiveMaximum')];
+  if (min !== undefined && max !== undefined) return { text: `from ${numberText(min)} to ${numberText(max)}`, tests: [`{cell}>=${numberText(min)}`, `{cell}<=${numberText(max)}`] };
+  const parts: string[] = [];
+  const tests: string[] = [];
+  if (min !== undefined) { parts.push(`at least ${numberText(min)}`); tests.push(`{cell}>=${numberText(min)}`); }
+  if (xmin !== undefined) { parts.push(`more than ${numberText(xmin)}`); tests.push(`{cell}>${numberText(xmin)}`); }
+  if (max !== undefined) { parts.push(`at most ${numberText(max)}`); tests.push(`{cell}<=${numberText(max)}`); }
+  if (xmax !== undefined) { parts.push(`less than ${numberText(xmax)}`); tests.push(`{cell}<${numberText(xmax)}`); }
+  return { text: parts.join(' and '), tests };
+}
+
+/**
+ * A text that Excel keeps as text when it is typed or chosen: it has a letter, and it is not a formula, TRUE or FALSE,
+ * JSON or #null. (A text such as 12 or 1/2 becomes a number or a date.)
+ */
+const typedAsText = (v: string) => plainText(v) && /\p{L}/u.test(v) && !/^[=+\-@[{#]/.test(v) && !/^(true|false)$/i.test(v);
+
+/** The values of a drop-down list: allowed values that a cell gives back as they are (texts and finite numbers). */
+function listOf(schema: Schema | undefined): (string | number)[] | undefined {
+  const e = schema?.enum;
+  if (!Array.isArray(e) || !e.length || e.length > LIST_MAX) return undefined;
+  return e.every((v) => (typeof v === 'string' ? typedAsText(v) : typeof v === 'number' && Number.isFinite(v))) ? (e as (string | number)[]) : undefined;
+}
+
+/** The JSON text of a structure with its field names: [{"plate": …, "value": …}], or {"name": "value"} with no fields. */
+function shapeOf(schema: Schema | undefined, list = true): string {
+  const props = isMap(schema?.properties) ? Object.keys(schema!.properties as Schema) : [];
+  const one = props.length ? `{${props.map((p) => `${JSON.stringify(p)}: …`).join(', ')}}` : '{"name": "value"}';
+  return list ? `[${one}, …]` : one;
+}
+
+/** What a column of inputs takes, by the schema of its input or field, and the description from the model. */
+function inputRule(schema: Schema | undefined, description: string | undefined): InputRule {
+  const s = schema ?? {};
+  const kind = kindOf(s);
+  const list = kind === 'array' ? undefined : listOf(s);
+  const allowed = Array.isArray(s.enum) && s.enum.length ? (s.enum as unknown[]) : undefined;
+  const form = textForm(s);
+  let rule: InputRule;
+  if (list) rule = { help: `Choose a value from the list: ${list.map(String).join(', ')}.`, list, warning: `The value is not in the list. ${KEEP}` };
+  else if (allowed && kind !== 'array') rule = { help: `One of: ${allowed.map((v) => JSON.stringify(v)).join(', ')}.` };
+  else if (kind === 'boolean') rule = { help: 'Choose TRUE or FALSE from the list.', list: [true, false], warning: `The value is not TRUE or FALSE. ${KEEP}` };
+  else if (kind === 'number' || kind === 'integer') {
+    const range = rangeOf(s);
+    rule = {
+      help: `A number${range.text ? ` ${range.text}` : ''}.`,
+      check: range.tests.length ? `AND(ISNUMBER({cell}),${range.tests.join(',')})` : 'ISNUMBER({cell})',
+      warning: `The value is not a number${range.text ? ` ${range.text}` : ''}. ${KEEP}`,
+    };
+  } else if (form === 'date') rule = { help: 'A date, such as 2026-12-11.' };
+  else if (form === 'date and time') rule = { help: 'A date and time as text, such as 2026-12-11T09:30:00, or with a time zone: 2026-12-11T09:30:00+01:00.' };
+  else if (form === 'time') rule = { help: 'A time as text, such as 09:30:00, or with a time zone: 09:30:00Z.' };
+  else if (form === 'days and time duration') rule = { help: 'A duration as text, such as P2DT3H (2 days and 3 hours) or PT30M (30 minutes).' };
+  else if (form === 'years and months duration') rule = { help: 'A duration as text, such as P1Y6M (1 year and 6 months).' };
+  else if (kind === 'array') {
+    const items = isMap(s.items) ? (s.items as Schema) : undefined;
+    const values = Array.isArray(items?.enum) && items.enum.length ? (items.enum as unknown[]) : undefined;
+    const itemKind = kindOf(items);
+    rule = {
+      help:
+        itemKind === 'object'
+          ? `A list of structures as JSON text: ${shapeOf(items)}.`
+          : itemKind === 'array'
+            ? 'A list of lists as JSON text, such as [[1, 2], [3]].'
+            : `A list: the values with ; between them${values ? `, from: ${values.map(String).join(', ')}` : ', such as a;b;c'}. Or JSON text.`,
+    };
+  } else if (kind === 'object') rule = { help: `A structure as JSON text: ${shapeOf(s, false)}.` };
+  else if (kind === 'string') rule = { help: 'Text.' };
+  else rule = { help: 'Any value: a number, text, TRUE or FALSE, or JSON text.' };
+  const more = description ? words(description) : '';
+  return more ? { ...rule, help: `${rule.help} ${more}` } : rule;
+}
+
+/** The rule of each column of a decision: the description of an input from the model, else of its type or field. */
+function rulesOf(info: DecisionInfo, columns: Columns): InputRule[] {
+  return columns.map((c) => {
+    const target = resolvePath(c.path, info);
+    const input = info.inputs.find((i) => i.name === target?.input);
+    const own = target && !target.fields.length ? input?.description : undefined;
+    const schema = target?.schema as Schema | undefined;
+    return inputRule(schema, own ?? (typeof schema?.description === 'string' ? schema.description : undefined));
+  });
+}
+
+/** The lists of the drop-downs, on the hidden sheet "Lists": a column for each list, with a name for its range. */
+class DropDownLists {
+  readonly columns: { head: string; values: (string | number | boolean)[] }[] = [];
+  private readonly byValues = new Map<string, number>();
+  /** The name of the range of a list (the same list has one column). */
+  name(values: (string | number | boolean)[], head: string): string {
+    const key = JSON.stringify(values);
+    let i = this.byValues.get(key);
+    if (i === undefined) {
+      i = this.columns.length;
+      this.columns.push({ head, values });
+      this.byValues.set(key, i);
+    }
+    return `DMN_list_${i + 1}`;
+  }
+}
+
+/** A text cut to a length of Excel (a note has at most 255 characters, its title 32). */
+const clip = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).replace(/[\ud800-\udbff]$/, '')}…`);
+
+/** The checks and notes of the input cells of a column. */
+interface Validation {
+  range: string;
+  title: string;
+  rule: InputRule;
+}
+
+function validationXml(v: Validation, lists: DropDownLists): string {
+  const first = v.range.split(':')[0];
+  const { rule } = v;
+  const formula = rule.list ? lists.name(rule.list, v.title) : rule.check?.replace(/\{cell\}/g, first);
+  const type = rule.list ? 'list' : rule.check ? 'custom' : undefined;
+  const warn = type && rule.warning ? ` showErrorMessage="1" errorTitle="${xml(clip(rule.list ? 'Not in the list' : 'Not allowed', 32))}" error="${xml(clip(rule.warning, 225))}"` : '';
+  return `<dataValidation${type ? ` type="${type}" errorStyle="warning"` : ''} allowBlank="1" showInputMessage="1"${warn} promptTitle="${xml(clip(v.title, 32))}" prompt="${xml(clip(rule.help, 255))}" sqref="${v.range}">${formula ? `<formula1>${xml(formula)}</formula1>` : ''}</dataValidation>`;
+}
+
+/** A sheet name in a formula: in quotes, a quote doubled. */
+const sheetRef = (name: string) => `'${name.replace(/'/g, "''")}'`;
+
+// ---------------------------------------------------------------------------------------------------------------
 // The parts of the workbook
 
 interface SheetPart {
   name: string;
   xml: string;
   hidden?: boolean;
+  /** The rows that each printed page repeats at the top, such as `$1:$1`. */
+  printRows?: string;
 }
 
 /** The cell styles of styles.xml (the index in cellXfs). */
@@ -331,7 +482,20 @@ interface ConditionalFormat {
 
 function sheetXml(
   rows: string[],
-  options: { widths?: number[]; styles?: Record<number, number>; freeze?: { rows: number; columns?: number }; selected?: boolean; protect?: boolean; filter?: string; merges?: string[]; formats?: ConditionalFormat[] },
+  options: {
+    widths?: number[];
+    styles?: Record<number, number>;
+    freeze?: { rows: number; columns?: number };
+    selected?: boolean;
+    protect?: boolean;
+    filter?: string;
+    merges?: string[];
+    formats?: ConditionalFormat[];
+    /** The checks and notes of input cells (`validationXml`). */
+    validations?: string[];
+    /** Print across the page (landscape), with the name of the sheet and the page number at the foot of each page. */
+    print?: boolean;
+  },
 ): string {
   const f = options.freeze;
   const cols = f?.columns ?? 0;
@@ -340,8 +504,11 @@ function sheetXml(
   const widths = options.widths?.length ? `<cols>${options.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}"${options.styles?.[i] ? ` style="${options.styles[i]}"` : ''} customWidth="1"/>`).join('')}</cols>` : '';
   let priority = 0;
   const formats = (options.formats ?? []).map((c) => `<conditionalFormatting sqref="${c.range}">${c.rules.map((r) => `<cfRule type="cellIs" dxfId="${r.style}" priority="${++priority}" operator="equal"><formula>${xml(JSON.stringify(r.text))}</formula></cfRule>`).join('')}</conditionalFormatting>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${MAIN}" xmlns:r="${REL}">${view}<sheetFormatPr defaultRowHeight="15"/>${widths}<sheetData>${rows.join('')}</sheetData>${options.protect ? '<sheetProtection sheet="1" objects="1" scenarios="1"/>' : ''}${options.filter ? `<autoFilter ref="${options.filter}"/>` : ''}${options.merges?.length ? `<mergeCells count="${options.merges.length}">${options.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${formats}</worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${MAIN}" xmlns:r="${REL}">${view}<sheetFormatPr defaultRowHeight="15"/>${widths}<sheetData>${rows.join('')}</sheetData>${options.protect ? '<sheetProtection sheet="1" objects="1" scenarios="1"/>' : ''}${options.filter ? `<autoFilter ref="${options.filter}"/>` : ''}${options.merges?.length ? `<mergeCells count="${options.merges.length}">${options.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${formats}${options.validations?.length ? `<dataValidations count="${options.validations.length}">${options.validations.join('')}</dataValidations>` : ''}${options.print ? PRINT : ''}</worksheet>`;
 }
+
+/** Print setup: across the page, the sheet name and the page number at the foot. */
+const PRINT = '<pageMargins left="0.5" right="0.5" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup orientation="landscape"/><headerFooter><oddFooter>&amp;L&amp;A&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>';
 
 const row = (r: number, cells: string[], height?: number) => `<row r="${r}"${height ? ` ht="${height}" customHeight="1"` : ''}>${cells.join('')}</row>`;
 /**
@@ -415,8 +582,14 @@ function pythonXml(scripts: string[]): string {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<python xmlns="http://schemas.microsoft.com/office/spreadsheetml/2023/python"><environmentDefinition id="{882DD1B0-6546-4DFA-8A08-902A380B44EA}"><initialization>${code(ENVIRONMENT)}</initialization></environmentDefinition><pythonScripts>${scripts.map((s) => `<pythonScript>${code(s)}</pythonScript>`).join('')}</pythonScripts></python>`;
 }
 
-function workbookFiles(sheets: SheetPart[], scripts: string[], active: number): { name: string; data: string }[] {
+function workbookFiles(sheets: SheetPart[], scripts: string[], active: number, lists: DropDownLists): { name: string; data: string }[] {
   const first = sheets.findIndex((s) => !s.hidden);
+  // the names of the ranges of the drop-down lists (hidden in the list of names), and the rows that a page repeats
+  const named = [
+    ...lists.columns.map((c, i) => `<definedName name="DMN_list_${i + 1}" hidden="1">${sheetRef('Lists')}!$${columnName(i)}$2:$${columnName(i)}$${c.values.length + 1}</definedName>`),
+    ...sheets.flatMap((s, i) => (s.printRows ? [`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${xml(sheetRef(s.name))}!${s.printRows}</definedName>`] : [])),
+  ];
+  const definedNames = named.length ? `<definedNames>${named.join('')}</definedNames>` : '';
   const sheetFile = (i: number) => `worksheets/sheet${i + 1}.xml`;
   const n = sheets.length;
   return [
@@ -427,7 +600,7 @@ function workbookFiles(sheets: SheetPart[], scripts: string[], active: number): 
     { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
     {
       name: 'xl/workbook.xml',
-      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="${MAIN}" xmlns:r="${REL}"><bookViews><workbookView${first > 0 ? ` firstSheet="${first}"` : ''} activeTab="${active}"/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`,
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="${MAIN}" xmlns:r="${REL}"><bookViews><workbookView${first > 0 ? ` firstSheet="${first}"` : ''} activeTab="${active}"/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('')}</sheets>${definedNames}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`,
     },
     {
       name: 'xl/_rels/workbook.xml.rels',
@@ -496,6 +669,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
   const names = sheetNames(decisions);
   const read = caseInputsOf(build);
   const caseSheets = decider.decisions.map((info, i) => caseSheet(info, prepared.cases, names[i], read));
+  const lists = new DropDownLists();
   const statusFormats = (range: string): ConditionalFormat => ({ range, rules: [{ text: 'decided', style: GOOD }, { text: 'needs input', style: WAIT }, { text: 'error', style: BAD }] });
   for (const sheet of caseSheets) {
     const n = sheet.columns.length;
@@ -528,9 +702,13 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     });
     const widths = [36, ...sheet.columns.map((c, i) => fitValues(sheet.rows.map((r) => r.cells[i]), fit(c.path, 16))), 13, ...results.map((r) => fit(r, 24)), 32, 80];
     const lastRow = all.length + 1;
+    // a drop-down list, a check and a note for the input cells of each column
+    const rules = rulesOf(sheet.info, sheet.columns);
+    const validations = sheet.columns.map((c, i) => validationXml({ range: `${columnName(first + i)}2:${columnName(first + i)}${lastRow}`, title: c.path, rule: rules[i] }, lists));
     sheets.push({
       name: sheet.name,
-      xml: sheetXml(rows, { widths, freeze: { rows: 1, columns: 1 }, selected: sheet === caseSheets[0], formats: [statusFormats(`${columnName(statusCol)}2:${columnName(statusCol)}${lastRow}`)] }),
+      xml: sheetXml(rows, { widths, freeze: { rows: 1, columns: 1 }, selected: sheet === caseSheets[0], formats: [statusFormats(`${columnName(statusCol)}2:${columnName(statusCol)}${lastRow}`)], validations, print: true }),
+      printRows: '$1:$1',
     });
   }
 
@@ -559,6 +737,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     const merges: string[] = [];
     const formats: ConditionalFormat[] = [];
     const checks: string[] = [];
+    const validations: string[] = [];
     const total = parts.reduce((t, x) => t + x.rows.length, 0);
     // the =PY cell gives blank cells after the results of a part with fewer results, so the message and the reason
     // of each part are in one column
@@ -640,6 +819,9 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
         rows.push(row(at++, cells, CASE_ROW));
       }
       const lastRow = at - 1;
+      // the input cells of a test case: the same lists, checks and notes as on the sheet of the decision
+      const rules = rulesOf(sec.info, sec.columns);
+      sec.columns.forEach((c, i) => validations.push(validationXml({ range: `${columnName(first + i)}${firstRow}:${columnName(first + i)}${lastRow}`, title: c.path, rule: rules[i] }, lists)));
       const checkRange = `${columnName(checkCol)}${firstRow}:${columnName(checkCol)}${lastRow}`;
       checks.push(checkRange);
       formats.push({ range: checkRange, rules: [{ text: 'pass', style: GOOD }, { text: 'fail', style: BAD }] }, statusFormats(`${columnName(checkCol + 1)}${firstRow}:${columnName(checkCol + 1)}${lastRow}`));
@@ -656,7 +838,12 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     const one = parts.length === 1;
     // a filter button takes the room of about two letters at the right of each header
     const shown = one ? widths.map((w) => Math.min(50, w + 2)) : widths;
-    return { name: sheetName, xml: sheetXml([...top, ...rows], { widths: shown, ...(one ? { freeze: { rows: headRow, columns: 1 }, filter: `A${headRow}:${columnName(whyCol)}${at - 2}` } : { freeze: { rows: 0, columns: 1 } }), merges, formats }) };
+    return {
+      name: sheetName,
+      xml: sheetXml([...top, ...rows], { widths: shown, ...(one ? { freeze: { rows: headRow, columns: 1 }, filter: `A${headRow}:${columnName(whyCol)}${at - 2}` } : { freeze: { rows: 0, columns: 1 } }), merges, formats, validations, print: true }),
+      // one part: each page repeats the groups and the header of the columns
+      ...(one ? { printRows: `$${headRow - 1}:$${headRow}` } : {}),
+    };
   };
 
   const notOn = left > 0 ? ` ${left} test case${left === 1 ? ' is' : 's are'} not on a sheet: a row cannot hold its inputs or results exactly, it gives the facts of an input decision, or the sheets have their ${TEST_ROWS} rows.` : '';
@@ -687,11 +874,20 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     [''],
     ['How to use it'],
     [`On the sheet "${first}"${names.length > 1 ? ' (and each sheet of a decision)' : ''}, type the inputs of a case in a row, in the blue cells: one column for each input, or for each field of an input structure. The cell in the column Status then shows the decision, and the cells next to it the results, a message and the reason (Why).`],
+    ['Select an input cell to see what to type in it. A cell with allowed values, or TRUE and FALSE, has a drop-down list: click the arrow at the right of the cell and choose a value. A value that is not allowed gives a warning: choose Yes to keep it, No to type it again.'],
     ['A blank cell: the value is missing. #null: null ("does not apply"). TRUE and FALSE: true and false. A list: a;b;c, or JSON text. A structure, or a list of structures: JSON text. A date: an Excel date, or ISO text such as 2026-12-11.'],
     ['For more rows, copy the last row down: the =PY cell in the column Status goes with it. A row shows the first lines of the reason: make the row higher to see all of it.'],
     ['A saved workbook opens with the results of its last calculation. A result that uses the date of today is calculated again with Ctrl+Alt+F9 (calculate all), or when you change an input of its row.'],
     [`The first rows are test cases of the model${prepared.cases.length > EXAMPLE_ROWS ? ` (the first ${EXAMPLE_ROWS} that a row can hold)` : ''}.`],
     ...(sections.length ? ([[`The sheet "Test cases" runs each test case of the model in Excel and compares the results with the expected results (grey): Check is pass or fail. Its second row counts the test cases that pass.${inside ? ' The sheet "Test cases inside" does the same for the test cases of the decisions inside the service.' : ''}${prepared.now ? ` The test cases use the time ${prepared.now} for now() and today(), as the build did.` : ''}`]] as [string][]) : []),
+    [''],
+    // what each input column takes: the same text as the note of its cells
+    ['The inputs'],
+    ...caseSheets.flatMap((sheet) => {
+      const rules = rulesOf(sheet.info, sheet.columns);
+      const title: [string][] = caseSheets.length > 1 ? [[`Sheet "${sheet.name}"${sheet.name === sheet.decision ? '' : ` (${sheet.decision})`}`]] : [];
+      return [...title, ...(sheet.columns.length ? sheet.columns.map((c, i) => [c.path, rules[i].help] as [string, string]) : ([['(no inputs)']] as [string][]))];
+    }),
     [''],
     ['Where the data goes'],
     ['Python in Excel runs the Python code of this workbook in the Microsoft cloud. So the inputs of each case go to the Microsoft cloud to be calculated. Use it only for data that your organisation allows there.'],
@@ -713,11 +909,29 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
     ['Engine', identity.engine],
     ['Built with', `@trohde/dmn ${identity.builtWith}`],
   ];
-  const headings = new Set(['How to use it', 'Where the data goes', 'The program', 'Identity of the model']);
-  const aboutRows = about.map(([a, b], i) => row(i + 1, [...(a ? [cellXml(`A${i + 1}`, str(a), i === 0 || headings.has(a) ? BOLD : 0)] : []), ...(b ? [cellXml(`B${i + 1}`, str(b))] : [])]));
-  sheets.push({ name: 'About', xml: sheetXml(aboutRows, { widths: [18, 100] }) });
+  const headings = new Set(['How to use it', 'The inputs', 'Where the data goes', 'The program', 'Identity of the model']);
+  const sheetTitles = new Set(caseSheets.length > 1 ? caseSheets.map((sheet) => `Sheet "${sheet.name}"${sheet.name === sheet.decision ? '' : ` (${sheet.decision})`}`) : []);
+  const aboutRows = about.map(([a, b], i) => row(i + 1, [...(a ? [cellXml(`A${i + 1}`, str(a), i === 0 || headings.has(a) || (!b && sheetTitles.has(a)) ? BOLD : 0)] : []), ...(b ? [cellXml(`B${i + 1}`, str(b))] : [])]));
+  // column A holds the name of each input column: as wide as the longest (at most 48)
+  const keyWidth = Math.max(18, ...about.filter(([, b]) => b !== undefined).map(([a]) => Math.min(48, a.length + 2)));
+  sheets.push({ name: 'About', xml: sheetXml(aboutRows, { widths: [keyWidth, 100] }) });
 
-  const bytes = zipFiles(workbookFiles(sheets, scripts, 1));
+  // the hidden sheet "Lists": the values of the drop-down lists, a column for each list
+  if (lists.columns.length) {
+    const height = Math.max(...lists.columns.map((c) => c.values.length));
+    const listRows = [row(1, lists.columns.map((c, i) => cellXml(`${columnName(i)}1`, str(c.head), HEAD)))];
+    for (let r = 0; r < height; r++) {
+      const cells: string[] = [];
+      lists.columns.forEach((c, i) => {
+        const v = c.values[r];
+        if (v !== undefined) cells.push(cellXml(`${columnName(i)}${r + 2}`, typeof v === 'number' ? { kind: 'n', value: v } : typeof v === 'boolean' ? { kind: 'b', value: v } : str(v)));
+      });
+      listRows.push(row(r + 2, cells));
+    }
+    sheets.push({ name: 'Lists', xml: sheetXml(listRows, { widths: lists.columns.map((c) => fitValues(c.values.map((v) => ({ kind: 's', value: String(v) })), fit(c.head, 16))), protect: true }), hidden: true });
+  }
+
+  const bytes = zipFiles(workbookFiles(sheets, scripts, 1, lists));
   try {
     let at = outFile;
     while (!existsSync(at) && dirname(at) !== at) at = dirname(at);

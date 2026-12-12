@@ -886,9 +886,10 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
 
     const bytes = readFileSync(file);
     const parts = unzip(bytes);
-    expect(Object.keys(parts)).toEqual(['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', ...Array.from({ length: 9 }, (_, i) => `xl/worksheets/sheet${i + 1}.xml`), 'xl/styles.xml', 'xl/metadata.xml', 'xl/python.xml']);
+    expect(Object.keys(parts)).toEqual(['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', ...Array.from({ length: 10 }, (_, i) => `xl/worksheets/sheet${i + 1}.xml`), 'xl/styles.xml', 'xl/metadata.xml', 'xl/python.xml']);
     const sheetNames = [...parts['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
-    expect(sheetNames).toEqual(['Python', ...built.decisions!, 'Test cases', 'About']);
+    // the hidden sheet "Lists" (since 1.25) has the values of the drop-down lists, after the other sheets
+    expect(sheetNames).toEqual(['Python', ...built.decisions!, 'Test cases', 'About', 'Lists']);
     // the program is on a hidden sheet (Thomas: the users need the cases, not the code)
     expect(parts['xl/workbook.xml']).toContain('<sheet name="Python" sheetId="1" state="hidden" r:id="rId1"/>');
     expect(parts['xl/workbook.xml']).toContain('<workbookView firstSheet="1" activeTab="1"/>');
@@ -990,6 +991,85 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     expect(today[1]).not.toBe('Ann 2020-01-01');
   }, 120_000);
 
+  it('helps in each input cell: a drop-down list of allowed values and of TRUE and FALSE, a check of numbers, a note, and the inputs on About (since 1.25)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
+    const long = `${'The date when the customer joined the club, as the club office keeps it in its register. '.repeat(4)}End.`;
+    writeFileSync(join(dir, 'club.dmn'), `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="c" name="Club" namespace="urn:club">
+  <itemDefinition name="tLevel"><typeRef>string</typeRef><allowedValues><text>"Gold","Silver","Bronze"</text></allowedValues></itemDefinition>
+  <itemDefinition name="tCode"><typeRef>string</typeRef><allowedValues><text>"1","2"</text></allowedValues></itemDefinition>
+  <itemDefinition name="tScore"><typeRef>number</typeRef><allowedValues><text>[0..100]</text></allowedValues></itemDefinition>
+  <itemDefinition name="tLevels" isCollection="true"><typeRef>tLevel</typeRef></itemDefinition>
+  <itemDefinition name="tCustomer">
+    <itemComponent name="name"><typeRef>string</typeRef></itemComponent>
+    <itemComponent name="level"><description>The level of the card.</description><typeRef>tLevel</typeRef></itemComponent>
+    <itemComponent name="score"><typeRef>tScore</typeRef></itemComponent>
+    <itemComponent name="the number of visits in the last twelve months"><typeRef>number</typeRef><allowedValues><text>&gt; 0</text></allowedValues></itemComponent>
+  </itemDefinition>
+  <inputData id="i1" name="Customer"><variable name="Customer" typeRef="tCustomer"/></inputData>
+  <inputData id="i2" name="Member"><description>True when the customer is a member.</description><variable name="Member" typeRef="boolean"/></inputData>
+  <inputData id="i3" name="Since"><description>${long}</description><variable name="Since" typeRef="date"/></inputData>
+  <inputData id="i4" name="Code"><variable name="Code" typeRef="tCode"/></inputData>
+  <inputData id="i5" name="Earlier levels"><variable name="Earlier levels" typeRef="tLevels"/></inputData>
+  <decision id="d" name="Greeting"><variable name="Greeting" typeRef="string"/>
+    <informationRequirement><requiredInput href="#i1"/></informationRequirement><informationRequirement><requiredInput href="#i2"/></informationRequirement>
+    <informationRequirement><requiredInput href="#i3"/></informationRequirement><informationRequirement><requiredInput href="#i4"/></informationRequirement>
+    <informationRequirement><requiredInput href="#i5"/></informationRequirement>
+    <literalExpression><text>Customer.name + " " + Customer.level + " " + string(Member) + " " + string(count(Earlier levels))</text></literalExpression>
+  </decision>
+</definitions>`);
+    writeFileSync(join(dir, 'club.tests.yaml'), 'model: club.dmn\ncases:\n  - name: Ann\n    inputs: { Customer: { name: Ann, level: Gold, score: 80, "the number of visits in the last twelve months": 3 }, Member: true, Since: 2020-01-01, Code: "1", Earlier levels: [Silver] }\n    expect: { Greeting: "Ann Gold true 1" }\n');
+    const built = await buildExcelWorkbook({ dmnPath: join(dir, 'club.dmn') });
+    expect(built.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    expect(built.tests).toMatchObject({ passed: 1 });
+    const parts = unzip(readFileSync(join(dir, 'club.xlsx')));
+    const book = parts['xl/workbook.xml'];
+    expect([...book.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1])).toEqual(['Python', 'Cases', 'Test cases', 'About', 'Lists']);
+    expect(book).toContain('<sheet name="Lists" sheetId="5" state="hidden" r:id="rId5"/>');
+    // a name for the range of each list (hidden in the list of names), and the rows that each printed page repeats
+    expect(book).toContain(`<definedNames><definedName name="DMN_list_1" hidden="1">'Lists'!$A$2:$A$4</definedName><definedName name="DMN_list_2" hidden="1">'Lists'!$B$2:$B$3</definedName><definedName name="_xlnm.Print_Titles" localSheetId="1">'Cases'!$1:$1</definedName><definedName name="_xlnm.Print_Titles" localSheetId="2">'Test cases'!$5:$6</definedName></definedNames><calcPr`);
+    const lists = parts['xl/worksheets/sheet5.xml'];
+    for (const v of ['Gold', 'Silver', 'Bronze']) expect(lists).toContain(`<t xml:space="preserve">${v}</t>`);
+    expect(lists).toContain('<c r="B2" t="b"><v>1</v></c>');
+    expect(lists).toContain('<c r="B3" t="b"><v>0</v></c>');
+    expect(lists).toContain('<sheetProtection sheet="1"');
+
+    /** The checks and notes of the input cells of a sheet, by the title of the note. */
+    const rules = (sheet: string) =>
+      Object.fromEntries(
+        [...sheet.matchAll(/<dataValidation([^>]*)>(?:<formula1>([^<]*)<\/formula1>)?<\/dataValidation>/g)].map((m) => {
+          const attr = (name: string) => new RegExp(` ${name}="([^"]*)"`).exec(m[1])?.[1]?.replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+          return [attr('promptTitle'), { type: attr('type'), style: attr('errorStyle'), formula: m[2]?.replace(/&gt;/g, '>').replace(/&lt;/g, '<'), prompt: attr('prompt'), range: attr('sqref') }];
+        }),
+      );
+    const cases = rules(parts['xl/worksheets/sheet2.xml']);
+    expect(Object.keys(cases)).toEqual(['Customer.name', 'Customer.level', 'Customer.score', 'Customer.the number of visits i…', 'Member', 'Since', 'Code', 'Earlier levels']);
+    expect(cases['Customer.name']).toEqual({ prompt: 'Text.', range: 'B2:B12' });
+    expect(cases['Customer.level']).toEqual({ type: 'list', style: 'warning', formula: 'DMN_list_1', prompt: 'Choose a value from the list: Gold, Silver, Bronze. The level of the card.', range: 'C2:C12' });
+    expect(cases['Customer.score']).toMatchObject({ type: 'custom', style: 'warning', formula: 'AND(ISNUMBER(D2),D2>=0,D2<=100)', prompt: 'A number from 0 to 100.' });
+    expect(cases['Customer.the number of visits i…']).toMatchObject({ type: 'custom', formula: 'AND(ISNUMBER(E2),E2>0)', prompt: 'A number more than 0.' });
+    expect(cases.Member).toMatchObject({ type: 'list', formula: 'DMN_list_2', prompt: 'Choose TRUE or FALSE from the list. True when the customer is a member.' });
+    // a note has at most 255 characters: the sheet About has the whole text
+    expect(cases.Since.type).toBeUndefined();
+    expect(cases.Since.prompt).toHaveLength(255);
+    expect(cases.Since.prompt).toMatch(/^A date, such as 2026-12-11\. The date when the customer joined .*…$/);
+    // texts that Excel changes when they are typed (1 becomes a number) get no drop-down list
+    expect(cases.Code).toEqual({ prompt: 'One of: "1", "2".', range: 'H2:H12' });
+    expect(cases['Earlier levels']).toEqual({ prompt: 'A list: the values with ; between them, from: Gold, Silver, Bronze. Or JSON text.', range: 'I2:I12' });
+    expect(parts['xl/worksheets/sheet2.xml']).toContain('<pageSetup orientation="landscape"/>');
+    // the input cells of the test cases have the same help
+    const tests = rules(parts['xl/worksheets/sheet3.xml']);
+    expect(tests['Customer.level']).toEqual({ ...cases['Customer.level'], range: 'C7:C7' });
+    expect(tests['Customer.score'].formula).toBe('AND(ISNUMBER(D7),D7>=0,D7<=100)');
+    const about = parts['xl/worksheets/sheet4.xml'];
+    expect(about).toContain('<t xml:space="preserve">The inputs</t>');
+    expect(about).toContain(`<t xml:space="preserve">A date, such as 2026-12-11. ${long.trim()}</t>`);
+    expect(about).toContain('<t xml:space="preserve">Customer.the number of visits in the last twelve months</t>');
+    // the =PY cells give the same results with the help in the cells
+    const results = inExcel(join(dir, 'club.xlsx'));
+    expect(Object.values(results['Test cases']).map((v) => (v as unknown[][])[0].slice(0, 3))).toEqual([['pass', 'decided', 'Ann Gold true 1']]);
+    expect((Object.values(results.Cases)[0] as unknown[][])[0].slice(0, 2)).toEqual(['decided', 'Ann Gold true 1']);
+  }, 120_000);
+
   it('reads cells as Excel gives them: a date, a number as a float, a list with ;, blank and #null, an input decision', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
     writeFileSync(join(dir, 'price.dmn'), PRICE);
@@ -1008,7 +1088,7 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     // the sheet "Test cases": a part for each service; the case with the facts of the input decision is on the sheet
     // "Test cases inside", in the part of the decision "Price" inside the service (with its own inputs)
     const titles = (xml: string) => [...xml.matchAll(/<c r="A\d+" s="1" t="inlineStr"><is><t xml:space="preserve">([^<]+)<\/t>/g)].map((m) => m[1]);
-    expect([...parts['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1])).toEqual(['Python', 'Price service', 'Note service', 'Test cases', 'Test cases inside', 'About']);
+    expect([...parts['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1])).toEqual(['Python', 'Price service', 'Note service', 'Test cases', 'Test cases inside', 'About', 'Lists']);
     expect(titles(parts['xl/worksheets/sheet4.xml'])).toEqual(['Price service', 'Note service']);
     expect(parts['xl/worksheets/sheet4.xml']).not.toContain('not on a sheet');
     expect(parts['xl/worksheets/sheet5.xml']).toContain('<t xml:space="preserve">The test cases that expect only the results of a decision inside the service.');

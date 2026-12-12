@@ -6,6 +6,17 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-12
+
+### Added
+
+- Excel workbook (`--target excel`): help in each input cell. A drop-down list for allowed values and for `TRUE` and
+  `FALSE`, a check of numbers (also the range of the type), and a note with what to type and the description from the
+  model when a cell is selected. A value that is not allowed gives a warning; the user can keep it (`#null`). The
+  sheet `About` lists each input column and what it takes. The values of the lists are on the hidden sheet `Lists`.
+- Excel workbook: the sheets of cases and of test cases print across the page, repeat the header row on each page,
+  and have the sheet name and the page number at the foot.
+
 ## [1.24.0] - 2026-12-12
 
 ### Added
