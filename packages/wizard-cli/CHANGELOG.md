@@ -10,6 +10,23 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-12
+
+### Added
+
+- A new look for the Excel workbook (`--target excel`). Blue cells show inputs, grey cells show expected values and
+  green cells show results. The sheet `About` starts with a list of the sheets, with a link to each. Select
+  **Open guide** at the top left of a case or test sheet to go to `About`. Select the name of a case to go to its
+  result, or the name of a test to go to its check. The link stays with its row when you sort the rows or insert a
+  row. The test count stays at the top as you scroll, and turns green when all tests pass.
+
+### Fixed
+
+- The Python module (`--target python`) reads and writes UTF-8 on Windows too. Before, when the output went to a
+  file or another program, a character such as `→` or `≥` in a result stopped `decide` with an error, and an input
+  with a character such as `Ł` could not be read. A byte order mark at the start of the input is not part of the
+  JSON.
+
 ## [1.27.2] - 2026-12-12
 
 ### Fixed
