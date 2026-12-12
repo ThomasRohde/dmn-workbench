@@ -54,6 +54,24 @@ the decision and the hashes of the model and its imports. Keep it private. A rep
 also read one line from an [APM record](apm-package.md#the-record) or a wizard
 [Submit message](wizard-sidecar.md) with `--record -`. A printed or Markdown summary is not a JSON record.
 
+An APM skill writes one record on each line of its file. Give one line to the command. Use the line number
+of the record that you want (here, the first line):
+
+```
+node -e "process.stdout.write(require('fs').readFileSync('records.jsonl','utf8').split('\\n')[0])" | dmn replay model.dmn --record -
+```
+
+In PowerShell, `Get-Content records.jsonl -TotalCount 1 | dmn replay model.dmn --record -` does the same.
+
+Which records can a replay verify?
+
+| Record | Replay |
+|---|---|
+| `dmn decide --record` | Verifies the run. The record keeps the clock and `allowMissing`. |
+| An APM record made with `--now` | Verifies the run. Since `@trohde/dmn` 1.29.1 the record keeps `allowMissing` too. |
+| An APM record made without `--now` | Compares the answer only. The record has no clock. Exit code 1. |
+| A wizard Submit message | Compares the answer only. It has the completion time, not the clock. Exit code 1. |
+
 Replay uses the supplied model files and the installed engine. It names differences in the model, imports,
 engine and clock information. A completion time is only an estimate of the clock. The command cannot confirm
 an exact replay with this time. The record does not choose file paths. A hash comparison does not authenticate

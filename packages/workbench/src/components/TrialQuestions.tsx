@@ -53,7 +53,7 @@ export function Challenge({ source, now }: { source: DecisionModelSource; now: s
   const [result, setResult] = useState<ReturnType<typeof challenge>>();
   const [error, setError] = useState('');
   function run() {
-    try { setResult(challenge(source, s.tests.cases, now)); setError(''); }
+    try { setResult(challenge(source, s.tests.cases, now, source.decisions)); setError(''); }
     catch (e) { setResult(undefined); setError((e as Error).message); }
   }
   return <div class="exp-page">

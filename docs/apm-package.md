@@ -270,7 +270,7 @@ With `--record decisions.jsonl`, the script adds one JSON line for each case:
  "package":{"name":"psd2-sca-exemptions","version":"1.0.0"},
  "model":{"name":"PSD2: exemptions from strong customer authentication","namespace":"https://example.org/dmn/psd2-sca-exemptions","version":"2.3.0","sha256":"e0b40e10…"},
  "service":"SCA check","engine":"1.19.0","builtWith":"1.19.0","decision":"SCA check","status":"decided",
- "inputs":{…},"result":{…},"why":[…]}
+ "inputs":{…},"allowMissing":false,"result":{…},"why":[…]}
 ```
 
 `model.sha256` is the SHA-256 of the model file, with LF line ends. For a file that Git did not change, it is
@@ -280,6 +280,8 @@ has `model.imports` too: the name, the namespace and the SHA-256 of each importe
 model alone gives other hashes. (Version 1.17.1 and 1.17.2 wrote the name only for some imported models.) `now` is
 in the record when it was given. `needs` and `problems` are there when the case has them. Since 1.17.3 the record
 has the `why` lines also with `--explain none`: the output then has none, the record keeps the reason.
+Since `@trohde/dmn` 1.29.1 the record has `allowMissing`: true when the case ran with `--allow-missing`. So
+`dmn replay` reads a missing input as that run did (see [Run a case](run-case.md#replay-a-decision)).
 
 Since 1.19 `model`, `service`, `engine` and `builtWith` are the identity block that every target gives
 ([targets.md](targets.md#the-identity)). `model.version` is `version` of the service file, and `service` is the
