@@ -23,7 +23,7 @@ const toc = [
   ['help', 'The help in the terminal'],
 ];
 
-// The output of real runs (1.27.0) on the loan sample of the workbench.
+// The output of real runs (dmn 1.27.2) on the loan sample of the workbench.
 const testOutput = `PASS  Medium risk, can pay
 PASS  Low risk
 PASS  Young applicant
@@ -138,7 +138,7 @@ const batchMap = `{
   }
 }`;
 
-const batchOutput = `loan-pre-approval 1.0.0: model "Loan pre-approval" (sha256 3c836c0f1f65), engine 1.27.0
+const batchOutput = `loan-pre-approval 1.0.0: model "Loan pre-approval" (sha256 3c836c0f1f65), engine 1.27.2
 Decision "Pre-approval" at 2026-12-12T10:00:00Z. 3 cases from cases.csv: 2 decided, 1 needs inputs, 0 with an error.
 
 Line 2 (id A-1): decided. Pre-approval = "Approved"
@@ -450,7 +450,7 @@ dmn build psd2-sca-exemptions.dmn --target apm`}</code></pre>
         <p>The service file keeps the choice, so that <code>dmn build model.dmn --target apm</code> needs no other options. In the workbench, Export, part “Decision service”, writes it with <strong>Save the choice</strong>. All keys are optional.</p>
         <pre data-what="the example service file"><code>{serviceFile}</code></pre>
         <ul class="ticks">
-          <li><code>version</code> is in the identity of each package, in <code>apm.yml</code> and <code>package.json</code>, and in the record of a wizard. Write a version such as <code>"1.0"</code> in quotes: YAML reads <code>1.0</code> as a number.</li>
+          <li><code>version</code> is in the identity of each package, in <code>apm.yml</code> and <code>package.json</code>, and in the record of a wizard. It has three numbers, such as <code>2.1.0</code>. <code>1.0</code> is not a version, also in quotes: a package build stops with exit code 1.</li>
           <li>The build of a package stops (exit code 1) when the file is not YAML, the version is not a version, or <code>service</code> is not a decision service of the model.</li>
           <li>A key that a build does not know gives a warning. A wizard build reads only <code>version</code>.</li>
         </ul>
@@ -460,6 +460,10 @@ dmn build psd2-sca-exemptions.dmn --target apm`}</code></pre>
       <section id="decide" aria-labelledby="decide-title">
         <h2 id="decide-title">Decide a case</h2>
         <p>There is no <code>dmn decide</code> command: a package decides. Build a package, then give it the inputs as JSON, by the names of the input data elements of the model. A structure is an object with the fields of its type. A date is text such as <code>"2026-12-01"</code>, and a boolean is <code>true</code> or <code>false</code>.</p>
+        <p>The examples on this part use the loan sample of the workbench: <a href={`${repo}/blob/main/packages/workbench/samples/loan-pre-approval.dmn`}>loan-pre-approval.dmn</a> and <a href={`${repo}/blob/main/packages/workbench/samples/loan-pre-approval.tests.yaml`}>its test file</a>. One test case of the sample fails on purpose, to show a failed case. So a normal package build of the sample stops. To try the examples, build with <code>--no-tests</code>:</p>
+        <pre data-what="the build commands for the loan sample"><code>{`dmn build loan-pre-approval.dmn --target apm --no-tests
+dmn build loan-pre-approval.dmn --target batch --no-tests`}</code></pre>
+        <p class="small">Use <code>--no-tests</code> only for a demo. A package of your own model must pass its test cases: that is the gate that keeps a wrong decision out of the package.</p>
         <span class="cap">inputs.json, for the loan sample of the workbench</span>
         <pre data-what="the example inputs"><code>{inputsJson}</code></pre>
         <div class="table-scroll" role="region" tabindex="0" aria-label="How each package decides a case">
