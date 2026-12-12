@@ -141,7 +141,8 @@ function choicesOf(tables: DecisionTable[], decisionType?: string): Choice[] | n
   const addRow = (t: DecisionTable, texts: string[]): boolean => {
     const row = texts.map(valueOf);
     if (row.some((x, i) => !x.ok || !plain(x.json, t.outputs[i]?.typeRef, t.outputs.length === 1 ? decisionType : undefined))) return false;
-    add(t.outputs.length === 1 ? row[0].json : Object.fromEntries(t.outputs.map((o, i) => [o.name ?? `Output ${i + 1}`, row[i].json])));
+    // the names of the outputs as the engine gives them: spaces made normal, and "output 1" for a column with no name
+    add(t.outputs.length === 1 ? row[0].json : Object.fromEntries(t.outputs.map((o, i) => [norm(o.name ?? `output ${i + 1}`), row[i].json])));
     return true;
   };
   let noMatch = false;

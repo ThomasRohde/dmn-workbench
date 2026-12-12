@@ -270,6 +270,30 @@ describe('the review of a proposal', () => {
     expect(cases).toBe(2 + 2 * 6 * 3);
   });
 
+  it('a table with two outputs: the choices have the names of the outputs as the engine gives them', () => {
+    const two = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Two outputs" namespace="urn:two-outputs">
+  <inputData id="in_x" name="x"><variable name="x" typeRef="number"/></inputData>
+  <decision id="d" name="D">
+    <variable name="D"/>
+    <informationRequirement id="r1"><requiredInput href="#in_x"/></informationRequirement>
+    <decisionTable id="t" hitPolicy="UNIQUE">
+      <input id="i1" label="x"><inputExpression id="e1" typeRef="number"><text>x</text></inputExpression></input>
+      <output id="o1" name="Level  one" typeRef="string"><defaultOutputEntry id="d1"><text>"B"</text></defaultOutputEntry></output>
+      <output id="o2" typeRef="number"><defaultOutputEntry id="d2"><text>2</text></defaultOutputEntry></output>
+      <rule id="rule1"><inputEntry id="c1"><text>&lt; 10</text></inputEntry><outputEntry id="c2"><text>"A"</text></outputEntry><outputEntry id="c3"><text>1</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>`;
+    const s0 = load(two, 'model: two.dmn\ncases:\n  - name: nine\n    inputs: {x: 9}\n');
+    propose({ title: 'Limit 12', operations: [{ op: 'set_cell', decision: 'D', rule: 1, column: 1, part: 'input', text: '< 12' }] as never });
+    const q = getState().proposal!.review!.limits.find(x => x.limit === 12)!;
+    expect(q.choices.map(c => c.value)).toEqual([{ 'Level one': 'A', 'output 2': 1 }, { 'Level one': 'B', 'output 2': 2 }]);
+    // each result of the engine is one of the choices
+    expect(s0.results[0].evaluation!.values.D).toEqual({ 'Level one': 'A', 'output 2': 1 });
+    expect(q.cases.every(c => q.choices.some(x => same(x.value, c.withChange)))).toBe(true);
+  });
+
   it('a change of a knowledge model shows the results of the decisions that use it, also with no expected value', () => {
     const bkm = `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Fees" namespace="urn:fees">
