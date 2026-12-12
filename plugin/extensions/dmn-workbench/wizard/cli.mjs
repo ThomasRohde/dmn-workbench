@@ -101,7 +101,7 @@ function whereAllowed(option) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.23.1";
+var WIZARD_VERSION = "1.24.0";
 
 // ../wizard/src/cli.ts
 function wrap(text, width) {

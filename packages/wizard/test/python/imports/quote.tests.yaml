@@ -1,0 +1,23 @@
+model: quote.dmn
+cases:
+  - name: north
+    inputs:
+      Amount: 1000
+      rates.Customer: { name: Ann, region: North, loyalty years: 6 }
+      Partner: { name: Bo, region: South, loyalty years: 1 }
+    expect:
+      Quote: 45
+      Band: Gold
+  - name: nested
+    inputs:
+      Amount: 500
+      rates:
+        Customer: { name: Bo, region: South, loyalty years: 1 }
+    expect:
+      Quote: 35
+      Band: Silver in South
+  - name: partner
+    inputs:
+      Partner: { name: Bo, region: South, loyalty years: 1 }
+    expect:
+      Partner rate: "Bo (South): 0.07"

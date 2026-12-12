@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "dmn-workbench",
   "display_name": "DMN Workbench",
-  "version": "1.23.1",
+  "version": "1.24.0",
   "description": "Edit and test DMN decision models in the chat: decision tables, FEEL, test cases and wizards.",
   "long_description": "DMN Workbench opens in the chat. Open a DMN model from a folder on this computer, change its decision tables and FEEL expressions, run the test cases, and build a wizard as one HTML file. Claude reads the open model, explains it, and proposes changes that you accept or reject. Only you save. This host is a preview.",
   "author": { "name": "Thomas Klok Rohde", "url": "https://github.com/ThomasRohde" },

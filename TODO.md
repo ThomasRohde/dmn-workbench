@@ -93,8 +93,9 @@ Python in `src/decision/python/runtime.py` (`dist/python-runtime.py`, in `COMPIL
 Python against the engine) and `buildExcelWorkbook` (`excel-workbook.ts`, `zip.ts`: a hidden sheet Python with one
 code line in each cell and a loader `=PY` cell that runs it with `exec()`, a sheet of cases for each decision, a
 sheet of all test cases with pass or fail, a sheet About); the stand-in `test/python/excel_sim.py` runs the `=PY`
-cells as Excel does; workbooks checked in Excel on Windows, also after a save and a new open. Not yet: a model with
-DMN imports for Python). 216 (Camunda) later. Open: load the code of a target
+cells as Excel does; workbooks checked in Excel on Windows, also after a save and a new open; models with DMN
+imports done in 1.24.0: all loaded models go into the data as `units`, an element of an imported model is keyed
+`namespace#id`, and `sort` with a function calls it in the order of the TimSort of V8). 216 (Camunda) later. Open: load the code of a target
 only when it is used, when a file of the extension gets near 900 000 bytes (now `compile.mjs` is about 864 000 bytes and `ui/app.js` about 824 000); the
 action `build_wizard` and a button of the Workbench build only wizards (the APM and JavaScript builds are the
 command line and the function); the service file has settings for `apm`, `js`, `batch` and `python` (also for `excel`), more come with each target. The batch runner reads the

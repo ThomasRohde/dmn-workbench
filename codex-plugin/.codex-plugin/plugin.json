@@ -1,6 +1,6 @@
 {
   "name": "dmn-workbench",
-  "version": "1.23.1",
+  "version": "1.24.0",
   "description": "Open local DMN models, revisit recent files and review ChatGPT proposals before saving.",
   "interface": {
     "displayName": "DMN Workbench",

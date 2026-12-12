@@ -10,6 +10,18 @@ Two targets (since 1.22, issue 214) make the decisions of a model in Python:
 
 The two targets hold the same program: the FEEL runtime of DMN Workbench in Python, and the model as data.
 
+## A model that imports other models
+
+Since 1.24 both targets take a model with DMN imports, as the other targets do. The build reads the imported models
+from the files that the imports name (next to the model), and puts them into the program as data with the model:
+the program needs no other file. An input of an imported model has its qualified name (`rates.Customer`), and a
+case can give its value under that name, nested under the import name (`{"rates": {"Customer": …}}`) or by
+namespace (`"https://example.org/rates#Customer"`), as for the engine. In a workbook the column of such an input
+has the qualified name (`rates.Customer.region` for a field).
+
+Nested imports, a model imported under two names, imports without a name and models that import each other work as
+in the engine. `IDENTITY` (and the sheet About of a workbook) names each imported model with the SHA-256 of its file.
+
 ## A translated target: the check against the engine
 
 The other targets carry the DMN engine of DMN Workbench, so they give its results by design. These two do not: the
@@ -32,7 +44,6 @@ so. Build on a computer with Python, and with test cases, to have the check.
 
 ## Limits of this version
 
-- A model that imports other models (DMN imports) cannot be built for Python yet. The build says so.
 - A boxed expression that the runtime does not know stops the build, with the name of the element.
 - A function may call itself 150 levels deep, as in the engine. With Python 3.9 and 3.10 a deep call stops
   sooner (Python has fewer frames there), with another message; the result is null in both. Python 3.11 or later

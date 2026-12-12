@@ -97,6 +97,59 @@ cases:
     expect: { Note: "2026-03-01 2" }
 `;
 
+// the models of the engine's tests of imports (rates; quote imports rates; portfolio imports quote; compare imports
+// rates twice; plain imports it without a name; ping and pong import each other), and main.dmn with extras.dmn
+const importsDir = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dmn-python-imports-'));
+  for (const from of [here('../../engine/test/fixtures/imports'), here('python/imports')]) for (const f of readdirSync(from)) copyFileSync(join(from, f), join(dir, f));
+  return dir;
+};
+const IMPORT_TEXTS = (dir: string, names: string[]) => names.map((n) => readFileSync(join(dir, `${n}.dmn`), 'utf8'));
+const ANN = { name: 'Ann', region: 'North', 'loyalty years': 6 };
+const BO = { name: 'Bo', region: 'South', 'loyalty years': 1 };
+const EAST = { name: 'Cy', region: 'East', 'loyalty years': 2 };
+const RATES = 'https://example.org/dmn/rates';
+/** Each way to give an imported input, and values that are wrong, unknown or given twice. */
+const IMPORT_CASES: Record<string, Record<string, unknown>[]> = {
+  quote: [
+    {},
+    { Amount: 1000, 'rates.Customer': ANN, Partner: BO },
+    { Amount: 500, rates: { Customer: BO }, Partner: ANN },
+    { Amount: 500, [`${RATES}#in_customer`]: ANN, Partner: BO },
+    { Amount: 500, [`${RATES}#Customer`]: BO },
+    { Amount: 1, 'rates.Customer': ANN, rates: { Customer: BO }, Partner: BO },
+    { Amount: 1, 'rates.Customer': ANN, rates: { Customer: { ...ANN } }, [`${RATES}#Customer`]: ANN },
+    { Amount: 2, 'rates.Customer': EAST, Partner: EAST },
+    { Amount: 2, 'rates.Customer': ANN, 'rates.Unknown': 1, 'rates.Base rate': 0.1, Foo: 2, Partner: 'x' },
+    { Amount: '12', 'rates.Customer': { name: 'Di', region: null, 'loyalty years': 5, age: 3 }, Partner: { name: 'E' } },
+    { Amount: 3, rates: 5, Partner: [ANN] },
+    { Amount: 3, rates: { Customer: [ANN] }, Partner: null },
+    { Amount: 3, rates: { Customer: ANN, Other: 1 }, Customer: BO, 'rates.Customer ': ANN },
+  ],
+  portfolio: [
+    {},
+    { Count: 2, 'one quote.Amount': 1000, 'one quote.rates.Customer': ANN },
+    { Count: 2, 'one quote': { Amount: 10, rates: { Customer: BO } } },
+    { Count: 2, 'one quote': { Amount: 10, 'rates.Customer': BO } },
+    { Count: 3, 'https://example.org/dmn/quote#Amount': 7, [`${RATES}#in_customer`]: ANN },
+    { Count: 3, 'one quote.Amount': 7, 'https://example.org/dmn/quote#in_amount': 8, 'one quote.rates.Customer': EAST },
+  ],
+  compare: [{}, { 'first.Customer': ANN }, { second: { Customer: BO } }, { 'first.Customer': ANN, 'second.Customer': BO }, { 'first.Customer': ANN, 'second.Customer': { ...ANN } }, { 'first.Customer': ANN, 'third.Customer': ANN, 'first.Unknown': 1 }],
+  plain: [{}, { Customer: ANN, 'Second customer': BO }, { [`${RATES}#in_customer`]: ANN, 'Second customer': BO, Customer: BO }, { Customer: EAST, 'Second customer': { name: 1 } }, { Customer: ANN, 'Base rate': 1, 'Describe customer': 2 }],
+  ping: [{}, { 'pong.ping': 1 }],
+  main: [
+    {},
+    { Amount: 1000, Who: ANN, 'rates.Customer': BO, Score: 70, 'More scores': [30, 10, 50] },
+    { Amount: 1000, Who: EAST, rates: { Customer: ANN }, 'urn:extras#in_score': 40, 'More scores': [5, 90] },
+    { Amount: 10, Who: { name: 'Z' }, 'rates.Customer': ANN, Score: 101, 'More scores': 50, 'urn:extras#Amount': 'a' },
+    { Amount: 10, Score: 60, 'urn:extras#Score': 61, 'More scores': [], 'rates.Base rate': 0.5 },
+    { Amount: 10, Score: 60, 'More scores': [3, 1, 2, 9, 8, 7, 6, 5, 4, 10, 11, 12], Who: ANN },
+    { Amount: 10, 'rates.Base rate': 0.25, 'Base rate': 0.1, Combined: 5, Grade: 'x' },
+    { Amount: '5', Who: ANN, Score: '70', 'More scores': ['10', 20] },
+  ],
+};
+const IMPORTS_OF: Record<string, string[]> = { quote: ['rates'], portfolio: ['quote', 'rates'], compare: ['rates'], plain: ['rates'], ping: ['pong'], main: ['rates', 'extras'] };
+
 describe.skipIf(!python)('the Python module (--target python)', () => {
   it('makes the decision service of PSD2 as the engine does, in Python and from the command line', async () => {
     const { dir, dmn } = copyOf('../../../examples/psd2-sca-exemptions/psd2-sca-exemptions.dmn');
@@ -149,18 +202,10 @@ print(json.dumps({'package': d['package'], 'identity': d['identity'], 'decisions
     expect(readFileSync(join(out, 'README.md'), 'utf8')).toContain('import psd2_sca_exemptions');
   }, 300_000);
 
-  it('refuses a model with imports and a wrong name, and stops when Python does not give the result of the engine', async () => {
+  it('refuses a wrong name, and stops when Python does not give the result of the engine', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'dmn-python-'));
     writeFileSync(join(dir, 'price.dmn'), PRICE);
     writeFileSync(join(dir, 'price.tests.yaml'), PRICE_TESTS);
-    writeFileSync(join(dir, 'other.dmn'), '<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="o" name="Other" namespace="urn:other"><decision id="d" name="D"><literalExpression><text>1</text></literalExpression></decision></definitions>');
-    writeFileSync(join(dir, 'main.dmn'), `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Main" namespace="urn:main">
-  <import name="other" namespace="urn:other" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="other.dmn"/>
-  <decision id="d_out" name="Out"><informationRequirement><requiredDecision href="urn:other#d"/></informationRequirement><literalExpression><text>other.D + 1</text></literalExpression></decision>
-</definitions>`);
-    const imports = await buildPythonPackage({ dmnPath: join(dir, 'main.dmn') });
-    expect(imports.ok).toBe(false);
-    expect(imports.problems[0].message).toContain('does not take DMN imports yet');
     for (const name of ['class', 'Price', '1price', 'price-check', 'json', 'decimal']) {
       const wrong = await buildPythonPackage({ dmnPath: join(dir, 'price.dmn'), name });
       expect(wrong.ok, name).toBe(false);
@@ -217,6 +262,78 @@ Decider.decide = _wrong
     expect(untested.ok).toBe(true);
     expect(untested.checked).toBeUndefined();
     expect(untested.problems.map((p) => p.path)).toContain('tests');
+  }, 120_000);
+
+
+  it('builds a model that imports other models, and gives the results of the engine for each way to give an imported input', async () => {
+    const dir = importsDir();
+    for (const model of Object.keys(IMPORT_CASES)) {
+      const hasTests = ['quote', 'portfolio', 'main'].includes(model);
+      const built = await buildPythonPackage({ dmnPath: join(dir, `${model}.dmn`), outDir: join(dir, `py-${model}`), ...(hasTests ? { now: NOW } : { tests: false }) });
+      expect(built.problems.filter((p) => p.severity === 'error'), model).toEqual([]);
+      if (hasTests) expect(built.checked?.calls, model).toBeGreaterThan(0);
+      const decider = createDecider({ dmnXml: readFileSync(join(dir, `${model}.dmn`), 'utf8'), imports: IMPORT_TEXTS(dir, IMPORTS_OF[model]) }).decider!;
+      const decisions = [...decider.decisions.map((d) => d.name), ...decider.otherDecisions];
+      const calls = IMPORT_CASES[model].flatMap((inputs) => decisions.flatMap((decision) => [false, true].flatMap((allowMissing) => ['full', 'brief'].map((explain) => ({ inputs, decision, now: NOW, allowMissing, explain })))));
+      writeFileSync(join(dir, `${model}-calls.json`), JSON.stringify(calls));
+      const file = join(dir, `py-${model}`, readdirSync(join(dir, `py-${model}`)).find((f) => f.endsWith('.py'))!);
+      const run = spawnSync(python!.command, ['-I', '-X', 'utf8', file, 'cases', join(dir, `${model}-calls.json`)], { encoding: 'utf8', maxBuffer: 1 << 28 });
+      expect(run.status, run.stderr).toBe(0);
+      const outs = JSON.parse(run.stdout) as Record<string, unknown>[];
+      const pickOut = (o: Record<string, unknown>) => ({ status: o.status, result: o.result ?? null, needs: (o.needs as { name: string }[] | undefined)?.map((n) => n.name) ?? null, problems: o.problems ?? null, why: o.why ?? null, trace: o.trace ?? null });
+      const diffs = calls.flatMap((c, i) => {
+        const want = pickOut(JSON.parse(JSON.stringify(decider.decide(c.inputs, { decision: c.decision, now: c.now, allowMissing: c.allowMissing, explain: c.explain as 'full' }))));
+        const got = pickOut(outs[i]);
+        return isDeepStrictEqual(want, got) ? [] : [{ model, call: c, engine: want, python: got }];
+      });
+      expect(diffs.slice(0, 2), model).toEqual([]);
+      expect(outs.filter((o) => o.status === 'decided').length, model).toBeGreaterThan(calls.length / 5);
+    }
+
+    // the names of the imported models: the decisions, inputs and reasons as the main model names them
+    const quote = py(join(dir, 'py-quote'), ['-c', `import json, quote as m; print(json.dumps([m.describe()["decisions"][0]["inputs"], m.IDENTITY["model"]["imports"]])); print(m.json_text(m.decide({"Amount": 1000, "rates": {"Customer": {"name": "Ann", "region": "North", "loyalty years": 6}}}, "Quote")))`]);
+    expect(quote.code, quote.err).toBe(0);
+    const [inputs, imported] = JSON.parse(quote.out.split('\n')[0]) as [{ name: string }[], { name: string; namespace: string; sha256: string }[]];
+    expect(inputs.map((i) => i.name)).toEqual(['Amount', 'rates.Customer']);
+    expect(imported).toEqual([{ name: 'Rates', namespace: RATES, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+    expect(JSON.parse(quote.out.split('\n')[1])).toEqual({ decision: 'Quote', status: 'decided', result: { Quote: 45 }, why: ['Quote is 45. FEEL: Amount * rates.Base rate * (1 - rates.Loyalty discount(rates.Customer.loyalty years))', 'rates.Base rate is 0.05. Rule 1 matched. Region "North" is "North".'] });
+    // a decision service with two outputs of the same name, one of an imported model
+    const both = py(join(dir, 'py-main'), ['-c', 'import main as m; print(m.json_text(m.decide({"Amount": 1000, "rates.Customer": {"name": "Bo", "region": "South", "loyalty years": 1}}, "Both rates")["result"]))']);
+    expect(JSON.parse(both.out)).toEqual({ 'Base rate': 1, 'rates.Base rate': 0.07 });
+  }, 300_000);
+
+  it('sorts with a function as Array.prototype.sort of the engine: the same calls in the same order, also for a function that is not consistent', async () => {
+    let seed = 5;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const lists = Array.from({ length: 120 }, (_, t) => {
+      const n = t < 70 ? t : Math.floor(random() * 2500);
+      return Array.from({ length: n }, (_, i) => (t % 3 === 0 ? Math.floor(random() * 4) : t % 3 === 1 ? (i < n / 2 ? i : n - i) : Math.floor(random() * 1000)));
+    });
+    const order = (mode: number) => (x: number, y: number) => (mode === 0 ? x - y : mode === 1 ? ((x * 31 + y * 17) % 7) - 3 : (x % 10) - (y % 10));
+    const want = lists.map((list, t) => {
+      const calls: [number, number][] = [];
+      const sorted = [...list].sort((x, y) => (calls.push([x, y]), order(t % 3)(x, y)));
+      return { sorted, calls };
+    });
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-python-sort-'));
+    writeFileSync(join(dir, 'runtime.py'), loadPythonRuntime());
+    writeFileSync(join(dir, 'lists.json'), JSON.stringify(lists));
+    const program = [
+      'import json, runtime',
+      'def order(mode):',
+      '    return lambda x, y: x - y if mode == 0 else (((x * 31 + y * 17) % 7) - 3 if mode == 1 else (x % 10) - (y % 10))',
+      'out = []',
+      "for t, items in enumerate(json.load(open('lists.json'))):",
+      '    calls = []',
+      '    f = order(t % 3)',
+      '    s = runtime._js_sort(list(items), lambda x, y: (calls.append([x, y]), f(x, y))[1])',
+      "    out.append({'sorted': s, 'calls': calls})",
+      'print(json.dumps(out))',
+    ].join('\n');
+    const run = py(dir, ['-c', program]);
+    expect(run.code, run.err).toBe(0);
+    const got = JSON.parse(run.out) as typeof want;
+    expect(got.findIndex((g, i) => !isDeepStrictEqual(g, want[i]))).toBe(-1);
   }, 120_000);
 
   it('changes the sign of a number with all 34 digits, and gives the full trace of the calls of a function', async () => {
@@ -831,6 +948,24 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     // the same build gives the same bytes
     await buildExcelWorkbook({ dmnPath: dmn, outFile: file });
     expect(readFileSync(file).equals(bytes)).toBe(true);
+  }, 300_000);
+
+  it('writes a workbook for a model with imports: a column for each field of an imported input, and each test case as the engine reads it', async () => {
+    const dir = importsDir();
+    for (const [model, rows] of [['quote', 5], ['portfolio', 3], ['main', 7]] as const) {
+      const file = join(dir, `${model}.xlsx`);
+      const built = await buildExcelWorkbook({ dmnPath: join(dir, `${model}.dmn`), outFile: file });
+      expect(built.problems.filter((p) => p.severity === 'error'), model).toEqual([]);
+      expect(built.checked!.calls, model).toBeGreaterThan(0);
+      // a case that gives an imported input nested under the import name or by namespace has its values in the row;
+      // a result that two decision services give is tested with the first one, as dmn test does
+      const checks = Object.values(inExcel(file)['Test cases']).map((v) => (v as unknown[][])[0][0]);
+      expect(checks, model).toEqual(Array.from({ length: rows }, () => 'pass'));
+    }
+    const parts = unzip(readFileSync(join(dir, 'quote.xlsx')));
+    expect(parts['xl/worksheets/sheet2.xml']).toContain('<t xml:space="preserve">rates.Customer.loyalty years</t>');
+    const about = Object.entries(parts).find(([n, x]) => n.startsWith('xl/worksheets/') && x.includes('Identity of the model'))![1];
+    expect(about).toMatch(/<t xml:space="preserve">Imports Rates<\/t>.*<t xml:space="preserve">https:\/\/example\.org\/dmn\/rates, SHA-256 [0-9a-f]{64}<\/t>/);
   }, 300_000);
 
   it('runs the sheet "Test cases" with the time of the test file, and the case sheets with the time of today', async () => {

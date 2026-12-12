@@ -191,6 +191,32 @@ export function feelTree(engine: Engine, text: string, mode: FeelMode): { node?:
   return c.error ? { error: c.error.message } : { node: c.node };
 }
 
+/** One loaded model of an engine, as `engineUnits` gives it. */
+export interface EngineUnit {
+  model: DmnModel;
+  /** The name of the model as the main model sees it: '' for the main model, `outer.inner` for a nested import. */
+  importName: string;
+  /** Each way from the main model to this model, as a list of import names ('' for an import without a name). The shortest way is first. */
+  paths: string[][];
+  /** The DMN imports of the model whose model is loaded, in the order of the model: the import name and the place of the model in the list. */
+  links: { name: string; unit: number }[];
+}
+
+/**
+ * The models that an engine has loaded: the main model first, then each imported model (also the models that those
+ * import) in the order of loading. Since 1.24, for the targets that write the logic of a model in another language:
+ * they need the same names and links as the engine.
+ */
+export function engineUnits(engine: Engine): EngineUnit[] {
+  const units = [...(engine as EngineImpl).root.units.values()];
+  return units.map((u) => ({
+    model: u.model,
+    importName: u.importName,
+    paths: u.paths.map((p) => [...p]),
+    links: u.links.filter((l) => l.unit).map((l) => ({ name: l.name, unit: units.indexOf(l.unit!) })),
+  }));
+}
+
 export class EngineImpl implements Engine {
   byId = new Map<string, DrgElement>();
   byName = new Map<string, DrgElement>();

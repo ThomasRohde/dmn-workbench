@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An imported model for main.dmn: a type with allowed values, a list type, an input with the name of an input of main.dmn, and sort() with a BKM. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="extras" name="Extras" namespace="urn:extras">
+  <itemDefinition id="t_score" name="tScore"><typeRef>number</typeRef><allowedValues><text>[0..100]</text></allowedValues></itemDefinition>
+  <itemDefinition id="t_scores" name="tScores" isCollection="true"><typeRef>tScore</typeRef></itemDefinition>
+  <inputData id="in_score" name="Score"><variable name="Score" typeRef="tScore"/></inputData>
+  <inputData id="in_more" name="More scores"><variable name="More scores" typeRef="tScores"/></inputData>
+  <inputData id="in_amount" name="Amount"><variable name="Amount" typeRef="string"/></inputData>
+  <decision id="d_grade" name="Grade"><variable name="Grade" typeRef="string"/>
+    <informationRequirement><requiredInput href="#in_score"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_more"/></informationRequirement>
+    <literalExpression><text>if Score >= 50 and every s in More scores satisfies s >= 10 then "pass" else "fail"</text></literalExpression></decision>
+  <decision id="d_sorted" name="Sorted scores"><variable name="Sorted scores" typeRef="tScores"/>
+    <informationRequirement><requiredInput href="#in_more"/></informationRequirement>
+    <knowledgeRequirement><requiredKnowledge href="#bkm_before"/></knowledgeRequirement>
+    <literalExpression><text>sort(More scores, function(a, b) Before(a, b))</text></literalExpression></decision>
+  <businessKnowledgeModel id="bkm_before" name="Before"><variable name="Before"/>
+    <encapsulatedLogic><formalParameter name="a" typeRef="tScore"/><formalParameter name="b" typeRef="tScore"/>
+      <literalExpression typeRef="boolean"><text>a > b</text></literalExpression></encapsulatedLogic></businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_twice" name="Twice"><variable name="Twice"/>
+    <encapsulatedLogic><formalParameter name="n" typeRef="tScore"/>
+      <literalExpression typeRef="tScore"><text>n * 2</text></literalExpression></encapsulatedLogic></businessKnowledgeModel>
+</definitions>

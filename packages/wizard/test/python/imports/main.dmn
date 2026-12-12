@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A model with an import with a name (rates) and one without a name (extras), and decision services that mix their elements: two outputs with the same name, an imported input decision, a type. For the tests of --target python and excel. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="main" name="Main" namespace="urn:main">
+  <import id="imp_rates" name="rates" namespace="https://example.org/dmn/rates" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="rates.dmn"/>
+  <import id="imp_extras" name="" namespace="urn:extras" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="extras.dmn"/>
+  <itemDefinition id="t_two" name="tTwo">
+    <itemComponent id="t_two_a" name="Base rate"><typeRef>number</typeRef></itemComponent>
+    <itemComponent id="t_two_b" name="Grade text"><typeRef>string</typeRef></itemComponent>
+  </itemDefinition>
+  <inputData id="in_amount" name="Amount"><variable name="Amount" typeRef="number"/></inputData>
+  <inputData id="in_who" name="Who"><variable name="Who" typeRef="rates.tCustomer"/></inputData>
+  <decision id="d_base" name="Base rate"><variable name="Base rate" typeRef="number"/>
+    <informationRequirement><requiredInput href="#in_amount"/></informationRequirement>
+    <literalExpression><text>Amount / 1000</text></literalExpression></decision>
+  <decision id="d_is" name="Is customer"><variable name="Is customer" typeRef="boolean"/>
+    <informationRequirement><requiredInput href="#in_who"/></informationRequirement>
+    <literalExpression><text>Who instance of rates.tCustomer</text></literalExpression></decision>
+  <decision id="d_grade_text" name="Grade text"><variable name="Grade text" typeRef="string"/>
+    <informationRequirement><requiredDecision href="urn:extras#d_grade"/></informationRequirement>
+    <informationRequirement><requiredDecision href="urn:extras#d_sorted"/></informationRequirement>
+    <knowledgeRequirement><requiredKnowledge href="urn:extras#bkm_twice"/></knowledgeRequirement>
+    <literalExpression><text>Grade + " " + string(Twice(30)) + " " + string(Sorted scores)</text></literalExpression></decision>
+  <decision id="d_combined" name="Combined"><variable name="Combined" typeRef="number"/>
+    <informationRequirement><requiredDecision href="#d_base"/></informationRequirement>
+    <informationRequirement><requiredDecision href="https://example.org/dmn/rates#d_base_rate"/></informationRequirement>
+    <literalExpression><text>Base rate + rates.Base rate</text></literalExpression></decision>
+  <decision id="d_who_text" name="Who text"><variable name="Who text" typeRef="string"/>
+    <informationRequirement><requiredInput href="#in_who"/></informationRequirement>
+    <knowledgeRequirement><requiredKnowledge href="https://example.org/dmn/rates#bkm_describe"/></knowledgeRequirement>
+    <knowledgeRequirement><requiredKnowledge href="https://example.org/dmn/rates#ds_rate"/></knowledgeRequirement>
+    <literalExpression><text>rates.Describe customer(Who) + " " + string(rates.Rate service(Who))</text></literalExpression></decision>
+  <decisionService id="ds_both" name="Both rates"><variable name="Both rates"/>
+    <outputDecision href="#d_base"/><outputDecision href="https://example.org/dmn/rates#d_base_rate"/>
+    <inputData href="#in_amount"/><inputData href="https://example.org/dmn/rates#in_customer"/></decisionService>
+  <decisionService id="ds_combined" name="Combined service"><variable name="Combined service"/>
+    <outputDecision href="#d_combined"/>
+    <inputDecision href="https://example.org/dmn/rates#d_base_rate"/><inputData href="#in_amount"/></decisionService>
+  <decisionService id="ds_two" name="Two typed"><variable name="Two typed" typeRef="tTwo"/>
+    <outputDecision href="#d_base"/><outputDecision href="#d_grade_text"/>
+    <inputData href="#in_amount"/><inputData href="urn:extras#in_score"/><inputData href="urn:extras#in_more"/></decisionService>
+  <decisionService id="ds_all" name="All"><variable name="All"/>
+    <outputDecision href="#d_is"/><outputDecision href="#d_who_text"/><outputDecision href="#d_grade_text"/><outputDecision href="#d_combined"/>
+    <inputData href="#in_who"/><inputData href="#in_amount"/><inputData href="https://example.org/dmn/rates#in_customer"/><inputData href="urn:extras#in_score"/><inputData href="urn:extras#in_more"/></decisionService>
+</definitions>
