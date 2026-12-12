@@ -71,6 +71,23 @@ export function Segments({ results, onPick, current }: { results: CaseResult[]; 
   );
 }
 
+/** Use the verdict of the selected service, which can differ from the run on the whole model. */
+function FirstDifference({ s, index }: { s: State; index: number }) {
+  const result = s.results[index];
+  if (result?.pass !== false) return null;
+  const service = result.serviceFail ? s.serviceRun : null;
+  const [name, failed] = Object.entries(result.checks).find(([, check]) => !check.pass) ?? [];
+  const diff = service ? service.cases?.[index]?.first : name && failed && { decision: name, actual: failed.actual, expected: failed.expected };
+  if (!diff) return null;
+  return <button class="link first-difference" data-first-difference onDblClick={(e) => e.stopPropagation()} onClick={(e) => {
+    e.stopPropagation();
+    selectCase(index);
+    openViewer({ title: diff.decision, caption: [s.tests.cases[index].name, service?.service].filter(Boolean).join(' · '),
+      json: diff.actual, feel: feelOf(diff.actual), expected: { json: diff.expected, feel: feelOf(diff.expected) },
+      firstDifference: true, returnTo: e.currentTarget });
+  }}>Show the first difference</button>;
+}
+
 function failureSentence(s: State): { index: number; text: string; name: string } | null {
   const i = s.results.findIndex(r => r.pass === false);
   if (i < 0) return null;
@@ -158,6 +175,7 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
         {fail && (
           <div class="rail-fail">
             <span><b>{fail.name}.</b> {fail.text}</span>
+            <FirstDifference s={s} index={fail.index} />
             {hasChat() && <button class="btn sm" onClick={() => { selectCase(fail.index); openAsk({ caseIndex: fail.index, preset: 'why-fail' }); }}><IconAssistant />Ask {chatName} why</button>}
             <button class="btn sm" onClick={() => { selectCase(fail.index); setState({ railOpen: true }); }}>Open</button>
           </div>
@@ -196,7 +214,7 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
                   <tr key={i} class={`${on ? 'on' : ''} ${r?.pass === false ? 'failed' : ''}`} data-case={i} tabIndex={on ? 0 : -1} aria-selected={on}
                     onClick={() => selectCase(i)} onDblClick={() => setState({ editCase: i })}
                     onContextMenu={e => { if (caseMenu({ x: e.clientX, y: e.clientY }, i, e.currentTarget as HTMLElement)) e.preventDefault(); }}>
-                    <th scope="row" class="c-name">{c.name}</th>
+                    <th scope="row" class="c-name">{c.name}{r?.pass === false && <FirstDifference s={s} index={i} />}</th>
                     {columns.map(d => {
                       if (d.kind === 'bkm') {
                         const calls = callsOf(r?.evaluation, d.id);

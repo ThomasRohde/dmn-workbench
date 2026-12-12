@@ -18,6 +18,8 @@ export interface ViewerState {
   feel: string;
   /** For a failed check of a test case: what the case expects. The viewer shows both and marks what differs. */
   expected?: { json: unknown; feel: string };
+  /** Open on the first failed field, with links to the next and previous ones. */
+  firstDifference?: boolean;
   /** The element that gets the focus back when the viewer closes. */
   returnTo?: { focus?: (o?: FocusOptions) => void } | null;
 }
@@ -38,6 +40,7 @@ export function useValues() {
   return ui;
 }
 export const valueMode = () => ui.mode;
+export const viewerOpen = () => ui.viewer !== null;
 export function setValueMode(mode: ValueMode) {
   try { localStorage.setItem(KEY, mode); } catch { /* private mode: the setting lasts until the page closes */ }
   set({ mode });

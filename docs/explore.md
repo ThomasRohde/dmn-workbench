@@ -13,6 +13,18 @@ decisions. Use **Return to Explore** to continue or **Unpin** to stop. Changing 
 test case clears the comparison. To keep the cases, enter the expected values under **Make two tests**,
 review the proposal, accept and save. You decide the expectations.
 
+Select **Present** on the comparison, or **Present a case** in the layout menu, to show the inputs,
+the steps and the result. Check that the audience may see the data and the rules. Use the arrow keys to
+move through the decision. **Open in Focus** takes you to the step in the editor.
+
+On a failed test, **Show the first difference** opens the results at the first field or list item that
+differs. Check the path above the values. A saved service can give a different result from the whole
+model when the caller gives the value of an input decision. In that case the link shows the service result.
+
+To try the basket without opening a file, choose **Five-minute lesson** in Help or the layout menu.
+Enter your own expectations at the end. You can copy the two tests as YAML. The lesson keeps the
+model and tests in memory and leaves the open files alone.
+
 ## Does the number of lines matter?
 
 From `packages/workbench/samples`, with the command installed, try the following.

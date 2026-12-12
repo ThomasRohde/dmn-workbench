@@ -3,6 +3,7 @@
  * the same word for the same thing. Describe only what the workbench does.
  */
 import { chatName, inChatApp } from '../chat-name';
+import { setState } from '../store';
 import { hasThemeSelector } from '../theme';
 import type { ComponentChildren } from 'preact';
 import { BUILTIN_NAMES } from '../engine';
@@ -173,6 +174,7 @@ const SECTIONS: HelpSection[] = [
           <div><dt>One view at a time</dt><dd>Choose it in the menu of the layout button. Then the top bar has the names Map, Focus, Split, Wizard and Help, and the test rail is at the bottom. Split shows the Map and Focus side by side, and the Map has the larger part. A narrow panel always has one view at a time, and no Split.</dd></div>
           <div><dt>The dividers</dt><dd>Drag the line between two views to give one of them more room. With one view at a time: between the Map and Focus in Split, beside the panel of the selected node in the Map, between the preview and the sidecar in the Wizard, and above the test cases. There, a double click takes the normal size back.</dd></div>
           <div><dt>What is remembered</dt><dd>The layout, the sizes and the theme are kept, also after a new start.</dd></div>
+          <div><dt>Saved layouts</dt><dd>In the layout menu, choose <Ui>Saved layouts</Ui>. Give the arrangement a name. You can use it with any model in this browser. It keeps the views and pane sizes in this window. It leaves out the model, test values and other windows.</dd></div>
           <div><dt>The theme</dt><dd>{hasThemeSelector() ? <>The workbench has a light and a dark theme. At first it follows your system. The button with the sun or the moon in the top bar changes it: as the system, light, dark.</> : <>The workbench has a light and a dark theme. At first it follows your system. Choose another in the menu <Ui>View</Ui> of the app, under <Ui>Theme</Ui>.</>}</dd></div>
         </dl>
         <dl class="hp-views">
@@ -193,6 +195,7 @@ const SECTIONS: HelpSection[] = [
     subs: [],
     body: () => (
       <>
+        <p>New to decisions? <button class="link" data-lesson onClick={() => setState({ walk: 'lesson' })}>Try the five-minute lesson</button> with a practice copy of Basket check. You can try different shipping charges without a file.</p>
         <p>These eight steps build the first part of the loan sample: the decision “Credit risk category”. The full sample is the file <File>loan-pre-approval.dmn</File>.</p>
         {inChatApp && <Note>In {chatName}, the workbench works in the folder of the open model. So first open a model, or the practice copy of the loan sample (<Ui>Loan pre-approval</Ui> on the start page). The new model goes in the same folder. Type the file name without a folder.</Note>}
         <ol class="hp-steps">
@@ -328,6 +331,8 @@ const SECTIONS: HelpSection[] = [
         <p>A new decision has no logic. Focus then asks how to write it: as a <Ui>Decision table</Ui>, as a <Ui>FEEL expression</Ui> or as a <Ui>Context</Ui>. Under <Ui>Description and question</Ui> you can write what the decision is for.</p>
 
         <Sub id="focus-tables">Decision tables</Sub>
+        <p>As you scroll, the column headings and rule numbers stay in view. Beside the number you can see the rule description, or the text in an annotation column called <Ui>Name</Ui> or <Ui>Rule name</Ui>.</p>
+        <p>Click a rule cell. Hold Shift and click the opposite corner or use Shift with the arrow keys to select a range. Copy or paste with Ctrl C or Ctrl V. To paste from a spreadsheet, select the first cell or a range of the same size. The range must fit and can have up to 10 000 cells. Check the changes and select <Ui>Paste changes</Ui>. An empty input means any value. One Undo reverses the paste.</p>
         <p>The table is drawn in the standard DMN notation, with the rules as rows. It has input columns (<Ui>Inputs</Ui>), output columns (<Ui>Outputs</Ui>) and note columns (<Ui>Notes</Ui>). A double line stands between the inputs and the outputs. Each row is a rule. A rule matches when all its input cells fit.</p>
         <TinyTable policy="U" inputs={['Applicant.credit score', 'Applicant.age']} outputs={['Credit risk category']} hit={1}
           rules={[['>= 720', '-', '"Low"'], ['[620..720)', '>= 25', '"Medium"'], ['[620..720)', '< 25', '"High"'], ['< 620', '-', '"High"']]}
@@ -458,6 +463,8 @@ const SECTIONS: HelpSection[] = [
     body: () => (
       <>
         <Sub id="tests-cases">Test cases</Sub>
+        <p>When a test fails, select <Ui>Show the first difference</Ui>. The two values open at the field or list item that differs. Check the path and the two values before you change the test or the decision.</p>
+        <p>In the layout menu or <Ui>Go to</Ui>, select <Ui>Present a case</Ui>. Choose a case and a decision or service. You can also present a pinned comparison from <Ui>Explore</Ui>. Check who can see your data. Use the arrow keys to show the inputs, the steps and the answer.</p>
         <p><b>Explore</b> runs a temporary copy. Select a decision service or decision. Compare with another case or edit the copy. Start with <b>New case</b> to enter the inputs yourself. The two runs use one clock. Save first to copy the terminal command for the saved case.</p>
         <p>In Basket check, select <b>Many pieces of one product</b> and <b>Shipping</b>. Split the quantity into 6 and 6. Read the steps, select a decision for Focus or <b>Pin on Map</b>. For a range, use <b>Find the first difference</b>. The search holds all other fields fixed. With a split, it tries each ordered pair. Give a wanted result to find the first case that gives it.</p>
         <p>Enter your own expected values under <b>Make two tests</b>. Review and accept the proposal to add the cases. Save to write them to the file. Close Explore or unpin to leave the comparison.</p>
@@ -852,6 +859,9 @@ results:
           <li><Ui>Save the choice</Ui> writes the service and the <Ui>Version of the model</Ui> into <File>name.service.yaml</File> next to the model. A build on the command line reads it, so it makes the same. The file is saved at once: it is not a part of Undo or Save.</li>
           <li>With a saved service, the test rail runs each case as that service, as the build does. A case that the build would stop at fails, with the reason. The values in the columns of the rail still come from the whole model. When the two differ, a remark on the case says so.</li>
           <li><Ui>Copy command</Ui> puts the command that builds the <Ui>Target</Ui> on the clipboard. Run it in the folder of the model. Save a changed version first: a build reads it from the service file.</li>
+          <li>Choose a service and select <Ui>Preview one case</Ui>. Choose a test case or change the invented inputs of <Ui>Temporary example</Ui>. Compare each service result with the form wizard, the JSON response, the Excel row or the batch call. The same name and value must occur on both sides for <Ui>Same</Ui>.</li>
+          <li>The worksheet uses the words and inputs of the form. It can show a different decision. When the form cannot run, you can print the service answer instead. <Ui>Download for print</Ui> makes an HTML file. Check the values before you share it.</li>
+          <li>Workbench reads the Excel input cells back and runs the service with those values. Check the workbook in Excel after you build it. To copy a build command, save your work first.</li>
           <li><Ui>Make a decision service</Ui> proposes a service with the top decisions as its results. Accept it or reject it.</li>
         </ul>
       </>

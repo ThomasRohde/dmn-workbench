@@ -17,7 +17,8 @@ import { htmlDocument, toClipboardHtml } from './doc-html';
 import { toMarkdown } from './doc-markdown';
 import { activeDoc, clipboard } from '../windows';
 import { KIND_LABEL } from '../model-ops';
-import { ServiceSection } from './ServiceSection';
+import { ServiceSection, type PreviewChoice } from './ServiceSection';
+import { Delivery } from './Delivery';
 
 const SCALES: [number, string][] = [[1, 'Normal'], [2, 'Sharp (2x)'], [4, 'Large (4x)']];
 const kb = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
@@ -61,12 +62,17 @@ export function ExportDialog() {
   const [scale, setScale] = useState(2);
   const [busy, setBusy] = useState('');
   const [saved, setSaved] = useState<Saved | null>(null);
+  const [preview, setPreview] = useState<PreviewChoice | null>(null);
   const picture = useMemo(() => (s.model ? diagramSvg(s.model, { background }) : null), [s.model, s.importsRev, background]);
   const [scope, setScope] = useState('');
   const [withTypes, setWithTypes] = useState(true);
   const [withTests, setWithTests] = useState(true);
   const [withDiagram, setWithDiagram] = useState(true);
   const close = () => setState({ exportOpen: false });
+  const back = () => {
+    setPreview(null);
+    requestAnimationFrame(() => activeDoc().querySelector<HTMLElement>('[data-export="preview-case"]')?.focus());
+  };
   if (!s.model) return null;
   const model = s.model;
   const file = s.filePath;
@@ -141,13 +147,15 @@ export function ExportDialog() {
   });
 
   return (
-    <Dialog label="Export" cls="export-dialog" onClose={close}>
+    <Dialog label={preview ? 'Preview one case' : 'Export'} cls={preview ? 'export-dialog delivery' : 'export-dialog'} onClose={close}>
       <div class="dialog-head">
-        <h2>Export</h2>
+        {preview && <button class="btn sm" onClick={back}>Back to Export</button>}
+        <h2>{preview ? 'Preview one case' : 'Export'}</h2>
         <span class="grow" />
         <button class="btn ghost icon" aria-label="Close" onClick={close}><IconClose /></button>
       </div>
-      <div class="dialog-body">
+      {preview && <div class="dialog-body delivery-body"><Delivery s={s} choice={preview} /></div>}
+      <div class="dialog-body" style={{ display: preview ? 'none' : undefined }}>
         <section class="ex-part" aria-labelledby="ex-diagram">
           <div class="ex-head">
             <h3 id="ex-diagram">Diagram</h3>
@@ -199,7 +207,7 @@ export function ExportDialog() {
           </div>
           <p class="muted small">A copy holds no picture: add the diagram with "Copy as picture". For a PDF file, save the HTML file, open it and print it.</p>
         </section>
-        <ServiceSection s={s} busy={busy} run={run} />
+        <ServiceSection s={s} busy={busy} run={run} preview={setPreview} />
         <section class="ex-part ex-result" aria-live="polite">
           {saved && (
             <div class="ex-saved" role="status" data-export-saved>

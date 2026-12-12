@@ -48,8 +48,9 @@ export function withNewService(model: DmnModel): { model: DmnModel; name: string
   return { model: copy, name: service.name, outputs: tops.map(d => d.name) };
 }
 
-/** A command line argument: in quotes when it has a space or a character that a shell reads. */
-const arg = (text: string) => (/^[\w./@:+-]+$/.test(text) ? text : `"${text.replace(/(["\\$`])/g, '\\$1')}"`);
+/** Keep commands usable in PowerShell and POSIX shells. Some names have no common quoting. */
+const arg = (text: string) => (/^[\w./:+-]+$/.test(text) ? text : `"${text}"`);
+const unsafe = (text: string) => !text.trim() || /^-/.test(text) || /["$%!\x60\\\x00-\x1f\u201c-\u201f]/.test(text);
 
 /**
  * The command that builds the target from the folder of the model. The saved service file gives the service and the
@@ -59,6 +60,9 @@ const arg = (text: string) => (/^[\w./@:+-]+$/.test(text) ? text : `"${text.repl
  * win), gives no command until the choice is saved.
  */
 export function buildCommand(file: string, target: string, choice: { service?: string; version?: string }, saved: { service?: string; version?: string }): string | undefined {
+  if (unsafe(file) || !/^[a-z]+$/.test(target)) return undefined;
+  if (target === 'standard' || target === 'confluence') return `npx @trohde/dmn build ${arg(file)} --target ${target}`;
+  if (choice.service && choice.service !== saved.service && unsafe(choice.service)) return undefined;
   if ((saved.service && !choice.service) || (choice.version ?? '') !== (saved.version ?? '')) return undefined;
   return [
     'npx @trohde/dmn build',

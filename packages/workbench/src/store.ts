@@ -173,6 +173,9 @@ export interface State {
   coverageOpen: boolean;
   exploreOpen?: 'compare' | 'challenge' | 'replay';
   policyOpen?: 'ask' | 'answers' | 'teach' | 'clause';
+  tablePaste?: import('./table-range').PasteReview;
+  layoutsOpen?: boolean;
+  walk?: 'lesson' | 'present';
   comparison?: import('./explore').Comparison;
   /** The editor for the sources of a rule (with `rule`, from 0) or of an element is open. */
   sourcesEdit: { elementId: string; rule?: number } | null;
@@ -224,8 +227,9 @@ export const getState = () => state;
 export function setState(patch: Partial<State>) {
   if ((patch.rev !== undefined && patch.rev !== state.rev) || (patch.filePath !== undefined && patch.filePath !== state.filePath)
     || (patch.importsRev !== undefined && patch.importsRev !== state.importsRev) || (patch.caseIndex !== undefined && patch.caseIndex !== state.caseIndex)) {
-    patch = { ...patch, comparison: undefined, exploreOpen: undefined, policyOpen: undefined };
+    patch = { ...patch, comparison: undefined, exploreOpen: undefined, policyOpen: undefined, tablePaste: undefined, walk: undefined };
   }
+  if (patch.proposal || patch.selectedId !== undefined && patch.selectedId !== state.selectedId) patch = { ...patch, tablePaste: undefined };
   state = { ...state, ...patch };
   listeners.forEach(l => l());
   schedulePush();

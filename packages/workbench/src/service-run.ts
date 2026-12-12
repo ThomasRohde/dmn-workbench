@@ -13,7 +13,11 @@ import { importedModels } from './imports/registry';
 import type { TestsDoc } from './tests-file';
 
 /** One case as the service runs it. `pass` null: the case expects nothing. `text`: why it fails, in one sentence. */
-export interface ServiceCase { pass: boolean | null; text?: string }
+export interface ServiceCase {
+  pass: boolean | null;
+  text?: string;
+  first?: { decision: string; expected: unknown; actual: unknown };
+}
 
 export type ServiceRun = { service: string; cases: ServiceCase[]; error?: undefined } | { service: string; cases?: undefined; error: string };
 
@@ -52,6 +56,8 @@ export function runService(model: DmnModel, tests: TestsDoc, service: string): S
   try { outcome = made.decider.check(cases, now); } catch (e) { return { service, error: `The run stopped: ${(e as Error).message}` }; }
   return {
     service,
-    cases: outcome.cases.map(c => (c.skipped ? { pass: null } : c.pass ? { pass: true } : { pass: false, text: failText(service, c) })),
+    cases: outcome.cases.map(c => (c.skipped ? { pass: null } : c.pass ? { pass: true } : {
+      pass: false, text: failText(service, c), first: c.mismatches?.[0],
+    })),
   };
 }

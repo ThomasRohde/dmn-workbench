@@ -101,13 +101,14 @@ function defaultLayout(api: DockviewApi) {
 }
 
 /** The layout of the last visit. Only the tiles in the page are taken: a layout never opens a window. */
-function restore(api: DockviewApi): boolean {
+function restore(api: DockviewApi, snapshot?: string): boolean {
   try {
-    const saved = localStorage.getItem(LAYOUT_KEY);
+    const saved = snapshot ?? localStorage.getItem(LAYOUT_KEY);
     if (!saved) return false;
     const layout = JSON.parse(saved);
     delete layout.popoutGroups;
     delete layout.floatingGroups;
+    if (snapshot && !Object.keys(layout.panels).every(isPanel)) return false;
     api.fromJSON(layout);
     for (const panel of [...api.panels]) if (!isPanel(panel.id)) api.removePanel(panel); else panel.api.setRenderer(rendererOf(panel.id));
     return api.panels.length > 0;
@@ -137,6 +138,14 @@ export function TilesView() {
       // a view in a window of its own counts as open
       all: IDS.map(id => ({ id, title: PANELS[id].title })), open: [...dock.panels.map(p => p.id), ...poppedOut()],
       toggle: id => { if (isPanel(id)) toggleRef.current(id); }, reset: () => { closeAllPopouts(false); defaultLayout(dock); },
+      snapshot: () => JSON.stringify(dock.toJSON()),
+      restore: saved => {
+        const previous = JSON.stringify(dock.toJSON());
+        closeAllPopouts(false);
+        if (restore(dock, saved)) return true;
+        if (!restore(dock, previous)) defaultLayout(dock);
+        return false;
+      },
     });
     sync();
     const offPopouts = onPopoutChange(sync);

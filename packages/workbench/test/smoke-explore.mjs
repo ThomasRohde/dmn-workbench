@@ -57,6 +57,16 @@ export async function exploreChecks({ browser, startServer, samples, port, check
     await page.waitForSelector('[data-node="d_shipping"][data-compared=changed]');
     check('Map marks the changed shipping result', (await page.locator('[data-node="d_shipping"] .chip').first().textContent()).includes('25 → 10'));
     await shot('map');
+    const pinned = page.locator('[data-comparison]');
+    check('The case, input and two values stay visible on the Map', (await pinned.innerText()).includes('Basket[1].quantity · 11 → 1'));
+    await button('Present').click();
+    await button('Start').click();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForSelector('[data-walk-step="3"]');
+    check('The presentation takes the two pinned runs', await page.locator('.walk-pair .walk-result').count() === 2);
+    await shot('present');
+    await page.keyboard.press('Escape');
+    check('Closing the presentation keeps the comparison', await pinned.isVisible());
     await button('Unpin').click();
     check('A temporary run changes neither the tests nor the model', JSON.stringify(original) === JSON.stringify(await get()));
 
