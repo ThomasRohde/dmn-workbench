@@ -50,6 +50,7 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Help in a tile less than 900 pixels wide shows its contents as a menu, so that the tables of the text have room.
 - A narrow window: the name of the model no longer runs under the buttons of the top bar.
 - The example "Disaster recovery and backup plan": the wizard says that it has six steps, not three.
+- The web page: the loan practice for ChatGPT says how to keep the note, and that Reject removes it.
 
 ## [1.27.0] - 2026-12-12
 

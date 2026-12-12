@@ -693,8 +693,8 @@ codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
           <li>In a chat, ask ChatGPT to open DMN Workbench. Choose <strong>Loan pre-approval</strong>.</li>
           <li>In the first rule of <strong>Credit risk category</strong>, change the test from <code>&gt;= 720</code> to <code>&gt;= 721</code>. Do not save. Now no rule covers the score 720: Focus shows “1 gap”, and Tests shows 6 passed and 2 failed.</li>
           <li>Select the rule and choose <strong>Ask ChatGPT</strong> (Ctrl I). Ask ChatGPT to explain the rule.</li>
-          <li>Ask ChatGPT to keep the threshold and add the note “Manual underwriting review”. Read the change and the test results in the proposal. Then choose <strong>Accept</strong>, <strong>Accept and save</strong> or <strong>Reject</strong>.</li>
-          <li>Save, and open <strong>Loan pre-approval</strong> again: the saved threshold and note are there.</li>
+          <li>Ask ChatGPT to keep the threshold and add the note “Manual underwriting review”. Read the change and the test results in the proposal. To keep the note, choose <strong>Accept and save</strong>, or <strong>Accept</strong> and then <strong>Save</strong>. <strong>Reject</strong> removes the note, also when you save the threshold.</li>
+          <li>Open <strong>Loan pre-approval</strong> again: the saved threshold and note are there.</li>
           <li>Change the test back to <code>&gt;= 720</code> and save, so that the practice copy has no gap.</li>
         </ol>
         <div class="desk-shot">
