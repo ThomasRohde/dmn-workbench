@@ -449,6 +449,8 @@ interface SheetPart {
   hidden?: boolean;
   /** The rows that each printed page repeats at the top, such as `$1:$1`. */
   printRows?: string;
+  /** The columns that each printed page repeats at the left, such as `$A:$A` (since 1.26.1). */
+  printColumns?: string;
 }
 
 /** The cell styles of styles.xml (the index in cellXfs). */
@@ -494,7 +496,7 @@ function sheetXml(
     formats?: ConditionalFormat[];
     /** The checks and notes of input cells (`validationXml`). */
     validations?: string[];
-    /** Print across the page (landscape), with the name of the sheet and the page number at the foot of each page. */
+    /** Print across the page (landscape), as wide as the page, with the name of the sheet and the page number at the foot of each page. */
     print?: boolean;
   },
 ): string {
@@ -505,11 +507,25 @@ function sheetXml(
   const widths = options.widths?.length ? `<cols>${options.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}"${options.styles?.[i] ? ` style="${options.styles[i]}"` : ''} customWidth="1"/>`).join('')}</cols>` : '';
   let priority = 0;
   const formats = (options.formats ?? []).map((c) => `<conditionalFormatting sqref="${c.range}">${c.rules.map((r) => `<cfRule type="cellIs" dxfId="${r.style}" priority="${++priority}" operator="equal"><formula>${xml(JSON.stringify(r.text))}</formula></cfRule>`).join('')}</conditionalFormatting>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${MAIN}" xmlns:r="${REL}">${view}<sheetFormatPr defaultRowHeight="15"/>${widths}<sheetData>${rows.join('')}</sheetData>${options.protect ? '<sheetProtection sheet="1" objects="1" scenarios="1"/>' : ''}${options.filter ? `<autoFilter ref="${options.filter}"/>` : ''}${options.merges?.length ? `<mergeCells count="${options.merges.length}">${options.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${formats}${options.validations?.length ? `<dataValidations count="${options.validations.length}">${options.validations.join('')}</dataValidations>` : ''}${options.print ? PRINT : ''}</worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${MAIN}" xmlns:r="${REL}">${options.print ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}${view}<sheetFormatPr defaultRowHeight="15"/>${widths}<sheetData>${rows.join('')}</sheetData>${options.protect ? '<sheetProtection sheet="1" objects="1" scenarios="1"/>' : ''}${options.filter ? `<autoFilter ref="${options.filter}"/>` : ''}${options.merges?.length ? `<mergeCells count="${options.merges.length}">${options.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${formats}${options.validations?.length ? `<dataValidations count="${options.validations.length}">${options.validations.join('')}</dataValidations>` : ''}${options.print ? printXml(options.widths ?? []) : ''}</worksheet>`;
 }
 
-/** Print setup: across the page, the sheet name and the page number at the foot. */
-const PRINT = '<pageMargins left="0.5" right="0.5" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup orientation="landscape"/><headerFooter><oddFooter>&amp;L&amp;A&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>';
+/**
+ * The widths of columns (in characters) that one page takes: a landscape page takes about 145 at full size, so a sheet
+ * of up to 300 is made smaller (to half size at most) to fit the page width. A wider sheet takes more pages across.
+ */
+const PAGE_WIDTH = 300;
+
+/**
+ * Print setup (since 1.25; as wide as the page since 1.26.1): across the page (landscape), made smaller to fit the
+ * width of one page (or of more pages for a very wide sheet), as many pages down as it takes, the sheet name and the
+ * page number at the foot. Each page repeats the header row and the first column (the name of the case), so a page
+ * that holds only the results of a wide sheet still names its cases.
+ */
+function printXml(widths: number[]): string {
+  const across = Math.max(1, Math.ceil(widths.reduce((a, w) => a + w, 0) / PAGE_WIDTH));
+  return `<pageMargins left="0.5" right="0.5" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="${across}" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;A&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>`;
+}
 
 const row = (r: number, cells: string[], height?: number) => `<row r="${r}"${height ? ` ht="${height}" customHeight="1"` : ''}>${cells.join('')}</row>`;
 /**
@@ -588,7 +604,10 @@ function workbookFiles(sheets: SheetPart[], scripts: string[], active: number, l
   // the names of the ranges of the drop-down lists (hidden in the list of names), and the rows that a page repeats
   const named = [
     ...lists.columns.map((c, i) => `<definedName name="DMN_list_${i + 1}" hidden="1">${sheetRef('Lists')}!$${columnName(i)}$2:$${columnName(i)}$${c.values.length + 1}</definedName>`),
-    ...sheets.flatMap((s, i) => (s.printRows ? [`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${xml(sheetRef(s.name))}!${s.printRows}</definedName>`] : [])),
+    ...sheets.flatMap((s, i) => {
+      const titles = [s.printColumns, s.printRows].filter((t) => t).map((t) => `${sheetRef(s.name)}!${t}`);
+      return titles.length ? [`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${xml(titles.join(','))}</definedName>`] : [];
+    }),
   ];
   const definedNames = named.length ? `<definedNames>${named.join('')}</definedNames>` : '';
   const sheetFile = (i: number) => `worksheets/sheet${i + 1}.xml`;
@@ -710,6 +729,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
       name: sheet.name,
       xml: sheetXml(rows, { widths, freeze: { rows: 1, columns: 1 }, selected: sheet === caseSheets[0], formats: [statusFormats(`${columnName(statusCol)}2:${columnName(statusCol)}${lastRow}`)], validations, print: true }),
       printRows: '$1:$1',
+      printColumns: '$A:$A',
     });
   }
 
@@ -844,6 +864,7 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
       xml: sheetXml([...top, ...rows], { widths: shown, ...(one ? { freeze: { rows: headRow, columns: 1 }, filter: `A${headRow}:${columnName(whyCol)}${at - 2}` } : { freeze: { rows: 0, columns: 1 } }), merges, formats, validations, print: true }),
       // one part: each page repeats the groups and the header of the columns
       ...(one ? { printRows: `$${headRow - 1}:$${headRow}` } : {}),
+      printColumns: '$A:$A',
     };
   };
 

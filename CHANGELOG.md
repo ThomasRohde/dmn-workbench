@@ -13,6 +13,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   longer publishes it and no longer has the file `trohde-dmn-<version>.tgz`: the release of the package has it. The
   changes of the package are in [packages/wizard-cli/CHANGELOG.md](packages/wizard-cli/CHANGELOG.md).
 
+## [1.26.1] - 2026-12-12
+
+### Fixed
+
+- Excel workbook (`--target excel`): a printed sheet of cases or of test cases no longer splits into many bands across.
+  It is made smaller to fit the width of the page (one page across for columns of up to 300 characters, one more page
+  for each 300 more), and each page repeats the first column (the name of the case), so a page with only results still
+  names its cases.
+
 ## [1.26.0] - 2026-12-12
 
 ### Removed
