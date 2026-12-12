@@ -103,7 +103,8 @@ action `build_wizard` and a button of the Workbench build only wizards (the APM 
 command line and the function); the service file has settings for `apm`, `js`, `batch` and `python` (also for `excel`), more come with each target. The batch runner reads the
 whole file into memory; a stream for very large files can come later.
 `@trohde/dmn` on npm: 1.18.0 went public at 13:47 UTC on 11 December (Thomas published it by hand); Thomas
-chose to keep it public, and each release publishes it (trusted publishing; until 1.25.0 also `dmn-wizard`).
+chose to keep it public. Releases of DMN Workbench published it up to 1.26.1 (trusted publishing; until 1.25.0
+also `dmn-wizard`); since 1.26.2 only its own releases (tag `dmn-v<version>`) publish it.
 
 **A DMN model as an APM package** (9 December 2026): Thomas asked for other targets of the compiler, for agents
 that use the models, and later chose an APM package (his company has standardized on APM): "No mcp. Skills can
