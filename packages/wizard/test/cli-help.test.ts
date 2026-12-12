@@ -85,10 +85,11 @@ describe('the help of dmn', () => {
     const option = await run('build', model, '--colour');
     expect([option.code, option.out, option.err]).toEqual([2, '', 'Unknown option "--colour".\nRun "dmn help build" for the options of "build".\n']);
     expect((await run('test', join(dir, 'nothing.dmn'))).err).toBe('The file "' + join(dir, 'nothing.dmn') + '" does not exist.\nRun "dmn help test" for the options of "test".\n');
-    // a word that is not a command: what to do instead
+    // a positional file after the model needs --input
     const decide = await run('decide', model, 'inputs.json');
     expect(decide.code).toBe(2);
-    expect(decide.err).toBe('There is no command "decide". The commands: build, check, test, targets and help. A package that you build makes the decisions: see "dmn help decide".\nRun "dmn help" for the commands.\n');
+    expect(decide.err).toBe('Give one model. Put --input before the inputs file.\nTry \'dmn decide model.dmn --input case.json\'. Run "dmn help decide" for the options.\n');
+    expect((await run('evaluate', model)).err).toContain('Try "dmn decide model.dmn --input inputs.json". See "dmn help decide".');
     expect((await run('init', model)).err).toContain('"dmn help sidecar" and "dmn help tests" give the formats');
     expect((await run('validate', model)).err).toContain('use "dmn check <model.dmn>"');
   });

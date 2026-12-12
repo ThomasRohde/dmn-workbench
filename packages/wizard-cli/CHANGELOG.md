@@ -10,6 +10,14 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+### Added
+
+- Inspect a model with `dmn inspect`, run a case with `dmn decide` and see its steps with `dmn explain`.
+  Give a saved case, a JSON file or standard input. No package build is necessary.
+- Save a decision with `--record` and check it with `dmn replay`. Compare two models on the same cases
+  with `dmn diff`. The report can be text, JSON or an HTML page.
+- `dmn test --watch` runs the cases again when a model, import, test file or service file changes.
+
 ## [1.28.0] - 2026-12-12
 
 ### Added

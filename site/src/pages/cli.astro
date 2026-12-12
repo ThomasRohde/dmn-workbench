@@ -271,6 +271,8 @@ const targets: Target[] = [
 ];
 
 const exitCodes: [string, string, string, string, string][] = [
+  ['dmn decide, dmn explain', 'Decided.', 'The model or the inputs have an error.', 'A wrong command line or file.', '4: an input is missing.'],
+  ['dmn diff, dmn replay', 'The comparisons agree.', 'A difference, an incomplete check or an error.', 'A wrong command line or file.', ''],
   ['dmn build, dmn check', 'It worked. Warnings can be there.', 'The model or the sidecar has an error, or a test case of a package build fails, or its test file has no test cases. A package build then writes nothing.', 'A wrong command line, or a file that does not exist. An --out that names a model file or a file that the command reads is a wrong command line too.', ''],
   ['dmn test', 'Each test case passes.', 'A case fails, or the test file has an error or no test cases.', 'There is no test file, or a wrong command line.', ''],
   ['decide.mjs decide (apm)', 'Decided.', 'An error. Do not use a result.', 'A wrong command line, for example no --decision when the skill makes more than one.', '4: an input is missing. The answer names it.'],
@@ -382,6 +384,18 @@ dmn build psd2-sca-exemptions.dmn --target apm`}</code></pre>
             <h3><code>dmn test &lt;model.dmn&gt;</code></h3>
             <p>Runs the test cases of <code>&lt;name&gt;.tests.yaml</code>. Options: <code>--tests &lt;file&gt;</code>, <code>--reporter text | json | junit</code>, <code>--json</code>, <code>-o &lt;file&gt;</code>, <code>--now &lt;time&gt;</code>, <code>--service &lt;name&gt;</code> and <code>--decision &lt;name&gt;</code>. The cases run as the packages run them, with the same service.</p>
           </div>
+          <div class="cmd" id="cmd-inspect">
+            <h3><code>dmn inspect &lt;model.dmn&gt;</code></h3>
+            <p>Lists decisions, inputs and results. Add <code>--example</code> for a case and <code>--json</code> for the schemas.</p>
+          </div>
+          <div class="cmd" id="cmd-decide">
+            <h3><code>dmn decide</code> and <code>dmn explain</code></h3>
+            <p><a href="#decide">Run a case</a> from a file, standard input or the tests. Select one decision with <code>--decision</code> or one service with <code>--service</code>. Use <code>--json</code> for a script.</p>
+          </div>
+          <div class="cmd" id="cmd-diff">
+            <h3><code>dmn diff old.dmn new.dmn</code> and <code>dmn replay model.dmn --record run.json</code></h3>
+            <p>Compare the original test cases in both models. Add <code>--html review.html</code> for a page. Replay checks a saved decision. Add <code>--original old.dmn</code> to check the original files first. <a href={`${docs}/run-case.md`}>Options and reports</a>.</p>
+          </div>
           <div class="cmd" id="cmd-targets">
             <h3><code>dmn targets [--json]</code></h3>
             <p>Lists the targets of <code>build</code>: what each one builds, and the options that it takes.</p>
@@ -459,7 +473,11 @@ dmn build psd2-sca-exemptions.dmn --target apm`}</code></pre>
       <!-- ---------------------------------------------------------------- decide -->
       <section id="decide" aria-labelledby="decide-title">
         <h2 id="decide-title">Decide a case</h2>
-        <p>There is no <code>dmn decide</code> command: a package decides. Build a package, then give it the inputs as JSON, by the names of the input data elements of the model. A structure is an object with the fields of its type. A date is text such as <code>"2026-12-01"</code>, and a boolean is <code>true</code> or <code>false</code>.</p>
+        <p>Run a case directly. <code>--input -</code> reads JSON from standard input. <code>--case</code> takes the name of a test case. Use <code>--record</code> to save its inputs and result in a new JSON file. Keep this file private.</p>
+        <pre data-what="the commands to run a case"><code>{`dmn inspect loan-pre-approval.dmn
+dmn decide loan-pre-approval.dmn --decision Pre-approval --case "Low risk" --record run.json
+dmn explain loan-pre-approval.dmn --decision Pre-approval --input inputs.json`}</code></pre>
+        <p>You can also build a package. Both forms take inputs by name. A structure is an object with the fields of its type. A date is text such as <code>"2026-12-01"</code>, and a boolean is <code>true</code> or <code>false</code>.</p>
         <p>The examples on this part use the loan sample of the workbench: <a href={`${repo}/blob/main/packages/workbench/samples/loan-pre-approval.dmn`}>loan-pre-approval.dmn</a> and <a href={`${repo}/blob/main/packages/workbench/samples/loan-pre-approval.tests.yaml`}>its test file</a>. One test case of the sample fails on purpose, to show a failed case. So a normal package build of the sample stops. To try the examples, build with <code>--no-tests</code>:</p>
         <pre data-what="the build commands for the loan sample"><code>{`dmn build loan-pre-approval.dmn --target apm --no-tests
 dmn build loan-pre-approval.dmn --target batch --no-tests`}</code></pre>
@@ -522,7 +540,7 @@ node loan-v1/batch.mjs compare loan-v2 cases.csv --map map.json --now 2026-12-12
       <!-- ---------------------------------------------------------------- tests -->
       <section id="tests" aria-labelledby="tests-title">
         <h2 id="tests-title">The test file</h2>
-        <p>The test cases of a model are in <code>&lt;name&gt;.tests.yaml</code>, next to the model. The workbench shows them in the view Tests and writes the file when you save. <code>dmn test</code> runs them, and each package build runs them as a gate.</p>
+        <p>The test cases of a model are in <code>&lt;name&gt;.tests.yaml</code>, next to the model. The workbench shows them in the view Tests and writes the file when you save. <code>dmn test</code> runs them, and each package build runs them as a gate. With <code>--watch</code>, the command runs the cases again after a save and shows changes in the terminal. Press Ctrl+C to stop.</p>
         <pre data-what="the example test file"><code>{testsFile}</code></pre>
         <ul class="ticks">
           <li>The file has <code>cases</code>, a list. A case has <code>name</code>, <code>description</code>, <code>inputs</code> and <code>expect</code> (<code>expected</code> is read too).</li>
