@@ -112,7 +112,7 @@ export function NoteFocus({ model, note, readOnly, proposed, removed, narrow }: 
               {MODES.map(m => <button type="button" aria-pressed={mode === m.value} title={m.title} onClick={() => setMode(m.value)}>{m.label}</button>)}
             </div>
           )}
-          <HelpLink section="notes" about="notes" />
+          <HelpLink section="map-notes" about="notes" />
         </header>
         <div class={`note-work mode-${shown}`}>
           {shown !== 'read' && (

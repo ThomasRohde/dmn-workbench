@@ -60,13 +60,14 @@ table editor and the diagram. The project does not use dmn-js or KIE.
   (the Model Context Protocol) gets the same actions, the skills and ready-made requests. Its
   changes are proposals too.
 
-A model is up to four files with the same name, next to each other:
+A model is a group of files with the same name, next to each other. Only the model is necessary:
 
 | File | Content |
 |---|---|
 | `name.dmn` | The model. The workbench reads DMN 1.1 to 1.6 and writes DMN 1.6. |
 | `name.tests.yaml` | The test cases. |
 | `name.wizard.yaml` | The wizard sidecar. |
+| `name.service.yaml` | The service file: what a build of a package exports from the model, and its version. |
 | `name.wizard.html` | The built wizard. |
 | `name.diagram.png`, `name.diagram.svg` | The diagram as a picture, written by Export. |
 | `name.docs.html`, `name.docs.md` | The documentation of the model, written by Export: a page that prints well, and Markdown. |

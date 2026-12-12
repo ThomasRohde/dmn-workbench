@@ -20,7 +20,8 @@ export async function helpChecks({ page, check, action, shot, count, text }) {
   await page.waitForSelector('.hp .hp-section');
   check('the view switch has Help, and it opens the Help view', (await page.getAttribute('.views button:has-text("Help")', 'aria-current')) === 'page' && (await count('.rail')) === 0 && (await count('.workspace')) === 0);
   const sections = await page.evaluate(() => [...document.querySelectorAll('[data-help-section]')].map(el => ({ id: el.dataset.helpSection, title: el.querySelector('h2')?.textContent ?? '', chars: el.textContent.length, parts: el.querySelectorAll('[data-help-anchor]').length })));
-  const wanted = ['introduction', 'quick-start', 'map', 'focus', 'feel', 'tests', 'wizards', 'copilot', 'files', 'imports', 'problems', 'shortcuts', 'limits'];
+  // the tasks first (Map, Focus, Tests, Wizards), then the FEEL reference
+  const wanted = ['introduction', 'quick-start', 'map', 'focus', 'tests', 'wizards', 'feel', 'copilot', 'files', 'imports', 'problems', 'shortcuts', 'limits'];
   check('the help has its thirteen sections, each with a title and text', sections.map(x => x.id).join() === wanted.join() && sections.every(x => x.title.length > 3 && x.chars > 400), JSON.stringify(sections));
   const toc = await page.evaluate(() => {
     const out = { entries: 0, missing: [] };
@@ -41,14 +42,23 @@ export async function helpChecks({ page, check, action, shot, count, text }) {
   check('an edited example gives the new result', (await result('0.1 + 0.2')) === '0.35', await result('0.1 + 0.2'));
   await box.fill('0.1 +');
   check('a wrong expression shows the problem of the engine', /A value is expected/.test(await text('[data-feel-example="0.1 + 0.2"] .hp-problems')), await page.locator('[data-feel-example="0.1 + 0.2"]').textContent());
-  await page.click('[data-feel-example="0.1 + 0.2"] .hp-ex-reset');
-  check('Reset puts the example back', (await box.inputValue()) === '0.1 + 0.2' && (await result('0.1 + 0.2')) === '0.3');
+  await page.focus('[data-feel-example="0.1 + 0.2"] .hp-ex-reset');
+  await page.keyboard.press('Enter');
+  check('Reset puts the example back, and the focus stays in the box', (await box.inputValue()) === '0.1 + 0.2' && (await result('0.1 + 0.2')) === '0.3' && (await page.evaluate(() => document.activeElement?.closest('[data-feel-example]')?.dataset.feelExample)) === '0.1 + 0.2');
+  const names = await page.evaluate(() => [...document.querySelectorAll('[data-fn] textarea, [data-problem-example] textarea')].map(el => ({ name: el.getAttribute('aria-label'), result: document.getElementById((el.getAttribute('aria-describedby') ?? '').split(' ')[0])?.textContent })));
+  check('each function and problem example has a name of its own, and its result is linked to the box', names.length > 70 && new Set(names.map(n => n.name)).size === names.length && names.every(n => n.result), JSON.stringify(names.slice(0, 2)));
   const functions = await page.evaluate(() => ({ said: Number(/has (\d+) built-in functions/.exec(document.getElementById('help-feel').textContent)?.[1]), shown: new Set([...document.querySelectorAll('#help-feel [data-fn]')].map(el => el.dataset.fn)).size, other: document.querySelectorAll('[data-fn-group="fn-other"]').length }));
   check('every built-in function of the engine is in a group of the help', functions.said > 80 && functions.shown === functions.said && functions.other === 0, JSON.stringify(functions));
   check('the hit policy examples come from the engine', (await text('[data-hit-policy="First"] [data-hit-result]')) === '"Ok"' && (await text('[data-hit-policy="Output order"] [data-hit-result]')) === '["Good", "Ok"]' && /only one rule may match/.test(await text('[data-hit-policy="Unique"] .hp-policy-problem')));
+  const marked = () => page.evaluate(() => [...document.querySelectorAll('.hp-policies .hp-dt tbody tr')].map((tr, i) => (tr.classList.contains('also') ? i + 1 : 0)).filter(Boolean).join());
+  check('the picture of the hit policies marks the rules that match the score', (await marked()) === '1,2' && /score 710, rule 1 and rule 2 match/.test(await text('.hp-policies figcaption')), await marked());
   await page.fill('.hp-policy-score input', '600');
   check('the hit policy examples follow another score', (await text('[data-hit-policy="First"] [data-hit-result]')) === '"Low"' && (await count('.hp-policy-problem')) === 0, await text('[data-hit-policy="First"] [data-hit-result]'));
-  await page.fill('.hp-policy-score input', '710');
+  check('the picture follows the score too', (await marked()) === '3' && /score 600, rule 3 matches/.test(await text('.hp-policies figcaption')), `${await marked()} ${await text('.hp-policies figcaption')}`);
+  await page.fill('.hp-policy-score input', '');
+  check('with no score the picture marks no rule', (await marked()) === '' && /Type a score/.test(await text('.hp-policies figcaption')), await marked());
+  await page.click('[data-hit-reset]');
+  check('Reset puts the score back', (await page.inputValue('.hp-policy-score input')) === '710' && (await marked()) === '1,2' && (await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'Score for the hit policy examples');
   check('a problem example shows the message of the engine', /is not known here/.test(await text('[data-problem="UNKNOWN_NAME"] .hp-problems')));
 
   // ---------------------------------------------------------------- contents list
@@ -78,7 +88,29 @@ export async function helpChecks({ page, check, action, shot, count, text }) {
   check('the search marks the matches and counts them', marks > 5 && /^\d+ matches in \d+ sections$/.test(await text('[data-search-count]')) && (await count('.hp-toc-count')) === shown.length, `${marks} ${await text('[data-search-count]')}`);
   await shot('21-help-search');
   await page.keyboard.press('Enter');
-  check('Enter goes to the first match', await page.evaluate(() => CSS.highlights?.get('hp-search-current')?.size === 1));
+  check('Enter goes to the first match, and the count says which one', await page.evaluate(() => CSS.highlights?.get('hp-search-current')?.size === 1) && /^1 of \d+$/.test(await text('[data-search-count]')), await text('[data-search-count]'));
+  await page.click('[data-search-next]');
+  check('the button "The next match" goes to the next match', /^2 of \d+$/.test(await text('[data-search-count]')), await text('[data-search-count]'));
+  await page.fill('.hp-search-input', 'hit policies');
+  await page.waitForTimeout(250);
+  await page.press('.hp-search-input', 'Enter');
+  const first = await page.evaluate(() => { const r = [...(CSS.highlights?.get('hp-search-current') ?? [])][0]; return r ? { text: r.toString(), heading: r.startContainer.parentElement.closest('h2, h3, h4')?.textContent ?? '' } : null; });
+  check('a search of two words finds the phrase, and a heading comes first', first?.text.toLowerCase() === 'hit policies' && first.heading === 'Hit policies', JSON.stringify(first));
+  // an example that the reader changes: the search finds the matches again when the reader leaves the box
+  await page.fill('.hp-search-input', 'Applicant.salary');
+  await page.waitForTimeout(250);
+  const before = await text('[data-search-count]');
+  await page.fill('[data-problem-example="Applicant.salary"] textarea', 'Applicant.salary + Applicant.salary');
+  await page.focus('.hp-search-input');
+  await page.waitForTimeout(250);
+  check('the search counts again after an edit of an example', before === '1 match in 1 section' && (await text('[data-search-count]')) === '1 match in 1 section' && (await count('.hp-ex-input.hp-hit')) === 1, `${before} / ${await text('[data-search-count]')}`);
+  await page.fill('[data-problem-example="Applicant.salary"] textarea', 'Applicant.age');
+  await page.focus('.hp-search-input');
+  await page.waitForTimeout(250);
+  check('an edit that removes the match: the search says so', /No match/.test(await text('[data-search-count]')), await text('[data-search-count]'));
+  await page.fill('.hp-search-input', '');
+  await page.waitForTimeout(150);
+  await page.fill('[data-problem-example="Applicant.salary"] textarea', 'Applicant.salary');
   await page.fill('.hp-search-input', 'satisfies');
   await page.waitForTimeout(250);
   shown = await visibleSections();
@@ -100,6 +132,17 @@ export async function helpChecks({ page, check, action, shot, count, text }) {
   await page.click('#help-introduction a[data-help-go="files"]');
   await page.waitForTimeout(350);
   check('a link in the text goes to its section', (await at('files')), String(await scrollInfo('files')));
+  const next = await page.evaluate(() => [...document.querySelectorAll('[data-help-section]')].map(sec => sec.querySelector(':scope > [data-help-next] a')?.dataset.helpGo ?? ''));
+  check('each section but the last ends with a link to the next section', next.slice(0, -1).every((id, i) => id === wanted[i + 1]) && next.at(-1) === '', next.join());
+
+  // ---------------------------------------------------------------- print
+  // Print puts a copy of the text at the top of the page while it prints: in the single view and in a tile alike
+  await page.evaluate(() => { window.__printed = null; window.print = () => { const copy = document.querySelector('.hp-print-copy'); window.__printed = { text: copy?.textContent.length ?? 0, sections: copy?.querySelectorAll('[data-help-section]').length ?? 0, title: document.title, on: document.documentElement.classList.contains('hp-printing') }; }; });
+  await page.click('[data-help-print]');
+  const printed = await page.evaluate(() => window.__printed);
+  check('Print copies the whole text of the help for the printer, with a title of its own', printed?.on && printed.sections === 13 && printed.text > 50000 && printed.title === 'DMN Workbench Help', JSON.stringify(printed));
+  await page.waitForTimeout(1200);
+  check('after the print, the copy is gone', (await count('.hp-print-copy')) === 0 && !(await page.evaluate(() => document.documentElement.classList.contains('hp-printing'))));
 
   // ---------------------------------------------------------------- deep links from the other views
   const table = await page.evaluate(() => { const e = window.__workbench.getState().model.drgElements.find(e => e.kind === 'decision' && e.expression?.kind === 'decisionTable'); return e ? { id: e.id, name: e.name } : null; });
@@ -115,8 +158,10 @@ export async function helpChecks({ page, check, action, shot, count, text }) {
   check('the help link of Focus opens the help at "Decision tables"', (await at('focus-tables')) && (await count('.hp-toc-sub.on[data-toc="focus-tables"]')) === 1 && (await page.evaluate(() => document.activeElement?.id)) === 'help-focus-tables', String(await scrollInfo('focus-tables')));
   await shot('22-help-from-focus');
   check('the help says where it was opened from', /Back to Focus/.test(await text('[data-help-back]')));
-  await page.click('[data-help-back]');
-  check('"Back" returns to the view before the help', (await count('.focus')) === 1 && (await count('.hp')) === 0);
+  await page.focus('#help-focus-tables');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check('Esc outside a box returns to the view before the help, and to the button that opened it', (await count('.focus')) === 1 && (await count('.hp')) === 0 && (await page.evaluate(() => document.activeElement?.closest('.focus-head')?.querySelector('[data-help-link]') === document.activeElement)));
   await page.click('.views button:has-text("Split")');
   check('the Map and the test rail have help links too', (await page.getAttribute('.map-toolbar [data-help-link]', 'data-help-link')) === 'map' && (await page.getAttribute('.rail-head [data-help-link]', 'data-help-link')) === 'tests');
   await page.click('.rail-head [data-help-link]');
@@ -170,6 +215,9 @@ export async function helpChecks({ page, check, action, shot, count, text }) {
     });
     check(`Help at width ${width}: no sideways scroll, ${width < 900 ? 'a contents menu' : 'the contents list at the side'}`, m.page <= 0 && m.doc <= 0 && m.wide === 0 && (width < 900 ? m.toc === 0 && m.menu === 1 && m.views === 4 : m.toc === 1 && m.menu === 0 && m.views === 5), JSON.stringify(m));
     if (width < 900) {
+      await page.click('.hp-menu-btn');
+      await page.keyboard.press('Escape');
+      check('Esc closes the contents menu, and the focus goes back to its button', (await count('.hp-menu-list')) === 0 && (await count('.hp')) === 1 && (await page.evaluate(() => document.activeElement?.classList.contains('hp-menu-btn'))));
       await page.click('.hp-menu-btn');
       check('the contents menu of a narrow panel opens', (await page.getAttribute('.hp-menu-btn', 'aria-expanded')) === 'true' && (await count('.hp-menu-list [data-toc]')) >= 12);
       await page.click('.hp-menu-list [data-toc="limits"]');

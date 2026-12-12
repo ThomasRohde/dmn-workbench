@@ -6,6 +6,52 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.27.1] - 2026-12-12
+
+### Changed
+
+- Help: the advice and the facts are right again, after a review by another agent. What a table gives when no rule
+  matches, for each hit policy. A sum, a minimum or a maximum with no rule: use the default output 0, not a rule that
+  matches every case. A required step does not make its lists and switches required. The files of a model (with the
+  service file and the ending `.yml`), the five package targets (also Python and Excel), what a build reads and
+  tests, how a test compares numbers and groups, and the fixed time `now` of a tests file. Wizards: how to choose the
+  decision, put inputs together on a step, show a field only when it applies, and send the result with Submit
+  (`targetOrigin`). The languages, the layout Chat, the check of a guided wizard, the gap check and the standard
+  test suite say what is true now.
+- Help: the text follows the app. In Claude, Ask puts the request into the chat input, and you press Enter there. In
+  ChatGPT the request goes to the chat that opened the workbench. In both, the workspace is the folder of the open
+  model, so the Quick start uses `loan.dmn`. The desktop app keeps "Connect an assistant"; with no assistant, Help
+  says so.
+- Help: the tasks come first (Map, Focus, Tests, Wizards) and then the FEEL reference. Each section ends with a link
+  to the next one, and each group of functions has its own place in the contents and in Go to, as has each part of a
+  section.
+- Help search: a phrase of two words or more is found as a phrase, a heading that matches comes first, the box says
+  which match it shows ("3 of 41") with buttons for the next and the match before, and the count shows in a narrow
+  panel too. An example that you change is searched again when you leave it.
+- Help: the picture of the hit policies marks the rules that match the score that you type, and the score has Reset.
+  Each example box has a name of its own for a screen reader, with its result.
+- The web page: you choose the way to install first, and the Copilot plugin comes before the canvas alone. A new
+  part tells how to get and use the command `dmn`, and the tour tells how a model becomes a package for other
+  systems. The examples come nearer to the top, and each names the model to open. The steps for Linux, for the
+  Windows warning and for the loan practice are correct now, and the pictures show the workbench of today. The page
+  fits phones and tablets better and has more contrast. The points came from a review by another agent.
+
+### Fixed
+
+- Help: the question mark of the note editor opened the Introduction. It opens Notes now. The question mark of Focus
+  opens the part for the node: decision services, data types for an input, sources for a knowledge source, and
+  business knowledge models with the right name. The data types editor has a question mark too.
+- Help: Print in a tile printed one page with no help text. Print now prints the whole help, from a tile too.
+- Help: Back and Esc in a tile went to no view. They now bring the tile that you came from to the front, and give
+  the focus back to the button that opened the help. Esc outside a box goes back too. Reset of an example and Esc in
+  the contents menu keep the focus in the help.
+- Help: the question mark of the Imports dialog left the dialog over the help. The dialog closes, and opens again
+  when you go back.
+- Help in a tile less than 900 pixels wide shows its contents as a menu, so that the tables of the text have room.
+- A narrow window: the name of the model no longer runs under the buttons of the top bar.
+- The example "Disaster recovery and backup plan": the wizard says that it has six steps, not three.
+- The web page: the loan practice for ChatGPT says how to keep the note, and that Reject removes it.
+
 ## [1.27.0] - 2026-12-12
 
 ### Added

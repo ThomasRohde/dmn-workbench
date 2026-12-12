@@ -142,3 +142,76 @@ describe('the help about imported models', () => {
     expect(source).not.toContain('does not load the imported models');
   });
 });
+
+describe('the help after the review of 12 December 2026', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const source = read('../src/help/sections.tsx');
+  const part = (id: string, next: string) => source.slice(source.indexOf(`id: '${id}'`), source.indexOf(`id: '${next}'`));
+  /** Every place that the help can open at: the sections, their parts, and the groups of functions. */
+  const places = new Set([
+    ...[...source.matchAll(/\bid: '([\w-]+)'/g)].map(m => m[1]),
+    ...[...source.matchAll(/<Sub id="([\w-]+)">/g)].map(m => m[1]),
+    ...FEEL_GROUPS.map(g => g.id), ...BUILTIN_GROUPS.map(g => g.id),
+  ]);
+
+  it('has a place for every help link of the views', async () => {
+    const { readdirSync } = await import('node:fs');
+    const dirs = ['../src/components/', '../src/imports/', '../src/export/'];
+    const links = dirs.flatMap(dir => readdirSync(new URL(dir, import.meta.url)).filter(f => f.endsWith('.tsx')).flatMap(f => [...read(dir + f).matchAll(/<HelpLink section="([\w-]+)"|openHelp\('([\w-]+)'\)/g)].map(m => `${f}: ${m[1] ?? m[2]}`)));
+    expect(links.length).toBeGreaterThan(5);
+    for (const link of links) expect(places.has(link.split(': ')[1]), link).toBe(true);
+    // the Notes editor opens the part about notes (it opened the Introduction before)
+    expect(links).toContain('NoteEditor.tsx: map-notes');
+    expect(links).toContain('TypesEditor.tsx: focus-types');
+  });
+
+  it('opens Focus help at the part for the kind of node, with a label that fits', async () => {
+    const { focusHelpAbout, focusHelpSection } = await import('../src/help/nav');
+    const cases: [string | undefined, string | undefined, string, string][] = [
+      ['decision', 'decisionTable', 'focus-tables', 'decision tables'], ['decision', 'literal', 'focus-feel', 'FEEL expressions'],
+      ['decision', 'context', 'focus-boxed', 'boxed expressions'], ['bkm', 'decisionTable', 'focus-bkm', 'business knowledge models'],
+      ['decisionService', undefined, 'map-services', 'decision services'], ['inputData', undefined, 'focus-types', 'data types'],
+      ['knowledgeSource', undefined, 'tests-sources', 'sources'], ['decision', undefined, 'focus', 'Focus'],
+    ];
+    for (const [node, logic, section, about] of cases) {
+      expect(focusHelpSection(node, logic), `${node} ${logic}`).toBe(section);
+      expect(focusHelpAbout(section)).toBe(about);
+      expect(places.has(section), section).toBe(true);
+    }
+  });
+
+  it('gives advice that keeps the results of a table right', () => {
+    const limits = source.slice(source.indexOf("id: 'limits'"));
+    // a catch-all rule with 0 changes each minimum and maximum: the default output is the way
+    expect(limits).not.toContain('Add a first rule with the value 0');
+    expect(limits).toContain('the default output 0');
+    // a required step does not make lists and switches required
+    expect(limits).toMatch(/a list \(an empty list is often right\) and a yes or no switch/);
+    expect(limits).toContain('<Code>required: false</Code> stays optional');
+    // the numbers of the standard test suite, and median is exact
+    expect(limits).toContain('3,377 of 3,397');
+    expect(limits).not.toMatch(/<Code>median<\/Code>, and powers/);
+    expect(read('../../engine/README.md')).not.toMatch(/`median` and powers/);
+    // what a table gives when no rule matches, for each hit policy
+    expect(part('focus', 'tests')).toMatch(/<dt>Collect with count<\/dt><dd>Always 0\./);
+  });
+
+  it('names the files, the targets and the companion files that are there', () => {
+    const files = part('files', 'imports');
+    for (const name of ['name.tests.yaml', 'name.wizard.yaml', 'name.service.yaml', '.yml']) expect(files, name).toContain(`<File>${name}</File>`);
+    for (const target of ['apm', 'js', 'batch', 'python', 'excel']) expect(files, target).toContain(`<dt>${target}</dt>`);
+    // the first exercise works in every host: a chat app writes only in the folder of the model
+    expect(part('quick-start', 'map')).toContain('<File>loan.dmn</File>');
+    expect(source).not.toContain('models/loan.dmn</File>. The Map');
+    // a wizard that submits needs the origin of the page that gets the result
+    expect(part('wizards', 'feel')).toContain('targetOrigin: https://example.sharepoint.com');
+  });
+
+  it('marks the rules of the hit policy picture that match the score', async () => {
+    const { hitDemoMatches } = await import('../src/help/run');
+    expect(hitDemoMatches(710)).toEqual([0, 1]);
+    expect(hitDemoMatches(700)).toEqual([0, 1]);
+    expect(hitDemoMatches(620)).toEqual([0]);
+    expect(hitDemoMatches(600)).toEqual([2]);
+  });
+});
