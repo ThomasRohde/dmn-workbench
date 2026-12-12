@@ -38,6 +38,20 @@ const BUILT_IN: Record<string, JsonSchema> = Object.assign(Object.create(null) a
   Any: {},
 });
 
+/** The FEEL kinds of value that a schema of text holds. */
+export type TextForm = 'date' | 'date and time' | 'time' | 'days and time duration' | 'years and months duration';
+
+/** The FEEL kind of value of a schema of text: a date, a time, a duration (since 1.25). Else undefined. */
+export function textForm(schema: JsonSchema): TextForm | undefined {
+  if (schema.format === 'date') return 'date';
+  const p = schema.pattern;
+  if (p === DATE_TIME.pattern) return 'date and time';
+  if (p === `^${TIME}$`) return 'time';
+  if (p === DAYS_TIME.pattern) return 'days and time duration';
+  if (p === YEARS_MONTHS.pattern) return 'years and months duration';
+  return undefined;
+}
+
 /** The name of a type without the `feel:` prefix that some tools write. */
 const plain = (typeRef: string) => typeRef.trim().replace(/^feel:/, '');
 

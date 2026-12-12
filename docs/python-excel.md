@@ -163,7 +163,8 @@ The workbook has these sheets:
 | `Cases` | One row for each case. A column for each input, or for each field of an input structure (`Request.amount`), in blue cells, then `Status`, a column for each result, `Message` and `Why`. With more than one decision, each decision has a sheet of its own, with the name of the decision. |
 | `Test cases` | Each test case of the model: its inputs (blue), the expected results (grey), and the results in Excel. `Check` is `pass` (green) or `fail` (red). The second row counts the test cases that pass, for example "85 of 85 test cases pass in Excel." When the test file has `now` (or the build has `--now`), the test cases use that time for `now()` and `today()`, as the build did. |
 | `Test cases inside` | Only when test cases expect only the results of a decision inside the service: those test cases, in a part for each such decision, with its own inputs. |
-| `About` | How to use the workbook, where the data goes, and the identity of the model. |
+| `About` | How to use the workbook, what each input column takes, where the data goes, and the identity of the model. |
+| `Lists` (hidden) | The values of the drop-down lists of the input cells (since 1.25). Only when a list is needed. |
 
 The first rows of a sheet of cases are test cases of the model (at most 25: those that a row can hold exactly),
 then 10 empty rows. For more rows, copy the last row down: the `=PY` cell goes with it. A row shows the first three
@@ -202,6 +203,25 @@ when an input of its row changes. A new build is calculated when it opens.
 
 The cells of a result show a number, a text, or true and false. A list or a structure is JSON text. `Status` is
 `decided`, `needs input` (then `Message` names the inputs to give) or `error`.
+
+### Help in the input cells
+
+Since 1.25 each input cell helps the user (on the sheets of cases and on the sheets of test cases):
+
+| The input | The cell |
+|---|---|
+| any | A note when the cell is selected: what to type, and the description of the input or field in the model (at most 255 characters; the sheet `About` has the whole text). |
+| allowed values (texts or numbers) | A drop-down list of the allowed values. |
+| a boolean | A drop-down list of `TRUE` and `FALSE`. |
+| a number | A check that the value is a number, in the range of the type (`[1..60]`, `>= 0`). |
+| a date, a time, a duration, a list, a structure | The note gives an example of the text to type, for a structure with the names of its fields. |
+
+A value that is not in the list or fails the check gives a warning, not a stop: choose Yes to keep it (for example
+`#null`, or a number as text), No to type it again. A text that Excel changes when it is typed (`12`, `1/2`, `TRUE`, a
+text with no letter) is not put in a drop-down list: the note names the allowed values. The values of the lists are on
+the hidden sheet `Lists`, with a name for each list (`DMN_list_1`). The sheet `About` lists each input column and what
+it takes. Each sheet of cases and of test cases prints across the page, repeats its header row on each page, and has
+the sheet name and the page number at the foot.
 
 ### Why the program is in cells
 
