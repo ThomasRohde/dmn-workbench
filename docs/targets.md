@@ -62,7 +62,7 @@ targets:
 | Key | Value | Used by |
 |---|---|---|
 | `service` | The name of a decision service of the model. | `apm`, `js`, `batch`, `dmn test`, the test rail of the Workbench |
-| `version` | A semantic version, such as `2.3.0` (write `"1.0"` style values in quotes: YAML reads `1.0` as a number). | The identity of each target, `apm.yml` of `apm`, `package.json` of `js` and the version of the `batch` export |
+| `version` | A semantic version with three numbers, such as `2.3.0`. `1.0` is not a version, also in quotes (`"1.0"`): a package build stops with exit code 1. | The identity of each target, `apm.yml` of `apm`, `package.json` of `js` and the version of the `batch` export |
 | `targets.apm.name` | The name of the package and of the skill. | `apm` (as `--name`) |
 | `targets.apm.description` | The description in `apm.yml`. | `apm` (as `--description`) |
 | `targets.js.name` | The npm name of the package, also with a scope (`@team/psd2-sca`). | `js` (as `--name`) |

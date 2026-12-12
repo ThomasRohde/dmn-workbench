@@ -23,7 +23,7 @@ import { readModelText } from '../model-files';
 import { runtimeBundler } from '../runtime-bundler';
 import type { Problem } from '../types';
 import { WIZARD_VERSION } from '../version';
-import { prepareDecisions, readServiceFile, serviceFileOf, writeOutputFolder, type ServiceFile } from './build-core';
+import { prepareDecisions, readServiceFile, serviceFileOf, emptyOut, writeOutputFolder, type ServiceFile } from './build-core';
 import type { Decider, DecisionInfo, TestCaseLike } from './decider';
 import { identityOf, type DecisionIdentity } from './identity';
 import { firstSentence, packageNameFor, textHash, visibleScript, type DecisionPackageResult } from './package';
@@ -543,6 +543,8 @@ export async function buildJsPackage(input: JsPackageInput): Promise<JsPackageRe
     const ofFile = input.name === undefined && fromFile.name !== undefined;
     return fail(`${ofFile ? `${servicePath}: "targets.js.name": ` : ''}The name "${name}" is not a valid npm package name: use small letters (a to z), digits and - . _ ~, with an optional scope, for example "price-check" or "@team/price-check".`, ofFile ? 'service.yaml/targets.js.name' : 'name');
   }
+  const noOut = emptyOut(input.outDir);
+  if (noOut) return { ok: false, problems: [noOut] };
   const outDir = resolve(input.outDir ?? resolve(dirname(dmnPath), `${basename(dmnPath).replace(/\.(dmn|xml)$/i, '')}-js`));
   if (existsSync(outDir) && !statSync(outDir).isDirectory()) return fail(`The package folder "${outDir}" is a file. Give a folder with --out.`, 'out');
 
@@ -640,7 +642,7 @@ export async function buildJsPackage(input: JsPackageInput): Promise<JsPackageRe
   if (!existsSync(readme) || readFileSync(readme, 'utf8').startsWith(MARK)) put('README.md', readmeText(decider, pkgName, pkgVersion, identity, rebuild));
   else problems.push({ severity: 'warning', path: 'README.md', message: 'README.md was kept: it was not written by @trohde/dmn.' });
 
-  const done = writeOutputFolder(outDir, files);
+  const done = writeOutputFolder(outDir, files, [], ready.prepared.reads);
   if (!done.files) return { ok: false, problems: [done.problem] };
   return { ok: true, problems, outDir, name: pkgName, version: pkgVersion, files: done.files, decisions: decider.decisions.map((d) => d.name), ...(tests ? { tests } : {}) };
 }

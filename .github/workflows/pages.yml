@@ -32,7 +32,7 @@ jobs:
     # not after a release that failed
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -69,9 +69,17 @@ jobs:
         run: |
           test -s site/dist/index.html
           unzip -l site/dist/download/dmn-workbench.zip | grep -q 'dmn-workbench/extension.mjs'
+      - name: The site has each page, and the sitemap lists it
+        run: |
+          for page in examples dmn tour wizards cli install desktop; do
+            test -s "site/dist/$page/index.html"
+            grep -q "<loc>https://thomasrohde.github.io/dmn-workbench/$page/</loc>" site/dist/sitemap.xml
+          done
+          grep -q '<loc>https://thomasrohde.github.io/dmn-workbench/</loc>' site/dist/sitemap.xml
+          test -s site/dist/google9be3dfca9a0110e3.html
       - name: The page has the examples
         run: |
-          grep -q 'id="examples"' site/dist/index.html
+          grep -q 'id="psd2-sca-exemptions"' site/dist/examples/index.html
           for name in psd2-sca-exemptions aws-disaster-recovery eu-bank-workload-placement; do
             test -s "site/dist/examples/$name/wizard.html"
             test -s "site/dist/examples/$name/docs.html"
@@ -83,6 +91,14 @@ jobs:
           for name in wizard-submit wizard-submitted; do
             jq -e '."$id" | endswith("/schemas/'"$name"'.schema.json")' "site/dist/schemas/$name.schema.json"
           done
+      # The pages in a browser: each link inside the site, the old links of the one-page site (/#examples and the
+      # others go to the new pages) and the Copy buttons. Playwright is not a dependency of the page. The version is
+      # fixed, so that a run can be repeated.
+      - run: npm install --global playwright@1.65.2
+      - run: playwright install chromium
+      - name: Test the pages in a browser
+        run: npm test
+        working-directory: site
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:

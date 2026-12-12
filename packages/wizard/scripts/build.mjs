@@ -100,9 +100,10 @@ export async function buildWizardPackage({ quiet = false, outDir, version } = {}
   writeFileSync(resolve(dist, 'decide.mjs'), decideJs);
   writeFileSync(resolve(dist, 'batch.mjs'), await bundle('batchJs'));
   copyFileSync(resolve(root, 'src/decision/python/runtime.py'), resolve(dist, 'python-runtime.py'));
-  // No spaces and line breaks of the sources: the file stays well below the 1 000 000 bytes that the Copilot app
-  // takes for one file of an extension (see host-canvas/test/extension-files.test.ts). The names stay readable.
-  await build({ entryPoints: [resolve(root, 'src/compile.ts')], outfile: resolve(dist, 'compile.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node18', minifyWhitespace: true, external: ['esbuild'], alias, plugins, banner: { js: "import { createRequire as __wzCreateRequire } from 'node:module'; const require = __wzCreateRequire(import.meta.url);" }, legalComments: 'none', logLevel: 'warning' });
+  // No spaces and line breaks of the sources, and shorter forms of the code (minifySyntax, since 1.27.2: about 30 KB
+  // less): the file stays well below the 1 000 000 bytes that the Copilot app takes for one file of an extension (see
+  // host-canvas/test/extension-files.test.ts). The names stay readable.
+  await build({ entryPoints: [resolve(root, 'src/compile.ts')], outfile: resolve(dist, 'compile.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node18', minifyWhitespace: true, minifySyntax: true, external: ['esbuild'], alias, plugins, banner: { js: "import { createRequire as __wzCreateRequire } from 'node:module'; const require = __wzCreateRequire(import.meta.url);" }, legalComments: 'none', logLevel: 'warning' });
   // The command uses the compiler file next to it, so the compiler is on disk once.
   const compilerNextToIt = { name: 'compiler-next-to-it', setup(b) { b.onResolve({ filter: /^\.\/compile$/ }, () => ({ path: './compile.mjs', external: true })); } };
   await build({ entryPoints: [resolve(root, 'src/cli-main.ts')], outfile: resolve(dist, 'cli.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node18', plugins: [compilerNextToIt, ...plugins], banner: { js: '#!/usr/bin/env node' }, legalComments: 'none', logLevel: 'warning' });

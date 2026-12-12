@@ -182,8 +182,11 @@ describe('the help after the review of 12 December 2026', () => {
 
   it('gives advice that keeps the results of a table right', () => {
     const limits = source.slice(source.indexOf("id: 'limits'"));
-    // a catch-all rule with 0 changes each minimum and maximum: the default output is the way
+    // a catch-all rule with 0 can change a minimum or a maximum: the default output is the way
     expect(limits).not.toContain('Add a first rule with the value 0');
+    // it can change them, but not always: the maximum of 0 and 5 stays 5
+    expect(limits).not.toContain('so it changes each minimum and maximum');
+    expect(limits).toContain('so it can change the minimum or the maximum');
     expect(limits).toContain('the default output 0');
     // a required step does not make lists and switches required
     expect(limits).toMatch(/a list \(an empty list is often right\) and a yes or no switch/);

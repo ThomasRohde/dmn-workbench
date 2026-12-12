@@ -24,6 +24,7 @@ import { cellValue, columnMapFor, resolvePath } from './batch';
 import type { DecisionInfo, TestCaseLike } from './decider';
 import { textForm, type JsonSchema } from './schema';
 import { checkTranslated, moduleNameFor, prepareTranslated, PYTHON_NAME, pyString, pythonModuleText, loadPythonRuntime, rebuildCommand, type PythonPackageInput, type PythonPackageResult, type TranslatedBuild } from './python-package';
+import { emptyOut, outputProblem } from './build-core';
 import { zipFiles } from './zip';
 
 export interface ExcelWorkbookInput extends Omit<PythonPackageInput, 'outDir'> {
@@ -734,6 +735,8 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
   const dmnPath = resolve(input.dmnPath);
   if (input.name !== undefined && (!PYTHON_NAME.test(input.name) || input.name.length > 64)) return fail(`The name "${input.name}" is not valid: use small letters (a to z), digits and _, not a digit first, at most 64 characters, for example "price_check".`, 'name');
   const stem = basename(dmnPath).replace(/\.(dmn|xml)$/i, '');
+  const noOut = emptyOut(input.outFile, 'outFile');
+  if (noOut) return { ok: false, problems: [noOut] };
   let outFile = resolve(input.outFile ?? resolve(dirname(dmnPath), `${stem}.xlsx`));
   if (existsSync(outFile) && statSync(outFile).isDirectory()) outFile = resolve(outFile, `${stem}.xlsx`);
   if (!/\.xlsx$/i.test(outFile)) return fail(`The workbook "${outFile}" must have the extension .xlsx.`, 'out');
@@ -1095,6 +1098,9 @@ export async function buildExcelWorkbook(input: ExcelWorkbookInput): Promise<Exc
   }
 
   const bytes = zipFiles(workbookFiles(sheets, scripts, 1, lists));
+  // the workbook must not replace a file that the build reads, and its folder must be a folder (since 1.27.2)
+  const wrong = outputProblem([outFile], prepared.reads);
+  if (wrong) return { ok: false, problems: [...build.problems, wrong] };
   try {
     let at = outFile;
     while (!existsSync(at) && dirname(at) !== at) at = dirname(at);

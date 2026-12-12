@@ -1,0 +1,68 @@
+---
+import Page from '../layouts/Page.astro';
+import Shot from '../components/Shot.astro';
+import { hasDesktop, hasLinux, href, installer, installerFile, linuxFile, release, repo } from '../data/site';
+import desktop from '../assets/shots/desktop.png';
+
+const title = 'DMN Workbench desktop app for Windows and Linux';
+const description = 'The DMN Workbench desktop app for Windows and Linux: the same workbench, engine and files, with or without an assistant. Connect GitHub Copilot in VS Code or another assistant with MCP.';
+---
+<Page path="desktop/" title={title} description={description} ogImage={desktop}>
+  <section class="page-head">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="wrap">
+      <p class="kicker">Desktop app</p>
+      <h1>A program of its own, for Windows and Linux</h1>
+      <p class="lead">The desktop app is the same workbench without the Copilot app: the same page, the same engine, the same files. Open the folder with your <code>.dmn</code> files and start to work. It works with or without an assistant.</p>
+      <div class="cta">
+        <a class="btn primary lg" href="#get">Get the app</a>
+        <a class="btn outline lg" href="#mcp">Connect an assistant</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="desktop desktop-page" aria-label="The desktop app">
+    <div class="wrap">
+        <div class="desk-shot">
+          <Shot src={desktop} alt="The desktop app for Windows. The menus File, Edit, View, Assistant and Help are in the title bar. Below is the same workbench: the Map, Focus and the test cases." />
+        </div>
+
+        <div class="desk">
+          <div class="desk-get" id="get">
+            <h3>Get the app for Windows</h3>
+            <ol class="desk-steps">
+              <li>Download the installer from the newest <a href={`${repo}/releases/latest`}>release on GitHub</a>, with the button below. Run it. You do not need administrator rights. It installs for your user only.</li>
+              <li>The installer is not signed yet. So Windows can show a warning, for example “Windows protected your PC”. Make sure that the file comes from the release on GitHub. If the rules of your organisation allow it, select “More info” and then “Run anyway”.</li>
+              <li>Start DMN Workbench and select “Open folder”: the folder with your <code>.dmn</code> files, or a new one. The app keeps your layout and your theme for the next start.</li>
+            </ol>
+            <a class="btn light lg" href={installer}>
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
+              {hasDesktop ? installerFile : 'Get the installer'}
+            </a>
+            <p class="small">{hasLinux ? 'The app looks for a new version at the start and asks before it installs. You can turn the check off in the menu Help.' : 'The app does not update itself: for a new version, run the new installer.'} Read why the installer is not signed yet in the <a href={`${repo}/blob/main/docs/code-signing-policy.md`}>code signing policy</a>.</p>
+            {hasLinux && <>
+              <h3 class="desk-sub">Get the app for Linux (x64)</h3>
+              <ul class="desk-list">
+                <li><a href={linuxFile('x86_64.AppImage')}>The AppImage</a> is one file. Make it a program (<code>chmod +x DMN-Workbench-{release.version}-x86_64.AppImage</code>) and start it. The AppImage updates itself.</li>
+                <li><a href={linuxFile('amd64.deb')}>The deb package</a> is for Debian, Ubuntu and systems like them. Install it with <code>sudo apt install ./DMN-Workbench-{release.version}-amd64.deb</code>. It does not update itself: for a new version, install the new file.</li>
+              </ul>
+              <p class="small">Tests start the app on Linux, but no person has looked at it there yet. <a href={`${repo}/blob/main/docs/desktop-app.md`}>More about the desktop app</a>.</p>
+            </>}
+          </div>
+          <div class="desk-ai" id="mcp">
+            <h3>AI through MCP</h3>
+            <p>The desktop app has no assistant of its own, and it works without one. An assistant that you already have connects to the app with MCP (Model Context Protocol), for example GitHub Copilot in VS Code or GitHub Copilot CLI.</p>
+            <p>In the app, open Assistant, then “Connect an assistant”. Copy the settings into your assistant's MCP configuration.</p>
+            <ul class="ticks on-dark">
+              <li>The assistant gets the same actions as Copilot has in the canvas</li>
+              <li>A change to the open model is a proposal. You accept or reject it in the app</li>
+              <li>The assistant can also make a new model file, and it can replace the built wizard file</li>
+              <li>The assistant also gets the seven skills and six ready-made requests</li>
+              <li>The MCP server runs on your computer only. Your assistant may send model data to its provider</li>
+            </ul>
+            <p class="small">More: <a href={`${repo}/blob/main/docs/desktop-app.md`}>the desktop app</a> and <a href={`${repo}/blob/main/docs/mcp-server.md`}>the MCP server</a>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+</Page>

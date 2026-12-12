@@ -6,8 +6,30 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
 - Excel workbooks have a guide with links to each visible sheet. Select a case name to go to its result or a
   test name to go to its check. Blue cells show inputs, grey cells show expected values and green cells show results.
+
+### Changed
+
+- The web page has pages of its own: Examples, Learn DMN, Tour, Wizards, Command line, Install and Desktop app.
+  The command line page tells how to install the command `dmn`, each command and option, the seven build targets,
+  how to decide a case with a package, the test file, the sidecar and the service file, the exit codes, and how to
+  use the command in a pipeline and in code. The new page Wizards tells the two kinds of wizard, the sidecar, the
+  layouts and where a wizard runs. Each command on the page has a Copy button. Links to the parts of the old page
+  (for example `/#examples` in the Help) go to the new page.
+
+### Fixed
+
+- The command line page of the web page: a version in the service file has three numbers (`"1.0"` stops a package
+  build, also in quotes). The examples of "Decide a case" link to the loan sample and show how to build its
+  packages.
+- Tests: a test file with `inputs`, `expect` or `expected` that is not a map (`inputs: [2]`, `expect: 99`) is an
+  error, with the words of the command `dmn`. Before, the case ran with an empty map and could pass, and a save
+  wrote an empty map over the values.
+- Help: a rule with a dash in each input cell and the value 0 can change the minimum or the maximum of a table. The
+  Help said that it changes each one. The maximum of 0 and 5 is still 5.
 
 ## [1.27.1] - 2026-12-12
 

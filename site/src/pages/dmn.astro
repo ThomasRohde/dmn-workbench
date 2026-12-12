@@ -1,0 +1,176 @@
+---
+import Page from '../layouts/Page.astro';
+import { href } from '../data/site';
+
+const title = 'DMN and FEEL in five minutes: decision tables, hit policies, FEEL, BKMs';
+const description = 'A short introduction to DMN (Decision Model and Notation): the decision requirements diagram, decision tables, hit policies, FEEL expressions, BKMs, imports, decision services and test cases.';
+const hitPolicies = [
+  ['U', 'Unique', 'Only one rule can match.'],
+  ['F', 'First', 'The first rule that matches gives the result.'],
+  ['P', 'Priority', 'Of the matching rules, the one whose output comes first in the list of the output values gives the result.'],
+  ['A', 'Any', 'Many rules can match, but they must give the same result.'],
+  ['C', 'Collect', 'All matching rules give a list. C+, C<, C> and C# give the sum, the minimum, the maximum and the count.'],
+  ['R', 'Rule order', 'All matching rules give a list, in the order of the rules.'],
+  ['O', 'Output order', 'All matching rules give a list, in the order of the output values.'],
+];
+---
+<Page path="dmn/" title={title} description={description}>
+  <section class="page-head">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="wrap">
+      <p class="kicker">New to DMN?</p>
+      <h1>DMN and FEEL in five minutes</h1>
+      <p class="lead">DMN (Decision Model and Notation) is an open standard of the Object Management Group. With DMN you write a business decision as a model that people can read and a computer can run. These are the parts that you must know.</p>
+    </div>
+  </section>
+
+  <section class="intro" aria-label="The parts of DMN">
+    <div class="wrap">
+        <div class="bento">
+          <article class="card span-7">
+            <span class="num">1</span>
+            <h3>The decision requirements diagram</h3>
+            <p>The diagram shows which decisions there are and what each decision needs. An arrow points from the thing that is needed to the decision that needs it. A large decision becomes a group of small decisions that are easy to read and to test.</p>
+            <figure class="drd">
+              <div class="drd-scroll" role="region" tabindex="0" aria-label="Example diagram">
+              <svg viewBox="0 0 560 250" role="img" aria-label="A decision requirements diagram. The decision Pre-approval reads the decisions Affordability and Credit risk. They read the input data Loan request and Applicant. Affordability calls the BKM Monthly instalment.">
+                <defs>
+                  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5C7F96"/></marker>
+                  <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#5C7F96" stroke-width="1.5"/></marker>
+                </defs>
+                <g stroke="#5C7F96" stroke-width="1.6" fill="none">
+                  <path d="M150 104 232 60" marker-end="url(#arrow)"/>
+                  <path d="M410 104 328 60" marker-end="url(#arrow)"/>
+                  <path d="M96 196 116 148" stroke-dasharray="5 4" marker-end="url(#arrow-open)"/>
+                  <path d="M250 196 172 148" marker-end="url(#arrow)"/>
+                  <path d="M392 198 206 148" marker-end="url(#arrow)"/>
+                  <path d="M428 196 420 148" marker-end="url(#arrow)"/>
+                </g>
+                <g font-family="Inter Variable, Inter, system-ui, sans-serif" font-size="13" text-anchor="middle" fill="#003755">
+                  <rect x="200" y="16" width="160" height="42" rx="3" fill="#E6F6FC" stroke="#009EDC" stroke-width="1.8"/>
+                  <text x="280" y="42" font-weight="600">Pre-approval</text>
+                  <rect x="70" y="104" width="146" height="42" rx="3" fill="#fff" stroke="#305A76" stroke-width="1.6"/>
+                  <text x="143" y="130">Affordability</text>
+                  <rect x="344" y="104" width="146" height="42" rx="3" fill="#fff" stroke="#305A76" stroke-width="1.6"/>
+                  <text x="417" y="130">Credit risk</text>
+                  <path d="M24 196H168V224L158 234H14V206Z" fill="#F6F4F2" stroke="#305A76" stroke-width="1.6"/>
+                  <text x="91" y="220">Monthly instalment</text>
+                  <rect x="196" y="196" width="130" height="38" rx="19" fill="#fff" stroke="#305A76" stroke-width="1.6"/>
+                  <text x="261" y="220">Loan request</text>
+                  <rect x="366" y="196" width="124" height="38" rx="19" fill="#fff" stroke="#305A76" stroke-width="1.6"/>
+                  <text x="428" y="220">Applicant</text>
+                </g>
+              </svg>
+              </div>
+              <figcaption>
+                <span><i class="k k-dec"></i>Decision</span>
+                <span><i class="k k-in"></i>Input data</span>
+                <span><i class="k k-bkm"></i>BKM</span>
+                <span><i class="k k-line"></i>reads</span>
+                <span><i class="k k-dash"></i>calls</span>
+              </figcaption>
+            </figure>
+          </article>
+
+          <article class="card span-5">
+            <span class="num">2</span>
+            <h3>The decision table</h3>
+            <p>Most decisions are a table. Each row is a rule: “when the inputs are like this, the output is that”. A dash means “any value”.</p>
+            <div class="dt" role="region" tabindex="0" aria-label="Example decision table">
+              <table>
+                <caption class="sr-only">A decision table with the hit policy Unique (U). Inputs: credit score and age. Output: risk. Rule 2 matches a score of 668 and an age of 34.</caption>
+                <thead>
+                  <tr><th class="hp" rowspan="2" scope="col"><abbr title="Unique">U</abbr></th><th class="in" colspan="2" scope="colgroup">Inputs</th><th class="out" scope="col">Output</th></tr>
+                  <tr><th class="in name" scope="col">Credit score</th><th class="in name" scope="col">Age</th><th class="out name" scope="col">Risk</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td class="n">1</td><td>&gt;= <b>720</b></td><td class="any" title="any value">-</td><td class="s">"Low"</td></tr>
+                  <tr class="hit"><td class="n"><span aria-hidden="true">✓</span><span class="sr-only">2, matches</span></td><td>[<b>620</b>..<b>720</b>)</td><td>&gt;= <b>25</b></td><td class="s">"Medium"</td></tr>
+                  <tr><td class="n">3</td><td>[<b>620</b>..<b>720</b>)</td><td>&lt; <b>25</b></td><td class="s">"High"</td></tr>
+                  <tr><td class="n">4</td><td>&lt; <b>620</b></td><td class="any" title="any value">-</td><td class="s">"High"</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="small">A score of 668 and an age of 34 match rule 2. The result is "Medium".</p>
+          </article>
+
+          <article class="card span-5">
+            <span class="num">3</span>
+            <h3>Hit policies</h3>
+            <p>The letter in the corner of the table is the hit policy. It says what happens when more than one rule matches.</p>
+            <ul class="hp-list">
+              {hitPolicies.map(([letter, name, text]) => <li><span class="hp-badge">{letter}</span><span><b>{name}.</b> {text}</span></li>)}
+            </ul>
+          </article>
+
+          <article class="card span-7 dark">
+            <span class="num">4</span>
+            <h3>FEEL expressions</h3>
+            <p>FEEL is the “Friendly Enough Expression Language” of DMN. You use it in the cells of a table and for decisions that are a formula. Names can have spaces. There are numbers, texts, dates, lists and structures.</p>
+            <div class="code" aria-label="FEEL examples with their results">
+              <div><code><span class="kw">if</span> <span class="nm">Applicant</span>.age &lt; <span class="nu">25</span> <span class="kw">then</span> <span class="st">"High"</span> <span class="kw">else</span> <span class="st">"Medium"</span></code><samp>"Medium"</samp></div>
+              <div><code><span class="nm">Applicant</span>.credit score <span class="kw">in</span> [<span class="nu">620</span>..<span class="nu">720</span>)</code><samp>true</samp></div>
+              <div><code><span class="fn">sum</span>([<span class="nu">120</span>, <span class="nu">80</span>, <span class="nu">45.5</span>])</code><samp>245.5</samp></div>
+              <div><code><span class="fn">date</span>(<span class="st">"2026-03-01"</span>) + <span class="fn">duration</span>(<span class="st">"P30D"</span>)</code><samp>2026-03-31</samp></div>
+              <div><code><span class="kw">for</span> v <span class="kw">in</span> [<span class="nu">1</span>, <span class="nu">2</span>, <span class="nu">3</span>] <span class="kw">return</span> v * v</code><samp>[1, 4, 9]</samp></div>
+              <div><code><span class="kw">some</span> d <span class="kw">in</span> <span class="nm">Drivers</span> <span class="kw">satisfies</span> d.age &lt; <span class="nu">25</span></code><samp>true</samp></div>
+            </div>
+            <p class="small">The results are for an applicant of age 34 with a credit score of 668, and drivers of whom one is 24. In an input cell of a table you write only the test: <code>&gt;= 720</code>, <code>[620..720)</code>, <code>"Gold", "Silver"</code> or <code>not("Student")</code>. An output cell has an expression, for example <code>"Medium"</code>.</p>
+          </article>
+
+          <article class="card span-6">
+            <span class="num">5</span>
+            <h3>BKMs</h3>
+            <p>A BKM (business knowledge model) is logic with a name that you can use again: a function. Many decisions can call the same BKM, so that a formula is in one place only.</p>
+            <div class="mini-code">
+              <span class="cap">The BKM</span>
+              <code><span class="nm">Monthly instalment</span>(amount, rate, months)</code>
+              <span class="cap">A decision that calls it</span>
+              <code><span class="nm">Monthly instalment</span>(<span class="nm">Loan request</span>.amount, <span class="nu">0.041</span>, <span class="nu">240</span>) &lt;= <span class="nm">Applicant</span>.monthly income * <span class="nu">0.4</span></code>
+            </div>
+          </article>
+
+          <article class="card span-6">
+            <span class="num">6</span>
+            <h3>Imports</h3>
+            <p>A model can use the decisions, inputs, BKMs and data types of another model. So one team can keep the rates, and other teams can use them. You write the name of the import before the name of the element.</p>
+            <div class="mini-code">
+              <span class="cap">The model <b>quote</b> imports the model <b>rates</b></span>
+              <code><span class="nm">Order</span>.amount * (<span class="nu">1</span> + <span class="nm">rates.Base rate</span>) * (<span class="nu">1</span> - <span class="nm">Discount</span>)</code>
+            </div>
+            <p class="small">The workbench shows imported elements on the Map with a dashed line, and the lines between them. They are read only.</p>
+          </article>
+
+          <article class="card span-6">
+            <span class="num">7</span>
+            <h3>Decision services</h3>
+            <p>A decision service is a part of the model with a name. It says which inputs it takes and which decisions it gives back. A program or an agent calls the service, not the full model. So the service is the interface of a decision.</p>
+            <div class="mini-code">
+              <span class="cap">The service <b>Loan check</b></span>
+              <code>takes <span class="nm">Loan request</span>, <span class="nm">Applicant</span>  →  gives <span class="nm">Pre-approval</span></code>
+            </div>
+            <p class="small">The command <code>dmn</code> builds a package from a decision service: a skill for an agent, a JavaScript or Python package, a batch runner or an Excel workbook. In the workbench, Export shows the inputs and the results of each service. See <a href={href('cli/') + '#service'}>which decisions a package makes</a>.</p>
+          </article>
+
+          <article class="card span-6">
+            <span class="num">8</span>
+            <h3>Test cases</h3>
+            <p>A test case gives the inputs and the results that you expect. Keep the cases next to the model, in a small YAML file. Then each change of a rule shows at once which cases still pass.</p>
+            <div class="mini-code">
+              <span class="cap">loan.tests.yaml</span>
+              <code>- name: Medium risk, can pay<br />&nbsp;&nbsp;inputs: {'{'}Applicant: {'{'}age: <span class="nu">34</span>, credit score: <span class="nu">668</span>{'}'}{'}'}<br />&nbsp;&nbsp;expect: {'{'}Credit risk category: Medium{'}'}</code>
+            </div>
+            <p class="small">The workbench runs the cases after each change. The command <code>dmn test</code> runs them in a pipeline. See <a href={href('cli/') + '#tests'}>the test file</a>.</p>
+          </article>
+        </div>
+
+      <div class="next-page">
+        <div>
+          <b>See it in the workbench</b>
+          <p>The tour shows the Map, the decision tables, the FEEL editor and the tests.</p>
+        </div>
+        <a class="btn primary" href={href('tour/')}>Take the tour</a>
+      </div>
+    </div>
+  </section>
+</Page>

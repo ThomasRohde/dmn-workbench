@@ -1,817 +1,126 @@
 ---
-import '@fontsource-variable/inter';
-import '../styles/site.css';
-import { getImage } from 'astro:assets';
+import Page from '../layouts/Page.astro';
 import Shot from '../components/Shot.astro';
-import release from '../data/release.json';
-import examplesData from '../data/examples.json';
+import { examples } from '../data/example-list';
+import { base, href, release, repo } from '../data/site';
 import tiles from '../assets/shots/tiles.png';
-import map from '../assets/shots/map.png';
-import feel from '../assets/shots/feel.png';
-import wizard from '../assets/shots/wizard.png';
-import help from '../assets/shots/help.png';
-import proposal from '../assets/shots/proposal.png';
-import table from '../assets/shots/table.png';
-import tests from '../assets/shots/tests.png';
-import coverage from '../assets/shots/coverage.png';
-import desktop from '../assets/shots/desktop.png';
-import chatgptLoan from '../assets/shots/chatgpt-loan.png';
-import claudeLoan from '../assets/shots/claude-loan.png';
-import examplePsd2 from '../assets/shots/example-psd2.png';
-import examplePsd2Wizard from '../assets/shots/example-psd2-wizard.png';
-import exampleDr from '../assets/shots/example-dr.png';
-import exampleDrWizard from '../assets/shots/example-dr-wizard.png';
-import examplePlacement from '../assets/shots/example-placement.png';
-import examplePlacementWizard from '../assets/shots/example-placement-wizard.png';
 
-const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-const download = `${base}download/${release.file}`;
-const repo = 'https://github.com/ThomasRohde/dmn-workbench';
-const chatgptDownload = release.chatgptFile ? `${repo}/releases/download/${release.tag}/${release.chatgptFile}` : `${repo}/releases`;
-const claudeDownload = release.claudeFile ? `${repo}/releases/download/${release.tag}/${release.claudeFile}` : `${repo}/releases`;
-const sizeKb = Math.round(release.bytes / 1024);
-// The desktop app for Windows came with version 0.5.0. Its installer is a file of the release on GitHub.
-const [major, minor] = release.version.split('.').map(Number);
-const hasDesktop = release.released && (major > 0 || minor >= 5);
-const installerFile = `DMN-Workbench-Setup-${release.version}.exe`;
-const installer = hasDesktop ? `${repo}/releases/download/${release.tag}/${installerFile}` : `${repo}/releases/latest`;
-// The packages for Linux, and the app that updates itself, came with version 1.1.0.
-const hasLinux = release.released && (major > 1 || (major === 1 && minor >= 1));
-const linuxFile = (ending: string) => `${repo}/releases/download/${release.tag}/DMN-Workbench-${release.version}-${ending}`;
 const title = 'DMN Workbench: build, test and manage decision models';
-const description = 'Build and test DMN 1.6 decision models in GitHub Copilot, Claude desktop, ChatGPT desktop or the standalone desktop app. Review proposed changes and save them to your model.';
-const og = await getImage({ src: tiles, format: 'png', width: 1200 });
-const ogUrl = new URL(og.src, Astro.site).href;
-const pageUrl = new URL(base, Astro.site).href;
+const description = 'Build and test DMN 1.6 decision models in GitHub Copilot, Claude desktop, ChatGPT desktop or the standalone desktop app. Give the decisions to people as a wizard, and to programs and agents as a package.';
 
-// The numbers and the files of the examples come from scripts/pack-examples.mjs.
-const examples = [
-  {
-    id: 'psd2-sca-exemptions',
-    data: examplesData.examples['psd2-sca-exemptions'],
-    field: 'Banking · from a legal text',
-    title: 'PSD2: is strong customer authentication necessary?',
-    text: 'Must a payment service provider apply strong customer authentication for an action of a user, or does an exemption apply? The model follows Articles 10 to 18 of Commission Delegated Regulation (EU) 2018/389, as amended in 2022.',
-    points: [
-      'Each exemption is one decision table. The result gives the reason and the article',
-      'The wizard is a guide. It asks only the questions that can still change the result. A board above the question shows each part of the route and its answers',
-      'Notes on the Map say what the model decides, what it leaves out and which assumptions it makes',
-    ],
-    note: 'The example is not legal advice.',
-    shot: examplePsd2,
-    shotAlt: 'The PSD2 example in the workbench, as three tiles. The Map shows the decisions and the notes. Focus shows the note “What this model decides”. The tile Tests says: 139 passed.',
-    wizardShot: examplePsd2Wizard,
-    wizardAlt: 'The wizard of the PSD2 example in the middle of a check. The board above the question shows the parts of the route and their answers: the action, the provider and the payment. The question asks: Is the payee on a list of trusted beneficiaries of the payer? Under it is the text of Article 13(2). The panel at the right says why the wizard asks.',
-  },
-  {
-    id: 'aws-disaster-recovery',
-    data: examplesData.examples['aws-disaster-recovery'],
-    field: 'IT · from a framework',
-    title: 'A disaster recovery and backup plan',
-    text: 'Which recovery strategy, which locations and which backups does one workload in the cloud need, and where is the plan of today below the practices? The model follows the Reliability pillar of the AWS Well-Architected Framework.',
-    points: [
-      'The inputs are structures and a list: the workload, its data stores and the plan of today',
-      'The wizard is a form with six steps on a page of tiles. You can do the steps in any order. It gives a plan with findings, and a record to copy',
-      'Each limit that the framework does not give is marked as an assumption that you can change',
-    ],
-    note: 'The example is not from AWS and is not approved by AWS.',
-    shot: exampleDr,
-    shotAlt: 'The disaster recovery example in the workbench, as three tiles. The Map shows the decisions and the notes. Focus shows the note “Disaster recovery and backup plan”. The tile Tests says: 79 passed.',
-    wizardShot: exampleDrWizard,
-    wizardAlt: 'The wizard of the disaster recovery example after Start: a page of tiles with the six steps, from The workload to Recovery tests and automation, and the result. Each tile shows its state and has the link Fill in.',
-  },
-  {
-    id: 'eu-bank-workload-placement',
-    data: examplesData.examples['eu-bank-workload-placement'],
-    field: 'Banking IT · from a fictional policy',
-    title: 'Where does each part of a workload run?',
-    text: 'Where must each component of a bank workload run: AWS, Azure, the private cloud of the bank or the mainframe? With which recovery pattern? The model checks each complete plan against the recovery objectives of each business service, and gives the best plan. The policy of the bank is fictional. Real texts (BRRD, DORA and recovery guides of AWS, Azure and IBM) give only the terms.',
-    points: [
-      'One model imports five models of its folder: the types, the recovery policy, the platform catalogue, the eligibility and the planning',
-      'The model searches each complete plan (at most 20 000) and ranks the plans by fixed rules',
-      'The wizard is a form with five steps. The steps that are done stay at the left as columns. It gives the plan, the recovery time of each business service, and a record to copy',
-    ],
-    note: 'The bank and its policy are fictional. The example is not advice, and it is not from AWS, Microsoft or IBM.',
-    shot: examplePlacement,
-    shotAlt: 'The workload placement example in the workbench, as three tiles. The Map shows the decisions of the root model and their sources. Focus shows the note “EU bank workload placement”. The tile Tests says: 53 passed.',
-    wizardShot: examplePlacementWizard,
-    wizardAlt: 'The result of the workload placement wizard. The five steps are done. The first three are narrow columns at the left, and the columns of the dependencies and the evidence show their answers. The result at the right says: A placement is recommended.',
-  },
-];
+// Before the site had pages of its own, all parts were on this page. Old links (also in the Help and in the
+// desktop app of older versions) go to the page that has the part now.
+const moved = {
+  examples: 'examples/', dmn: 'dmn/', tour: 'tour/', install: 'install/', copilot: 'install/#copilot',
+  claude: 'install/#claude', chatgpt: 'install/#chatgpt', desktop: 'desktop/', cli: 'cli/',
+};
 
-const skills = [
-  ['dmn-workbench', 'To drive the canvas: read first, propose a change, and wait for you.'],
-  ['dmn-modeling', 'To build and review a DMN model, with tables that have no gaps.'],
-  ['feel', 'To write FEEL expressions and the cells of a decision table.'],
-  ['dmn-tests', 'To write test cases in the tests file.'],
-  ['policy-to-dmn', 'To make a model from a policy text, with a link from each rule to its clause.'],
-  ['wizard-sidecar', 'To write the wizard sidecar and to build the wizard.'],
-  ['executive-description', 'To describe the open model for executives, in plain British English.'],
-];
-const hitPolicies = [
-  ['U', 'Unique', 'Only one rule can match.'],
-  ['F', 'First', 'The first rule that matches gives the result.'],
-  ['P', 'Priority', 'Of the matching rules, the one whose output comes first in the list of the output values gives the result.'],
-  ['A', 'Any', 'Many rules can match, but they must give the same result.'],
-  ['C', 'Collect', 'All matching rules give a list. C+, C<, C> and C# give the sum, the minimum, the maximum and the count.'],
-  ['R', 'Rule order', 'All matching rules give a list, in the order of the rules.'],
-  ['O', 'Output order', 'All matching rules give a list, in the order of the output values.'],
+const paths = [
+  ['tour/', 'Model and test', 'Draw the decisions, fill in the tables, and see at once which test cases pass and which fail.', 'Take the tour'],
+  ['wizards/', 'Ask people with a wizard', 'Make a questionnaire from the model: one HTML file for a browser, Teams, SharePoint or Confluence.', 'About wizards'],
+  ['cli/', 'Let programs and agents decide', 'Build a skill for an agent, a JavaScript or Python package, a batch runner or an Excel workbook.', 'The command dmn'],
+  ['dmn/', 'Learn DMN in five minutes', 'Decision tables, hit policies, FEEL, BKMs, imports and decision services, with small examples.', 'Learn DMN'],
 ];
 ---
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{title}</title>
-  <meta name="description" content={description} />
-  <link rel="canonical" href={pageUrl} />
-  <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
-  <link rel="icon" type="image/png" sizes="32x32" href={`${base}favicon-32.png`} />
-  <link rel="icon" type="image/png" sizes="192x192" href={`${base}favicon-192.png`} />
-  <link rel="apple-touch-icon" sizes="180x180" href={`${base}apple-touch-icon.png`} />
-  <meta name="theme-color" content="#003755" />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content={title} />
-  <meta property="og:description" content={description} />
-  <meta property="og:url" content={pageUrl} />
-  <meta property="og:image" content={ogUrl} />
-  <meta name="twitter:card" content="summary_large_image" />
-</head>
-<body>
-  <a class="skip" href="#main">Go to the content</a>
+<Page path="" title={title} description={description}>
+  <script is:inline slot="head" define:vars={{ moved, base }}>
+    const to = moved[location.hash.slice(1)];
+    if (to) location.replace(base + to);
+  </script>
 
-  <header class="nav">
-    <div class="wrap nav-in">
-      <a class="brand" href={base} aria-label="DMN Workbench, top of the page">
-        <img src={`${base}favicon.svg`} width="28" height="28" alt="" />
-        <span>DMN Workbench</span>
-      </a>
-      <nav class="nav-links" aria-label="Sections">
-        <a href="#examples">Examples</a>
-        <a href="#dmn">DMN and FEEL</a>
-        <a href="#tour">Tour</a>
-        <a href="#desktop">Desktop app</a>
-        <a href="#cli">Command line</a>
-        <a href={repo}>GitHub</a>
-      </nav>
-      <a class="btn primary sm" href="#install">Install</a>
+  <section class="hero">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="wrap hero-in">
+      <p class="eyebrow"><span class="dot"></span>DMN 1.6 · version {release.version} · MIT licence</p>
+      <h1>Decision models that you can <em>see</em>, <em>test</em> and <em>trust</em>.</h1>
+      <p class="lead">Write a business decision as a model that people can read and a computer can run. Change a rule, and see at once which test cases pass and which fail. Then give the decision to people as a wizard, or to a program as a package. Your assistant reads the model and proposes changes, and you decide.</p>
+      <div class="cta">
+        <a class="btn primary lg" href="#try">
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5v11l9-5.500z"/></svg>
+          Try a wizard
+        </a>
+        <a class="btn outline lg" href={href('install/')}>
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
+          Choose how to install
+        </a>
+      </div>
+      <p class="cta-note">Use it in the <a href={`${href('install/')}#copilot`}>GitHub Copilot app</a>, <a href={`${href('install/')}#claude`}>Claude desktop</a> or <a href={`${href('install/')}#chatgpt`}>Codex and ChatGPT desktop</a>, as a <a href={href('desktop/')}>desktop app</a> for Windows and Linux, or as the <a href={href('cli/')}>command <code>dmn</code></a>.</p>
     </div>
-  </header>
+    <div class="wrap hero-shot">
+      <Shot src={tiles} eager sizes="(min-width: 1240px) 1160px, 94vw"
+        alt="DMN Workbench with three views as tiles. The Map of a loan model is at the left. The decision table of the selected decision is at the right. The test cases are below, with pass or fail for each case." />
+    </div>
+  </section>
 
-  <main id="main">
-    <!-- ------------------------------------------------------------ hero -->
-    <section class="hero">
-      <div class="hero-bg" aria-hidden="true"></div>
-      <div class="wrap hero-in">
-        <p class="eyebrow"><span class="dot"></span>DMN 1.6 · version {release.version} · MIT licence</p>
-        <h1>Decision models that you can <em>see</em>, <em>test</em> and <em>trust</em>.</h1>
-        <p class="lead">Write a business decision as a model that people can read and a computer can run. Change a rule, and see at once which test cases pass and which fail. Then give the decision to people as a wizard, or to a program as a package. Your assistant reads the model and proposes changes, and you decide.</p>
-        <div class="cta">
-          <a class="btn primary lg" href="#examples">
-            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5v11l9-5.500z"/></svg>
-            Try a wizard
-          </a>
-          <a class="btn outline lg" href="#install">
-            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
-            Choose how to install
-          </a>
-        </div>
-        <p class="cta-note">Use it in the <a href="#copilot">GitHub Copilot app</a>, <a href="#claude">Claude desktop</a> or <a href="#chatgpt">Codex and ChatGPT desktop</a>, as a <a href="#desktop">desktop app</a> for Windows and Linux, or as the <a href="#cli">command <code>dmn</code></a>.</p>
-      </div>
-      <div class="wrap hero-shot">
-        <Shot src={tiles} eager sizes="(min-width: 1240px) 1160px, 94vw"
-          alt="DMN Workbench with three views as tiles. The Map of a loan model is at the left. The decision table of the selected decision is at the right. The test cases are below, with pass or fail for each case." />
-      </div>
-    </section>
+  <section class="facts" aria-label="Facts">
+    <div class="wrap facts-in">
+      <div><b>DMN 1.6</b><span>Reads DMN 1.1 to 1.6. Writes DMN 1.6.</span></div>
+      <div><b>126 of 126</b><span>DMN TCK tests pass at compliance level 2.</span></div>
+      <div><b>99 %</b><span>of the DMN TCK tests pass at compliance level 3.</span></div>
+      <div><b>Own engine</b><span>All parts are written for this project. No dmn-js, no KIE.</span></div>
+    </div>
+  </section>
 
-    <!-- ------------------------------------------------------------ facts -->
-    <section class="facts" aria-label="Facts">
-      <div class="wrap facts-in">
-        <div><b>DMN 1.6</b><span>Reads DMN 1.1 to 1.6. Writes DMN 1.6.</span></div>
-        <div><b>126 of 126</b><span>DMN TCK tests pass at compliance level 2.</span></div>
-        <div><b>99 %</b><span>of the DMN TCK tests pass at compliance level 3.</span></div>
-        <div><b>Own engine</b><span>All parts are written for this project. No dmn-js, no KIE.</span></div>
-      </div>
-    </section>
+  <section class="home-part" aria-labelledby="paths-title">
+    <div class="wrap">
+      <p class="kicker">What you can do</p>
+      <h2 id="paths-title">One model, from the first rule to the decision in use</h2>
+      <p class="section-lead">The model has all the rules. The workbench helps you build and test it. Then the same model makes the decision for people, for programs and for agents, with the same result for the same inputs.</p>
+      <ul class="paths">
+        {paths.map(([path, name, text, go]) => (
+          <li><a href={href(path)}><b>{name}</b><span>{text}</span><span class="go" aria-hidden="true">{go} →</span></a></li>
+        ))}
+      </ul>
+    </div>
+  </section>
 
-    <!-- ------------------------------------------------------------ examples -->
-    <section class="examples" id="examples">
-      <div class="wrap">
-        <p class="kicker">Examples</p>
-        <h2>Three full models, from banking and from IT</h2>
-        <p class="section-lead">Each example is a real question. It has the model, the test cases, the source of each rule, the assumptions, a wizard and a document. Try the wizard here in your browser: you need no account and no install. Or download the folder and open it in the workbench.</p>
-
-        {examples.map(e => (
-          <article class="example">
-            <div class="example-text">
-              <p class="way-label">{e.field}</p>
-              <h3>{e.title}</h3>
-              <p>{e.text}</p>
-              <dl class="example-facts">
-                <div><dt>{e.data.decisions}</dt><dd>decisions</dd></div>
-                <div><dt>{e.data.rules}</dt><dd>{e.data.models > 1 ? `rules in the model and the ${e.data.models - 1} models that it imports, each with a source or the mark of an assumption` : 'rules, each with a source or the mark of an assumption'}</dd></div>
-                <div><dt>{e.data.cases}</dt><dd>test cases, all pass</dd></div>
-              </dl>
-              <ul class="ticks">
-                {e.points.map(point => <li>{point}</li>)}
-              </ul>
-              <div class="example-cta">
-                <a class="btn primary" href={`${base}examples/${e.data.wizard}`} target="_blank" rel="noopener">Try the wizard<span class="sr-only">: {e.title} (new tab)</span></a>
-                <a class="btn" href={`${base}examples/${e.data.file}`} download>
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
-                  Download the example<span class="sr-only">: {e.title}</span>
-                </a>
-              </div>
-              <p class="small">The download is a zip file of {Math.round(e.data.bytes / 1024)} KB. In the workbench, open <code>{e.data.model}</code>{e.data.models > 1 ? ', and keep the other models of the folder next to it' : ''}. Also: <a href={`${base}examples/${e.data.docs}`} target="_blank" rel="noopener">the model as a document</a> and <a href={`${repo}/tree/main/examples/${e.id}`}>the folder on GitHub</a>. {e.note}</p>
-            </div>
-            <div class="example-shots">
-              <Shot src={e.shot} alt={e.shotAlt} sizes="(min-width: 1000px) 640px, 94vw" />
-              <Shot src={e.wizardShot} alt={e.wizardAlt} sizes="(min-width: 1000px) 640px, 94vw" />
+  <section class="home-part sand" id="try" aria-labelledby="try-title">
+    <div class="wrap">
+      <p class="kicker">Examples</p>
+      <h2 id="try-title">Try a wizard in your browser</h2>
+      <p class="section-lead">Three full models, from banking and from IT. Each has its test cases, the source of each rule and a wizard. You need no account and no install.</p>
+      <div class="mini-examples">
+        {examples.map((e) => (
+          <article class="mini-example" aria-labelledby={`try-${e.id}`}>
+            <p class="way-label">{e.field}</p>
+            <h3 id={`try-${e.id}`}>{e.title}</h3>
+            <p>{e.short}</p>
+            <p class="nums">{e.data.decisions} decisions · {e.data.rules} rules · {e.data.cases} test cases</p>
+            <div class="example-cta">
+              <a class="btn primary" href={`${base}examples/${e.data.wizard}`} target="_blank" rel="noopener">Try the wizard<span class="sr-only">: {e.title} (new tab)</span></a>
+              <a class="btn" href={`${href('examples/')}#${e.id}`}>More<span class="sr-only"> about the example: {e.title}</span></a>
             </div>
           </article>
         ))}
-
-        <div class="example-open">
-          <h3>Open an example in the workbench</h3>
-          <ol class="mini-steps">
-            <li>Download the example and unzip it. Put the folder in your project, or open it with “Open folder” in the desktop app.</li>
-            <li>Open the model that the example names, for example <code>psd2-sca-exemptions.dmn</code>. The bank example has six models: open <code>workload-placement.dmn</code>, which imports the other five. The workbench shows three tiles: the Map, Focus and Tests. Read the notes on the Map first. Select a note, and Focus shows its full text.</li>
-            <li>In the tile Tests, all test cases pass. Select “Coverage” there: it shows the rules of the open model, each with its test cases and its source. The rules of an imported model are in that model.</li>
-            <li>Change a limit in a decision table. The tile Tests shows at once which cases fail.</li>
-          </ol>
-          <p class="small">All the examples in one file: <a href={`${base}examples/${examplesData.all.file}`} download>{examplesData.all.file}</a> ({Math.round(examplesData.all.bytes / 1024)} KB). The examples are not advice. Each folder has a README that gives the source and the assumptions.</p>
-        </div>
       </div>
-    </section>
-
-    <!-- ------------------------------------------------------------ DMN and FEEL -->
-    <section class="intro" id="dmn">
-      <div class="wrap">
-        <p class="kicker">New to DMN?</p>
-        <h2>DMN and FEEL in five minutes</h2>
-        <p class="section-lead">DMN (Decision Model and Notation) is an open standard of the Object Management Group. With DMN you write a business decision as a model that people can read and a computer can run. These are the parts that you must know.</p>
-
-        <div class="bento">
-          <article class="card span-7">
-            <span class="num">1</span>
-            <h3>The decision requirements diagram</h3>
-            <p>The diagram shows which decisions there are and what each decision needs. An arrow points from the thing that is needed to the decision that needs it. A large decision becomes a group of small decisions that are easy to read and to test.</p>
-            <figure class="drd">
-              <div class="drd-scroll" role="region" tabindex="0" aria-label="Example diagram">
-              <svg viewBox="0 0 560 250" role="img" aria-label="A decision requirements diagram. The decision Pre-approval reads the decisions Affordability and Credit risk. They read the input data Loan request and Applicant. Affordability calls the BKM Monthly instalment.">
-                <defs>
-                  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5C7F96"/></marker>
-                  <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#5C7F96" stroke-width="1.5"/></marker>
-                </defs>
-                <g stroke="#5C7F96" stroke-width="1.6" fill="none">
-                  <path d="M150 104 232 60" marker-end="url(#arrow)"/>
-                  <path d="M410 104 328 60" marker-end="url(#arrow)"/>
-                  <path d="M96 196 116 148" stroke-dasharray="5 4" marker-end="url(#arrow-open)"/>
-                  <path d="M250 196 172 148" marker-end="url(#arrow)"/>
-                  <path d="M392 198 206 148" marker-end="url(#arrow)"/>
-                  <path d="M428 196 420 148" marker-end="url(#arrow)"/>
-                </g>
-                <g font-family="Inter Variable, Inter, system-ui, sans-serif" font-size="13" text-anchor="middle" fill="#003755">
-                  <rect x="200" y="16" width="160" height="42" rx="3" fill="#E6F6FC" stroke="#009EDC" stroke-width="1.8"/>
-                  <text x="280" y="42" font-weight="600">Pre-approval</text>
-                  <rect x="70" y="104" width="146" height="42" rx="3" fill="#fff" stroke="#305A76" stroke-width="1.6"/>
-                  <text x="143" y="130">Affordability</text>
-                  <rect x="344" y="104" width="146" height="42" rx="3" fill="#fff" stroke="#305A76" stroke-width="1.6"/>
-                  <text x="417" y="130">Credit risk</text>
-                  <path d="M24 196H168V224L158 234H14V206Z" fill="#F6F4F2" stroke="#305A76" stroke-width="1.6"/>
-                  <text x="91" y="220">Monthly instalment</text>
-                  <rect x="196" y="196" width="130" height="38" rx="19" fill="#fff" stroke="#305A76" stroke-width="1.6"/>
-                  <text x="261" y="220">Loan request</text>
-                  <rect x="366" y="196" width="124" height="38" rx="19" fill="#fff" stroke="#305A76" stroke-width="1.6"/>
-                  <text x="428" y="220">Applicant</text>
-                </g>
-              </svg>
-              </div>
-              <figcaption>
-                <span><i class="k k-dec"></i>Decision</span>
-                <span><i class="k k-in"></i>Input data</span>
-                <span><i class="k k-bkm"></i>BKM</span>
-                <span><i class="k k-line"></i>reads</span>
-                <span><i class="k k-dash"></i>calls</span>
-              </figcaption>
-            </figure>
-          </article>
-
-          <article class="card span-5">
-            <span class="num">2</span>
-            <h3>The decision table</h3>
-            <p>Most decisions are a table. Each row is a rule: “when the inputs are like this, the output is that”. A dash means “any value”.</p>
-            <div class="dt" role="region" tabindex="0" aria-label="Example decision table">
-              <table>
-                <caption class="sr-only">A decision table with the hit policy Unique (U). Inputs: credit score and age. Output: risk. Rule 2 matches a score of 668 and an age of 34.</caption>
-                <thead>
-                  <tr><th class="hp" rowspan="2" scope="col"><abbr title="Unique">U</abbr></th><th class="in" colspan="2" scope="colgroup">Inputs</th><th class="out" scope="col">Output</th></tr>
-                  <tr><th class="in name" scope="col">Credit score</th><th class="in name" scope="col">Age</th><th class="out name" scope="col">Risk</th></tr>
-                </thead>
-                <tbody>
-                  <tr><td class="n">1</td><td>&gt;= <b>720</b></td><td class="any" title="any value">-</td><td class="s">"Low"</td></tr>
-                  <tr class="hit"><td class="n"><span aria-hidden="true">✓</span><span class="sr-only">2, matches</span></td><td>[<b>620</b>..<b>720</b>)</td><td>&gt;= <b>25</b></td><td class="s">"Medium"</td></tr>
-                  <tr><td class="n">3</td><td>[<b>620</b>..<b>720</b>)</td><td>&lt; <b>25</b></td><td class="s">"High"</td></tr>
-                  <tr><td class="n">4</td><td>&lt; <b>620</b></td><td class="any" title="any value">-</td><td class="s">"High"</td></tr>
-                </tbody>
-              </table>
-            </div>
-            <p class="small">A score of 668 and an age of 34 match rule 2. The result is "Medium".</p>
-          </article>
-
-          <article class="card span-5">
-            <span class="num">3</span>
-            <h3>Hit policies</h3>
-            <p>The letter in the corner of the table is the hit policy. It says what happens when more than one rule matches.</p>
-            <ul class="hp-list">
-              {hitPolicies.map(([letter, name, text]) => <li><span class="hp-badge">{letter}</span><span><b>{name}.</b> {text}</span></li>)}
-            </ul>
-          </article>
-
-          <article class="card span-7 dark">
-            <span class="num">4</span>
-            <h3>FEEL expressions</h3>
-            <p>FEEL is the “Friendly Enough Expression Language” of DMN. You use it in the cells of a table and for decisions that are a formula. Names can have spaces. There are numbers, texts, dates, lists and structures.</p>
-            <div class="code" aria-label="FEEL examples with their results">
-              <div><code><span class="kw">if</span> <span class="nm">Applicant</span>.age &lt; <span class="nu">25</span> <span class="kw">then</span> <span class="st">"High"</span> <span class="kw">else</span> <span class="st">"Medium"</span></code><samp>"Medium"</samp></div>
-              <div><code><span class="nm">Applicant</span>.credit score <span class="kw">in</span> [<span class="nu">620</span>..<span class="nu">720</span>)</code><samp>true</samp></div>
-              <div><code><span class="fn">sum</span>([<span class="nu">120</span>, <span class="nu">80</span>, <span class="nu">45.5</span>])</code><samp>245.5</samp></div>
-              <div><code><span class="fn">date</span>(<span class="st">"2026-03-01"</span>) + <span class="fn">duration</span>(<span class="st">"P30D"</span>)</code><samp>2026-03-31</samp></div>
-              <div><code><span class="kw">for</span> v <span class="kw">in</span> [<span class="nu">1</span>, <span class="nu">2</span>, <span class="nu">3</span>] <span class="kw">return</span> v * v</code><samp>[1, 4, 9]</samp></div>
-              <div><code><span class="kw">some</span> d <span class="kw">in</span> <span class="nm">Drivers</span> <span class="kw">satisfies</span> d.age &lt; <span class="nu">25</span></code><samp>true</samp></div>
-            </div>
-            <p class="small">The results are for an applicant of age 34 with a credit score of 668, and drivers of whom one is 24. In an input cell of a table you write only the test: <code>&gt;= 720</code>, <code>[620..720)</code>, <code>"Gold", "Silver"</code> or <code>not("Student")</code>. An output cell has an expression, for example <code>"Medium"</code>.</p>
-          </article>
-
-          <article class="card span-6">
-            <span class="num">5</span>
-            <h3>BKMs</h3>
-            <p>A BKM (business knowledge model) is logic with a name that you can use again: a function. Many decisions can call the same BKM, so that a formula is in one place only.</p>
-            <div class="mini-code">
-              <span class="cap">The BKM</span>
-              <code><span class="nm">Monthly instalment</span>(amount, rate, months)</code>
-              <span class="cap">A decision that calls it</span>
-              <code><span class="nm">Monthly instalment</span>(<span class="nm">Loan request</span>.amount, <span class="nu">0.041</span>, <span class="nu">240</span>) &lt;= <span class="nm">Applicant</span>.monthly income * <span class="nu">0.4</span></code>
-            </div>
-          </article>
-
-          <article class="card span-6">
-            <span class="num">6</span>
-            <h3>Imports</h3>
-            <p>A model can use the decisions, inputs, BKMs and data types of another model. So one team can keep the rates, and other teams can use them. You write the name of the import before the name of the element.</p>
-            <div class="mini-code">
-              <span class="cap">The model <b>quote</b> imports the model <b>rates</b></span>
-              <code><span class="nm">Order</span>.amount * (<span class="nu">1</span> + <span class="nm">rates.Base rate</span>) * (<span class="nu">1</span> - <span class="nm">Discount</span>)</code>
-            </div>
-            <p class="small">The workbench shows imported elements on the Map with a dashed line, and the lines between them. They are read only.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ------------------------------------------------------------ tour -->
-    <section class="tour" id="tour">
-      <div class="wrap">
-        <p class="kicker">Tour</p>
-        <h2>What you get</h2>
-        <p class="section-lead">The workbench starts with three views as tiles: the Map, Focus and the tests. You place and size the tiles yourself, and the workbench keeps your layout for the next start. A view can also have a window of its own, for a second screen. The Wizard and the Help are views too. The top bar has a few icon buttons, so the model gets the room.</p>
-
-        <div class="feature">
-          <div class="feature-text">
-            <h3>See the full decision on the Map</h3>
-            <p>The Map shows the decisions, the inputs, the BKMs and the lines between them. You build the structure here. Select a test case: each decision shows its result for that case, and the inputs of the selected decision show their values. So you see how a result came out.</p>
-            <ul class="ticks">
-              <li>Decisions, input data, BKMs, knowledge sources, decision services and notes</li>
-              <li>Automatic layout, or put the nodes where you want them</li>
-              <li>Imported elements have a dashed line and the name of their model</li>
-              <li>One click gives a view the full screen, and one click gives the room back</li>
-              <li>Export the diagram as a picture (SVG or PNG), and the model as a document for a wiki page or a mail</li>
-            </ul>
-          </div>
-          <Shot src={map} alt="The Map as the only view on the screen. The decision Price reads the input Order, the imported decision rates.Base rate and the decision Discount. The decisions show their results for the selected test case, and an icon in each node tells the kind of logic or data." />
-        </div>
-
-        <div class="feature">
-          <div class="feature-text">
-            <h3>Decision tables in the standard notation</h3>
-            <p>Focus is the editor for one node. A decision table looks as the DMN standard draws it, with all hit policies. The rule that matched the selected test case is green, and one line of text says why the result came out.</p>
-            <ul class="ticks">
-              <li>All hit policies: U, F, P, A, C (with sum, minimum, maximum, count), R and O</li>
-              <li>The gap and overlap check finds input values that no rule covers, or more than one rule covers. For a table that collects, input values with no rule are remarks, not gaps. Some tables cannot be checked, for example when an input cell uses a variable</li>
-              <li>You can do all work in the table with the keyboard</li>
-            </ul>
-          </div>
-          <Shot src={table} alt="A decision table with the hit policy Unique, two inputs and one output. Rule 2 is green, because it matched the selected test case. The check says: no gaps or overlaps." />
-        </div>
-
-        <div class="feature">
-          <div class="feature-text">
-            <h3>A FEEL editor that knows your model</h3>
-            <p>The editor has syntax colours, completion and problems while you type. It knows the names of your model, also names with spaces. The live values at the right show what each name is for the selected test case.</p>
-            <ul class="ticks">
-              <li>Boxed expressions: context, list, relation, function and invocation, and the boxed if, filter, for, some and every</li>
-              <li>Type warnings: a yellow line where the types surely do not fit, for example a number plus a text</li>
-              <li>The built-in functions of FEEL, with dates, times and durations</li>
-              <li>“Try it” runs a BKM with values that you give</li>
-            </ul>
-          </div>
-          <Shot src={feel} alt="The FEEL editor with a context expression of ten lines. Names of the model are bold. The live values of the selected test case are at the right." />
-        </div>
-
-        <div class="feature">
-          <div class="feature-text">
-            <h3>Tests that run after every change</h3>
-            <p>The test cases are in a YAML file next to the model. The view Tests shows pass or fail for each case, at all times. Select a case, and its values show on the Map and in Focus.</p>
-            <ul class="ticks">
-              <li>A failed case shows the expected value and the value that the model gave</li>
-              <li>The tests file keeps your comments and your formatting</li>
-              <li>Copilot can write test cases for the limits of a table</li>
-            </ul>
-          </div>
-          <Shot src={tests} alt="The Map and Focus with the test cases below. Seven cases pass and one fails. The failed case is selected. It shows the expected value and the value that the model gave." />
-        </div>
-
-        <div class="feature">
-          <div class="feature-text">
-            <h3>See what the tests cover</h3>
-            <p>Coverage shows which test cases match each rule and which decisions have an expected result. It also shows the source that each rule comes from. So you see which rule no test case reaches, and which rule has no link to the policy text.</p>
-            <ul class="ticks">
-              <li>A rule with no test case has a mark, also in its decision table</li>
-              <li>The source of a rule is the first part of its note: a reference and a colon, for example <code>Art. 16(b): …</code></li>
-              <li>A source can also name its document, a web address and a quote. Click the clause to open the text</li>
-              <li>A note that starts with “Assumption:” marks a rule that the text does not have</li>
-            </ul>
-          </div>
-          <Shot src={coverage} alt="The Coverage window. A list of the rules of the decision table Credit risk category, each with its source and the count of its test cases. Three rules have the mark: no source." />
-        </div>
-
-        <div class="feature">
-          <div class="feature-text">
-            <h3>Copilot proposes. You decide.</h3>
-            <p>Most things on the screen have a Copilot menu with ready-made requests: explain this decision, find gaps and overlaps, write test cases. Copilot can also build a model from a policy text, and it keeps the link from each rule to its clause. Copilot does not change the model. It makes a proposal, and the workbench shows the test results with that change before you accept it.</p>
-            <ul class="ticks">
-              <li>You see each change before it is in the model: in the table, and in the list of changes of the proposal</li>
-              <li>Accept puts the change in the open model, and Save writes it. Accept and save does both. Reject leaves the model as it is. Undo works as usual</li>
-              <li>Copilot can give two to four choices for one request</li>
-            </ul>
-            <h4 class="steps-head">From a policy text to a model</h4>
-            <ol class="mini-steps">
-              <li>Choose “Build a model from a policy text”. Paste the text, or choose a <code>.txt</code> or <code>.md</code> file.</li>
-              <li>Read the list of clauses and the scope that Copilot gives back, before it builds.</li>
-              <li>Open Coverage. Check the source of each rule, the assumptions and the test cases.</li>
-            </ol>
-          </div>
-          <Shot src={proposal} alt="A proposal from Copilot above the Map and a decision table. The changed decision and the changed rules have a dashed line. The proposal says that 8 test cases pass with the change, where 7 passed and 1 failed before. There are three buttons: Accept, Accept and save, and Reject." />
-        </div>
-
-        <div class="feature">
-          <div class="feature-text">
-            <h3>Make a wizard from the model</h3>
-            <p>A wizard is a questionnaire that asks for the inputs and gives the result with the reasons. The model gives the steps and the fields. A small YAML file, the sidecar, adds the wording and the look. “Build HTML file” makes one HTML file that runs alone, with the engine inside.</p>
-            <ul class="ticks">
-              <li>The preview is the real wizard. It runs on the model and the wording as they are now</li>
-              <li>Click a text in the preview, and the sidecar shows its line. The tool bar above the text sends “Improve”, “Shorter” or your own question about it to the assistant</li>
-              <li>The tab Look sets the layout, the navigation and the language without YAML. A form can show its steps as tabs, as columns or as a page of tiles. A guided wizard can show its route as a board or a band above the question</li>
-              <li>Open the HTML file in a browser. It needs no server, so you can send it by e-mail</li>
-              <li>A host page can also embed the wizard and get the answers. To save the answers is the work of that host page. <a href={`${repo}/blob/main/docs/wizard-embedding.md`}>What the host page must allow</a></li>
-              <li>For a host that forbids inline scripts, such as SharePoint, a build puts the scripts in two files of their own. The <a href="#cli">command <code>dmn</code></a> builds a wizard without the workbench</li>
-              <li>A build for Confluence Cloud runs in the HTML macro of Just Add+. “Copy for Confluence” copies the record as a table for the page properties. <a href={`${repo}/blob/main/docs/wizard-confluence.md`}>Put a wizard in a Confluence page</a></li>
-              <li>The built-in words are in English, Danish, Swedish, Norwegian or German</li>
-              <li>The user copies a decision record at the end. The sidecar can add the buttons Download and Print</li>
-            </ul>
-          </div>
-          <Shot src={wizard} alt="The Wizard view. The preview of the wizard Loan pre-approval is at the left. Its title is picked, and a small tool bar above it shows Line 14 · title, Improve, Shorter and Ask. The sidecar at the right marks line 14, and has the tabs Text and Look." />
-        </div>
-
-        <div class="feature">
-          <div class="feature-text">
-            <h3>Use the decisions in other systems</h3>
-            <p>The same model can make the decisions for a program, an agent or a spreadsheet. A decision service of the model says what a build takes and gives. Each build of a package runs the test cases of the model first, as the test rail of the workbench runs them, and stops when a case fails.</p>
-            <h4 class="steps-head">From the model to a package</h4>
-            <ol class="mini-steps">
-              <li>Open Export, part “Decision service”. Choose the service and its version, and see its inputs and its results.</li>
-              <li>Select “Save the choice”. The workbench writes it to the service file next to the model (<code>&lt;name&gt;.service.yaml</code>).</li>
-              <li>Choose a target and select “Copy command”. Run the command in a terminal, with the <a href="#cli">command <code>dmn</code></a>.</li>
-            </ol>
-            <ul class="ticks">
-              <li>APM package: a skill for an agent, with a script that makes the decisions. The agent gets the same result for the same inputs, with the rule that gave it</li>
-              <li>JavaScript package with TypeScript types, for a program or a web page</li>
-              <li>Batch runner: decides each row of a CSV or JSON Lines file, and compares two versions of a model on the same cases</li>
-              <li>Python module: one <code>.py</code> file that needs only the standard library</li>
-              <li>Excel workbook that decides each row with Python in Excel</li>
-              <li><a href={`${repo}/blob/main/docs/targets.md`}>All the targets</a></li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="feature">
-          <div class="feature-text">
-            <h3>A manual that you can run</h3>
-            <p>The Help view is the user manual. It has FEEL examples that you can change and run, and it shows each hit policy on a small table with a value that you can change. A question mark on each part of the screen opens the correct page.</p>
-          </div>
-          <Shot src={help} alt="The Help view on the page Hit policies. A small table shows what each hit policy gives for a score that you can change." />
-        </div>
-      </div>
-    </section>
-
-    <!-- ------------------------------------------------------------ install -->
-    <section class="install" id="install">
-      <div class="wrap">
-        <p class="kicker">Install</p>
-        <h2>Choose how to install</h2>
-        <p class="section-lead">Each way gives the same workbench, the same engine and the same files. Choose the way that fits the tools that you have. To try a wizard of the <a href="#examples">examples</a>, you need no install.</p>
-        <ul class="choose">
-          <li><a href="#copilot"><b>GitHub Copilot app</b><span>The plugin: the canvas and seven skills.</span></a></li>
-          <li><a href="#claude"><b>Claude desktop <i>preview</i></b><span>One extension file. The workbench shows in the chat.</span></a></li>
-          <li><a href="#chatgpt"><b>Codex and ChatGPT desktop <i>preview</i></b><span>A plugin from GitHub. Needs Node.js 22.12 or newer.</span></a></li>
-          <li><a href="#desktop"><b>Desktop app</b><span>A program for Windows and Linux, with or without an assistant.</span></a></li>
-          <li><a href="#cli"><b>The command <code>dmn</code></b><span>Builds wizards and packages, and runs the test cases. Needs Node.js 20 or newer.</span></a></li>
-        </ul>
-
-        <h2 class="part-head" id="copilot">In the GitHub Copilot app</h2>
-        <p class="section-lead">Install the plugin. It has the canvas and the seven skills. Install the canvas alone only when you cannot use the plugin.</p>
-
-        <div class="warn" role="note">
-          <svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 14.500 13.500h-13z"/><path d="M8 6.500v3.200M8 11.600v.1"/></svg>
-          <div>
-            <h3>Keep only one copy</h3>
-            <p>The plugin has the canvas in it. When you install the plugin and also the canvas alone, or the canvas two times, the app says that the canvas “dmn-workbench” is provided by multiple extensions. Then the canvas does not open. Remove one of the copies, or switch one of them off in the app.</p>
-          </div>
-        </div>
-
-        <div class="way">
-          <div class="way-text">
-            <p class="way-label">Recommended</p>
-            <h3>The plugin: the canvas and seven skills</h3>
-            <p>The plugin gives the Copilot agent the canvas and seven skills. A skill is a text that tells the agent how to do one kind of work. The repository is a plugin marketplace with this one plugin.</p>
-            <p>With the Copilot command line, add the marketplace and then install the plugin. In the app, add the marketplace first. Then open Customize, select “Install plugin” and give the name <code>dmn-workbench@dmn-workbench</code>.</p>
-          </div>
-          <div class="way-code">
-            <span class="cap">1. Add the marketplace</span>
-            <pre><code>copilot plugin marketplace add ThomasRohde/dmn-workbench</code></pre>
-            <span class="cap">2. Install the plugin</span>
-            <pre><code>copilot plugin install dmn-workbench@dmn-workbench</code></pre>
-          </div>
-          <ul class="skills" aria-label="The seven skills of the plugin">
-            {skills.map(([name, text]) => <li><code>{name}</code><span>{text}</span></li>)}
-          </ul>
-        </div>
-
-        <h3 class="way-head">The canvas alone, with no skills</h3>
-        <p class="way-sub">Use one of these two ways, and only when the plugin is not installed.</p>
-        <div class="way">
-          <div class="way-text">
-            <p class="way-label">For all your projects</p>
-            <h3>From the GitHub address</h3>
-            <p>In the GitHub Copilot app, open Customize. Open the dialog “Install canvas extension” and paste the address of the extension folder. The short address of the repository does not work there.</p>
-            <p>The app installs the canvas on your computer, for all your projects. You get no skills this way.</p>
-          </div>
-          <div class="way-code">
-            <span class="cap">The address of the extension folder</span>
-            <pre><code>{repo}/tree/main/plugin/extensions/dmn-workbench</code></pre>
-          </div>
-        </div>
-
-        <h3 class="way-head">For one project, from the canvas ZIP</h3>
-        <ol class="steps">
-          <li>
-            <span class="step-n">1</span>
-            <h3>Download the canvas ZIP</h3>
-            <p>The file contains one folder with the name <code>dmn-workbench</code>. It is not the plugin for Codex and ChatGPT.</p>
-            <a class="btn primary" href={download} download>
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
-              {release.file}
-            </a>
-            <p class="small">Version {release.version} of <time datetime={release.date}>{release.date}</time>, {sizeKb} KB.</p>
-          </li>
-          <li>
-            <span class="step-n">2</span>
-            <h3>Put the folder in your project</h3>
-            <p>Unzip the file. Put the folder at this path in the project that the Copilot session works in:</p>
-            <pre><code>&lt;your project&gt;/.github/extensions/dmn-workbench</code></pre>
-            <p class="small">Do not use this way in a project when the plugin or the canvas is already installed for your computer.</p>
-          </li>
-          <li>
-            <span class="step-n">3</span>
-            <h3>Start a new Copilot session</h3>
-            <p>The app loads extensions when a session starts. After an update, replace the folder and start a new session. Then ask Copilot:</p>
-            <pre><code>Open the DMN Workbench canvas</code></pre>
-            <p class="small">To open one model directly: <code>Open loan.dmn in the DMN Workbench</code>.</p>
-          </li>
-        </ol>
-        <div class="notes">
-          <div>
-            <h3>Open the workbench</h3>
-            <p>Start a new Copilot session after the install. In Customize, “New session” on the row of the canvas opens the workbench at once. Or ask Copilot: “Open the DMN Workbench canvas”.</p>
-          </div>
-          <div>
-            <h3>What the extension does on your computer</h3>
-            <p>It starts a small web server on your computer only (address 127.0.0.1). It works only in your project folder. Save writes the model and the files next to it: the test cases (<code>.tests.yaml</code>), the wizard sidecar (<code>.wizard.yaml</code>) and the service file (<code>.service.yaml</code>). Export and Build write the files that you ask for: a diagram, a document or a wizard. A change from Copilot is a proposal: it is in the files only when you accept it and save. Copilot can also make a new model file and build the wizard.</p>
-          </div>
-          <div>
-            <h3>A clone of the repository</h3>
-            <p>A clone has no copy of the canvas in its project folder. To use the canvas in a clone, install the plugin or the canvas.</p>
-          </div>
-          <div>
-            <h3>No Copilot app?</h3>
-            <p>Use the <a href="#desktop">desktop app for Windows or Linux</a>, install the <a href="#claude">Claude desktop extension</a> or the <a href="#chatgpt">plugin for Codex and ChatGPT desktop</a>, or <a href={`${repo}#run-it-in-a-browser-for-development`}>run the workbench in a browser from source</a>.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ------------------------------------------------------------ Claude -->
-    <section class="examples host" id="claude" aria-labelledby="claude-title">
-      <div class="wrap">
-        <p class="kicker">Claude desktop preview</p>
-        <h2 id="claude-title">Open your DMN models in Claude</h2>
-        <p class="section-lead">Install the extension. Then ask Claude in a chat to <strong>open DMN Workbench</strong>. The workbench shows in the chat and asks for full screen. Choose <strong>Open model</strong> to browse your folders or enter a full path, <strong>Recent models</strong> for a file that you worked on, or <strong>Loan pre-approval</strong> for a practice copy of the example.</p>
-        <div class="way">
-          <div class="way-text">
-            <h3>Install the extension</h3>
-            <p>{release.claudeFile ? <>Download the <a href={claudeDownload}>Claude extension (.mcpb)</a>.</> : <>The extension file will be available on <a href={claudeDownload}>GitHub Releases</a>. Until then, <a href={`${repo}/tree/main/packages/host-chat#build-and-package-from-source`}>build it from source</a>.</>} Double-click the file, or drag it into the Claude desktop app, and choose <strong>Install</strong>. Node.js comes with the app, so there is nothing else to install. When Claude asks if it can use DMN Workbench, choose <strong>Always allow</strong>: the page calls its own tools often.</p>
-          </div>
-          <div class="way-text">
-            <h3>Add the skills (optional)</h3>
-            <p>The seven skills tell Claude how to model, write FEEL, write test cases, build a model from a policy text and describe a model for executives. The extension already gives them to Claude through its server. To have them as Claude skills too, also in Cowork and Claude Code, open <strong>Customize</strong>, <strong>Plugins</strong>, add the marketplace <code>ThomasRohde/dmn-workbench</code> and install <strong>dmn-workbench</strong>.</p>
-          </div>
-        </div>
-        <p>The folder of the model is the workspace, as in the ChatGPT plugin. The workbench reads and writes the model, its test cases, its wizard sidecar and its service file there. Export and <strong>Build HTML file</strong> write new files next to the model. Claude can propose changes to the model, its test cases and its wizard sidecar. <strong>Accept</strong> puts a change in the open model, and <strong>Save</strong> writes it. <strong>Accept and save</strong> does both. Claude can also make a new model file and build the wizard.</p>
-        <p><strong>Ask Claude</strong> (Ctrl I) puts your request in the chat input of Claude. Press <strong>Enter</strong> there to send it.</p>
-        <div class="desk-shot">
-          <Shot src={claudeLoan} alt="The loan workbench in the Claude host, with a proposal of Claude. The proposal bar says Claude proposes: Document underwriting review, with the buttons Accept, Accept and save, and Reject. The rule note reads Manual underwriting review. A message says that the request is in the chat input of Claude, and that you press Enter there to send it." />
-        </div>
-      </div>
-    </section>
-
-    <!-- ------------------------------------------------------------ Codex and ChatGPT -->
-    <section class="examples host" id="chatgpt" aria-labelledby="chatgpt-title">
-      <div class="wrap">
-        <p class="kicker">Codex and ChatGPT desktop preview</p>
-        <h2 id="chatgpt-title">Open your DMN models in ChatGPT</h2>
-        <p class="section-lead">Install the plugin. Then ask ChatGPT in a chat to <strong>open DMN Workbench</strong>. Choose <strong>Open model</strong> to browse your folders or enter a full path, <strong>Recent models</strong> for a file that you worked on, or <strong>Loan pre-approval</strong> for a practice copy of the example. <strong>DMN Workbench</strong> in the sidebar also opens your files, but that page has no chat: <strong>Ask</strong> cannot send a request from it.</p>
-        <div class="way">
-          <div class="way-text">
-            <h3>Install the plugin from GitHub</h3>
-            <p>You need Node.js 22.12 or newer. In the app, open <strong>Customize</strong>, <strong>Plugins</strong>, <strong>Add</strong> and <strong>Add a marketplace</strong>. Type the source <code>ThomasRohde/dmn-workbench</code>, leave <strong>Git ref</strong> empty and select <strong>Add marketplace</strong>. On the tab <strong>Personal</strong>, install DMN Workbench with <strong>+</strong>. Or use the Codex CLI: run the two commands, then quit the app and start it again.</p>
-            <p>Codex takes the plugin from the default branch of the repository. It is the build of the newest release, so you need no ZIP and no build.</p>
-          </div>
-          <div class="way-code">
-            <pre aria-label="Install the plugin with the Codex CLI"><code>{`codex plugin marketplace add ThomasRohde/dmn-workbench
-codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
-          </div>
-        </div>
-        <p class="small">No access to GitHub from your computer? {release.chatgptFile ? <>On a computer with access, download the <a href={chatgptDownload}>plugin ZIP</a> (<code>{release.chatgptFile}</code>)</> : <>On a computer with access, get the plugin ZIP from <a href={chatgptDownload}>GitHub Releases</a></>}, and copy it to your computer in a way that your organisation allows. It is not the Copilot canvas ZIP. Extract it to a folder that you can keep. In the folder that contains <code>.agents</code> and <code>plugins</code>, run <code>codex plugin marketplace add .</code> and <code>codex plugin add dmn-workbench@dmn-workbench</code>. The <a href={`${repo}/tree/main/packages/host-chat#install-from-github`}>plugin guide</a> has all the steps.</p>
-        <details class="more">
-          <summary>Update the plugin, or switch from the ZIP to GitHub</summary>
-          <div class="way">
-            <div class="way-text">
-              <h3>Update the plugin</h3>
-              <p>In the app, open <strong>Settings</strong>, <strong>Plugins</strong>, the tab <strong>Marketplace</strong>, and select <strong>Upgrade</strong> on DMN Workbench. Or run the command. Codex gets the newest default branch and installs the new version. Then open the workbench again.</p>
-            </div>
-            <div class="way-code">
-              <pre aria-label="Update the plugin with the Codex CLI"><code>codex plugin marketplace upgrade dmn-workbench</code></pre>
-            </div>
-          </div>
-          <div class="way">
-            <div class="way-text">
-              <h3>Switch from the ZIP to GitHub</h3>
-              <p>The ZIP and the repository have the same marketplace name. Add the repository as above: it replaces the ZIP folder. With the CLI, also install the plugin again, because <code>marketplace add</code> alone keeps the old version. Your models, Recent models and the loan practice copy stay. Later updates come from GitHub, and you can delete the ZIP folder.</p>
-            </div>
-            <div class="way-code">
-              <pre aria-label="Switch the plugin from the ZIP to GitHub"><code>{`codex plugin marketplace add ThomasRohde/dmn-workbench
-codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
-            </div>
-          </div>
-        </details>
-        <p>The folder of the model is the workspace. The workbench reads and writes the model, its test cases, its wizard sidecar and its service file there. You can import other models of the folder, export the diagram and the documentation, build the wizard as one HTML file and open it in a preview. <strong>Save</strong> writes to the full file path that shows above the editor. For the loan example it writes to a practice copy in <code>~/.dmn-workbench/chatgpt/loan-pre-approval.dmn</code>. Claude desktop uses the same practice copy.</p>
-        <p>ChatGPT can propose changes to the model, its test cases and its wizard sidecar. <strong>Accept</strong> puts a change in the open model, and <strong>Save</strong> writes it. <strong>Accept and save</strong> does both. ChatGPT can also make a new model file and build the wizard.</p>
-        <h3 class="way-head">Try an unsaved edit in the loan example</h3>
-        <p>The loan example has eight test cases. One of them, “Score at limit 620”, fails on purpose, so that you see how a failed case looks.</p>
-        <ol class="mini-steps">
-          <li>In a chat, ask ChatGPT to open DMN Workbench. Choose <strong>Loan pre-approval</strong>.</li>
-          <li>In the first rule of <strong>Credit risk category</strong>, change the test from <code>&gt;= 720</code> to <code>&gt;= 721</code>. Do not save. Now no rule covers the score 720: Focus shows “1 gap”, and Tests shows 6 passed and 2 failed.</li>
-          <li>Select the rule and choose <strong>Ask ChatGPT</strong> (Ctrl I). Ask ChatGPT to explain the rule.</li>
-          <li>Ask ChatGPT to keep the threshold and add the note “Manual underwriting review”. Read the change and the test results in the proposal. To keep the note, choose <strong>Accept and save</strong>, or <strong>Accept</strong> and then <strong>Save</strong>. <strong>Reject</strong> removes the note, also when you save the threshold.</li>
-          <li>Open <strong>Loan pre-approval</strong> again: the saved threshold and note are there.</li>
-          <li>Change the test back to <code>&gt;= 720</code> and save, so that the practice copy has no gap.</li>
-        </ol>
-        <div class="desk-shot">
-          <Shot src={chatgptLoan} alt="The loan workbench with a proposal of ChatGPT. The credit risk threshold is 721, Focus shows 1 gap, and Tests shows 6 passed and 2 failed. The proposal bar says ChatGPT proposes: Document underwriting review, with the buttons Accept, Accept and save, and Reject." />
-        </div>
-      </div>
-    </section>
-
-    <!-- ------------------------------------------------------------ desktop app -->
-    <section class="desktop" id="desktop">
-      <div class="wrap">
-        <p class="kicker">Desktop app</p>
-        <h2>Also a program of its own, for Windows and Linux</h2>
-        <p class="section-lead">The desktop app is the same workbench without the Copilot app: the same page, the same engine, the same files. Open the folder with your <code>.dmn</code> files and start to work.</p>
-
-        <div class="desk-shot">
-          <Shot src={desktop} alt="The desktop app for Windows. The menus File, Edit, View, Assistant and Help are in the title bar. Below is the same workbench: the Map, Focus and the test cases." />
-        </div>
-
-        <div class="desk">
-          <div class="desk-get">
-            <h3>Get the app for Windows</h3>
-            <ol class="desk-steps">
-              <li>Download the installer from the newest <a href={`${repo}/releases/latest`}>release on GitHub</a>, with the button below. Run it. You do not need administrator rights. It installs for your user only.</li>
-              <li>The installer is not signed yet. So Windows can show a warning, for example “Windows protected your PC”. Make sure that the file comes from the release on GitHub. If the rules of your organisation allow it, select “More info” and then “Run anyway”.</li>
-              <li>Start DMN Workbench and select “Open folder”: the folder with your <code>.dmn</code> files, or a new one. The app keeps your layout and your theme for the next start.</li>
-            </ol>
-            <a class="btn light lg" href={installer}>
-              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
-              {hasDesktop ? installerFile : 'Get the installer'}
-            </a>
-            <p class="small">{hasLinux ? 'The app looks for a new version at the start and asks before it installs. You can turn the check off in the menu Help.' : 'The app does not update itself: for a new version, run the new installer.'} Read why the installer is not signed yet in the <a href={`${repo}/blob/main/docs/code-signing-policy.md`}>code signing policy</a>.</p>
-            {hasLinux && <>
-              <h3 class="desk-sub">Get the app for Linux (x64)</h3>
-              <ul class="desk-list">
-                <li><a href={linuxFile('x86_64.AppImage')}>The AppImage</a> is one file. Make it a program (<code>chmod +x DMN-Workbench-{release.version}-x86_64.AppImage</code>) and start it. The AppImage updates itself.</li>
-                <li><a href={linuxFile('amd64.deb')}>The deb package</a> is for Debian, Ubuntu and systems like them. Install it with <code>sudo apt install ./DMN-Workbench-{release.version}-amd64.deb</code>. It does not update itself: for a new version, install the new file.</li>
-              </ul>
-              <p class="small">Tests start the app on Linux, but no person has looked at it there yet. <a href={`${repo}/blob/main/docs/desktop-app.md`}>More about the desktop app</a>.</p>
-            </>}
-          </div>
-          <div class="desk-ai">
-            <h3>AI through MCP</h3>
-            <p>The desktop app has no assistant of its own, and it works without one. An assistant that you already have connects to the app with MCP (Model Context Protocol), for example GitHub Copilot in VS Code or GitHub Copilot CLI.</p>
-            <p>In the app, open Assistant, then “Connect an assistant”. Copy the settings into your assistant's MCP configuration.</p>
-            <ul class="ticks on-dark">
-              <li>The assistant gets the same actions as Copilot has in the canvas</li>
-              <li>A change to the open model is a proposal. You accept or reject it in the app</li>
-              <li>The assistant can also make a new model file, and it can replace the built wizard file</li>
-              <li>The assistant also gets the seven skills and six ready-made requests</li>
-              <li>The MCP server runs on your computer only. Your assistant may send model data to its provider</li>
-            </ul>
-            <p class="small">More: <a href={`${repo}/blob/main/docs/desktop-app.md`}>the desktop app</a> and <a href={`${repo}/blob/main/docs/mcp-server.md`}>the MCP server</a>.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ------------------------------------------------------------ command line -->
-    <section class="install cli" id="cli" aria-labelledby="cli-title">
-      <div class="wrap">
-        <p class="kicker">Command line</p>
-        <h2 id="cli-title">The command <code>dmn</code></h2>
-        <p class="section-lead">The command <code>dmn</code> builds a wizard or a package from a model, checks a model and runs its test cases. You need no workbench for it. It is the npm package <code>@trohde/dmn</code>, and it needs Node.js 20 or newer. The command has its own version and its own releases.</p>
-        <div class="way">
-          <div class="way-text">
-            <h3>Install the command</h3>
-            <p>Install it one time for your user. Or run it with <code>npx</code> and install nothing: <code>npx @trohde/dmn build model.dmn</code>.</p>
-            <p>Then run <code>dmn --help</code> for an overview, and <code>dmn help build</code> for the help of one command.</p>
-          </div>
-          <div class="way-code">
-            <span class="cap">Install the command</span>
-            <pre><code>npm install --global @trohde/dmn</code></pre>
-          </div>
-        </div>
-        <div class="way">
-          <div class="way-text">
-            <h3>Try it on an example</h3>
-            <p>Download the <a href="#examples">PSD2 example</a> and unzip it. In its folder, run the commands. The first runs the {examplesData.examples['psd2-sca-exemptions'].cases} test cases. The second writes the wizard, one HTML file. The third writes an APM package: a skill for an agent, with a script that makes the decisions.</p>
-          </div>
-          <div class="way-code">
-            <span class="cap">In the folder <code>psd2-sca-exemptions</code></span>
-            <pre><code>{`dmn test psd2-sca-exemptions.dmn
-dmn build psd2-sca-exemptions.dmn
-dmn build psd2-sca-exemptions.dmn --target apm`}</code></pre>
-          </div>
-        </div>
-        <p class="small">More: <a href={`${repo}/blob/main/docs/targets.md`}>the build targets</a>, <a href={`${repo}/blob/main/docs/apm-package.md`}>a model as an APM package</a>, <a href="https://www.npmjs.com/package/@trohde/dmn">the package on npm</a> and <a href={`${repo}/blob/main/packages/wizard-cli/CHANGELOG.md`}>the changes of the command</a>.</p>
-      </div>
-    </section>
-
-    <!-- ------------------------------------------------------------ closing band -->
-    <section class="band">
-      <div class="wrap band-in">
-        <div>
-          <h2>Open source, MIT licence</h2>
-          <p>The source code, the reference documents and the list of known limits are on GitHub. Tell us about problems and ideas there.</p>
-        </div>
-        <div class="band-cta">
-          <a class="btn light lg" href="#install">Choose how to install</a>
-          <a class="btn ghost-light lg" href={repo}>Source code on GitHub</a>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="foot">
-    <div class="wrap foot-in">
-      <span>DMN Workbench {release.version}. Copyright © 2026 Thomas Klok Rohde. MIT licence.</span>
-      <nav aria-label="More">
-        <a href={repo}>GitHub</a>
-        <a href={`${repo}/blob/main/docs/README.md`}>Documents</a>
-        <a href={`${repo}/blob/main/CHANGELOG.md`}>Changes</a>
-        <a href={`${repo}/issues`}>Problems and ideas</a>
-      </nav>
     </div>
-    <div class="wrap foot-legal">DMN and Decision Model and Notation are trademarks of the Object Management Group. GitHub and GitHub Copilot are trademarks of GitHub, Inc. OpenAI, ChatGPT, Codex and the OpenAI logo are trademarks of OpenAI. Claude is a trademark of Anthropic, PBC. This project is not a product of these organizations, and they do not endorse it.</div>
-  </footer>
-</body>
-</html>
+  </section>
+
+  <section class="home-part" aria-labelledby="ways-title">
+    <div class="wrap">
+      <p class="kicker">Install</p>
+      <h2 id="ways-title">Use it with the tools that you have</h2>
+      <p class="section-lead">Each way gives the same workbench, the same engine and the same files.</p>
+      <ul class="choose">
+        <li><a href={`${href('install/')}#copilot`}><b>GitHub Copilot app</b><span>The plugin: the canvas and seven skills.</span></a></li>
+        <li><a href={`${href('install/')}#claude`}><b>Claude desktop <i>preview</i></b><span>One extension file. The workbench shows in the chat.</span></a></li>
+        <li><a href={`${href('install/')}#chatgpt`}><b>Codex and ChatGPT desktop <i>preview</i></b><span>A plugin from GitHub. Needs Node.js 22.12 or newer.</span></a></li>
+        <li><a href={href('desktop/')}><b>Desktop app</b><span>A program for Windows and Linux, with or without an assistant.</span></a></li>
+        <li><a href={href('cli/')}><b>The command <code>dmn</code></b><span>Builds wizards and packages, and runs the test cases. Needs Node.js 20 or newer.</span></a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap band-in">
+      <div>
+        <h2>Open source, MIT licence</h2>
+        <p>The source code, the reference documents and the list of known limits are on GitHub. Tell us about problems and ideas there.</p>
+      </div>
+      <div class="band-cta">
+        <a class="btn light lg" href={href('install/')}>Choose how to install</a>
+        <a class="btn ghost-light lg" href={repo}>Source code on GitHub</a>
+      </div>
+    </div>
+  </section>
+</Page>

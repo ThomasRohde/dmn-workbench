@@ -18,7 +18,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { basename, dirname, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { parseDmn } from '@dmn-workbench/engine';
@@ -26,7 +26,7 @@ import { readModelText } from '../model-files';
 import { runtimeBundler } from '../runtime-bundler';
 import type { Problem } from '../types';
 import { WIZARD_VERSION } from '../version';
-import { filesIn, prepareDecisions, readServiceFile, serviceFileOf, writeOutputFolder, type ServiceFile } from './build-core';
+import { filesIn, prepareDecisions, readServiceFile, serviceFileOf, emptyOut, writeOutputFolder, type ServiceFile } from './build-core';
 import type { CheckOutcome, Decider, DecisionInfo } from './decider';
 import type { SkillManifest } from './script';
 import type { JsonSchema } from './schema';
@@ -341,8 +341,25 @@ function readmeText(decider: Decider, name: string, version: string, skill: stri
 
 export { readTestCases, testClock } from './build-core';
 
-/** The files that a build writes in the skill folder: a file there that is not one of them is not of the build. */
-const isBuildFile = (path: string) => /^(SKILL\.md|scripts\/decide\.mjs|references\/decisions\.md|assets\/.+)$/.test(path);
+/**
+ * The files that a build wrote in a skill folder: the fixed files, and the manifest with the model, the imports and
+ * the tests that it names. A file there that is not one of them is not of the build: a rebuild must not remove it.
+ * Before 1.27.2 any file under assets/ counted as a file of the build (a review of 12 December 2026).
+ */
+function buildFilesOf(dir: string): (path: string) => boolean {
+  const named = new Set(['SKILL.md', 'scripts/decide.mjs', 'references/decisions.md']);
+  let old: Partial<SkillManifest> | undefined;
+  try { old = JSON.parse(readFileSync(resolve(dir, 'assets', 'manifest.json'), 'utf8')) as Partial<SkillManifest>; } catch { old = undefined; }
+  if (old?.format === 'dmn-decision-skill') {
+    named.add('assets/manifest.json');
+    // a name of the manifest, but no step out of the folder ("fee..dmn" is a name, "../x" is not)
+    const file = (f: unknown) => typeof f === 'string' && f !== '' && !isAbsolute(f) && !f.split(/[\\/]/).includes('..') && named.add(`assets/${f}`);
+    file(old.model?.file);
+    for (const i of Array.isArray(old.imports) ? old.imports : []) file(i?.file);
+    file(old.tests?.file);
+  }
+  return (path) => named.has(path);
+}
 
 /** Builds the APM package. It does not throw for a problem in the model or the tests: read `ok` and `problems`. */
 export async function buildDecisionPackage(input: DecisionPackageInput): Promise<DecisionPackageResult> {
@@ -368,6 +385,8 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
   // a file name with no Latin letter or digit gives the name "decision": two such skills would clash on install
   if (input.name === undefined && fromFile.name === undefined && name === 'decision' && !/^decision\.(dmn|xml)$/i.test(basename(dmnPath)))
     problems.push({ severity: 'warning', path: 'name', message: `The file name "${basename(dmnPath)}" gives no skill name, so the name is "decision". Give a name with --name, for example --name price-check.` });
+  const noOut = emptyOut(input.outDir);
+  if (noOut) return { ok: false, problems: [noOut] };
   const outDir = resolve(input.outDir ?? resolve(dirname(dmnPath), `${basename(dmnPath).replace(/\.(dmn|xml)$/i, '')}-apm`));
   if (existsSync(outDir) && !statSync(outDir).isDirectory()) return fail(`The package folder "${outDir}" is a file. Give a folder with --out.`, 'out');
 
@@ -415,7 +434,8 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
   const skillDir = resolve(outDir, '.apm', 'skills', skill);
   // a file in the skill folder that the build did not write (for example a record of decisions): the build would
   // remove it with the folder, so it stops (since 1.17.5)
-  const foreign = filesIn(skillDir).filter((f) => !isBuildFile(f));
+  const ofBuild = buildFilesOf(skillDir);
+  const foreign = filesIn(skillDir).filter((f) => !ofBuild(f));
   if (foreign.length)
     return fail(`The skill folder ${relative(outDir, skillDir).split('\\').join('/')} has files that the build did not write: ${foreign.slice(0, 5).join(', ')}${foreign.length > 5 ? ', …' : ''}. The build replaces this folder. Move them out of it, then build again.`, 'skill');
   const written: { path: string; text: string }[] = [];
@@ -503,7 +523,8 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
     // the same model: the same namespace, name and file (two models can share a namespace); the same decisions
     if (old?.format !== 'dmn-decision-skill' || old.model?.namespace !== decider.model.namespace || old.model?.name !== decider.model.name || old.model?.file !== modelFile || !same(old.decisions, manifest.decisions)) continue;
     // its files must all be of the build too
-    const strange = filesIn(resolve(skillsDir, other)).filter((f) => !isBuildFile(f));
+    const ofOther = buildFilesOf(resolve(skillsDir, other));
+    const strange = filesIn(resolve(skillsDir, other)).filter((f) => !ofOther(f));
     if (strange.length) return fail(`The skill folder .apm/skills/${other} (the same model and decisions, built before under another name) has files that the build did not write: ${strange.slice(0, 5).join(', ')}. Move them out of it, then build again.`, 'skill');
     renamed.push(other);
   }
@@ -511,7 +532,7 @@ export async function buildDecisionPackage(input: DecisionPackageInput): Promise
   // write: the skill folder and the instructions file are of the build; apm.yml and README.md are kept. Nothing is
   // written when a place is read-only, so that a build that fails does not leave a package that is half new.
   const remove = [skillDir, ...renamed.flatMap((o) => [resolve(skillsDir, o), resolve(outDir, '.apm', 'instructions', `${o}.instructions.md`)])];
-  const done = writeOutputFolder(outDir, [...written.map((f) => ({ path: resolve(skillDir, f.path), text: f.text })), ...others], remove);
+  const done = writeOutputFolder(outDir, [...written.map((f) => ({ path: resolve(skillDir, f.path), text: f.text })), ...others], remove, ready.prepared.reads);
   if (!done.files) return { ok: false, problems: [done.problem] };
   const files: DecisionPackageFile[] = done.files;
   for (const other of renamed) problems.push({ severity: 'warning', path: 'name', message: `The skill "${other}" of the same model and decisions was removed: the skill of this model is now "${skill}".` });

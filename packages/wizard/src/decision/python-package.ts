@@ -14,7 +14,7 @@
  * folder stay.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +22,7 @@ import { ENGINE_VERSION, evaluateFeel, parseDmn } from '@dmn-workbench/engine';
 import { readModelText } from '../model-files';
 import type { Problem } from '../types';
 import { WIZARD_VERSION } from '../version';
-import { prepareDecisions, readServiceFile, serviceFileOf, writeOutputFolder, type PreparedDecisions, type ServiceFile } from './build-core';
+import { prepareDecisions, readServiceFile, serviceFileOf, emptyOut, writeOutputFolder, type PreparedDecisions, type ServiceFile } from './build-core';
 import type { Decider, TestCaseLike } from './decider';
 import { identityOf, type DecisionIdentity } from './identity';
 import { packageNameFor, textHash, type DecisionPackageResult } from './package';
@@ -557,6 +557,8 @@ export async function buildPythonPackage(input: PythonPackageInput): Promise<Pyt
     const ofFile = input.name === undefined && fromFile.name !== undefined;
     return fail(`${ofFile ? `${servicePath}: "targets.python.name": ` : ''}The name "${name}" is the name of a module of the Python standard library. A module with this name hides that module, and the runtime cannot import it. Use another name, for example "${name}_model".`, ofFile ? 'service.yaml/targets.python.name' : 'name');
   }
+  const noOut = emptyOut(input.outDir);
+  if (noOut) return { ok: false, problems: [noOut] };
   const outDir = resolve(input.outDir ?? resolve(dirname(dmnPath), `${basename(dmnPath).replace(/\.(dmn|xml)$/i, '')}-python`));
   if (existsSync(outDir) && !statSync(outDir).isDirectory()) return fail(`The folder "${outDir}" is a file. Give a folder with --out.`, 'out');
 
@@ -594,7 +596,13 @@ export async function buildPythonPackage(input: PythonPackageInput): Promise<Pyt
   if (!existsSync(readme) || readFileSync(readme, 'utf8').startsWith(MARK)) put('README.md', readmeText(decider, name, version, build.identity, rebuild, !!example));
   else build.problems.push({ severity: 'warning', path: 'README.md', message: 'README.md was kept: it was not written by @trohde/dmn.' });
 
-  const done = writeOutputFolder(outDir, files);
+  // the example of an earlier build holds a test case: with no cases now (--no-tests), it must not stay (since 1.27.2)
+  const oldExample = resolve(outDir, 'examples', 'inputs.json');
+  // the folder goes too when the example was its only file
+  const isFile = (p: string) => existsSync(p) && statSync(p).isFile();
+  const stale = !example && isFile(oldExample) ? [readdirSync(dirname(oldExample)).length === 1 ? dirname(oldExample) : oldExample] : [];
+  if (stale.length) build.problems.push({ severity: 'warning', path: 'examples', message: 'The build removed examples/inputs.json of an earlier build: this build does not write it, and it held a test case of that build.' });
+  const done = writeOutputFolder(outDir, files, stale, prepared.reads);
   if (!done.files) return { ok: false, problems: [done.problem] };
   return { ok: true, problems: build.problems, outDir, name, version, files: done.files, decisions: decider.decisions.map((d) => d.name), ...(prepared.tests ? { tests: prepared.tests } : {}), ...(check.checked ? { checked: check.checked } : {}) };
 }

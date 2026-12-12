@@ -1,0 +1,631 @@
+---
+import Page from '../layouts/Page.astro';
+import examplesData from '../data/examples.json';
+import { docs, href, npmPage, repo } from '../data/site';
+
+const title = 'The command dmn: build wizards and decision packages, run test cases';
+const description = 'Install the command dmn (npm package @trohde/dmn). Build a wizard, an APM skill, a JavaScript package, a batch runner, a Python module or an Excel workbook from a DMN model, and run its test cases in a pipeline.';
+const psd2 = examplesData.examples['psd2-sca-exemptions'];
+const changes = `${repo}/blob/main/packages/wizard-cli/CHANGELOG.md`;
+
+const toc = [
+  ['install', 'Install'],
+  ['start', 'First steps'],
+  ['commands', 'The commands'],
+  ['targets', 'Build targets'],
+  ['service', 'Which decisions a package makes'],
+  ['decide', 'Decide a case'],
+  ['tests', 'The test file'],
+  ['sidecar', 'The sidecar of a wizard'],
+  ['exit-codes', 'Exit codes'],
+  ['pipeline', 'In a pipeline'],
+  ['code', 'In your own code'],
+  ['help', 'The help in the terminal'],
+];
+
+// The output of real runs (dmn 1.27.2) on the loan sample of the workbench.
+const testOutput = `PASS  Medium risk, can pay
+PASS  Low risk
+PASS  Young applicant
+FAIL  Score at limit 620
+      Pre-approval: expected "Referred", got "Approved"
+PASS  Score just below 620
+PASS  Cannot pay
+PASS  Age at limit 25
+PASS  Retired, short term
+
+7 of 8 test cases pass, 1 fail.`;
+
+const testsFile = `model: loan-pre-approval.dmn
+now: 2026-12-12T10:00:00Z         # optional: the time for now() and today()
+cases:
+  - name: Medium risk, can pay
+    description: Why the case is there (optional).
+    inputs:                         # by the names of the input data elements
+      Loan request:                 # a structure: a map with the fields of its type
+        amount: 180000
+        rate: 0.041
+        months: 240
+      Applicant:
+        age: 34
+        monthly income: 5200
+        credit score: 668
+        employment: Employed
+    expect:                         # by the names of the decisions
+      Affordability: true
+      Credit risk category: Medium
+      Pre-approval: Approved
+  - name: Score at limit 620
+    description: The policy team wants a manual review at exactly 620.
+    inputs:
+      Loan request: {amount: 150000, rate: 0.045, months: 240}
+      Applicant: {age: 40, monthly income: 4800, credit score: 620, employment: Self-employed}
+    expect:
+      Pre-approval: Referred`;
+
+const inputsJson = `{"Loan request": {"amount": 180000, "rate": 0.041, "months": 240},
+ "Applicant": {"age": 34, "monthly income": 5200, "credit score": 668, "employment": "Employed"}}`;
+
+const decided = `{
+  "decision": "Pre-approval",
+  "status": "decided",
+  "result": {
+    "Pre-approval": "Approved"
+  },
+  "why": [
+    "Pre-approval is \\"Approved\\". FEEL: if Affordability and Credit risk category != \\"High\\" then \\"Approved\\" else \\"Referred\\"",
+    "Affordability is true. FEEL: …",
+    "Credit risk category is \\"Medium\\". Rule 2 matched. Credit score 668 is in [620..720) and Age 34 is 25 or more."
+  ]
+}`;
+
+const needsInput = `{
+  "decision": "Pre-approval",
+  "status": "needs-input",
+  "needs": [
+    { "name": "Applicant", "type": "tApplicant", "schema": { "type": "object", … } }
+  ]
+}`;
+
+const serviceFile = `service: Expense check              # the decision service that a package offers
+version: 2.1.0                      # the version of the model (x.y.z)
+targets:                            # the names of the packages
+  apm: {name: expense-check, description: Decides if an expense claim is paid}
+  js: {name: "@finance/expense-check", description: Decides if an expense claim is paid}
+  batch: {name: expense-check}
+  python: {name: expense_check}     # also the module in the workbook of --target excel`;
+
+const sidecar = `# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
+model:
+  file: loan-pre-approval.dmn
+  decision: Pre-approval
+presentation:
+  title: Loan pre-approval
+  intro: Answer a few questions about the loan and the applicant.
+steps:
+  - input: Loan request
+    title: The loan
+    fields:
+      amount: {label: Loan amount, unit: DKK}
+      rate: {label: Yearly interest rate, tip: 'Write it as a decimal number: **0.041** is 4.1 %.'}
+      months: {label: Term, unit: months}
+  - input: Applicant
+    title: The applicant
+look:
+  layout: focus                     # one step at a time; others: card (default), document
+results:
+  values:
+    Approved: {tone: positive, title: The loan can be approved at once}
+    Referred: {tone: caution, title: A credit officer must look at the loan}
+export:
+  explicitActions: [print]          # a Print button on the result page`;
+
+const batchCsv = `Case,Amount,Rate,Months,Age,Income,Score,Job
+A-1,180000,0.041,240,34,5200,668,EMP
+A-2,60000,0.045,240,22,3100,640,STU
+A-3,250000,0.05,300,45,,710,EMP`;
+
+const batchMap = `{
+  "id": "Case",
+  "inputs": {
+    "Loan request.amount": "Amount",
+    "Loan request.rate": "Rate",
+    "Loan request.months": "Months",
+    "Applicant.age": "Age",
+    "Applicant.monthly income": "Income",
+    "Applicant.credit score": "Score",
+    "Applicant.employment": { "column": "Job", "values": { "EMP": "Employed", "STU": "Student" } }
+  }
+}`;
+
+const batchOutput = `loan-pre-approval 1.0.0: model "Loan pre-approval" (sha256 3c836c0f1f65), engine 1.27.2
+Decision "Pre-approval" at 2026-12-12T10:00:00Z. 3 cases from cases.csv: 2 decided, 1 needs inputs, 0 with an error.
+
+Line 2 (id A-1): decided. Pre-approval = "Approved"
+Line 3 (id A-2): decided. Pre-approval = "Referred"
+Line 4 (id A-3): needs inputs: Applicant.monthly income.`;
+
+const workflow = `# .github/workflows/decisions.yml
+name: Decisions
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --global @trohde/dmn@1
+      - run: dmn test models/loan-check.dmn --reporter junit -o reports/loan-check.xml
+      - run: dmn build models/loan-check.dmn --target apm -o packages/loan-check`;
+
+const compileCode = `import { compileWizard, formatProblems } from '@trohde/dmn';
+
+const result = await compileWizard({
+  dmnPath: 'model.dmn',
+  sidecarPath: 'model.wizard.yaml',
+  outPath: 'dist/model.wizard.html',
+});
+if (!result.ok) {
+  console.error(formatProblems(result.problems, 'model.wizard.yaml'));
+  process.exit(1);
+}`;
+
+const runtimeCode = `import { createDecider } from '@trohde/dmn/runtime';
+
+const { decider, problems } = createDecider({ dmnXml });
+if (!decider) throw new Error(problems.join('\\n'));
+const outcome = decider.decide({ Applicant: { age: 34 } }, { decision: 'Pre-approval' });
+// outcome.status is 'decided', 'needs-input' or 'error'`;
+
+const buildOptions: [string, string, string][] = [
+  ['-o, --out <file or folder>', 'Both', 'Where to write. A wizard: the HTML file (default <name>.wizard.html next to the model). A package: the folder (default <file>-apm, <file>-js, <file>-batch or <file>-python). Excel: the workbook (default <file>.xlsx). It must not be the name of a model file or of a file that the command reads.'],
+  ['--target <where>', 'Both', 'standard (the default), confluence, apm, js, batch, python or excel.'],
+  ['--json', 'Both', 'Print the result as JSON, for a script.'],
+  ['--dmn <file>', 'Both', 'The DMN file, when the input is a sidecar and the model is not next to it.'],
+  ['--sidecar <file>', 'Wizard', 'The sidecar, when it is not next to the model under the usual name.'],
+  ['--no-sidecar', 'Wizard', 'Do not use a sidecar, also when one is next to the model.'],
+  ['--scripts <where>', 'Wizard', 'inline (default): the scripts are in the HTML file. external: two .js files next to it, for a host that forbids inline scripts, such as SharePoint Online.'],
+  ['--script-base <address>', 'Wizard', 'With --scripts external: the address of the folder that will hold the two .js files.'],
+  ['--built-at <value>', 'Wizard', 'The build time in the file. inputs (default): the newest change of the model and the sidecar, so the same files give the same bytes. Or now, none, or a text of your own.'],
+  ['--overrides <value>', 'Wizard', 'Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts with {.'],
+  ['--name <name>', 'Package', 'The name of the package. apm: the package and the skill. js: the npm name, also with a scope. python and excel: the name of the module.'],
+  ['--package-version <v>', 'Package', 'The version of the package. Default: version of the service file, else the version that is there, else 1.0.0.'],
+  ['--description <text>', 'apm, js', 'The description in apm.yml or package.json.'],
+  ['--service <name>', 'Package', 'The decision service that the package offers.'],
+  ['--decision <name>', 'Package', 'A decision or decision service that the package offers. Give it again for more.'],
+  ['--tests <file>', 'Package', 'The test cases. Default: <name>.tests.yaml next to the model. All must pass.'],
+  ['--no-tests', 'Package', 'No test cases in the package. Python and Excel: also no check against the engine.'],
+  ['--now <time>', 'Package', 'The time for now() and today() in the test cases, as ISO text with a time zone offset, for example 2026-12-12T10:00:00Z.'],
+];
+
+/** A text with `code` parts: the parts between backticks become code. */
+const withCode = (text: string) => text.split('`').map((part, i) => (i % 2 ? { code: part } : { text: part }));
+
+interface Target { id: string; name: string; title: string; writes: string; needs: string; build: string; use: string; useNote: string; guide: [string, string][]; }
+const targets: Target[] = [
+  {
+    id: 'target-standard', name: 'standard', title: 'A wizard (the default)',
+    writes: '`<name>.wizard.html`: one HTML file that asks for the inputs and shows the decision with the reasons.',
+    needs: 'A browser. No server and no network.',
+    build: 'dmn build model.dmn',
+    use: 'Open the file in a browser, send it as a file, or put it on a Teams tab or a SharePoint page.',
+    useNote: 'For SharePoint Online: add `--scripts external --script-base <the address of the folder>`, and upload the HTML file and the two .js files to that folder.',
+    guide: [[`${href('wizards/')}`, 'Wizards'], [`${docs}/wizard-sidecar.md`, 'The sidecar format'], [`${docs}/wizard-embedding.md`, 'Embed a wizard in another page']],
+  },
+  {
+    id: 'target-confluence', name: 'confluence', title: 'A wizard for Confluence Cloud',
+    writes: '`<name>.wizard.html`, made for the macro “HTML Just Add+”.',
+    needs: 'Confluence Cloud with the app HTML Just Add+.',
+    build: 'dmn build model.dmn --target confluence',
+    use: 'Paste the whole file into the body of the macro. The user keeps the result with “Copy for Confluence”.',
+    useNote: 'No Submit and no Print: the frame of the macro blocks them.',
+    guide: [[`${docs}/wizard-confluence.md`, 'Run a wizard in a Confluence page']],
+  },
+  {
+    id: 'target-apm', name: 'apm', title: 'An APM package: a skill for an agent',
+    writes: '`<file>-apm/`: `apm.yml`, and a skill with `SKILL.md` and `scripts/decide.mjs`, a script that makes the decisions with the engine.',
+    needs: 'Node.js 18 or newer for the script. The APM CLI to install the package in the project of an agent.',
+    build: 'dmn build model.dmn --target apm',
+    use: 'apm install <owner>/<repository>[/<path to the folder>]\napm compile',
+    useNote: 'The agent runs `decide.mjs`. The same inputs give the same result, with the rule that gave it.',
+    guide: [[`${docs}/apm-package.md`, 'A DMN model as an APM package']],
+  },
+  {
+    id: 'target-js', name: 'js', title: 'A JavaScript package with types',
+    writes: '`<file>-js/`: `index.mjs`, `index.d.mts` (the TypeScript types of the inputs and results), `README.md` and examples.',
+    needs: 'Node.js 18 or newer, or a browser. No server and no network.',
+    build: 'dmn build model.dmn --target js',
+    use: 'npm install ./model-js',
+    useNote: 'Then import `decide` from the package. TypeScript checks the inputs and knows the type of the result.',
+    guide: [[`${docs}/js-package.md`, 'A DMN model as a JavaScript package']],
+  },
+  {
+    id: 'target-batch', name: 'batch', title: 'A batch runner',
+    writes: '`<file>-batch/`: `batch.mjs` and the model files. It decides each case of a JSON Lines or CSV file, and compares two versions of the model on the same cases.',
+    needs: 'Node.js 18 or newer. No npm install.',
+    build: 'dmn build model.dmn --target batch',
+    use: 'node model-batch/batch.mjs run cases.jsonl\nnode model-batch/batch.mjs run cases.csv --map map.json',
+    useNote: 'A CSV file needs a column map. `batch.mjs map` gives one to start from, with the names of the model.',
+    guide: [[`${docs}/batch.md`, 'A DMN model as a batch runner']],
+  },
+  {
+    id: 'target-python', name: 'python', title: 'A Python module',
+    writes: '`<file>-python/`: one file, `<name>.py`, with the model and a FEEL runtime in Python.',
+    needs: 'Python 3.9 or newer, standard library only. No pip install.',
+    build: 'dmn build model.dmn --target python',
+    use: 'python model-python/model.py decide inputs.json',
+    useNote: 'Or import the module and call `decide(inputs)`. It gives a dict with `status`, `result` and `why`.',
+    guide: [[`${docs}/python-excel.md`, 'A DMN model as Python, and in Excel']],
+  },
+  {
+    id: 'target-excel', name: 'excel', title: 'An Excel workbook with Python in Excel',
+    writes: '`<file>.xlsx`: type the inputs of a case in a row, and a `=PY` cell gives the decision, the results and the reason. A sheet runs each test case.',
+    needs: 'Excel with Python in Excel (Microsoft 365). No add-in and no macro.',
+    build: 'dmn build model.dmn --target excel',
+    use: 'Open the workbook in Excel. The sheet About tells the user what to do.',
+    useNote: 'Python in Excel calculates in the Microsoft cloud. Use the workbook only for data that your organisation allows there.',
+    guide: [[`${docs}/python-excel.md#build-the-excel-workbook`, 'Build the Excel workbook']],
+  },
+];
+
+const exitCodes: [string, string, string, string, string][] = [
+  ['dmn build, dmn check', 'It worked. Warnings can be there.', 'The model or the sidecar has an error, or a test case of a package build fails, or its test file has no test cases. A package build then writes nothing.', 'A wrong command line, or a file that does not exist. An --out that names a model file or a file that the command reads is a wrong command line too.', ''],
+  ['dmn test', 'Each test case passes.', 'A case fails, or the test file has an error or no test cases.', 'There is no test file, or a wrong command line.', ''],
+  ['decide.mjs decide (apm)', 'Decided.', 'An error. Do not use a result.', 'A wrong command line, for example no --decision when the skill makes more than one.', '4: an input is missing. The answer names it.'],
+  ['<name>.py decide (python)', 'Decided.', 'An input is missing, or an error.', 'A wrong command line or file.', ''],
+  ['batch.mjs run', 'Each case is decided.', 'A case needs inputs or has an error. The other cases run.', 'A wrong command line or file.', '3: a file of the export changed.'],
+  ['batch.mjs compare', 'No case changed.', 'A case changed, or the inputs or results of the two versions are not the same.', 'A wrong command line or file.', '3: a file of an export changed.'],
+];
+---
+<Page path="cli/" title={title} description={description}>
+  <section class="page-head">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="wrap">
+      <p class="kicker">Command line</p>
+      <h1>The command <code>dmn</code></h1>
+      <p class="lead">Build a wizard or a package from a DMN model, check a model, and run its test cases. You need no workbench: use it in a terminal, in a build script or in a release pipeline. It is the npm package <code>@trohde/dmn</code>.</p>
+      <div class="cta">
+        <a class="btn primary lg" href="#install">Install the command</a>
+        <a class="btn outline lg" href="#targets">See the build targets</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="facts" aria-label="Facts">
+    <div class="wrap facts-in">
+      <div><b>7 targets</b><span>A wizard for people, or a package for a program, an agent or a spreadsheet.</span></div>
+      <div><b>Test gate</b><span>A package build runs the test cases first. One failed case, and it writes nothing.</span></div>
+      <div><b>Node.js 20+</b><span>One npm package with no dependencies. MIT licence.</span></div>
+      <div><b>Same result</b><span>The same engine as the workbench. The same inputs give the same decision.</span></div>
+    </div>
+  </section>
+
+  <div class="wrap doc">
+    <nav class="toc" aria-label="On this page">
+      <p class="toc-head">On this page</p>
+      <ol>
+        {toc.map(([id, name]) => <li><a href={`#${id}`}>{name}</a></li>)}
+      </ol>
+    </nav>
+
+    <div class="doc-body">
+      <!-- ---------------------------------------------------------------- install -->
+      <section id="install" aria-labelledby="install-title">
+        <h2 id="install-title">Install</h2>
+        <p>You need Node.js 20 or newer. Install the command one time for your user:</p>
+        <pre data-what="the install command"><code>npm install --global @trohde/dmn</code></pre>
+        <p>Then check that it works. The command prints its version:</p>
+        <pre data-what="the version command"><code>dmn --version</code></pre>
+        <div class="ways-grid">
+          <div>
+            <h3>Without an install</h3>
+            <p>Run it with <code>npx</code>. Write the full name of the package: <code>npx dmn</code> runs another package that has the name <code>dmn</code>.</p>
+            <pre data-what="the npx command"><code>npx @trohde/dmn build model.dmn</code></pre>
+          </div>
+          <div>
+            <h3>In one project</h3>
+            <p>Add it to the project. Then <code>npx dmn</code> runs the version of the project, and each person gets the same version.</p>
+            <pre data-what="the project install command"><code>npm install --save-dev @trohde/dmn</code></pre>
+          </div>
+          <div>
+            <h3>A new version</h3>
+            <p>Install it again with <code>@latest</code>. The command has its own version and its own releases. <a href={changes}>What changed in each version</a>.</p>
+            <pre data-what="the update command"><code>npm install --global @trohde/dmn@latest</code></pre>
+          </div>
+          <div>
+            <h3>No access to npm</h3>
+            <p>Each <a href={`${repo}/releases`}>release of the command on GitHub</a> (tag <code>dmn-v&lt;version&gt;</code>) has the file <code>trohde-dmn-&lt;version&gt;.tgz</code>. Copy it to your computer in a way that your organisation allows, and install the file:</p>
+            <pre data-what="the install command for a file"><code>npm install --global ./trohde-dmn-&lt;version&gt;.tgz</code></pre>
+          </div>
+        </div>
+        <p class="small">The Python and Excel builds also use Python 3.9 or newer on the computer of the build, to check the program against the engine. Without Python they give a warning.</p>
+      </section>
+
+      <!-- ---------------------------------------------------------------- start -->
+      <section id="start" aria-labelledby="start-title">
+        <h2 id="start-title">First steps</h2>
+        <p>Try the command on the <a href={href('examples/')}>PSD2 example</a>. Download it, unzip it, and run these commands in its folder:</p>
+        <pre data-what="the first commands"><code>{`dmn check psd2-sca-exemptions.dmn
+dmn test psd2-sca-exemptions.dmn
+dmn build psd2-sca-exemptions.dmn
+dmn build psd2-sca-exemptions.dmn --target apm`}</code></pre>
+        <div class="table-scroll" role="region" tabindex="0" aria-label="What each first command does">
+          <table class="ref">
+            <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>dmn check</code></td><td>Checks the model and the sidecar of its wizard, and writes nothing. It says: a valid guided wizard (the model chooses each question).</td></tr>
+              <tr><td><code>dmn test</code></td><td>Runs the {psd2.cases} test cases of <code>psd2-sca-exemptions.tests.yaml</code>: PASS or FAIL for each case, then the count.</td></tr>
+              <tr><td><code>dmn build</code></td><td>Writes the wizard <code>psd2-sca-exemptions.wizard.html</code>. Open it in a browser.</td></tr>
+              <tr><td><code>dmn build --target apm</code></td><td>Runs the test cases, then writes the folder <code>psd2-sca-exemptions-apm</code>: a skill for an agent. The output gives the next command to try.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>For a model of your own, start in the same way. A model with no sidecar and no test file works too: the wizard then has a step for each input, with the names of the model.</p>
+      </section>
+
+      <!-- ---------------------------------------------------------------- commands -->
+      <section id="commands" aria-labelledby="commands-title">
+        <h2 id="commands-title">The commands</h2>
+        <pre class="out" aria-label="The form of a command"><code>dmn &lt;command&gt; &lt;model.dmn&gt; [options]</code></pre>
+        <div class="cmd-list">
+          <div class="cmd" id="cmd-build">
+            <h3><code>dmn build &lt;model.dmn | sidecar.yaml&gt;</code></h3>
+            <p>Builds a wizard (the default) or, with <code>--target</code>, a package. A build checks the model first. A package build also runs the test cases: each case must pass, or the build writes nothing. A test file with no cases also stops it (use <code>--no-tests</code> to build with no test cases). The input can also be the sidecar: then the model is <code>model.file</code> of the sidecar.</p>
+          </div>
+          <div class="cmd" id="cmd-check">
+            <h3><code>dmn check &lt;model.dmn | sidecar.yaml&gt;</code></h3>
+            <p>Checks the model and the sidecar of its wizard, and writes nothing. Each problem has the file, the line, the key and what is wrong. A key that the sidecar does not know is a warning that lists the keys that are known there.</p>
+          </div>
+          <div class="cmd" id="cmd-test">
+            <h3><code>dmn test &lt;model.dmn&gt;</code></h3>
+            <p>Runs the test cases of <code>&lt;name&gt;.tests.yaml</code>. Options: <code>--tests &lt;file&gt;</code>, <code>--reporter text | json | junit</code>, <code>--json</code>, <code>-o &lt;file&gt;</code>, <code>--now &lt;time&gt;</code>, <code>--service &lt;name&gt;</code> and <code>--decision &lt;name&gt;</code>. The cases run as the packages run them, with the same service.</p>
+          </div>
+          <div class="cmd" id="cmd-targets">
+            <h3><code>dmn targets [--json]</code></h3>
+            <p>Lists the targets of <code>build</code>: what each one builds, and the options that it takes.</p>
+          </div>
+          <div class="cmd" id="cmd-help">
+            <h3><code>dmn help [&lt;command or topic&gt;]</code></h3>
+            <p>Shows the help of a command, a file format or a target. See <a href="#help">the help in the terminal</a>. <code>dmn --version</code> prints the version.</p>
+          </div>
+        </div>
+
+        <h3 class="sub">The options of <code>build</code></h3>
+        <p>An option can also be written as <code>--option=value</code>. After <code>--</code>, each argument is the input file. The options of the command line win over the service file.</p>
+        <div class="table-scroll" role="region" tabindex="0" aria-label="The options of dmn build">
+          <table class="ref">
+            <thead><tr><th scope="col">Option</th><th scope="col">For</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              {buildOptions.map(([name, use, text]) => <tr><td><code>{name}</code></td><td data-label="For">{use}</td><td>{text}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+        <p class="small">With <code>--json</code>, a wizard build gives <code>ok</code>, <code>mode</code>, <code>problems</code>, <code>outPath</code>, <code>bytes</code> and <code>scripts</code>. A package build gives <code>ok</code>, <code>target</code>, <code>problems</code>, <code>outDir</code>, <code>name</code>, <code>packageVersion</code>, <code>decisions</code>, <code>files</code> and <code>tests</code>. Python and Excel also give <code>checked</code>: the check against the engine.</p>
+      </section>
+
+      <!-- ---------------------------------------------------------------- targets -->
+      <section id="targets" aria-labelledby="targets-title">
+        <h2 id="targets-title">Build targets</h2>
+        <p>A target is what <code>dmn build --target &lt;where&gt;</code> makes from a model. Two targets are wizards, for people. Five targets are packages that make the decisions for a program, an agent or a spreadsheet.</p>
+        <ul class="ticks">
+          <li><b>The engine inside.</b> The wizards and the apm, js and batch packages carry the decision engine of DMN Workbench. They give its results by design.</li>
+          <li><b>Checked against the engine.</b> The python and excel targets have a port of the engine to Python. The build runs each test case in Python and in the engine, and stops at a difference.</li>
+          <li><b>An identity in each target.</b> Each package names the model, its version and the SHA-256 of each model file. So a record of a decision leads to the exact model.</li>
+        </ul>
+        <div class="targets">
+          {targets.map((t) => (
+            <article class="target" id={t.id} aria-labelledby={`${t.id}-title`}>
+              <p class="way-label"><code>--target {t.name}</code></p>
+              <h3 id={`${t.id}-title`}>{t.title}</h3>
+              <dl>
+                <dt>Writes</dt><dd>{withCode(t.writes).map((p) => ('code' in p ? <code>{p.code}</code> : p.text))}</dd>
+                <dt>Needs</dt><dd>{t.needs}</dd>
+              </dl>
+              <span class="cap">Build</span>
+              <pre data-what={`the build command of ${t.name}`}><code>{t.build}</code></pre>
+              <span class="cap">Use</span>
+              {t.name === 'standard' || t.name === 'confluence' || t.name === 'excel'
+                ? <p>{t.use}</p>
+                : <pre data-what={`the use command of ${t.name}`}><code>{t.use}</code></pre>}
+              <p class="small">{withCode(t.useNote).map((p) => ('code' in p ? <code>{p.code}</code> : p.text))}</p>
+              <p class="target-more">{t.guide.map(([url, name], i) => <>{i > 0 && ' · '}<a href={url}>{name}</a></>)}</p>
+            </article>
+          ))}
+        </div>
+        <p class="small">The full contract of the targets: <a href={`${docs}/targets.md`}>build targets</a>. In the terminal: <code>dmn help apm</code>, <code>dmn help batch</code> and so on.</p>
+      </section>
+
+      <!-- ---------------------------------------------------------------- service -->
+      <section id="service" aria-labelledby="service-title">
+        <h2 id="service-title">Which decisions a package makes</h2>
+        <p>A package offers a decision service of the model: a part of the model with a name, its inputs and its results. The build chooses it in this order:</p>
+        <ol class="mini-steps">
+          <li><code>--service &lt;name&gt;</code> on the command line, or <code>--decision &lt;name&gt;</code> for decisions by name.</li>
+          <li><code>service</code> of the service file <code>&lt;name&gt;.service.yaml</code> next to the model.</li>
+          <li>The decision services of the model. A model with no decision service offers its top decisions: the decisions that no other decision needs.</li>
+        </ol>
+        <h3 class="sub">The service file</h3>
+        <p>The service file keeps the choice, so that <code>dmn build model.dmn --target apm</code> needs no other options. In the workbench, Export, part “Decision service”, writes it with <strong>Save the choice</strong>. All keys are optional.</p>
+        <pre data-what="the example service file"><code>{serviceFile}</code></pre>
+        <ul class="ticks">
+          <li><code>version</code> is in the identity of each package, in <code>apm.yml</code> and <code>package.json</code>, and in the record of a wizard. It has three numbers, such as <code>2.1.0</code>. <code>1.0</code> is not a version, also in quotes: a package build stops with exit code 1.</li>
+          <li>The build of a package stops (exit code 1) when the file is not YAML, the version is not a version, or <code>service</code> is not a decision service of the model.</li>
+          <li>A key that a build does not know gives a warning. A wizard build reads only <code>version</code>.</li>
+        </ul>
+      </section>
+
+      <!-- ---------------------------------------------------------------- decide -->
+      <section id="decide" aria-labelledby="decide-title">
+        <h2 id="decide-title">Decide a case</h2>
+        <p>There is no <code>dmn decide</code> command: a package decides. Build a package, then give it the inputs as JSON, by the names of the input data elements of the model. A structure is an object with the fields of its type. A date is text such as <code>"2026-12-01"</code>, and a boolean is <code>true</code> or <code>false</code>.</p>
+        <p>The examples on this part use the loan sample of the workbench: <a href={`${repo}/blob/main/packages/workbench/samples/loan-pre-approval.dmn`}>loan-pre-approval.dmn</a> and <a href={`${repo}/blob/main/packages/workbench/samples/loan-pre-approval.tests.yaml`}>its test file</a>. One test case of the sample fails on purpose, to show a failed case. So a normal package build of the sample stops. To try the examples, build with <code>--no-tests</code>:</p>
+        <pre data-what="the build commands for the loan sample"><code>{`dmn build loan-pre-approval.dmn --target apm --no-tests
+dmn build loan-pre-approval.dmn --target batch --no-tests`}</code></pre>
+        <p class="small">Use <code>--no-tests</code> only for a demo. A package of your own model must pass its test cases: that is the gate that keeps a wrong decision out of the package.</p>
+        <span class="cap">inputs.json, for the loan sample of the workbench</span>
+        <pre data-what="the example inputs"><code>{inputsJson}</code></pre>
+        <div class="table-scroll" role="region" tabindex="0" aria-label="How each package decides a case">
+          <table class="ref">
+            <thead><tr><th scope="col">Package</th><th scope="col">Decide a case</th></tr></thead>
+            <tbody>
+              <tr><td>apm</td><td><code>node model-apm/.apm/skills/&lt;name&gt;/scripts/decide.mjs decide inputs.json</code></td></tr>
+              <tr><td>python</td><td><code>python model-python/&lt;name&gt;.py decide inputs.json</code></td></tr>
+              <tr><td>js</td><td><code>import {'{'} decide {'}'} from './model-js/index.mjs'; decide(inputs)</code></td></tr>
+              <tr><td>batch</td><td><code>node model-batch/batch.mjs run cases.jsonl</code>: each line is a case</td></tr>
+              <tr><td>excel</td><td>Type the inputs of a case in a row of the workbook.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The answer is the same in each package. The apm script and the Python module print it as JSON; the JavaScript package gives it as an object.</p>
+        <div class="two-code">
+          <div>
+            <span class="cap">All inputs are there: <code>decided</code></span>
+            <pre class="out" aria-label="An answer with the status decided"><code>{decided}</code></pre>
+          </div>
+          <div>
+            <span class="cap">An input is missing: <code>needs-input</code></span>
+            <pre class="out" aria-label="An answer with the status needs-input"><code>{needsInput}</code></pre>
+          </div>
+        </div>
+        <ul class="ticks">
+          <li><code>decided</code>: <code>result</code> has a value for each result of the decision, and <code>why</code> gives the rule or the expression behind each one.</li>
+          <li><code>needs-input</code>: <code>needs</code> lists the missing inputs and fields, each with its JSON Schema. Nothing is decided. An agent asks the user for them.</li>
+          <li><code>error</code>: <code>problems</code> says what is wrong, for example a text where the model needs a number. There is no result.</li>
+          <li>Leave out an input that is not known. <code>null</code> is a value: it says that the input does not apply. <code>--allow-missing</code> decides with the missing inputs as null: use it only when a person says so, because the result can look final.</li>
+          <li><code>--now 2026-12-12T10:00:00Z</code> sets the time for <code>now()</code> and <code>today()</code>. Give it when the model uses the date of today and you must repeat the result later.</li>
+          <li><code>describe</code> gives the inputs of a decision as JSON Schema, with an example from the test cases.</li>
+        </ul>
+
+        <h3 class="sub">Many cases from a CSV file</h3>
+        <p>The batch runner decides each row of a CSV file. A column map says which column gives which input or field. A cell text that is not a value of the model, such as a code, takes <code>values</code> in the map. An empty cell is a missing value, and <code>#null</code> is null.</p>
+        <div class="two-code">
+          <div>
+            <span class="cap">cases.csv</span>
+            <pre data-what="the example CSV file"><code>{batchCsv}</code></pre>
+          </div>
+          <div>
+            <span class="cap">map.json</span>
+            <pre data-what="the example column map"><code>{batchMap}</code></pre>
+          </div>
+        </div>
+        <pre data-what="the batch command"><code>node loan-pre-approval-batch/batch.mjs run cases.csv --map map.json --now 2026-12-12T10:00:00Z</code></pre>
+        <pre class="out" aria-label="The output of the batch run"><code>{batchOutput}</code></pre>
+        <p>To see what a change of the model does before you release it, build the old and the new version into two folders, then run the same cases in both:</p>
+        <pre data-what="the compare commands"><code>{`dmn build v1/loan.dmn --target batch -o loan-v1
+dmn build v2/loan.dmn --target batch -o loan-v2
+node loan-v1/batch.mjs compare loan-v2 cases.csv --map map.json --now 2026-12-12T10:00:00Z`}</code></pre>
+        <p class="small">The compare lists each case whose status or result changed, and the inputs and results that were added, removed or changed. Exit code 1 means that something changed, so a pipeline can stop a release. <code>--format json</code> and <code>--format jsonl</code> give the results as JSON. More: <a href={`${docs}/batch.md`}>the batch runner</a>.</p>
+      </section>
+
+      <!-- ---------------------------------------------------------------- tests -->
+      <section id="tests" aria-labelledby="tests-title">
+        <h2 id="tests-title">The test file</h2>
+        <p>The test cases of a model are in <code>&lt;name&gt;.tests.yaml</code>, next to the model. The workbench shows them in the view Tests and writes the file when you save. <code>dmn test</code> runs them, and each package build runs them as a gate.</p>
+        <pre data-what="the example test file"><code>{testsFile}</code></pre>
+        <ul class="ticks">
+          <li>The file has <code>cases</code>, a list. A case has <code>name</code>, <code>description</code>, <code>inputs</code> and <code>expect</code> (<code>expected</code> is read too).</li>
+          <li>The names in <code>inputs</code> are the names of the input data elements. The names in <code>expect</code> are the names of the decisions. Only the decisions in <code>expect</code> are checked.</li>
+          <li>An input that a case leaves out has no value (null). A name that is not an input of the model fails the case. A case with no expected values is skipped.</li>
+          <li>A number is compared at the decimals that you write: <code>1100.26</code> passes for 1100.2567, and <code>1100</code> fails for 1100.4.</li>
+          <li>Text must be equal, with upper and lower case. Put a text that looks like a number, a date or true and false in quotes: <code>"2026"</code>, <code>"yes"</code>.</li>
+          <li>An input or a decision of an imported model has a qualified name, for example <code>rates.Customer</code>.</li>
+          <li><code>now</code> is a time with a time zone offset. <code>dmn test --now</code> wins over it.</li>
+        </ul>
+        <span class="cap">The output of <code>dmn test loan-pre-approval.dmn</code> (one case of the loan sample fails on purpose)</span>
+        <pre class="out" aria-label="The output of dmn test"><code>{testOutput}</code></pre>
+        <p class="small">The exit code is 1 here, because a case fails. <code>--reporter junit -o reports/junit.xml</code> writes JUnit XML, which most CI systems show. The full format: <a href={`${docs}/tests-file.md`}>the tests file</a>.</p>
+      </section>
+
+      <!-- ---------------------------------------------------------------- sidecar -->
+      <section id="sidecar" aria-labelledby="sidecar-title">
+        <h2 id="sidecar-title">The sidecar of a wizard</h2>
+        <p>The sidecar <code>&lt;name&gt;.wizard.yaml</code> sets the words, the order and the look of the wizard. It has no rules: the model has all the logic. Each key is optional. With no sidecar, the wizard has a step for each input of the model.</p>
+        <pre data-what="the example sidecar"><code>{sidecar}</code></pre>
+        <div class="table-scroll" role="region" tabindex="0" aria-label="The keys of a form wizard">
+          <table class="ref">
+            <thead><tr><th scope="col">Key</th><th scope="col">What it holds</th></tr></thead>
+            <tbody>
+              <tr><td><code>model</code></td><td><code>file</code>, <code>decision</code>, <code>version</code></td></tr>
+              <tr><td><code>presentation</code></td><td><code>title</code>, <code>intro</code>, <code>disclaimer</code>, the words of the buttons</td></tr>
+              <tr><td><code>steps</code></td><td>The pages, in order: <code>input</code> or <code>inputs</code>, <code>only</code>, <code>title</code>, <code>intro</code>, <code>tip</code>, <code>fields</code>, <code>blocks</code></td></tr>
+              <tr><td><code>steps[].fields</code></td><td>By field: <code>label</code>, <code>help</code>, <code>tip</code>, <code>unit</code>, <code>placeholder</code>, <code>widget</code>, <code>display</code>, <code>choices</code>, <code>required</code>, <code>showIf</code></td></tr>
+              <tr><td><code>results</code></td><td><code>title</code>, <code>values</code> (a tone and a title for each result value), <code>why</code>, <code>fields</code></td></tr>
+              <tr><td><code>record</code></td><td>The decision record that the user copies at the end</td></tr>
+              <tr><td><code>export</code></td><td><code>explicitActions</code> (print, download-markdown, copy, submit, copy-confluence) and <code>submit</code></td></tr>
+              <tr><td><code>navigation</code></td><td><code>style</code> (tabs, columns, overview, outline, none) and <code>progress</code></td></tr>
+              <tr><td><code>look</code></td><td><code>layout</code> (card, focus, document), <code>help</code>, <code>theme</code>, <code>density</code>, <code>fields</code>, <code>logo</code>, <code>buttons</code></td></tr>
+              <tr><td>Other</td><td><code>labels</code>, <code>language</code>, <code>glossary</code>, <code>contentVersion</code>, <code>schemaVersion</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="ticks">
+          <li><code>dmn check model.dmn</code> checks the sidecar against the model: each name of an input, a field or a decision.</li>
+          <li>The first line of the example gives completion and help in an editor with a YAML extension, for example VS Code with the YAML extension of Red Hat.</li>
+          <li>A guided wizard (<code>mode: guided</code>) is for a model with an intake decision that chooses the next question. It has other keys. Use form mode unless the model was made for it.</li>
+        </ul>
+        <p class="small">More: <a href={href('wizards/')}>Wizards</a>, and the full format in <a href={`${docs}/wizard-sidecar.md`}>the sidecar file</a>.</p>
+      </section>
+
+      <!-- ---------------------------------------------------------------- exit codes -->
+      <section id="exit-codes" aria-labelledby="exit-title">
+        <h2 id="exit-title">Exit codes</h2>
+        <p>A script or a pipeline reads the exit code. A wrong command line gives one line that says what is wrong, and the command that shows the help.</p>
+        <div class="table-scroll" role="region" tabindex="0" aria-label="The exit codes">
+          <table class="ref exit">
+            <thead><tr><th scope="col">Program</th><th scope="col">0</th><th scope="col">1</th><th scope="col">2</th><th scope="col">Other</th></tr></thead>
+            <tbody>
+              {exitCodes.map(([what, ok, fail, usage, other]) => <tr><td><code>{what}</code></td><td data-label="0">{ok}</td><td data-label="1">{fail}</td><td data-label="2">{usage}</td><td data-label="Other">{other}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ---------------------------------------------------------------- pipeline -->
+      <section id="pipeline" aria-labelledby="pipeline-title">
+        <h2 id="pipeline-title">In a pipeline</h2>
+        <p>Run the test cases at each change of a model, and build the packages from the same files. This example is a GitHub Actions workflow. Other CI systems run the same commands.</p>
+        <pre data-what="the example workflow"><code>{workflow}</code></pre>
+        <ul class="ticks">
+          <li><code>@trohde/dmn@1</code> gets the newest 1.x version. Version 1.x keeps the commands, the options and the file formats (<a href={`${docs}/stability.md`}>what is stable</a>).</li>
+          <li>When the test cases cannot run, <code>-o</code> gets an error report. So a step that always publishes the file does not show the report of an earlier run.</li>
+          <li>A wizard and the apm, js, batch and python packages are the same bytes for the same files and options. So a package in Git changes only when the model changes.</li>
+          <li>Give <code>--now</code>, or <code>now</code> in the test file, when the model uses the date of today. Then a run tomorrow gives the same result.</li>
+        </ul>
+      </section>
+
+      <!-- ---------------------------------------------------------------- code -->
+      <section id="code" aria-labelledby="code-title">
+        <h2 id="code-title">In your own code</h2>
+        <p>The same package is a library. <code>compileWizard</code> builds a wizard, <code>buildTarget</code> builds any target by its name, and <code>listTargets</code> gives the list. A problem in the model or the sidecar does not throw: read <code>ok</code> and <code>problems</code>.</p>
+        <pre data-what="the example of compileWizard"><code>{compileCode}</code></pre>
+        <p><code>@trohde/dmn/runtime</code> runs a model in a browser, in Node or in a worker, with no file access. It is the same evaluator as the packages.</p>
+        <pre data-what="the example of the runtime"><code>{runtimeCode}</code></pre>
+        <p class="small">The interface has a version: <code>COMPILER_API_VERSION</code> is 1. The types are in the package. More: <a href={`${docs}/wizard-compiler.md`}>the wizard compiler</a> and <a href={`${docs}/targets.md#the-runtime`}>the runtime</a>.</p>
+      </section>
+
+      <!-- ---------------------------------------------------------------- help -->
+      <section id="help" aria-labelledby="help-title">
+        <h2 id="help-title">The help in the terminal</h2>
+        <p>The help is made for people and for agents. Each topic has an example that works.</p>
+        <div class="table-scroll" role="region" tabindex="0" aria-label="The help commands">
+          <table class="ref">
+            <thead><tr><th scope="col">Command</th><th scope="col">What it shows</th></tr></thead>
+            <tbody>
+              <tr><td><code>dmn --help</code></td><td>A short overview: the commands, the targets, the files next to a model and where to start.</td></tr>
+              <tr><td><code>dmn help build</code></td><td>The options of one command. Also <code>check</code>, <code>test</code> and <code>targets</code>, or <code>dmn build --help</code>.</td></tr>
+              <tr><td><code>dmn help sidecar</code></td><td>The format of the sidecar, with an example.</td></tr>
+              <tr><td><code>dmn help tests</code></td><td>The format of the test file, with an example.</td></tr>
+              <tr><td><code>dmn help service</code></td><td>The format of the service file.</td></tr>
+              <tr><td><code>dmn help decide</code></td><td>How to decide a case with a package that you built, and the form of its answer.</td></tr>
+              <tr><td><code>dmn help excel</code></td><td>What one target writes, what it needs and how to use it. Also <code>standard</code>, <code>confluence</code>, <code>apm</code>, <code>js</code>, <code>batch</code> and <code>python</code>.</td></tr>
+              <tr><td><code>dmn help all</code></td><td>All of the above, in one text.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small">More: <a href={npmPage}>the package on npm</a>, <a href={changes}>the changes of the command</a> and <a href={`${repo}/issues`}>problems and ideas</a>.</p>
+      </section>
+    </div>
+  </div>
+</Page>
