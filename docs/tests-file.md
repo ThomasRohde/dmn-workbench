@@ -148,8 +148,11 @@ The workbench reports these errors when it opens the file:
 | `inputs`, `expect` or `expected` of a case is there, but not a map (a list, a number, a text). Empty is an empty map. | "The test file is not in the right form: "inputs" of case N ("name") is a list. It must be a map of the input names and their values, …" (since 1.27.2; before, the case ran with an empty map and could pass) |
 | `now` is not a time, or has no time zone offset. | "The test file is not in the right form: "now" must be a date and time as ISO text with a time zone offset, ..." (`dmn` only; the workbench then uses the time of the run) |
 
-An empty file is a file with no cases. It is not an error for the workbench and for a build. For `dmn test` it is an
-error (since 1.27.0): the run tested nothing, so the exit code is 1 and a JUnit report has the error.
+An empty file is a file with no cases. It is not an error for the workbench. For `dmn test` it is an error (since
+1.27.0): the run tested nothing, so the exit code is 1 and a JUnit report has the error. For the build of a package
+(`--target apm`, `js`, `batch`, `python` and `excel`) it is an error too (since `@trohde/dmn` 1.27.1; before, the
+build passed it as "0 of 0 test cases pass"): the build writes nothing. To build a package with no test cases, give
+`--no-tests`. A key of the file or of a case that a run does not use gives a warning in `dmn test` and in a build.
 
 When the file has an error, the workbench opens the model with no test cases.
 On save, the workbench then does not write the tests file. This prevents the loss of your cases. Correct the file, then open the model again.

@@ -10,6 +10,8 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+## [1.27.2] - 2026-12-12
+
 ### Fixed
 
 These are the high points of a review of the command by another agent (12 December 2026).
@@ -35,6 +37,15 @@ These are the high points of a review of the command by another agent (12 Decemb
 - A build checks each place before it writes the first file. A file where a folder must be (or the reverse) stopped
   the JavaScript package after it had written `index.mjs`, and a wizard with `--scripts external` after it had
   written the HTML file. Now nothing is written, and a wizard writes its HTML file last.
+
+## [1.27.1] - 2026-12-12
+
+### Fixed
+
+- A package build (`--target apm`, `js`, `batch`, `python` or `excel`) with a test file that has no cases (for example
+  `tests: []` in place of `cases:`) stops with an error (exit code 1) and writes nothing, as `dmn test` does since
+  1.27.0. Before, the build wrote the package with "0 of 0 test cases pass". A key of the test file or of a case that
+  a run does not use now gives a warning in a build too. To build with no test cases, give `--no-tests`.
 
 ## [1.27.0] - 2026-12-12
 
