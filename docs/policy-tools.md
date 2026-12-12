@@ -45,6 +45,11 @@ The normal test run still uses the test file rules for precision and partial gro
 `now` in the test file, new tests use the time of each run. Check the time before you accept a date-sensitive
 test. Workbench never changes the clock of the other tests.
 
+A decision service with input decisions takes their values from each answer. The test file runs the whole
+model, which works out those decisions itself, unless the service is the one chosen for export. So Workbench
+makes tests of such a service only when that service is chosen in **Export** (**Save the choice**). Otherwise
+**Review selected tests** says what to do and proposes nothing.
+
 The JSON file has type `dmn-policy-answers` and version `1`. Its `packet` holds `name`, `model`, `engine`,
 `decision`, `result`, `clock` and `questions`. Each question has an `id`, a `title` and `inputs`. The top-level
 `id` is the SHA-256 hash of `JSON.stringify(packet)` in UTF-8. The first 12 digits appear in both file names.
