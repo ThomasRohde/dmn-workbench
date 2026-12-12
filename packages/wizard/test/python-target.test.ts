@@ -1027,7 +1027,7 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     expect([...book.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1])).toEqual(['Python', 'Cases', 'Test cases', 'About', 'Lists']);
     expect(book).toContain('<sheet name="Lists" sheetId="5" state="hidden" r:id="rId5"/>');
     // a name for the range of each list (hidden in the list of names), and the rows that each printed page repeats
-    expect(book).toContain(`<definedNames><definedName name="DMN_list_1" hidden="1">'Lists'!$A$2:$A$4</definedName><definedName name="DMN_list_2" hidden="1">'Lists'!$B$2:$B$3</definedName><definedName name="_xlnm.Print_Titles" localSheetId="1">'Cases'!$1:$1</definedName><definedName name="_xlnm.Print_Titles" localSheetId="2">'Test cases'!$5:$6</definedName></definedNames><calcPr`);
+    expect(book).toContain(`<definedNames><definedName name="DMN_list_1" hidden="1">'Lists'!$A$2:$A$4</definedName><definedName name="DMN_list_2" hidden="1">'Lists'!$B$2:$B$3</definedName><definedName name="_xlnm.Print_Titles" localSheetId="1">'Cases'!$A:$A,'Cases'!$1:$1</definedName><definedName name="_xlnm.Print_Titles" localSheetId="2">'Test cases'!$A:$A,'Test cases'!$5:$6</definedName></definedNames><calcPr`);
     const lists = parts['xl/worksheets/sheet5.xml'];
     for (const v of ['Gold', 'Silver', 'Bronze']) expect(lists).toContain(`<t xml:space="preserve">${v}</t>`);
     expect(lists).toContain('<c r="B2" t="b"><v>1</v></c>');
@@ -1057,7 +1057,12 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     // texts that Excel changes when they are typed (1 becomes a number) get no drop-down list
     expect(cases.Code).toEqual({ prompt: 'One of: "1", "2".', range: 'H2:H12' });
     expect(cases['Earlier levels']).toEqual({ prompt: 'A list: the values with ; between them, from: Gold, Silver, Bronze. Or JSON text.', range: 'I2:I12' });
-    expect(parts['xl/worksheets/sheet2.xml']).toContain('<pageSetup orientation="landscape"/>');
+    // printed across the page, made smaller to fit the width of the page, as many pages down as it takes (since
+    // 1.26.1): the columns of this sheet are 320 characters wide, so it takes 2 pages across (at most 300 on one page)
+    expect(parts['xl/worksheets/sheet2.xml']).toContain('<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews>');
+    expect(parts['xl/worksheets/sheet2.xml']).toContain('<pageSetup orientation="landscape" fitToWidth="2" fitToHeight="0"/>');
+    expect(parts['xl/worksheets/sheet3.xml']).toContain('<pageSetup orientation="landscape" fitToWidth="2" fitToHeight="0"/>');
+    expect(parts['xl/worksheets/sheet4.xml']).not.toContain('<pageSetup');
     // the input cells of the test cases have the same help
     const tests = rules(parts['xl/worksheets/sheet3.xml']);
     expect(tests['Customer.level']).toEqual({ ...cases['Customer.level'], range: 'C7:C7' });
