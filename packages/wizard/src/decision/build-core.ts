@@ -8,6 +8,7 @@ import { dirname, relative, resolve } from 'node:path';
 import YAML from 'yaml';
 import { parseClock } from '@dmn-workbench/engine';
 import { findImportedFiles } from '../model-files';
+import { companionFiles, overwriteProblem, placeProblem } from '../out-guard';
 import type { Problem } from '../types';
 import { createDecider, type Decider, type TestCaseLike } from './decider';
 import { parseServiceFile, type ServiceFile } from './service-file';
@@ -53,6 +54,17 @@ export function readTestCases(text: string): { cases: TestCaseLike[]; now?: stri
   // a case that is not a map is a fault of the file, as in the workbench: it must not pass the gate by going away
   const wrong = cases.findIndex((c) => !isMap(c));
   if (wrong >= 0) return { cases: [], error: `The test file is not in the right form: case ${wrong + 1} must have a name, inputs and expected values.` };
+  // "inputs" or "expect" that is there but not a map (a list, a number): the values would not take part in the test,
+  // and the case could pass with them (since 1.27.2). Not there, or empty (null), stays an empty map.
+  for (const [i, c] of (cases as Record<string, unknown>[]).entries()) {
+    for (const key of ['inputs', 'expect', 'expected']) {
+      const value = c[key];
+      if (value === undefined || value === null || isMap(value)) continue;
+      const kind = Array.isArray(value) ? 'a list' : typeof value === 'string' ? 'a text' : `the ${typeof value} ${JSON.stringify(value)}`;
+      const what = key === 'inputs' ? 'the input names and their values, for example "inputs: { Amount: 1200 }"' : 'the decision names and their expected values, for example "expect: { Fee: 12 }"';
+      return { cases: [], error: `The test file is not in the right form: "${key}" of case ${i + 1}${typeof c.name === 'string' ? ` ("${c.name}")` : ''} is ${kind}. It must be a map of ${what}.` };
+    }
+  }
   (cases as Record<string, unknown>[]).forEach((c, i) => {
     const other = Object.keys(c).filter((k) => !TEST_CASE_KEYS.includes(k));
     if (other.length) warnings.push(`Case ${i + 1}${typeof c.name === 'string' ? ` ("${c.name}")` : ''} has ${other.length === 1 ? 'the key' : 'the keys'} ${other.map((k) => `"${k}"`).join(', ')}, which a test run does not use. The keys of a case: name, description, inputs and expect.`);
@@ -111,6 +123,8 @@ export interface PreparedDecisions {
   /** The time of the test run, when one was given (option or test file). */
   now?: string;
   tests?: GateTests;
+  /** The files that the build read: the model, its imports, its test file and its companion files. No write replaces them. */
+  reads: string[];
   /** Warnings. */
   problems: Problem[];
 }
@@ -183,7 +197,8 @@ export function prepareDecisions(input: DecisionModelInput): { prepared: Prepare
     }
     if (outcome.skipped) problems.push({ severity: 'warning', path: 'tests', message: `${outcome.skipped} of ${outcome.total} test cases have no expected values: they do not test anything.` });
   }
-  return { prepared: { decider, ...(service !== undefined ? { service } : {}), imports, usesClock, cases, ...(now ? { now } : {}), ...(tests ? { tests } : {}), problems } };
+  const reads = [dmnPath, ...imports.flatMap((i) => (i.path ? [i.path] : [])), ...(testsPath ? [testsPath] : []), ...companionFiles(dmnPath)];
+  return { prepared: { decider, ...(service !== undefined ? { service } : {}), imports, usesClock, cases, ...(now ? { now } : {}), ...(tests ? { tests } : {}), reads, problems } };
 }
 
 /** The files in a folder, by their path from that folder with "/". */
@@ -201,13 +216,37 @@ export function filesIn(dir: string, prefix = ''): string[] {
 /** One file that a build writes: a full path and the text. */
 export interface OutputFile { path: string; text: string }
 
+/** An output path that is empty (`--out=`, or a variable of a script that is empty): a problem, not the current folder. */
+export function emptyOut(value: unknown, key: 'outDir' | 'outFile' = 'outDir'): Problem | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === 'string' && value.trim()) return undefined;
+  return { severity: 'error', path: 'out', message: `"${key}" is empty. Give the ${key === 'outDir' ? 'folder' : 'file'} for the build (--out).` };
+}
+
+/**
+ * The problems of the places of a build, before anything is written (since 1.27.2): a file to write that is a file
+ * that the build reads (`reads`), a folder to remove that holds one, a file to write where a folder is, or a folder
+ * on the way to a file that is a file.
+ */
+export function outputProblem(files: string[], reads: string[], remove: string[] = []): Problem | undefined {
+  const over = overwriteProblem(files, reads, remove);
+  if (over) return { severity: 'error', path: 'out', message: `${over} Nothing was written.` };
+  for (const f of files) {
+    const place = placeProblem(f);
+    if (place) return { severity: 'error', path: 'write', message: `${place} Nothing was written.` };
+  }
+  return undefined;
+}
+
 /**
  * Writes the files of a build into its folder. First it removes the folders and files of `remove` (the parts that
- * belong to the build and are written again). Before anything is removed or written, every place must be writable,
- * so that a build that fails does not leave a folder that is half new. Gives the files as `{path, bytes}` with
- * paths from `outDir`, or a problem.
+ * belong to the build and are written again). Before anything is removed or written, every place must be writable
+ * and of the right kind, and no file may be one that the build reads (`reads`), so that a build that fails does not
+ * leave a folder that is half new. Gives the files as `{path, bytes}` with paths from `outDir`, or a problem.
  */
-export function writeOutputFolder(outDir: string, files: OutputFile[], remove: string[] = []): { files: { path: string; bytes: number }[]; problem?: undefined } | { files?: undefined; problem: Problem } {
+export function writeOutputFolder(outDir: string, files: OutputFile[], remove: string[] = [], reads: string[] = []): { files: { path: string; bytes: number }[]; problem?: undefined } | { files?: undefined; problem: Problem } {
+  const wrong = outputProblem(files.map((f) => f.path), reads, remove);
+  if (wrong) return { problem: wrong };
   for (const path of [outDir, ...files.map((f) => f.path), ...remove]) {
     let at = path;
     while (!existsSync(at) && dirname(at) !== at) at = dirname(at);

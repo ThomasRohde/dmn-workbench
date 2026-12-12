@@ -145,6 +145,7 @@ The workbench reports these errors when it opens the file:
 | The file is not a map. | "The test file must start with "cases:"." |
 | `cases` is not a list. | "The test file is not in the right form: "cases:" must be a list, and each case starts with "- name:"." |
 | A case is not a map. | "The test file is not in the right form: case N must have a name, inputs and expected values." |
+| `inputs`, `expect` or `expected` of a case is there, but not a map (a list, a number, a text). Empty is an empty map. | "The test file is not in the right form: "inputs" of case N ("name") is a list. It must be a map of the input names and their values, …" (since 1.27.2; before, the case ran with an empty map and could pass) |
 | `now` is not a time, or has no time zone offset. | "The test file is not in the right form: "now" must be a date and time as ISO text with a time zone offset, ..." (`dmn` only; the workbench then uses the time of the run) |
 
 An empty file is a file with no cases. It is not an error for the workbench and for a build. For `dmn test` it is an

@@ -223,6 +223,17 @@ describe('a tests file in the wrong form', () => {
     expect(parseTests('cases:\n  - name: A\n    inputs: { X: 1 }\n').error).toBeUndefined();
     expect(parseTests('model: m.dmn\n').error).toBeUndefined();
   });
+
+  it('reports "inputs" or "expect" that is not a map, with the words of the command dmn (since 1.27.2)', async () => {
+    const { readTestCases } = await import('../../wizard/src/decision/build-core');
+    for (const text of ['cases:\n  - name: A\n    inputs: [2]\n    expect: { Fee: null }\n', 'cases:\n  - name: A\n    inputs: { X: 1 }\n    expect: 99\n', 'cases:\n  - inputs: { X: 1 }\n    expected: yes\n']) {
+      const error = parseTests(text).error;
+      expect(error).toMatch(/is (a list|the number 99|a text)\. It must be a map of/);
+      expect(error).toBe(readTestCases(text).error);
+    }
+    // empty is an empty map, as before
+    expect(parseTests('cases:\n  - name: A\n    inputs:\n    expect:\n')).toMatchObject({ doc: { cases: [{ inputs: {}, expect: {} }] } });
+  });
 });
 
 describe('the test clock', () => {

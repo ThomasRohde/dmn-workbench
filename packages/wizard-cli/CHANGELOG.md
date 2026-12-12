@@ -10,6 +10,32 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+### Fixed
+
+These are the high points of a review of the command by another agent (12 December 2026).
+
+- A wrong output path no longer replaces the source. `dmn test --json -o fee.tests.yaml` wrote the report over the
+  test cases, and `dmn build -o fee.dmn` wrote the wizard over the model, with exit code 0. Now `--out` with the name
+  of a model file (`.dmn`, `.tests.yaml`, `.wizard.yaml`, `.service.yaml`, also `.yml`), or a file that the command
+  reads (also by another path or another case), is a wrong command line: exit code 2, and nothing is written. A
+  package build also stops when the folder that it replaces holds the model.
+- An empty path (`--out=`, or a variable of a script that is empty) is a wrong command line. Before, a wizard said
+  "Wrote undefined", and a package was written into the current folder over the files there.
+- An APM rebuild no longer removes a file of yours in `assets/` of the skill. Only the files that
+  `assets/manifest.json` names are of the build. For another file the build stops and says which file to move.
+- A test of a decision of an imported model no longer passes with `null` when the decision fails (for example a
+  division by zero). It fails, as `decide` gives no result. A decision that gives `null` with no fault still passes.
+- The batch runner keeps all digits of a number in a CSV cell. `9007199254740993` became `9007199254740992` before
+  the engine saw it, so the CSV result was not the JSON Lines result.
+- A test file with `inputs`, `expect` or `expected` that is not a map (`inputs: [2]`, `expect: 99`) is an error.
+  Before, the case ran with no inputs or no expected values, and could pass.
+- A rebuild with `--no-tests` removes the examples of the earlier build that held its test cases
+  (`examples/cases.csv` and `examples/cases.jsonl` of the batch runner, `examples/inputs.json` of the Python module),
+  with a warning.
+- A build checks each place before it writes the first file. A file where a folder must be (or the reverse) stopped
+  the JavaScript package after it had written `index.mjs`, and a wizard with `--scripts external` after it had
+  written the HTML file. Now nothing is written, and a wizard writes its HTML file last.
+
 ## [1.27.0] - 2026-12-12
 
 ### Added
