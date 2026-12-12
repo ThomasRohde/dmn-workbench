@@ -57,8 +57,8 @@ jobs:
           fi
           git status --porcelain -- codex-plugin .agents
           test -z "$(git status --porcelain -- codex-plugin .agents)"
-      # The npm package @trohde/dmn (before 1.18: dmn-wizard), as a user gets it: packed, installed in an empty
-      # folder, then used by its command dmn and by the old name of the command, dmn-wizard.
+      # The npm package @trohde/dmn, as a user gets it: packed, installed in an empty folder, then used by its
+      # command dmn and as a function.
       - name: The packed npm package works when it is installed
         run: |
           npm pack -w @trohde/dmn --pack-destination "$RUNNER_TEMP"
@@ -66,20 +66,12 @@ jobs:
           npm init -y > /dev/null
           npm install "$RUNNER_TEMP"/trohde-dmn-*.tgz
           npx dmn --version
-          npx dmn-wizard --version
           npx dmn build "$GITHUB_WORKSPACE/packages/wizard/examples/loan-pre-approval.dmn" --out "$RUNNER_TEMP/try/loan.html"
           test -s "$RUNNER_TEMP/try/loan.html"
           node --input-type=module -e "import { compileWizard, COMPILER_API_VERSION } from '@trohde/dmn'; if (COMPILER_API_VERSION !== 1 || typeof compileWizard !== 'function') process.exit(1);"
           npx dmn build "$GITHUB_WORKSPACE/packages/wizard/examples/fleet-insurance.dmn" --target apm --out "$RUNNER_TEMP/try/fleet-apm"
           node "$RUNNER_TEMP/try/fleet-apm/.apm/skills/fleet-insurance/scripts/decide.mjs" check
           npx dmn test "$GITHUB_WORKSPACE/examples/psd2-sca-exemptions/psd2-sca-exemptions.dmn" --reporter junit --out "$RUNNER_TEMP/try/psd2-tests.xml"
-          # the same files under the old name dmn-wizard, as the release publishes them in 1.x
-          node "$GITHUB_WORKSPACE/packages/wizard-cli/pack-old-name.mjs" "$RUNNER_TEMP"/trohde-dmn-*.tgz "$RUNNER_TEMP"
-          mkdir "$RUNNER_TEMP/old" && cd "$RUNNER_TEMP/old"
-          npm init -y > /dev/null
-          npm install "$RUNNER_TEMP"/dmn-wizard-*.tgz
-          npx dmn-wizard --version
-          node --input-type=module -e "import { compileWizard, COMPILER_API_VERSION } from 'dmn-wizard'; if (COMPILER_API_VERSION !== 1 || typeof compileWizard !== 'function') process.exit(1);"
       # The APM packages of the examples, installed by the real APM CLI (Agent Package Manager) for Copilot, Claude
       # and Codex: the installed scripts decide, and "apm audit --ci" finds a changed file. The version is fixed, so
       # that a run can be repeated.

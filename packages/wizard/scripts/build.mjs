@@ -5,7 +5,7 @@
 //   dist/python-runtime.py  the FEEL runtime in Python of --target python and --target excel (a copy of
 //                      src/decision/python/runtime.py)
 //   dist/compile.mjs   the compiler (validateWizard, compileWizard, buildDecisionPackage) for Node
-//   dist/cli.mjs       the command dmn-wizard. It loads compile.mjs from its own folder
+//   dist/cli.mjs       the command dmn. It loads compile.mjs from its own folder
 //   dist/runtime.mjs   the public runtime of @trohde/dmn (createDecider), browser-safe
 //   dist/index.mjs     the browser-safe API (validator, runtime, renderer) as one ES module
 import { build } from 'esbuild';

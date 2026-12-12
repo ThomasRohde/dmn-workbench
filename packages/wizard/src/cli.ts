@@ -1,6 +1,6 @@
 /**
  * The command `dmn` of the npm package @trohde/dmn: builds or checks a wizard from a DMN file and its sidecar,
- * without the workbench. `dmn-wizard` is its old name (the npm package dmn-wizard until 1.17): the same command.
+ * without the workbench.
  * It also builds an APM package with a decision skill, a JavaScript package, a batch runner, a Python module or an
  * Excel workbook with Python in Excel, and runs the test cases of a model.
  *
@@ -46,7 +46,7 @@ export const USAGE = `Usage:
   dmn --version
   dmn --help
 
-The command is in the npm package @trohde/dmn. Its old name dmn-wizard is the same command.
+The command is in the npm package @trohde/dmn.
 
 The input:
   <model.dmn>      The DMN file. Its sidecar is <name>.wizard.yaml (or .yml) next to it, when that file exists.

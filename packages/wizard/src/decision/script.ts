@@ -25,7 +25,7 @@ export interface SkillManifest {
   formatVersion: 1;
   package: { name: string; version: string };
   skill: string;
-  /** The version of @trohde/dmn (before 1.18: dmn-wizard) that built the package. */
+  /** The version of @trohde/dmn that built the package. */
   builtWith: string;
   /** `version`: the version of the model, from `<name>.service.yaml` (since 1.19). */
   model: { name: string; namespace: string; version?: string; file: string; sha256: string };

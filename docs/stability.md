@@ -89,13 +89,14 @@ The compiler that makes a built wizard is a public interface, version 1 (`COMPIL
   meaning. A new field is optional. It does not throw for a problem in the model or the sidecar.
 - **`formatProblems`, `COMPILER_API_VERSION` and `WIZARD_VERSION`** stay. Since 1.19 also `listTargets` and
   `buildTarget`, and the command `dmn targets` with the fields of its `--json` output.
-- **The command `dmn`** (before 1.18 `dmn-wizard`; in 1.x the old name is the same command): the commands
+- **The command `dmn`**: the commands
   `build` and `check`, the options of the reference, the exit codes 0, 1 and 2, and the fields of the output of
   `--json`. A new option can come.
-- **Where it is**: the npm package `@trohde/dmn` (its main entry and its commands `dmn` and `dmn-wizard`), the
-  file `trohde-dmn-<version>.tgz` of each release, and the files `wizard/compile.mjs` and `wizard/cli.mjs` in
-  the folder of the Copilot extension. Since 1.18 the package has this name. In 1.x each version also goes to
-  npm as the package `dmn-wizard`, with the same files, and each release also has `dmn-wizard-<version>.tgz`.
+- **Where it is**: the npm package `@trohde/dmn` (its main entry and its command `dmn`), the file
+  `trohde-dmn-<version>.tgz` of each release, and the files `wizard/compile.mjs` and `wizard/cli.mjs` in the
+  folder of the Copilot extension. The old name `dmn-wizard` (the npm package until 1.17, then a second name of
+  the package and the command) is gone since 1.26: its only user agreed. The last version of `dmn-wizard` on npm is
+  1.25.0.
 - **The names of the script files** of a build with external scripts: `dmn-wizard-engine.<hash>.js` and
   `dmn-wizard-runtime.<hash>.js`, with the hash of the content.
 - `COMPILER_API_VERSION` goes up only when a part of this changes its meaning or goes away. That needs
@@ -202,7 +203,7 @@ of `decide.mjs` (it changes with each version of the engine).
 - **The TypeScript functions of the packages** (`packages/engine`, `packages/wizard` and the others). They
   are internal. [engine-api.md](engine-api.md) describes them for people who work on the code, and they can
   change in any version. The one exception is the wizard compiler (see above), which is also the one
-  package on npm: `@trohde/dmn` (before 1.18: `dmn-wizard`).
+  package on npm: `@trohde/dmn`.
 - **The look of the workbench**: the place of a button, a colour, a key, the text of a message.
 - **The text of the skills** for the assistant, and the text that the help shows.
 - **The exact bytes of a built wizard file or of an export.** Two versions can write different files from the

@@ -22,14 +22,10 @@ This document is the reference of its public interface. The interface has a vers
 | Way | How | Good for |
 |---|---|---|
 | The npm package `@trohde/dmn` | `npm install @trohde/dmn`, or `npx @trohde/dmn …` | A build script or a pipeline. |
-| The file of a release | Each release on GitHub has `trohde-dmn-<version>.tgz` (before 1.18: `dmn-wizard-<version>.tgz`). `npm install <address of the file>` installs it. | A network that cannot reach npm, or a fixed version without the npm registry. |
+| The file of a release | Each release on GitHub has `trohde-dmn-<version>.tgz`. `npm install <address of the file>` installs it. | A network that cannot reach npm, or a fixed version without the npm registry. |
 | The folder of the Copilot extension | `extensions/dmn-workbench/wizard/` has `cli.mjs` (the command) and `compile.mjs` (the function). | A computer that has the plugin already. The path of an installed plugin can change with the Copilot app. |
 
 All three are the same code. The package has no dependencies and needs Node.js 20 or newer.
-
-Until version 1.17 the npm package was `dmn-wizard` (since 1.18 it is `@trohde/dmn`). In 1.x each version also
-goes to npm as `dmn-wizard`, and each release also has `dmn-wizard-<version>.tgz`, with the same files. The move:
-[the package README](../packages/wizard-cli/README.md#move-from-dmn-wizard).
 
 ## The command `dmn`
 
@@ -46,11 +42,6 @@ dmn targets [--json]                             list the targets of "build" (si
 dmn --version
 dmn --help
 ```
-
-`dmn-wizard` is the old name of the command. In 1.x it is the same command, with the same options and exit codes.
-To move a global install, remove the old package first (`npm uninstall --global dmn-wizard`, then
-`npm install --global @trohde/dmn`): both packages have the command `dmn-wizard`, so npm stops with `EEXIST` while
-the old one is installed.
 
 From the folder of the extension, the same command is `node <folder>/wizard/cli.mjs build …`.
 
@@ -81,7 +72,7 @@ The exit code:
 | Code | Meaning |
 |---|---|
 | `0` | It worked. Warnings do not change the code. |
-| `1` | The model or the sidecar has an error, or (for `--target apm`, `--target js`, `--target batch`, `--target python`, `--target excel` and `test`) a test case fails, or (for `--target python` and `--target excel`) the Python code does not give the result of the engine. Nothing was written. Also a program fault: one line "dmn stopped: …" (since 1.17.5, before 1.18 "dmn-wizard stopped: …"; with `--json`, a JSON value with `ok: false`). |
+| `1` | The model or the sidecar has an error, or (for `--target apm`, `--target js`, `--target batch`, `--target python`, `--target excel` and `test`) a test case fails, or (for `--target python` and `--target excel`) the Python code does not give the result of the engine. Nothing was written. Also a program fault: one line "dmn stopped: …" (since 1.17.5; with `--json`, a JSON value with `ok: false`). |
 | `2` | The command line is wrong, or a file does not exist. Since 1.17.5 also: an option that takes no value given one (`--no-tests=yes`), `--out` that is a folder where a file is needed (or a file where `--target apm`, `js` or `batch` needs a folder), a wrong `--name`, `--package-version` or `--now`, a `--decision` that the model does not have, and for `test` a missing test file or `--json` together with `--reporter`. |
 
 Without `--json`, the problems go to the error output, one on each line:
