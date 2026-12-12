@@ -22,10 +22,13 @@ This document is the reference of its public interface. The interface has a vers
 | Way | How | Good for |
 |---|---|---|
 | The npm package `@trohde/dmn` | `npm install @trohde/dmn`, or `npx @trohde/dmn …` | A build script or a pipeline. |
-| The file of a release | Each release on GitHub has `trohde-dmn-<version>.tgz`. `npm install <address of the file>` installs it. | A network that cannot reach npm, or a fixed version without the npm registry. |
+| The file of a release | Each release of the package on GitHub (tag `dmn-v<version>`, since 1.26.2) has `trohde-dmn-<version>.tgz`. Until 1.26.1 the file was in the release of DMN Workbench with the same version. `npm install <address of the file>` installs it. | A network that cannot reach npm, or a fixed version without the npm registry. |
 | The folder of the Copilot extension | `extensions/dmn-workbench/wizard/` has `cli.mjs` (the command) and `compile.mjs` (the function). | A computer that has the plugin already. The path of an installed plugin can change with the Copilot app. |
 
-All three are the same code. The package has no dependencies and needs Node.js 20 or newer.
+All three are the same code. Since 1.26.2 the npm package has its own version and its own release, so that a change of the
+command can come out without a release of DMN Workbench. Its changes are in
+[packages/wizard-cli/CHANGELOG.md](../packages/wizard-cli/CHANGELOG.md). The folder of the extension has the version of
+DMN Workbench. The package has no dependencies and needs Node.js 20 or newer.
 
 ## The command `dmn`
 
@@ -156,7 +159,7 @@ Give at least a sidecar or a DMN file.
 |---|---|
 | `formatProblems(problems, fileName?)` | One line of text for each problem, for a terminal or a log. |
 | `COMPILER_API_VERSION` | `1`. It goes up only when a part of this interface changes its meaning or goes away. |
-| `WIZARD_VERSION` | The version of DMN Workbench that the compiler belongs to, for example `1.6.0`. |
+| `WIZARD_VERSION` | The version of the code of the compiler, for example `1.6.0`: in the npm package the version of the package (since 1.26.2 its own version), in the folder of the extension the version of DMN Workbench. `dmn --version`, `version` of `--json` and the files that the compiler writes name it. |
 | `buildDecisionPackage(input)` | Since 1.17. Writes an APM package with a decision skill: the function of `--target apm`. See [apm-package.md](apm-package.md). |
 | `buildJsPackage(input)` | Since 1.20. Writes a JavaScript package with TypeScript types: the function of `--target js`. The input has the fields of `buildDecisionPackage`, and the result too. See [js-package.md](js-package.md). |
 | `buildPythonPackage(input)`, `buildExcelWorkbook(input)` | Since 1.22. Write a Python module (a folder) or an Excel workbook with Python in Excel: the functions of `--target python` and `--target excel`. The input has the fields of `buildBatchPackage` (`buildExcelWorkbook`: `outFile` instead of `outDir`); the result has its fields and `checked`. See [python-excel.md](python-excel.md). |

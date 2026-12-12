@@ -6,6 +6,13 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- The npm package `@trohde/dmn` (the command `dmn`) has its own version and its own release since its version 1.26.2
+  (tag `dmn-v<version>`), so a change of the command can come out in about a minute. A release of DMN Workbench no
+  longer publishes it and no longer has the file `trohde-dmn-<version>.tgz`: the release of the package has it. The
+  changes of the package are in [packages/wizard-cli/CHANGELOG.md](packages/wizard-cli/CHANGELOG.md).
+
 ## [1.26.1] - 2026-12-12
 
 ### Fixed

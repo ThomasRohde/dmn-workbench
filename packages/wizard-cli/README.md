@@ -81,6 +81,9 @@ const outcome = decider.decide({ Applicant: { age: 34 } }, { decision: 'Pre-appr
 The interface has a version: `COMPILER_API_VERSION` is `1`. The types are in `index.d.ts`. A later 1.x
 version can add an optional field or option. What is there keeps its name and its meaning.
 
+Since 1.26.2 the package has its own version and its own release. Its changes are in
+[CHANGELOG.md](https://github.com/ThomasRohde/dmn-workbench/blob/main/packages/wizard-cli/CHANGELOG.md).
+
 The full reference:
 
 - [The wizard compiler](https://github.com/ThomasRohde/dmn-workbench/blob/main/docs/wizard-compiler.md): the function, the command, the result.

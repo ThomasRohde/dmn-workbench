@@ -22,11 +22,26 @@ const cli = (...args: string[]) => spawnSync(process.execPath, [resolve(root, pa
 const dataOf = (html: string) => JSON.parse(/id="wizard-data">([\s\S]*?)<\/script>/.exec(html)![1]);
 
 describe('the npm package @trohde/dmn', () => {
-  it('packs the compiler, the command, the scripts, the types, the readme and the licence, and nothing else', () => {
+  it('packs the compiler, the command, the scripts, the types, the readme, the change log and the licence, and nothing else', () => {
     const [packed] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' }));
-    expect(packed.files.map((f: { path: string }) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/assets.json', 'dist/batch.mjs', 'dist/cli.mjs', 'dist/compile.mjs', 'dist/decide.mjs', 'dist/python-runtime.py', 'dist/runtime.mjs', 'index.d.ts', 'package.json', 'runtime.d.ts']);
+    expect(packed.files.map((f: { path: string }) => f.path).sort()).toEqual(['CHANGELOG.md', 'LICENSE', 'README.md', 'dist/assets.json', 'dist/batch.mjs', 'dist/cli.mjs', 'dist/compile.mjs', 'dist/decide.mjs', 'dist/python-runtime.py', 'dist/runtime.mjs', 'index.d.ts', 'package.json', 'runtime.d.ts']);
     expect(pack.dependencies).toBeUndefined();
     expect(pack.private).toBeUndefined();
+  });
+
+  it('has its own version in every built file, and a part of the change log for it (since 1.26.2)', () => {
+    // the version of DMN Workbench: the package has its own since 1.26.2
+    const workbench = JSON.parse(readFileSync(resolve(root, '../../package.json'), 'utf8')).version;
+    const assets = JSON.parse(readFileSync(resolve(root, 'dist/assets.json'), 'utf8'));
+    // the engine and the wizard of each built wizard (engineVersion and workbenchVersion of the Submit message)
+    for (const script of [assets.engineIife, assets.runtimeJs]) expect(script).toContain(JSON.stringify(pack.version));
+    for (const file of ['dist/compile.mjs', 'dist/cli.mjs', 'dist/decide.mjs', 'dist/runtime.mjs', 'dist/batch.mjs']) {
+      const text = readFileSync(resolve(root, file), 'utf8');
+      expect(text, file).toContain(JSON.stringify(pack.version));
+      if (workbench !== pack.version) expect(text, file).not.toContain(JSON.stringify(workbench));
+    }
+    if (workbench !== pack.version) expect(JSON.stringify(assets)).not.toContain(JSON.stringify(JSON.stringify(workbench)).slice(1, -1));
+    expect(readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8')).toContain(`\n## [${pack.version}] - `);
   });
 
   it('has the public interface of index.d.ts, with the version of the package', async () => {

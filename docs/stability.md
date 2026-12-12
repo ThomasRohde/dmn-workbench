@@ -93,14 +93,15 @@ The compiler that makes a built wizard is a public interface, version 1 (`COMPIL
   `build` and `check`, the options of the reference, the exit codes 0, 1 and 2, and the fields of the output of
   `--json`. A new option can come.
 - **Where it is**: the npm package `@trohde/dmn` (its main entry and its command `dmn`), the file
-  `trohde-dmn-<version>.tgz` of each release, and the files `wizard/compile.mjs` and `wizard/cli.mjs` in the
-  folder of the Copilot extension. The old name `dmn-wizard` (the npm package until 1.17, then a second name of
+  `trohde-dmn-<version>.tgz` of each release of the package (since 1.26.2 the package has its own version and its
+  own release on GitHub, tag `dmn-v<version>`; until 1.26.1 the file was in each release of DMN Workbench), and
+  the files `wizard/compile.mjs` and `wizard/cli.mjs` in the folder of the Copilot extension. The old name `dmn-wizard` (the npm package until 1.17, then a second name of
   the package and the command) is gone since 1.26: its only user agreed. The last version of `dmn-wizard` on npm is
   1.25.0.
 - **The names of the script files** of a build with external scripts: `dmn-wizard-engine.<hash>.js` and
   `dmn-wizard-runtime.<hash>.js`, with the hash of the content.
 - `COMPILER_API_VERSION` goes up only when a part of this changes its meaning or goes away. That needs
-  version 2.0.0 of DMN Workbench.
+  version 2.0.0 of DMN Workbench, and of the npm package.
 
 The other functions of `compile.mjs` are internal. The text of a problem is not a promise.
 

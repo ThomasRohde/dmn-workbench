@@ -93,23 +93,38 @@ hand. Make them with the command in the table and commit them with the source.
 
 ## Versions and releases
 
-- All parts have the same version. `scripts/check-versions.mjs` lists each file that holds it.
+There are two versions, each with its own tag and release. The table is in `CONTRIBUTING.md`, part Releases.
+
+- DMN Workbench: all parts but the npm package have the same version. `scripts/check-versions.mjs` lists each
+  file that holds it. Tag `v<version>`, change log `CHANGELOG.md`.
+- The npm package `@trohde/dmn` (`packages/wizard-cli`, the command `dmn`) has its own version since 1.26.2: only
+  in `packages/wizard-cli/package.json` (and its entry in `package-lock.json`). Tag `dmn-v<version>`, change log
+  `packages/wizard-cli/CHANGELOG.md`. Its build writes that version into `WIZARD_VERSION` and `ENGINE_VERSION`
+  of its files. The two versions do not follow each other.
 - Use a patch version for fixes and a minor version for new features. Never make a major version: version 1.x
   keeps what `docs/stability.md` promises.
-- To change the version:
+- To change the version of DMN Workbench:
   1. Change it in each source file of the list in `scripts/check-versions.mjs`. Do not change
      `codex-plugin/` or `extension.mjs`: the build writes them.
-  2. In `package-lock.json`, change only the version of the root package and of each `packages/*` entry. Find
-     them with `git grep -n '"version": "<old>"' package-lock.json`.
+  2. In `package-lock.json`, change only the version of the root package and of each `packages/*` entry but
+     `packages/wizard-cli`. Find them with `git grep -n '"version": "<old>"' package-lock.json`.
   3. Move the notes under `## [Unreleased]` in `CHANGELOG.md` to `## [<new>] - <yyyy-mm-dd>`.
   4. Run `npm run build`, then `npm run check:versions`. Commit all changed files, also `codex-plugin/` and
      `.agents/`.
+- To release the npm package alone (a change of the command `dmn` or of its targets): in the same pull request,
+  change the version in `packages/wizard-cli/package.json`, run `npm install --package-lock-only` (not
+  `npm version`: it formats `package.json` again), and move the notes under `## [Unreleased]` in
+  `packages/wizard-cli/CHANGELOG.md` to `## [<new>] - <yyyy-mm-dd>`. No release of DMN Workbench is necessary.
+  A change that the workbench shows too comes out in the next release of DMN Workbench; change the version of
+  the npm package as well when the command should have it at once.
 - A fix and its version change can be in the same pull request.
-- A release needs no command. When a pull request that changes the version is merged into `main`, the workflow
-  `tag.yml` makes the tag `v<version>` and starts `release.yml`. That workflow makes the GitHub release (the
-  extension zip, the ChatGPT zip, the Claude `.mcpb`, the Windows installer, the Linux packages), publishes
-  `@trohde/dmn` to npm (trusted publishing, no token) and builds the web page again.
-- Do not push tags and do not make releases by hand. `tag.yml` fails when `CHANGELOG.md` has no part for the
+- A release needs no command. When a pull request that changes a version is merged into `main`, the workflow
+  `tag.yml` makes the tag and starts `release.yml`. For `v<version>`, that workflow makes the GitHub release
+  (the extension zip, the ChatGPT zip, the Claude `.mcpb`, the Windows installer, the Linux packages, the latest
+  release) and builds the web page again. For `dmn-v<version>`, it only tests the npm package, publishes it to
+  npm (trusted publishing, no token) and makes a GitHub release with `trohde-dmn-<version>.tgz` that is not the
+  latest release (the web page and the update of the desktop app use the latest release).
+- Do not push tags and do not make releases by hand. `tag.yml` fails when the change log has no part for the
   version.
 
 ## Pull requests
