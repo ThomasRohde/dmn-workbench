@@ -93,7 +93,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       out.push({ key: 'cmd:coverage', kind: 'command', label: 'Coverage: rules with no test or no source', hint: 'Which test cases reach each rule, and where each rule comes from', run: () => setState({ coverageOpen: true, goTo: false }) });
       out.push({ key: 'cmd:explore', kind: 'command', label: 'Explore a case', hint: 'Compare results, challenge tests or replay a record', run: () => setState({ exploreOpen: 'compare', goTo: false }) });
       out.push({ key: 'cmd:questions', kind: 'command', label: 'Send policy questions', hint: 'Offline examples for a policy owner', run: () => setState({ policyOpen: 'ask', goTo: false }) });
-      out.push({ key: 'cmd:answers', kind: 'command', label: 'Read policy answers', hint: 'Review answers and propose tests', run: () => setState({ policyOpen: 'answers', goTo: false }) });
+      out.push({ key: 'cmd:policy-answers', kind: 'command', label: 'Read policy answers', hint: 'Review answers and propose tests', run: () => setState({ policyOpen: 'answers', goTo: false }) });
       out.push({ key: 'cmd:teach', kind: 'command', label: 'Teach a table by example', hint: 'Policy tools', run: () => setState({ policyOpen: 'teach', goTo: false }) });
       out.push({ key: 'cmd:clause', kind: 'command', label: 'Follow a revised clause', hint: 'Policy tools', run: () => setState({ policyOpen: 'clause', goTo: false }) });
       out.push({ key: 'cmd:export', kind: 'command', label: 'Export the diagram or the documentation', hint: 'Picture, formatted copy, HTML, Markdown', run: () => setState({ exportOpen: true, goTo: false }) });

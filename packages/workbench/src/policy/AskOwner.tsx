@@ -46,7 +46,7 @@ export function Questions({ decider, info, clock }: { decider: Decider; info: De
       checkPacket(packet);
       for (const [i, row] of questions.entries()) {
         const run = decideCase(decider, info.name, row.inputs, { now: clock, explain: 'none' });
-        if (run.status !== 'decided') throw new Error(`Check question ${i + 1}. ${run.problems?.join(' ') || 'Missing ' + run.needs?.map((n) => n.name).join(', ')}`);
+        if (run.status !== 'decided' || run.problems?.length) throw new Error(`Check question ${i + 1}. ${run.problems?.join(' ') || 'Missing ' + run.needs?.map((n) => n.name).join(', ')}`);
       }
       const sheet = await questionSheet(packet);
       download(sheet.html, sheet.id);

@@ -164,6 +164,49 @@ describe('records and changes', () => {
     expect(JSON.parse(result.out)).toMatchObject({ ok: true, cases: 53, compared: [{ changes: [], incomplete: [] }] });
   });
 
+  it('does not read the test file of the new model when one suite is given', async () => {
+    const dir = folder();
+    const old = join(dir, 'before.dmn'), next = join(dir, 'after.dmn');
+    copyFileSync(basket, old);
+    copyFileSync(basket, next);
+    writeFileSync(join(dir, 'after.tests.yaml'), 'cases: [ this is not YAML');
+    const r = await call(['diff', old, next, '--tests', join(sample, 'basket-check.tests.yaml'), '--json']);
+    expect([r.code, r.err]).toEqual([0, '']);
+    expect(JSON.parse(r.out)).toMatchObject({ ok: true, tests: [], cases: 3 });
+  });
+
+  it('shows the steps of an input decision that ran on the facts, and diff names it', async () => {
+    const dir = folder();
+    const model = (rate: string) => `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="p" name="Pricing" namespace="urn:pricing">
+  <inputData id="in_amount" name="Amount"><variable name="Amount" typeRef="number"/></inputData>
+  <inputData id="in_tier" name="Tier"><variable name="Tier" typeRef="string"/></inputData>
+  <decision id="d_base" name="Base"><variable name="Base" typeRef="number"/>
+    <informationRequirement><requiredInput href="#in_amount"/></informationRequirement>
+    <literalExpression><text>Amount * ${rate}</text></literalExpression></decision>
+  <decision id="d_total" name="Total"><variable name="Total" typeRef="number"/>
+    <informationRequirement><requiredDecision href="#d_base"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_tier"/></informationRequirement>
+    <literalExpression><text>if Tier = "Gold" then Base else Base + 1</text></literalExpression></decision>
+  <decisionService id="ds" name="Total service"><variable name="Total service"/>
+    <outputDecision href="#d_total"/><inputDecision href="#d_base"/><inputData href="#in_tier"/></decisionService>
+</definitions>`;
+    const old = join(dir, 'before.dmn'), next = join(dir, 'after.dmn');
+    writeFileSync(old, model('2'));
+    writeFileSync(next, model('3'));
+    writeFileSync(join(dir, 'before.tests.yaml'), 'cases:\n  - name: Silver\n    inputs: { Amount: 3, Tier: Silver }\n    expect: { Total: 7 }\n');
+    const r = await call(['explain', old, '--input', '-', '--json'], JSON.stringify({ Amount: 3, Tier: 'Silver' }));
+    expect(r.code).toBe(0);
+    const out = JSON.parse(r.out);
+    expect(out.result).toEqual({ Total: 7 });
+    expect(out.trace.decisions.map((d: { decision: string; value: unknown }) => [d.decision, d.value])).toEqual([['Base', 6], ['Total', 7]]);
+    expect(out.why[0]).toContain('Amount * 2');
+    // the value of Base is given: there is no step for it
+    const given = JSON.parse((await call(['explain', old, '--input', '-', '--json'], JSON.stringify({ Base: 6, Tier: 'Silver' }))).out);
+    expect(given.trace.decisions.map((d: { decision: string }) => d.decision)).toEqual(['Total']);
+    const diff = JSON.parse((await call(['diff', old, next, '--tests', join(dir, 'before.tests.yaml'), '--json'])).out);
+    expect(diff.compared[0].changes).toMatchObject([{ step: 'Base', before: { result: { Total: 7 } }, after: { result: { Total: 10 } } }]);
+  });
+
   it('explains how to choose one decision from a record file with several lines', async () => {
     const r = await call(['replay', basket, '--record', '-'], '{}\n{}\n');
     expect(r.code).toBe(2);

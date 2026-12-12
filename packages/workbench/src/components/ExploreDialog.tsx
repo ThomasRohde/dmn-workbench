@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { createDecider, type Decider, type DecisionInfo } from '@dmn-workbench/wizard/decision/decider';
 import { decideCase } from '@dmn-workbench/wizard/decision/case';
-import { canSplit, fieldsOf, search, splitLine, type Facts, type SearchReport } from '@dmn-workbench/wizard/decision/explore';
+import { canSplit, fieldsOf, firstChange, search, splitLine, type Facts, type SearchReport } from '@dmn-workbench/wizard/decision/explore';
 import { equalValues } from '@dmn-workbench/wizard/decision/replay';
 import { useStore, serviceChoice, setState, isDirty, toast } from '../store';
 import { answerValue, caseCommand, modelSource, pairFor, shown } from '../explore';
@@ -14,12 +14,12 @@ import { ValueField } from './InputFields';
 
 const close = () => setState({ exploreOpen: undefined });
 
-function CopyCase({ command }: { command?: string }) {
+function CopyCase({ command, savedOnly }: { command?: string; savedOnly: boolean }) {
   const s = useStore();
   if (isDirty(s) || s.diskChanged || !s.filePath) return <p class="warn-text small">Save the model and tests first. The terminal reads the files on disk.</p>;
   if (!command) return <span class="muted small">Select a saved case with a unique, simple name to copy its command.</span>;
   return <details class="exp-command">
-    <summary>Run in the terminal</summary>
+    <summary>{savedOnly ? 'Run only the saved case in the terminal' : 'Run in the terminal'}</summary>
     <p>From the folder with the saved model</p><code>{command}</code>
     <button class="btn sm outline" onClick={async () => {
       try { await navigator.clipboard.writeText(command); toast('Command copied.'); }
@@ -33,42 +33,50 @@ function TryCase({ decider, info, now, index }: { decider: Decider; info: Decisi
   const cases = s.tests.cases;
   const saved = cases[index];
   const pin = s.comparison?.before.decision === info.name && s.comparison.caseIndex === index ? s.comparison : undefined;
-  const [base, setBase] = useState<Facts>(pin?.from ?? saved?.inputs ?? {});
-  const [facts, setFacts] = useState<Facts>(pin?.to ?? saved?.inputs ?? {});
+  // A range of splits can find a different starting quantity. Keep that pair until the user resets it.
+  const [original, setOriginal] = useState<Facts>(pin?.trial?.original ?? saved?.inputs ?? {});
+  const [base, setBase] = useState<Facts>(pin?.from ?? original);
+  const [facts, setFacts] = useState<Facts>(pin?.to ?? original);
   const [other, setOther] = useState(pin?.other ?? 'Temporary copy');
-  const [compare, setCompare] = useState(-1);
+  const [compare, setCompare] = useState(pin?.trial?.compare ?? -1);
   const [change, setChange] = useState<string[] | undefined>(pin?.commandArgs);
   const [error, setError] = useState('');
   const [report, setReport] = useState<SearchReport>();
-  const [locked, setLocked] = useState<string[]>([]);
-  const fields = useMemo(() => fieldsOf(saved?.inputs ?? base), [saved, base]);
+  const [locked, setLocked] = useState<string[]>(pin?.trial?.locked ?? []);
+  const fields = useMemo(() => fieldsOf(base), [base]);
   const numbers = fields.filter((f) => typeof f.value === 'number' && !locked.includes(String(f.path[0])));
-  const [key, setKey] = useState(numbers.filter((f) => canSplit(f) && f.path.includes(0)).at(-1)?.name ?? numbers[0]?.name);
+  const [key, setKey] = useState(pin?.trial?.field ?? numbers.filter((f) => canSplit(f) && f.path.includes(0)).at(-1)?.name ?? numbers[0]?.name);
   const field = numbers.find((f) => f.name === key) ?? numbers[0];
   const split = !!field && canSplit(field);
-  const [part, setPart] = useState('');
+  const [part, setPart] = useState(pin?.trial?.part ?? '');
   const [range, setRange] = useState({ from: '2', to: '50', step: '1' });
   const [want, setWant] = useState('');
   const [resultName, setResultName] = useState(info.results[0]?.name ?? '');
   const [splitSearch, setSplitSearch] = useState(true);
-  const name = saved?.name ?? 'New case';
+  const sourceName = saved?.name ?? 'New case';
+  const delta = firstChange(original, base);
+  const name = delta ? `${sourceName} · ${delta.name} = ${shown(delta.after)}` : sourceName;
+  const prefix = delta ? ['--set', `${delta.name}=${JSON.stringify(delta.after)}`] : [];
   const one = (inputs: Facts) => decideCase(decider, info.name, inputs, { now, explain: 'full' });
   const before = useMemo(() => one(base), [base, info, now]);
   const after = useMemo(() => one(facts), [facts, info, now]);
-  const pair = { ...pairFor(name, other, now, base, facts, before, after), caseIndex: index, commandArgs: change };
-  const starting = useMemo(() => fieldsOf(base).filter((f) => f.value === null || typeof f.value !== 'object'), [base]);
-  const original = saved?.inputs ?? base;
-  const command = saved && cases.filter((c) => c.name === name).length === 1 && s.filePath
-    ? caseCommand(s.filePath, info.name, name, now, change) : undefined;
+  const pair = { ...pairFor(name, other, now, base, facts, before, after), caseIndex: index, commandArgs: change,
+    trial: { original, field: field?.name, part, locked, compare } };
+  const starting = fields.filter((f) => f.value === null || typeof f.value !== 'object');
+  const command = saved && cases.filter((c) => c.name === sourceName).length === 1 && s.filePath
+    ? caseCommand(s.filePath, info.name, sourceName, now, change) : undefined;
   const partA = part ? Number(part) : Math.floor(Number(field?.value) / 2);
   const partB = Number(field?.value) - partA;
-  function reset(next: Facts = original, title = 'Temporary copy', args?: string[]) {
-    setFacts(next); setBase(original); setOther(title); setReport(undefined); setError(''); setChange(args); setCompare(-1);
+  function reset(next: Facts = base, title = 'Temporary copy', args?: string[]) {
+    setFacts(next); setOther(title); setReport(undefined); setError(''); setChange(args); setCompare(-1);
+  }
+  function restart(i = -1) {
+    setBase(original); setPart(''); reset(cases[i]?.inputs ?? original, cases[i]?.name); setCompare(i);
   }
   function splitNow() {
     try {
-      const next = splitLine(original, field, partA, partB);
-      reset(next, `${partA} + ${partB}`, ['--split', `${field.name}=${partA}+${partB}`]);
+      const next = splitLine(base, field, partA, partB);
+      reset(next, `${partA} + ${partB}`, [...prefix, '--split', `${field.name}=${partA}+${partB}`]);
     } catch (e) { setError((e as Error).message); }
   }
   function find() {
@@ -81,7 +89,8 @@ function TryCase({ decider, info, now, index }: { decider: Decider; info: Decisi
       const first = found.first;
       const args = ['--vary', `${field.name}=${from}..${to}`, '--step', String(step), ...(both ? ['--split', field.name] : []),
         ...(target ? ['--want', JSON.stringify(info.results.length === 1 ? target[resultName] : target)] : [])];
-      reset(first?.to, first ? first.parts?.join(' + ') ?? `${field.name} = ${first.value}` : undefined, args);
+      reset(first?.to ?? original, first ? first.parts?.join(' + ') ?? `${field.name} = ${first.value}` : undefined, args);
+      setPart(first?.parts ? String(first.parts[0]) : '');
       setBase(first?.from ?? original); setReport(found);
     } catch (e) { setError((e as Error).message); setReport(undefined); }
   }
@@ -95,18 +104,23 @@ function TryCase({ decider, info, now, index }: { decider: Decider; info: Decisi
   return <div class="exp-grid">
     <section class="exp-options" aria-label="Change the copy">
       <label>Compare with<select class="input" value={compare} onChange={(e) => {
-        const i = Number(e.currentTarget.value);
-        reset(cases[i]?.inputs, cases[i]?.name); setCompare(i); setLocked([]);
+        restart(Number(e.currentTarget.value)); setLocked([]);
       }}>
         <option value={-1}>Temporary copy</option>
         {cases.map((c, i) => <option value={i}>{c.name}</option>)}
       </select></label>
+      {report && <div class="exp-report" role="status" data-search-result>
+        <b>{report.first ? `First match tested · ${report.name} = ${report.first.value}${report.first.parts ? ' → ' + report.first.parts.join(' + ') : ''}` : 'No match in the cases checked'}</b>
+        <div>{report.from} to {report.to} · step {report.step} · {report.tried} tried · {report.changed} changed · {report.errors} errors · {report.skipped} skipped</div>
+        {report.want && <div>{report.matches} gave {shown(report.want)}</div>}
+        {report.exampleProblem}
+      </div>}
       {saved && <details class="exp-facts" open={starting.length <= 6}>
         <summary>Starting values ({starting.length})</summary>
         {starting.map((f) => <div class="exp-fact"><span>{f.name}</span><b>{shown(f.value)}</b></div>)}
       </details>}
       {numbers.length > 0 && <div class="exp-find">
-        <label>Vary one number<select class="input" value={field.name} onChange={(e) => { setKey(e.currentTarget.value); setPart(''); reset(); }}>
+        <label>Vary one number<select class="input" value={field.name} onChange={(e) => { setKey(e.currentTarget.value); restart(); }}>
           {numbers.map((f) => <option value={f.name}>{f.name}</option>)}
         </select></label>
         {split && <div class="exp-line">
@@ -115,7 +129,7 @@ function TryCase({ decider, info, now, index }: { decider: Decider; info: Decisi
         </div>}
         <details open={!!report}>
           <summary>Find the first difference</summary>
-          <p>Start from {name}. Only the selected number varies. All other fields stay fixed.</p>
+          <p>Start from {sourceName}. Only the selected number varies. All other fields stay fixed.</p>
           <div class="exp-line">
             {(['from', 'to', 'step'] as const).map((k) => <label>{k === 'from' ? 'From' : k === 'to' ? 'To' : 'Step'}
               <input class="input" inputMode="decimal" value={range[k]} onInput={(e) => setRange({ ...range, [k]: e.currentTarget.value })} /></label>)}
@@ -129,12 +143,6 @@ function TryCase({ decider, info, now, index }: { decider: Decider; info: Decisi
           </div>
           <button class="btn primary" onClick={find}>Search range</button>
         </details>
-        {report && <div class="exp-report" role="status" data-search-result>
-          <b>{report.first ? `First match tested · ${report.name} = ${report.first.value}${report.first.parts ? ' → ' + report.first.parts.join(' + ') : ''}` : 'No match in the cases checked'}</b>
-          <div>{report.from} to {report.to} · step {report.step} · {report.tried} tried · {report.changed} changed · {report.errors} errors · {report.skipped} skipped</div>
-          {report.want && <div>{report.matches} gave {shown(report.want)}</div>}
-          {report.exampleProblem}
-        </div>}
       </div>}
       {error && <p class="bad-text" role="alert">{error}</p>}
       <details open={!saved}>
@@ -145,7 +153,7 @@ function TryCase({ decider, info, now, index }: { decider: Decider; info: Decisi
             <label><input type="checkbox" checked={locked.includes(p.name)} onChange={(e) => {
               const on = e.currentTarget.checked;
               setLocked(on ? [...locked, p.name] : locked.filter((n) => n !== p.name));
-              if (on && !equalValues(facts[p.name], original[p.name])) reset();
+              if (on && !equalValues(facts[p.name], base[p.name])) reset();
             }} /> Lock {p.name}</label>
             <span class="grow" />
             <button class="link" disabled={locked.includes(p.name)} onClick={() => reset({ ...facts, [p.name]: null })}>Set null</button>
@@ -155,13 +163,13 @@ function TryCase({ decider, info, now, index }: { decider: Decider; info: Decisi
           </div>
           <fieldset disabled={locked.includes(p.name)}>
             <ValueField model={s.model!} typeRef={p.type} label={p.name} value={facts[p.name]} onChange={(v) => reset({ ...facts, [p.name]: v })} />
-            {Array.isArray(original[p.name]) && <button class="link" onClick={() => reset({ ...original, [p.name]: [...original[p.name] as unknown[]].reverse() }, 'Reverse order', ['--reverse', p.name])}>Reverse list</button>}
+            {Array.isArray(base[p.name]) && <button class="link" onClick={() => reset({ ...base, [p.name]: [...base[p.name] as unknown[]].reverse() }, 'Reverse order', [...prefix, '--reverse', p.name])}>Reverse list</button>}
           </fieldset>
         </div>)}
-        {!saved && <button class="btn outline" onClick={() => { setBase(facts); setReport(undefined); }}>Use as starting case</button>}
+        {!saved && <button class="btn outline" onClick={() => { setOriginal(facts); setBase(facts); setPart(''); reset(facts); }}>Use as starting case</button>}
       </details>
-      <button class="link" onClick={() => { reset(); setLocked([]); }}>Reset the copy</button>
-      <CopyCase command={command} />
+      <button class="link" onClick={() => { restart(); setLocked([]); }}>Reset the copy</button>
+      <CopyCase command={command} savedOnly={!change && (!!delta || !equalValues(base, facts))} />
     </section>
     <Results pair={pair} />
   </div>;

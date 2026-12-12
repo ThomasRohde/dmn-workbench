@@ -49,10 +49,24 @@ export async function exploreChecks({ browser, startServer, samples, port, check
     await button('Search range').click();
     const counts = await page.locator('[data-search-result]').innerText();
     check('Explore finds the first of all 55 differences', counts.includes('11 → 1 + 10') && counts.includes('1225 tried') && counts.includes('55 changed'), counts);
+    check('the split control and the trial label use the displayed 11, while the saved case still has 12',
+      (await page.locator('[data-split]').innerText()) === 'Split into 1 + 10' &&
+      (await page.locator('.exp-scores .cap').first().innerText()).includes('11'));
+    const top = await page.locator('.exp-score strong').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
+    check('the two charges line up when one heading wraps', top.length === 2 && Math.abs(top[0] - top[1]) < 1);
     await shot('first');
     await step.locator('button').click();
     check('Focus explains the pinned comparison', (await page.locator('[data-focus-comparison]').innerText()).includes('line.quantity <= 10'));
     await button('Return to Explore').click();
+    check('returning to the pinned trial keeps the first part', await page.getByLabel('First part').inputValue() === '1');
+    await page.getByLabel('First part').fill('2');
+    await page.click('[data-split]');
+    const trialCommand = await page.locator('.exp-command code').textContent();
+    check('another split uses eleven and the command reproduces both changes',
+      trialCommand.includes('--set "Basket[1].quantity=11" --split "Basket[1].quantity=2+9"') &&
+      (await page.locator('.exp-scores').innerText()).includes('2 + 9'), trialCommand);
+    await page.getByLabel('First part').fill('1');
+    await page.click('[data-split]');
     await button('Pin on Map').click();
     await page.waitForSelector('[data-node="d_shipping"][data-compared=changed]');
     check('Map marks the changed shipping result', (await page.locator('[data-node="d_shipping"] .chip').first().textContent()).includes('25 → 10'));
@@ -61,6 +75,13 @@ export async function exploreChecks({ browser, startServer, samples, port, check
     check('A temporary run changes neither the tests nor the model', JSON.stringify(original) === JSON.stringify(await get()));
 
     await page.click('[data-explore]');
+    check('the next run starts from the saved 12', await page.locator('[data-split]').innerText() === 'Split into 6 + 6');
+    await page.locator('.exp-find summary').click();
+    await button('Search range').click();
+    await button('Reset the copy').click();
+    check('reset restores the saved quantity and clears the range command',
+      await page.locator('[data-split]').innerText() === 'Split into 6 + 6' &&
+      (await page.locator('.exp-command code').textContent()).startsWith('dmn explain '));
     await page.click('[data-split]');
     await page.locator('.exp-expect summary').click();
     await page.getByLabel('Expected Shipping for case 1').fill('25');
