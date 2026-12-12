@@ -61,23 +61,31 @@ export function choiceLabel(v: unknown): string {
   return v === null ? 'null' : JSON.stringify(v);
 }
 
-/** The number at a path of the input values, or undefined. */
-function numberAt(inputs: unknown, path: string[]): number | undefined {
+/**
+ * The key of a step of a path in a group of input values: the name, or for the first step also the id of the input
+ * data. A test case can give an input by its id, as the engine allows.
+ */
+function keyOf(o: object, step: string, id?: string): string | undefined {
+  const keys = Object.keys(o);
+  return keys.find(x => norm(x) === norm(step)) ?? (id !== undefined ? keys.find(x => x === id) : undefined);
+}
+/** The number at a path of the input values, or undefined. `id` is the id of the input data of the first step. */
+function numberAt(inputs: unknown, path: string[], id?: string): number | undefined {
   let o: unknown = inputs;
-  for (const step of path) {
+  for (const [i, step] of path.entries()) {
     if (!o || typeof o !== 'object' || Array.isArray(o)) return undefined;
-    const k = Object.keys(o).find(x => norm(x) === norm(step));
+    const k = keyOf(o, step, i === 0 ? id : undefined);
     if (k === undefined) return undefined;
     o = (o as Record<string, unknown>)[k];
   }
   return typeof o === 'number' && Number.isFinite(o) ? o : undefined;
 }
-/** A copy of the input values with another number at the path. */
-function withNumber(inputs: Record<string, unknown>, path: string[], value: number): Record<string, unknown> {
+/** A copy of the input values with another number at the path. The keys stay as the test case gives them. */
+function withNumber(inputs: Record<string, unknown>, path: string[], value: number, id?: string): Record<string, unknown> {
   const out = structuredClone(inputs);
   let o = out as Record<string, unknown>;
   path.forEach((step, i) => {
-    const k = Object.keys(o).find(x => norm(x) === norm(step))!;
+    const k = keyOf(o, step, i === 0 ? id : undefined)!;
     if (i === path.length - 1) o[k] = value;
     else o = o[k] as Record<string, unknown>;
   });
@@ -95,9 +103,10 @@ export function decimals(n: number): number {
 function choicesOf(tables: DecisionTable[]): Choice[] | null {
   const out: Choice[] = [];
   const add = (value: unknown) => { if (!out.some(c => same(c.value, value))) out.push({ label: choiceLabel(value), value }); };
+  // A fixed value gives the same at two different times: an output such as today() is not a choice.
   const valueOf = (text: string): { ok: boolean; json: unknown } => {
-    const r = engine.evaluateFeel(text);
-    return { ok: !r.issues.length && (r.json !== null || text.trim() === 'null'), json: r.json };
+    const a = engine.evaluateFeel(text, {}, { now: new Date(Date.UTC(2001, 0, 1)) }), b = engine.evaluateFeel(text, {}, { now: new Date(Date.UTC(2031, 6, 15, 12)) });
+    return { ok: !a.issues.length && !b.issues.length && same(a.json, b.json) && (a.json !== null || text.trim() === 'null'), json: a.json };
   };
   /** Adds the value of one row of output texts. False when a text is not a fixed value. */
   const addRow = (t: DecisionTable, texts: string[]): boolean => {
@@ -189,6 +198,7 @@ export function reviewChange(before: Side, after: Side, evaluate: Evaluate): Rev
     l1.columns.forEach(col => {
       const old = l0.columns.find(x => x.text === col.text);
       if (!old || !col.path || col.source !== 'input') return;
+      const inputId = before.model.drgElements.find(e => e.kind === 'inputData' && e.name === col.path![0])?.id;
       const all = [...new Set([...old.numbers, ...col.numbers])].sort((a, b) => a - b);
       if (!all.length) return;
       const d = col.whole ? 0 : Math.max(...all.map(decimals));
@@ -197,12 +207,12 @@ export function reviewChange(before: Side, after: Side, evaluate: Evaluate): Rev
       for (const limit of all) {
         let best: { c: (typeof starts)[number]['c']; dist: number } | undefined;
         for (const x of starts) {
-          const v = numberAt(x.c.inputs, col.path);
+          const v = numberAt(x.c.inputs, col.path, inputId);
           if (v !== undefined && (!best || Math.abs(v - limit) < best.dist)) best = { c: x.c, dist: Math.abs(v - limit) };
         }
         const kind = !old.numbers.includes(limit) ? 'new' : !col.numbers.includes(limit) ? 'gone' : 'same';
         if (!best) { if (kind !== 'same') skippedLimits++; continue; }
-        const values = ([['below', round(limit - step)], ['on', limit], ['above', round(limit + step)]] as const).map(([where, value]) => ({ where, value, inputs: withNumber(best!.c.inputs ?? {}, col.path!, value) }));
+        const values = ([['below', round(limit - step)], ['on', limit], ['above', round(limit + step)]] as const).map(([where, value]) => ({ where, value, inputs: withNumber(best!.c.inputs ?? {}, col.path!, value, inputId) }));
         asked.push({ q: { decisionId: el.id, decision: el.name, column: col.label || col.text, limit, kind, baseCase: best.c.name, choices }, values });
       }
     });

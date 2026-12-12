@@ -22,6 +22,21 @@ const here = dirname(fileURLToPath(import.meta.url));
 const file = (ext: string) => readFileSync(resolve(here, '../../../examples/aws-disaster-recovery/disaster-recovery-plan' + ext), 'utf8').replace(/\r\n/g, '\n');
 const DMN = file('.dmn'), TESTS = file('.tests.yaml');
 
+/** A small model: one rule below 10 gives "A", and the default output is "B". */
+const SMALL = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Small" namespace="urn:small">
+  <inputData id="in_x" name="x"><variable name="x" typeRef="number"/></inputData>
+  <decision id="d" name="D">
+    <variable name="D" typeRef="string"/>
+    <informationRequirement id="r1"><requiredInput href="#in_x"/></informationRequirement>
+    <decisionTable id="t" hitPolicy="UNIQUE">
+      <input id="i1" label="x"><inputExpression id="e1" typeRef="number"><text>x</text></inputExpression></input>
+      <output id="o1" name="D" typeRef="string"><defaultOutputEntry id="def"><text>"B"</text></defaultOutputEntry></output>
+      <rule id="rule1"><inputEntry id="c1"><text>&lt; 10</text></inputEntry><outputEntry id="c2"><text>"A"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>`;
+
 function load(dmn = DMN, testsText = TESTS): State {
   const model = engine.parseDmn(dmn).model!;
   const tests = parseTests(testsText).doc;
@@ -128,25 +143,27 @@ describe('the review of a proposal', () => {
   });
 
   it('the choices have the default output of a table: it is the result when no rule matches', () => {
-    const dmn = `<?xml version="1.0" encoding="UTF-8"?>
-<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Small" namespace="urn:small">
-  <inputData id="in_x" name="x"><variable name="x" typeRef="number"/></inputData>
-  <decision id="d" name="D">
-    <variable name="D" typeRef="string"/>
-    <informationRequirement id="r1"><requiredInput href="#in_x"/></informationRequirement>
-    <decisionTable id="t" hitPolicy="UNIQUE">
-      <input id="i1" label="x"><inputExpression id="e1" typeRef="number"><text>x</text></inputExpression></input>
-      <output id="o1" name="D" typeRef="string"><defaultOutputEntry id="def"><text>"B"</text></defaultOutputEntry></output>
-      <rule id="rule1"><inputEntry id="c1"><text>&lt; 10</text></inputEntry><outputEntry id="c2"><text>"A"</text></outputEntry></rule>
-    </decisionTable>
-  </decision>
-</definitions>`;
+    const dmn = SMALL;
     load(dmn, 'model: small.dmn\ncases:\n  - name: nine\n    inputs: {x: 9}\n    expect: {D: A}\n');
     propose({ title: 'Limit 12', operations: [{ op: 'set_cell', decision: 'D', rule: 1, column: 1, part: 'input', text: '< 12' }] as never });
     const r = getState().proposal!.review!;
     expect(r.limits.map(q => [q.limit, q.kind])).toEqual([[10, 'gone'], [12, 'new']]);
     expect(r.limits[1].choices.map(c => c.label)).toEqual(['A', 'B']);
     expect(r.limits[1].cases.map(c => [c.value, c.withChange])).toEqual([[11, 'A'], [12, 'B'], [13, 'B']]);
+  });
+
+  it('a test case that gives the input by its id is a start too; its key stays', () => {
+    load(SMALL, 'model: small.dmn\ncases:\n  - name: nine\n    inputs: {in_x: 9}\n    expect: {D: A}\n');
+    propose({ title: 'Limit 12', operations: [{ op: 'set_cell', decision: 'D', rule: 1, column: 1, part: 'input', text: '< 12' }] as never });
+    const r = getState().proposal!.review!;
+    expect(r.limits.map(q => q.limit)).toEqual([10, 12]);
+    expect(r.limits[1].cases.map(c => [c.inputs, c.withChange])).toEqual([[{ in_x: 11 }, 'A'], [{ in_x: 12 }, 'B'], [{ in_x: 13 }, 'B']]);
+  });
+
+  it('an output that depends on the clock is not a fixed value: no limit questions', () => {
+    load(SMALL.replace('<text>"A"</text>', '<text>string(today())</text>'), 'model: small.dmn\nnow: 2020-01-01T00:00:00Z\ncases:\n  - name: nine\n    inputs: {x: 9}\n');
+    propose({ title: 'Limit 12', operations: [{ op: 'set_cell', decision: 'D', rule: 1, column: 1, part: 'input', text: '< 12' }] as never });
+    expect(getState().proposal!.review!.limits).toEqual([]);
   });
 
   it('the step of a limit case follows the decimal places of the limits, also with an exponent', () => {
