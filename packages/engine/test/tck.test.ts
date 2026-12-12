@@ -83,8 +83,10 @@ describe.skipIf(!present)('DMN TCK', () => {
       const total = (summary[level] = { passed: 0, failed: 0, skipped: 0 });
       const levelUrl = new URL(`${level}/`, root);
       for (const folder of readdirSync(levelUrl).sort()) {
+        // A level also holds files (for example labeler.xslt). Check the name without a "/" first:
+        // a stat of "file/" fails with ENOTDIR.
+        if (!statSync(new URL(folder, levelUrl)).isDirectory()) continue;
         const folderUrl = new URL(`${folder}/`, levelUrl);
-        if (!statSync(folderUrl).isDirectory()) continue;
         const files = readdirSync(folderUrl);
         // The other DMN files of the folder are the models that a test model may import. They are found by namespace.
         let siblings: DmnModel[] | undefined;
