@@ -32,6 +32,11 @@ model and runs its test cases. The npm package is @trohde/dmn.
 Usage: dmn <command> <model.dmn> [options]
 
 Commands:
+  inspect <model.dmn>    List decisions, inputs and results. Add --example for a case.
+  decide <model.dmn>     Run one case from --input inputs.json or --case "name".
+  explain <model.dmn>    Show the steps of the decision.
+  diff <old.dmn> <new.dmn>   Compare the models on the original test cases.
+  replay <model.dmn>     Check a saved decision with --record file.json.
   build <model.dmn>      Build a wizard (default) or, with --target <where>, a package. See "dmn help build".
   check <model.dmn>      Check the model and the sidecar of its wizard. Write nothing.
   test <model.dmn>       Run the test cases of the model (<name>.tests.yaml).
@@ -52,10 +57,11 @@ Start here:
   dmn test model.dmn                         Run the test cases in model.tests.yaml.
   dmn build model.dmn --target apm           Write model-apm/, a skill for an agent with a script that decides.
 
-There is no "decide" command: a package decides. To decide one case, see "dmn help decide".
+To decide one case directly or from a package, see "dmn help decide".
 
-Help: dmn help build | check | test | targets | sidecar | tests | service | decide | all, or a target: dmn help excel
-Exit code: 0 it worked; 1 the model, a file or a test case has an error; 2 a wrong command line or no such file.`;
+Help: dmn help inspect | decide | explain | diff | replay | build | check | test | targets | sidecar | tests | service | all
+For a target, try "dmn help excel".
+Exit code: 0 it worked, 1 an error or difference, 2 a wrong command or file, 4 more inputs needed to decide.`;
 
 export const BUILD_HELP = `Usage: dmn build <model.dmn | sidecar.yaml> [options]
 
@@ -158,6 +164,7 @@ Runs the test cases of the model: <name>.tests.yaml next to it. Each case gives 
 compares the results with its expected values. The format of the file: "dmn help tests".
 
 Options of test:
+  --watch                Run again after a save. Show the cases that changed. Text only. Ctrl+C stops the watch.
   --tests <file>         The test cases. Default: <name>.tests.yaml next to the model.
   --reporter <form>      "text" (default), "json", or "junit" (JUnit XML, for a CI system).
   --json                 The same as --reporter json. The fields: ok, model, tests, total, passed, failed, skipped,
@@ -309,7 +316,51 @@ It is read by: dmn build --target apm, js, batch, python and excel; dmn test ("s
 A key that a build does not know gives a warning.
 More: ${REFERENCE}/targets.md`;
 
-export const DECIDE_HELP = `There is no "dmn decide" command. To make a decision, build a package, then run it. Each package takes the
+const INSPECT_HELP = `Usage: dmn inspect <model.dmn> [--service <name> | --decision <name>] [--example] [--tests <file>] [--json]
+
+Show the decisions, inputs, results and model identity. --json includes their schemas.
+--example shows inputs from a test case that can run, else a template. Select one decision for an example.
+  dmn inspect model.dmn --decision "Price" --example`;
+
+const REPLAY_HELP = `Usage: dmn replay <model.dmn> --record <file.json | -> [--original <old.dmn>] [--json]
+
+Read one record from dmn decide, an APM skill or a wizard Submit message. Compare the answer, model hashes,
+engine and clock. With --original, verify that model first. A completion time alone cannot verify the clock.
+Exit 0 for a verified decision with the same answer today, 1 for a difference or an unverified run, 2 for usage.`;
+
+const DIFF_HELP = `Usage: dmn diff <before.dmn> <after.dmn> [--tests <file>] [--now <time>] [--html <new.html>] [--json]
+       [--service <name> | --decision <name>]
+
+Compare the two models with the original cases at one time. Show changes to inputs and results, changes to
+the test file, and incomplete cases. --tests uses one explicit suite and leaves out changes to test files.
+  dmn diff old.dmn new.dmn --html review.html
+Exit 0 when all comparisons ran and agree, 1 for changes or incomplete comparisons, 2 for usage.`;
+
+const DIRECT_HELP = `Give --input <inputs.json | -> for a JSON file or standard input, or --case "name" for a saved case.
+  --service <name>       Run this decision service. The default comes from the service file.
+  --decision <name>      Select a decision or service instead. Use "dmn inspect model.dmn" for the choices.
+  --tests <file>         Use this file with --case.
+  --now <time>           ISO time with offset. Default: the test clock for --case, else the time of this run.
+  --allow-missing        Treat missing inputs as null. Use only if this is the intended policy.
+  --record <new.json>    Save the inputs, result and identity. The file can hold personal data.
+  --json                 Print the structured answer.
+Exit 0 for a decision, 1 for an error, 2 for usage and 4 for missing inputs.`;
+
+const EXPLAIN_HELP = `Usage: dmn explain <model.dmn> [options]
+
+Show every step, as with "dmn decide --explain full".
+  dmn explain model.dmn --case "Large order"
+${DIRECT_HELP}`;
+
+export const DECIDE_HELP = `Usage: dmn decide <model.dmn> [options]
+
+Run the model directly. No package is needed.
+  dmn decide model.dmn --input inputs.json --explain full
+  dmn decide model.dmn --case "Large order" --record order.json
+  --explain <level>      none, brief (default) or full.
+${DIRECT_HELP}
+
+You can also build a package and run it. Both forms take the
 inputs as JSON, by the names of the input data elements of the model: a structure is an object with the field
 names of its type, a date is "2026-12-01", a boolean is true or false.
 
@@ -394,7 +445,7 @@ function targetHelp(t: TargetInfo): string {
 }
 
 /** The help of each command: `dmn help <command>` and `dmn <command> --help`. */
-export const COMMAND_HELP: Readonly<Record<string, string>> = { build: BUILD_HELP, check: CHECK_HELP, test: TEST_HELP, targets: TARGETS_HELP };
+export const COMMAND_HELP: Readonly<Record<string, string>> = { build: BUILD_HELP, check: CHECK_HELP, test: TEST_HELP, targets: TARGETS_HELP, inspect: INSPECT_HELP, explain: EXPLAIN_HELP, replay: REPLAY_HELP, diff: DIFF_HELP };
 /** The topics of `dmn help <topic>`. */
 export const TOPIC_HELP: Readonly<Record<string, string>> = { sidecar: SIDECAR_HELP, tests: TESTS_HELP, service: SERVICE_HELP, decide: DECIDE_HELP };
 /** Other words for a topic: `dmn help wizard`, `dmn help yaml`. */
@@ -406,7 +457,7 @@ export const ALL_HELP = [OVERVIEW, ...Object.values(COMMAND_HELP), ...Object.val
 /** The help of the commands, with their options: a test compares its options with the list in targets.ts. */
 export const USAGE = [BUILD_HELP, CHECK_HELP, TEST_HELP, TARGETS_HELP].join('\n\n');
 
-export const HELP_NAMES = ['build', 'check', 'test', 'targets', 'sidecar', 'tests', 'service', 'decide', 'all'];
+export const HELP_NAMES = [...Object.keys(COMMAND_HELP), ...Object.keys(TOPIC_HELP), 'all'];
 
 /** The help text of a name (a command or a topic), or undefined when there is none. */
 export function helpOf(name: string | undefined): string | undefined {

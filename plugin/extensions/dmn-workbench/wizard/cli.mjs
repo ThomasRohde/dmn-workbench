@@ -6,9 +6,9 @@ var __export = (target, all) => {
 };
 
 // ../wizard/src/cli.ts
-import { existsSync as existsSync3, mkdirSync, readFileSync as readFileSync2, statSync as statSync2, writeFileSync } from "node:fs";
-import { basename as basename2, dirname as dirname3, resolve as resolve3 } from "node:path";
-import { COMPILER_API_VERSION, buildBatchPackage, buildDecisionPackage, buildExcelWorkbook, buildJsPackage, buildPythonPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testModel, textReport } from "./compile.mjs";
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, statSync as statSync4, writeFileSync as writeFileSync2 } from "node:fs";
+import { basename as basename4, dirname as dirname4, resolve as resolve5 } from "node:path";
+import { COMPILER_API_VERSION, buildBatchPackage, buildDecisionPackage, buildExcelWorkbook, buildJsPackage, buildPythonPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testClock as testClock2, testModel as testModel2, textReport as textReport2 } from "./compile.mjs";
 
 // ../wizard/src/targets.ts
 var TARGETS = [
@@ -95,7 +95,8 @@ var BUILD_OPTIONS = [
   { name: "--tests", value: "<file>", targets: ["decisions"], test: true },
   { name: "--no-tests", targets: ["decisions"] },
   { name: "--now", value: "<time>", targets: ["decisions"], test: true },
-  { name: "--reporter", value: "<form>", targets: [], test: true }
+  { name: "--reporter", value: "<form>", targets: [], test: true },
+  { name: "--watch", targets: [], test: true }
 ];
 var findOption = (name) => BUILD_OPTIONS.find((o) => o.name === name || o.alias === name);
 function optionFitsTarget(option, target) {
@@ -136,6 +137,11 @@ model and runs its test cases. The npm package is @trohde/dmn.
 Usage: dmn <command> <model.dmn> [options]
 
 Commands:
+  inspect <model.dmn>    List decisions, inputs and results. Add --example for a case.
+  decide <model.dmn>     Run one case from --input inputs.json or --case "name".
+  explain <model.dmn>    Show the steps of the decision.
+  diff <old.dmn> <new.dmn>   Compare the models on the original test cases.
+  replay <model.dmn>     Check a saved decision with --record file.json.
   build <model.dmn>      Build a wizard (default) or, with --target <where>, a package. See "dmn help build".
   check <model.dmn>      Check the model and the sidecar of its wizard. Write nothing.
   test <model.dmn>       Run the test cases of the model (<name>.tests.yaml).
@@ -156,10 +162,11 @@ Start here:
   dmn test model.dmn                         Run the test cases in model.tests.yaml.
   dmn build model.dmn --target apm           Write model-apm/, a skill for an agent with a script that decides.
 
-There is no "decide" command: a package decides. To decide one case, see "dmn help decide".
+To decide one case directly or from a package, see "dmn help decide".
 
-Help: dmn help build | check | test | targets | sidecar | tests | service | decide | all, or a target: dmn help excel
-Exit code: 0 it worked; 1 the model, a file or a test case has an error; 2 a wrong command line or no such file.`;
+Help: dmn help inspect | decide | explain | diff | replay | build | check | test | targets | sidecar | tests | service | all
+For a target, try "dmn help excel".
+Exit code: 0 it worked, 1 an error or difference, 2 a wrong command or file, 4 more inputs needed to decide.`;
 var BUILD_HELP = `Usage: dmn build <model.dmn | sidecar.yaml> [options]
 
 Builds from a DMN model. With no --target, it builds a wizard: one HTML file that asks for the inputs of the model
@@ -259,6 +266,7 @@ Runs the test cases of the model: <name>.tests.yaml next to it. Each case gives 
 compares the results with its expected values. The format of the file: "dmn help tests".
 
 Options of test:
+  --watch                Run again after a save. Show the cases that changed. Text only. Ctrl+C stops the watch.
   --tests <file>         The test cases. Default: <name>.tests.yaml next to the model.
   --reporter <form>      "text" (default), "json", or "junit" (JUnit XML, for a CI system).
   --json                 The same as --reporter json. The fields: ok, model, tests, total, passed, failed, skipped,
@@ -405,7 +413,46 @@ so that "dmn build model.dmn --target <where>" needs no other options. An option
 It is read by: dmn build --target apm, js, batch, python and excel; dmn test ("service"); a wizard ("version" only).
 A key that a build does not know gives a warning.
 More: ${REFERENCE}/targets.md`;
-var DECIDE_HELP = `There is no "dmn decide" command. To make a decision, build a package, then run it. Each package takes the
+var INSPECT_HELP = `Usage: dmn inspect <model.dmn> [--service <name> | --decision <name>] [--example] [--tests <file>] [--json]
+
+Show the decisions, inputs, results and model identity. --json includes their schemas.
+--example shows inputs from a test case that can run, else a template. Select one decision for an example.
+  dmn inspect model.dmn --decision "Price" --example`;
+var REPLAY_HELP = `Usage: dmn replay <model.dmn> --record <file.json | -> [--original <old.dmn>] [--json]
+
+Read one record from dmn decide, an APM skill or a wizard Submit message. Compare the answer, model hashes,
+engine and clock. With --original, verify that model first. A completion time alone cannot verify the clock.
+Exit 0 for a verified decision with the same answer today, 1 for a difference or an unverified run, 2 for usage.`;
+var DIFF_HELP = `Usage: dmn diff <before.dmn> <after.dmn> [--tests <file>] [--now <time>] [--html <new.html>] [--json]
+       [--service <name> | --decision <name>]
+
+Compare the two models with the original cases at one time. Show changes to inputs and results, changes to
+the test file, and incomplete cases. --tests uses one explicit suite and leaves out changes to test files.
+  dmn diff old.dmn new.dmn --html review.html
+Exit 0 when all comparisons ran and agree, 1 for changes or incomplete comparisons, 2 for usage.`;
+var DIRECT_HELP = `Give --input <inputs.json | -> for a JSON file or standard input, or --case "name" for a saved case.
+  --service <name>       Run this decision service. The default comes from the service file.
+  --decision <name>      Select a decision or service instead. Use "dmn inspect model.dmn" for the choices.
+  --tests <file>         Use this file with --case.
+  --now <time>           ISO time with offset. Default: the test clock for --case, else the time of this run.
+  --allow-missing        Treat missing inputs as null. Use only if this is the intended policy.
+  --record <new.json>    Save the inputs, result and identity. The file can hold personal data.
+  --json                 Print the structured answer.
+Exit 0 for a decision, 1 for an error, 2 for usage and 4 for missing inputs.`;
+var EXPLAIN_HELP = `Usage: dmn explain <model.dmn> [options]
+
+Show every step, as with "dmn decide --explain full".
+  dmn explain model.dmn --case "Large order"
+${DIRECT_HELP}`;
+var DECIDE_HELP = `Usage: dmn decide <model.dmn> [options]
+
+Run the model directly. No package is needed.
+  dmn decide model.dmn --input inputs.json --explain full
+  dmn decide model.dmn --case "Large order" --record order.json
+  --explain <level>      none, brief (default) or full.
+${DIRECT_HELP}
+
+You can also build a package and run it. Both forms take the
 inputs as JSON, by the names of the input data elements of the model: a structure is an object with the field
 names of its type, a date is "2026-12-01", a boolean is true or false.
 
@@ -484,7 +531,7 @@ function targetHelp(t) {
     ...wrap(`The options: ${options.join(", ")}. What each one does: "dmn help build".`, 112)
   ].join("\n");
 }
-var COMMAND_HELP = { build: BUILD_HELP, check: CHECK_HELP, test: TEST_HELP, targets: TARGETS_HELP };
+var COMMAND_HELP = { build: BUILD_HELP, check: CHECK_HELP, test: TEST_HELP, targets: TARGETS_HELP, inspect: INSPECT_HELP, explain: EXPLAIN_HELP, replay: REPLAY_HELP, diff: DIFF_HELP };
 var TOPIC_HELP = { sidecar: SIDECAR_HELP, tests: TESTS_HELP, service: SERVICE_HELP, decide: DECIDE_HELP };
 var SAME_AS = { wizard: "sidecar", "wizard.yaml": "sidecar", yaml: "sidecar", "tests.yaml": "tests", "test-cases": "tests", cases: "tests", "service.yaml": "service", run: "decide", package: "decide", packages: "decide" };
 var ALL_HELP = [OVERVIEW, ...Object.values(COMMAND_HELP), ...Object.values(TOPIC_HELP), ...TARGETS.map(targetHelp)].join(`
@@ -493,7 +540,7 @@ ${"-".repeat(100)}
 
 `);
 var USAGE = [BUILD_HELP, CHECK_HELP, TEST_HELP, TARGETS_HELP].join("\n\n");
-var HELP_NAMES = ["build", "check", "test", "targets", "sidecar", "tests", "service", "decide", "all"];
+var HELP_NAMES = [...Object.keys(COMMAND_HELP), ...Object.keys(TOPIC_HELP), "all"];
 function helpOf(name) {
   if (name === void 0) return OVERVIEW;
   const key = name.toLowerCase();
@@ -3621,17 +3668,17 @@ var rounding = (name, mode, scaleOptional) => ({
     return numRound(n, scale === null ? 0 : Math.trunc(numToNumber(scale)), mode);
   }
 });
-function toRegExp(rt, name, pattern, flags, global) {
+function toRegExp(rt, name, pattern, flags2, global) {
   let f = global ? "gu" : "u";
   let free = false;
-  if (isStr(flags)) {
-    for (const c of flags) {
+  if (isStr(flags2)) {
+    for (const c of flags2) {
       if (c === "i" || c === "s" || c === "m") f += c;
       else if (c === "x") free = true;
       else if (c !== "q") return bad(rt, name, `the flag "${c}" is not known. Use i, s, m or x.`);
     }
   }
-  const p = isStr(flags) && flags.includes("q") ? pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : fromXPath(pattern, free);
+  const p = isStr(flags2) && flags2.includes("q") ? pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : fromXPath(pattern, free);
   if (p === null) return bad(rt, name, `the pattern "${pattern}" is not a valid regular expression.`);
   try {
     return new RegExp(p, f);
@@ -3671,7 +3718,7 @@ function fromXPath(pattern, free) {
   let groups = 0;
   const closed = /* @__PURE__ */ new Set();
   const digit = (c) => c !== void 0 && c >= "0" && c <= "9";
-  const escape = (inClass) => {
+  const escape2 = (inClass) => {
     if (free && !inClass) while (s[i + 1] !== void 0 && /\s/.test(s[i + 1])) s.splice(i + 1, 1);
     const c = s[i + 1];
     if (c === void 0) return null;
@@ -3727,7 +3774,7 @@ function fromXPath(pattern, free) {
         return `(?:(?!${away})[${body}])`;
       }
       if (c === "\\") {
-        const e = escape(true);
+        const e = escape2(true);
         if (e === null) return null;
         body += e;
       } else {
@@ -3739,7 +3786,7 @@ function fromXPath(pattern, free) {
   while (i < s.length) {
     const c = s[i];
     if (c === "\\") {
-      const e = escape(false);
+      const e = escape2(false);
       if (e === null) return null;
       out += e;
     } else if (c === "[") {
@@ -8125,11 +8172,11 @@ var DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 var leap = (y) => y % 4 === 0 && y % 100 !== 0 || y % 400 === 0;
 function parseClock(text, label = '"now"') {
   const t = String(text).trim();
-  const example = "for example 2026-12-09T10:00:00Z (UTC) or 2026-12-09T10:00:00+01:00";
+  const example2 = "for example 2026-12-09T10:00:00Z (UTC) or 2026-12-09T10:00:00+01:00";
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?)?$/i.exec(t);
-  if (!m) return { error: `${label} must be a date and time as ISO text with a time zone offset, ${example}, not ${JSON.stringify(text)}.` };
+  if (!m) return { error: `${label} must be a date and time as ISO text with a time zone offset, ${example2}, not ${JSON.stringify(text)}.` };
   const [, y, mo, d, h, mi, s, frac, zone] = m;
-  if (h !== void 0 && zone === void 0) return { error: `${label} ${JSON.stringify(t)} has no time zone offset: add Z for UTC, or the offset of the place, ${example}.` };
+  if (h !== void 0 && zone === void 0) return { error: `${label} ${JSON.stringify(t)} has no time zone offset: add Z for UTC, or the offset of the place, ${example2}.` };
   const year = Number(y);
   const month = Number(mo);
   const day = Number(d);
@@ -8471,12 +8518,12 @@ function analyzeTable(model, elementId, options = {}) {
         t = t.unit.lookupType(t.item.typeRef);
       }
     }
-    const allowed2 = [];
+    const allowed3 = [];
     const allowedPoints = [];
     for (const text of allowedTexts) {
       const compiled = engine2.compile(text, "unaryTests");
       if (compiled.node && isStatic(compiled.node)) {
-        allowed2.push(compiled.node);
+        allowed3.push(compiled.node);
         limits(compiled.node, rt, allowedPoints);
       } else if (!notUsed.length) {
         notUsed.push(`The allowed values of input column ${c + 1} ("${title}") are "${text.trim().replace(/\s+/g, " ")}". ${compiled.node ? "They use other values" : "They have a syntax error"}, so the check cannot tell if a gap or an overlap is inside the allowed values.`);
@@ -8504,12 +8551,12 @@ function analyzeTable(model, elementId, options = {}) {
       samples = [true, false].map((value, slot) => ({ value, slot, label: String(value) }));
     } else if (kind === "string") {
       const ordered = (n) => n.type === "range" || n.type === "unaryCmp" && n.op !== "=" && n.op !== "!=" || n.type === "unaryTests" && n.tests.some(ordered) || n.type === "list" && n.items.some(ordered);
-      if (cells.some((row) => row[c] && ordered(row[c])) || allowed2.some(ordered))
+      if (cells.some((row) => row[c] && ordered(row[c])) || allowed3.some(ordered))
         return unknown(`Input column ${c + 1} ("${title}") compares text with <, > or a range. The check works with text only as separate values.`);
       columnKind = "set";
       samples = distinct2.map((value, slot) => ({ value, slot, label: formatValue(value) }));
       const plainList = (n) => n.type === "str" || n.type === "list" && n.items.every(plainList) || n.type === "unaryTests" && !n.negate && n.tests.every(plainList);
-      if (!allowed2.length || !allowed2.some(plainList)) {
+      if (!allowed3.length || !allowed3.some(plainList)) {
         let other = "(other)";
         while (distinct2.includes(other)) other += "*";
         samples.push({ value: other, slot: samples.length, label: "any other value" });
@@ -8542,7 +8589,7 @@ function analyzeTable(model, elementId, options = {}) {
     } else {
       return unknown(`Input column ${c + 1} ("${title}") uses values of type ${kind}. The check works with numbers, dates, text and true or false.`);
     }
-    if (allowed2.length) samples = samples.filter((s) => allowed2.every((a) => evaluateTests(a, s.value, empty, rt) === true));
+    if (allowed3.length) samples = samples.filter((s) => allowed3.every((a) => evaluateTests(a, s.value, empty, rt) === true));
     if (!samples.length) return unknown(`Input column ${c + 1} ("${title}") has no value that its type allows.`);
     columns.push({ title, kind: columnKind, samples, points: distinct2, hollow, source: sourceOf(engine2, input.expression.text, parameters), min0: min0 && columnKind === "ordered" });
   }
@@ -8657,7 +8704,7 @@ function analyzeTable(model, elementId, options = {}) {
     const parts2 = columns.map((col, c) => describeColumn(col, box.sets[c])).filter((p) => !!p);
     return parts2.length ? parts2.join(" and ") : "any input";
   };
-  const example = (box) => {
+  const example2 = (box) => {
     const out = {};
     columns.forEach((col, c) => {
       let s = col.samples[box.first[c]];
@@ -8671,8 +8718,8 @@ function analyzeTable(model, elementId, options = {}) {
   const counts = table.hitPolicy === "COLLECT" && table.aggregation === "COUNT";
   const emptyGives = collects ? "an empty list" : counts ? "0" : "";
   const noMatch = hasDefault ? [] : merge(gapBoxes);
-  const gaps = emptyGives ? [] : noMatch.map((b) => ({ description: `No rule matches when ${describe2(b)}.`, example: example(b), cells: cellsOf(b) }));
-  const emptyResults = emptyGives ? noMatch.map((b) => ({ description: `No rule matches when ${describe2(b)}. The table gives ${emptyGives}.`, example: example(b), cells: cellsOf(b) })) : [];
+  const gaps = emptyGives ? [] : noMatch.map((b) => ({ description: `No rule matches when ${describe2(b)}.`, example: example2(b), cells: cellsOf(b) }));
+  const emptyResults = emptyGives ? noMatch.map((b) => ({ description: `No rule matches when ${describe2(b)}. The table gives ${emptyGives}.`, example: example2(b), cells: cellsOf(b) })) : [];
   const outputsOf = (r) => table.rules[r].outputEntries.map((o) => o.text.trim()).join("");
   const overlaps = [];
   const policy = table.hitPolicy;
@@ -8683,11 +8730,11 @@ function analyzeTable(model, elementId, options = {}) {
       for (const b of merge(group.boxes)) {
         const rules = group.rules.map((r) => r + 1);
         const names = rules.length === 2 ? `Rules ${rules[0]} and ${rules[1]} both match` : `Rules ${rules.slice(0, -1).join(", ")} and ${rules[rules.length - 1]} all match`;
-        overlaps.push({ rules: group.rules, conflict, description: `${names} when ${describe2(b)}${conflict ? ", and they give different outputs" : ""}.`, example: example(b), cells: cellsOf(b) });
+        overlaps.push({ rules: group.rules, conflict, description: `${names} when ${describe2(b)}${conflict ? ", and they give different outputs" : ""}.`, example: example2(b), cells: cellsOf(b) });
       }
     }
   }
-  const allowed = policy === "UNIQUE" ? 0 : [...overlapBoxes.values()].filter((g) => policy !== "ANY" || new Set(g.rules.map(outputsOf)).size === 1).length;
+  const allowed2 = policy === "UNIQUE" ? 0 : [...overlapBoxes.values()].filter((g) => policy !== "ANY" || new Set(g.rules.map(outputsOf)).size === 1).length;
   const how = {
     ANY: "the rules that match together give the same output",
     FIRST: "the first rule that matches gives the result",
@@ -8697,7 +8744,7 @@ function analyzeTable(model, elementId, options = {}) {
     "OUTPUT ORDER": "the outputs of all rules that match come in the order of the output values"
   };
   const decides = how[policy] ?? "the hit policy says what the result is";
-  const allowedPart = !allowed ? {} : notUsed.length ? { note: `More than one rule can match the same input values. Hit policy ${policy} allows that: ${decides}. ${notUsed[0].replace(/, so the check cannot tell.*$/, "")}, so the check does not know if such input values are allowed.` } : { allowedOverlaps: allowed, note: `For some input values more than one rule matches. Hit policy ${policy} allows that: ${decides}.` };
+  const allowedPart = !allowed2 ? {} : notUsed.length ? { note: `More than one rule can match the same input values. Hit policy ${policy} allows that: ${decides}. ${notUsed[0].replace(/, so the check cannot tell.*$/, "")}, so the check does not know if such input values are allowed.` } : { allowedOverlaps: allowed2, note: `For some input values more than one rule matches. Hit policy ${policy} allows that: ${decides}.` };
   const emptyPart = emptyResults.length && !notUsed.length ? { emptyResults: emptyResults.slice(0, MAX_REPORTED), emptyNote: `For some input values no rule matches. Hit policy ${policy}${counts ? " with COUNT" : ""} then gives ${emptyGives}, which is a result. Add a rule only when such input values need an output.` } : {};
   const computed = columns.filter((c) => c.kind !== "any" && c.source === "computed").map((c) => c.title);
   const examplePart = computed.length ? {
@@ -8707,12 +8754,12 @@ function analyzeTable(model, elementId, options = {}) {
   if (!gaps.length && !overlaps.length) {
     const remarks = "emptyResults" in emptyPart;
     const first = remarks ? "No gaps that matter" : "No gaps";
-    return { status: "complete", summary: allowed ? `${first}. Overlaps are allowed` : first === "No gaps" ? "No gaps or overlaps" : first, ...allowedPart, ...emptyPart, ...remarks ? examplePart : {}, gaps: [], overlaps: [] };
+    return { status: "complete", summary: allowed2 ? `${first}. Overlaps are allowed` : first === "No gaps" ? "No gaps or overlaps" : first, ...allowedPart, ...emptyPart, ...remarks ? examplePart : {}, gaps: [], overlaps: [] };
   }
   if (notUsed.length) return unknown(notUsed[0]);
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  const summary = [gaps.length ? count(gaps.length, "gap") : "", overlaps.length ? count(overlaps.length, "overlap") : ""].filter(Boolean).join(", ");
-  return { status: "problems", summary, ...allowedPart, ...emptyPart, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
+  const summary2 = [gaps.length ? count(gaps.length, "gap") : "", overlaps.length ? count(overlaps.length, "overlap") : ""].filter(Boolean).join(", ");
+  return { status: "problems", summary: summary2, ...allowedPart, ...emptyPart, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
 }
 function tableLimits(model, elementId, options = {}) {
   const engine2 = new EngineImpl(model, options);
@@ -8763,14 +8810,14 @@ function readModelText(path) {
 function findImportedFiles(dmnText, dmnPath, otherFiles = [], allow = () => true) {
   const out = [];
   const seen = /* @__PURE__ */ new Set();
-  const parse = (text) => {
+  const parse2 = (text) => {
     try {
       return engine.parseDmn(text).model;
     } catch {
       return void 0;
     }
   };
-  const main = parse(dmnText);
+  const main = parse2(dmnText);
   if (!main) return out;
   seen.add(main.namespace ?? "");
   const byNamespace = (folder, namespace) => {
@@ -8783,7 +8830,7 @@ function findImportedFiles(dmnText, dmnPath, otherFiles = [], allow = () => true
       try {
         if (!allow(path)) continue;
         const text = readModelText(path);
-        if (parse(text)?.namespace === namespace) return { path, text };
+        if (parse2(text)?.namespace === namespace) return { path, text };
       } catch {
       }
     }
@@ -8802,7 +8849,7 @@ function findImportedFiles(dmnText, dmnPath, otherFiles = [], allow = () => true
         try {
           if (allow(path) && existsSync(path)) {
             const text = readModelText(path);
-            if (parse(text)?.namespace === ns) found = { path, text };
+            if (parse2(text)?.namespace === ns) found = { path, text };
           }
         } catch {
         }
@@ -8811,7 +8858,7 @@ function findImportedFiles(dmnText, dmnPath, otherFiles = [], allow = () => true
       if (!found) continue;
       seen.add(ns);
       out.push({ path: found.path, text: found.text, namespace: ns, ...imp.name ? { name: imp.name } : {} });
-      const model = parse(found.text);
+      const model = parse2(found.text);
       if (model) queue.push({ model, path: found.path });
     }
   }
@@ -8878,6 +8925,656 @@ function placeProblem(path) {
   return void 0;
 }
 
+// ../wizard/src/cli-decide.ts
+import { randomUUID } from "node:crypto";
+import { readFileSync as readFileSync3 } from "node:fs";
+import { basename as basename3 } from "node:path";
+
+// ../wizard/src/decision/case.ts
+function decideCase(decider, decision, facts, options) {
+  const info = decider.info(decision);
+  if (!info) return { decision, status: "error", problems: [`There is no decision "${decision}".`] };
+  let given = facts;
+  const used = /* @__PURE__ */ new Set();
+  for (const input of info.inputs) {
+    const source = input.fromDecision;
+    if (!source || Object.hasOwn(facts, input.name)) continue;
+    if (!options.allowMissing && source.inputs.length && !source.inputs.some((name) => Object.hasOwn(facts, name))) continue;
+    const made = decider.decide(facts, { ...options, decision: source.name, explain: "none" });
+    if (made.status !== "decided" || !made.result) {
+      return {
+        decision,
+        status: made.status,
+        ...made.needs ? { needs: made.needs } : {},
+        problems: (made.problems ?? [`decide gives the status "${made.status}".`]).map((p) => `${source.name}: ${p}`)
+      };
+    }
+    if (given === facts) given = { ...facts };
+    Object.defineProperty(given, input.name, { value: made.result[source.name] ?? null, enumerable: true, configurable: true, writable: true });
+    source.inputs.forEach((name) => used.add(name));
+  }
+  for (const name of used) if (!info.inputs.some((p) => p.name === name)) delete given[name];
+  return decider.decide(given, { ...options, decision });
+}
+
+// ../wizard/src/decision/schema.ts
+var ZONE = "(Z|[+-]\\d{2}:\\d{2}|@[A-Za-z][A-Za-z0-9_+/-]*)?";
+var TIME = `\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?${ZONE}`;
+var DATE_TIME = { type: "string", pattern: `^-?\\d{4,9}-\\d{2}-\\d{2}T${TIME}$` };
+var DAYS_TIME = { type: "string", pattern: "^-?P(?=\\d|T\\d)(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+(\\.\\d+)?S)?)?$" };
+var YEARS_MONTHS = { type: "string", pattern: "^-?P(?=\\d)(\\d+Y)?(\\d+M)?$" };
+var BUILT_IN = Object.assign(/* @__PURE__ */ Object.create(null), {
+  string: { type: "string" },
+  number: { type: "number" },
+  boolean: { type: "boolean" },
+  date: { type: "string", format: "date" },
+  time: { type: "string", pattern: `^${TIME}$` },
+  "date and time": DATE_TIME,
+  dateTime: DATE_TIME,
+  "days and time duration": DAYS_TIME,
+  dayTimeDuration: DAYS_TIME,
+  "years and months duration": YEARS_MONTHS,
+  yearMonthDuration: YEARS_MONTHS,
+  context: { type: "object" },
+  list: { type: "array" },
+  // the column types of Camunda Modeler: the engine reads them as number
+  integer: { type: "number" },
+  long: { type: "number" },
+  double: { type: "number" },
+  Any: {}
+});
+
+// ../wizard/src/decision/script.ts
+function inputText(bytes) {
+  if (bytes[0] === 255 && bytes[1] === 254) return new TextDecoder("utf-16le").decode(bytes.subarray(2));
+  if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder("utf-16be").decode(bytes.subarray(2));
+  return new TextDecoder("utf-8").decode(bytes).replace(/^\uFEFF/, "");
+}
+
+// ../wizard/src/decision/replay.ts
+var isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+function equalValues(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((value, i) => equalValues(value, b[i]));
+  if (!isObject(a) || !isObject(b)) return false;
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((key) => Object.hasOwn(b, key) && equalValues(a[key], b[key]));
+}
+var texts = (v) => Array.isArray(v) && v.every((s) => typeof s === "string");
+function savedRun(raw) {
+  if (!isObject(raw)) return "Give one decision record as a JSON object.";
+  const wizard = raw.type === "dmn-wizard:submit" && raw.version === 1;
+  if (!wizard && !(raw.type === "dmn-decision-record" && raw.recordVersion === 1)) return "Give a version 1 decision record or a version 1 wizard Submit message.";
+  const { decision, inputs } = raw;
+  if (typeof decision !== "string" || !decision.trim() || !isObject(inputs)) return "The record needs a decision name and an inputs object.";
+  if (raw.redacted || raw.redactedInputs) return "This record omits inputs. Give the complete record to replay it.";
+  const about = wizard ? raw.about : raw.model;
+  const status2 = wizard ? "decided" : raw.status;
+  const when = wizard ? raw.completedAt : raw.now ?? raw.time;
+  if (typeof when !== "string" || !when.trim()) return "The record has no time.";
+  if (status2 !== "decided" && status2 !== "needs-input" && status2 !== "error") return "The record has no valid status.";
+  if (!isObject(about)) return "The record has no model information.";
+  const sha256 = wizard ? about.modelSha256 : about.sha256;
+  const engine2 = wizard ? about.engineVersion : raw.engine;
+  const imports = about.imports;
+  if (imports !== void 0 && (!Array.isArray(imports) || !imports.every((i) => isObject(i) && typeof i.namespace === "string" && typeof i.sha256 === "string"))) return "The list of imports is not valid.";
+  if (status2 === "decided" && (!Object.hasOwn(raw, "result") || !wizard && !isObject(raw.result))) return "The record gives no result.";
+  if (status2 === "needs-input" && !texts(raw.needs)) return "The record does not list the missing inputs.";
+  if (raw.allowMissing !== void 0 && typeof raw.allowMissing !== "boolean") return "The setting allowMissing must be true or false.";
+  return {
+    decision,
+    inputs,
+    status: status2,
+    now: when,
+    clockKnown: !wizard && typeof raw.now === "string",
+    ...status2 === "decided" ? { result: wizard ? { [decision]: raw.result } : raw.result } : {},
+    ...texts(raw.needs) ? { needs: raw.needs } : {},
+    ...texts(raw.why) ? { why: raw.why } : {},
+    ...typeof sha256 === "string" ? { sha256 } : {},
+    ...typeof engine2 === "string" ? { engine: engine2 } : {},
+    ...typeof raw.service === "string" ? { service: raw.service } : {},
+    ...imports ? { imports } : {},
+    allowMissing: !wizard && raw.allowMissing === true
+  };
+}
+function compareRecord(record, identity, outcome) {
+  const differences = [];
+  if (record.sha256 !== identity.model.sha256) differences.push(record.sha256 ? "The model file changed." : "The record has no model hash.");
+  const hashes = (list2) => (list2 ?? []).map((m) => JSON.stringify([m.namespace, m.sha256])).sort();
+  if (!equalValues(hashes(record.imports), hashes(identity.model.imports))) differences.push("The imported models changed.");
+  if (record.engine !== identity.engine) differences.push(record.engine ? "The engine version changed." : "The record has no engine version.");
+  if (record.service && record.service !== identity.service) differences.push("The decision service changed.");
+  if (!record.clockKnown) differences.push("The record has no evaluation clock. This run uses the completion time.");
+  const same3 = record.decision === outcome.decision && record.status === outcome.status && equalValues(record.result, outcome.result) && equalValues([...record.needs ?? []].sort(), (outcome.needs ?? []).map((i) => i.name).sort());
+  return { differences, same: same3 };
+}
+
+// ../wizard/src/cli-source.ts
+import { existsSync as existsSync3, mkdirSync, readFileSync as readFileSync2, statSync as statSync2, writeFileSync } from "node:fs";
+import { basename as basename2, dirname as dirname3, resolve as resolve3 } from "node:path";
+import { deciderFor, findImportedFiles as findImportedFiles2, identityOf as identityOf2, readModelText as readModelText2, readServiceFile, readTestCases, serviceFileOf, testClock, textHash } from "./compile.mjs";
+var UsageError = class extends Error {
+};
+function requireFile(path) {
+  if (!existsSync3(path)) throw new UsageError(`The file "${path}" does not exist.`);
+  if (!statSync2(path).isFile()) throw new UsageError(`"${path}" is not a file.`);
+  return resolve3(path);
+}
+function readSource(path, options) {
+  const file = requireFile(path);
+  if (!/\.(dmn|xml)$/i.test(file)) throw new UsageError(`"${path}" must be a DMN file (.dmn).`);
+  const dmnXml = readModelText2(file);
+  const imports = findImportedFiles2(dmnXml, file);
+  const sidecar = serviceFileOf(file);
+  const config = sidecar ? readServiceFile(sidecar) : void 0;
+  if (config && !config.file) throw new Error(config.problems.map((p) => p.message).join(" "));
+  const decision = options["--decision"];
+  const service = options["--service"] ?? (decision ? void 0 : config?.file?.service);
+  const made = deciderFor({ dmnXml, imports, service, decisions: decision ? [decision] : void 0 });
+  if (!made.decider) {
+    const message = made.problems.map((p) => p.message).join(" ");
+    if (made.problems.some((p) => decision && p.path === "decision" || options["--service"] && p.path === "service")) throw new UsageError(message);
+    throw new Error(message);
+  }
+  const { model } = made.decider;
+  const identity = identityOf2({
+    model: { name: model.name, namespace: model.namespace, version: config?.file?.version, sha256: textHash(dmnXml) },
+    imports: imports.map((i) => ({ name: i.name, namespace: i.namespace, sha256: textHash(i.text) })),
+    service: service ?? (made.decider.decisions.length === 1 && made.decider.decisions[0].kind === "decision service" ? made.decider.decisions[0].name : void 0),
+    engine: WIZARD_VERSION,
+    builtWith: WIZARD_VERSION
+  });
+  return { file, identity, decider: made.decider, warnings: [...config?.problems ?? [], ...made.warnings].map((p) => p.message) };
+}
+function oneDecision(source) {
+  const choices = source.decider.decisions;
+  if (choices.length !== 1) throw new UsageError(`Select one decision with --decision. The choices are ${choices.map((d) => JSON.stringify(d.name)).join(", ")}.`);
+  return choices[0];
+}
+function readSuite(file, path, optional = false) {
+  const base = file.replace(/\.(dmn|xml)$/i, "");
+  const tests = path ? requireFile(path) : [`${base}.tests.yaml`, `${base}.tests.yml`].find((f) => existsSync3(f));
+  if (!tests && optional) return { cases: [], warnings: [] };
+  if (!tests) throw new UsageError(`No tests for ${basename2(file)}. Give a test file with --tests.`);
+  const read = readTestCases(readFileSync2(tests, "utf8"));
+  if (read.error) throw new Error(`${tests}: ${read.error}`);
+  if (!read.cases.length && !optional) throw new Error(`${tests} has no test cases.`);
+  return { path: tests, cases: read.cases, now: read.now, warnings: read.warnings ?? [] };
+}
+function clock(value) {
+  if (value === void 0) return (/* @__PURE__ */ new Date()).toISOString();
+  const clock2 = testClock(value, "The evaluation time");
+  if (clock2.error || !clock2.now) throw new UsageError(clock2.error ?? "Give a time with an offset.");
+  return clock2.now;
+}
+function writeNew(path, text, end) {
+  if (!path.toLowerCase().endsWith(end)) throw new UsageError(`Give a file name ending in ${end}.`);
+  if (existsSync3(path)) throw new UsageError(`The output "${path}" already exists. Choose a new file.`);
+  mkdirSync(dirname3(resolve3(path)), { recursive: true });
+  writeFileSync(path, text, { flag: "wx", mode: 384 });
+}
+
+// ../wizard/src/decision/batch.ts
+import { createHash } from "node:crypto";
+var isMap = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var signatureOf = (info) => ({
+  inputs: info.inputs.map((i) => ({ name: i.name, ...i.type ? { type: i.type } : {}, schema: schemaHash(i.schema), ...i.fromDecision ? { fromDecision: i.fromDecision.name } : {} })),
+  results: info.results.map((r) => ({ name: r.name, ...r.type ? { type: r.type } : {}, schema: schemaHash(r.schema) }))
+});
+var FEEL_RULE = /(?:Allowed values|Constraint): .*? \(FEEL unary tests\)\./g;
+function shapeOf(schema, depth = 0) {
+  if (depth > 30) return null;
+  if (Array.isArray(schema)) return schema.map((x) => shapeOf(x, depth + 1));
+  if (!isMap(schema)) return schema;
+  const out = {};
+  for (const [k, v] of Object.entries(schema)) {
+    if (k === "description") {
+      const rules = typeof v === "string" ? v.match(FEEL_RULE) ?? [] : [];
+      if (rules.length) out.feel = rules;
+    } else if (k === "required" || k === "enum") out[k] = Array.isArray(v) ? v.map((x) => canonical(x)).sort() : v;
+    else if (k !== "title" && k !== "examples" && k !== "$comment") out[k] = k === "properties" && isMap(v) ? Object.fromEntries(Object.entries(v).map(([f, x]) => [f, shapeOf(x, depth + 1)])) : shapeOf(v, depth + 1);
+  }
+  return out;
+}
+var schemaHash = (schema) => createHash("sha256").update(canonical(shapeOf(schema))).digest("hex").slice(0, 16);
+function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (isMap(value)) return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(",")}}`;
+  return JSON.stringify(value) ?? "undefined";
+}
+function compareSignatures(before2, after) {
+  const diff = (a, b) => ({
+    added: b.filter((x) => !a.some((y) => y.name === x.name)).map((x) => x.name),
+    removed: a.filter((x) => !b.some((y) => y.name === x.name)).map((x) => x.name),
+    // a changed type: another name, or the same name with other fields or allowed values (another schema)
+    changed: a.flatMap((x) => {
+      const y = b.find((z) => z.name === x.name);
+      return y && ((y.type ?? "") !== (x.type ?? "") || (y.schema ?? "") !== (x.schema ?? "")) ? [{ name: x.name, ...x.type ? { before: x.type } : {}, ...y.type ? { after: y.type } : {} }] : [];
+    })
+  });
+  const inputs = diff(before2.signature.inputs, after.signature.inputs);
+  const results = diff(before2.signature.results, after.signature.results);
+  const compatibility = {
+    same: false,
+    ...before2.decision !== after.decision ? { decision: { before: before2.decision, after: after.decision } } : {},
+    inputsAdded: inputs.added,
+    inputsRemoved: inputs.removed,
+    inputsChanged: inputs.changed,
+    resultsAdded: results.added,
+    resultsRemoved: results.removed,
+    resultsChanged: results.changed
+  };
+  compatibility.same = !compatibility.decision && ![inputs.added, inputs.removed, inputs.changed, results.added, results.removed, results.changed].some((l) => l.length);
+  return compatibility;
+}
+
+// ../wizard/src/cli-diff.ts
+function changedTests(before2, after) {
+  const changes = [];
+  if (before2.now !== after.now) changes.push("The test clock changed.");
+  const group = (suite, key) => suite.cases.filter((c) => c.name === key);
+  for (const name of new Set([...before2.cases, ...after.cases].map((c) => c.name))) {
+    const a = group(before2, name), b = group(after, name);
+    if (!a.length) changes.push(`${name} was added.`);
+    else if (!b.length) changes.push(`${name} was removed.`);
+    else {
+      if (!equalValues(a.map((c) => c.inputs), b.map((c) => c.inputs))) changes.push(`${name} has different inputs.`);
+      if (!equalValues(a.map((c) => c.expect), b.map((c) => c.expect))) changes.push(`${name} has different expectations.`);
+    }
+  }
+  return changes;
+}
+function firstDifference(a, b) {
+  if (a.status !== b.status) return `${a.status} \u2192 ${b.status}`;
+  const before2 = a.trace?.decisions ?? [];
+  const after = b.trace?.decisions ?? [];
+  const step = after.find((d) => !equalValues(d.value, before2.find((x) => x.decision === d.decision)?.value));
+  return step ? `${step.decision}${step.rules?.length ? ` (rules ${step.rules.join(", ")})` : ""}` : b.decision;
+}
+function summary(outcome) {
+  return { status: outcome.status, result: outcome.result, needs: outcome.needs?.map((n) => n.name).sort() };
+}
+function compare(before2, after, options) {
+  const left = readSource(before2, options), right = readSource(after, options);
+  const old = readSuite(left.file, options["--tests"]);
+  const next = readSuite(right.file, void 0, true);
+  const now = clock(options["--now"] ?? old.now);
+  const tests = options["--tests"] ? [] : changedTests(old, next);
+  const original = left.decider.decisions, proposed = right.decider.decisions;
+  const removed = original.filter((d) => !proposed.some((e) => d.name === e.name)).map((d) => d.name);
+  const added = proposed.filter((d) => !original.some((e) => d.name === e.name)).map((d) => d.name);
+  const contract = (d) => ({ decision: d.name, signature: signatureOf(d) });
+  const compared = original.flatMap((d) => {
+    const match = proposed.find((other) => other.name === d.name) ?? (original.length === 1 && proposed.length === 1 ? proposed[0] : void 0);
+    if (!match) return [];
+    const signature = compareSignatures(contract(d), contract(match));
+    const changes = [];
+    const incomplete = [];
+    for (const [index, c] of old.cases.entries()) {
+      const run = { now, explain: "full", allowMissing: true };
+      const a = decideCase(left.decider, d.name, c.inputs, run);
+      const b = decideCase(right.decider, match.name, c.inputs, run);
+      const place = { name: c.name, number: index + 1 };
+      if (a.status !== "decided" || b.status !== "decided") incomplete.push({
+        ...place,
+        before: { ...summary(a), problems: a.problems },
+        after: { ...summary(b), problems: b.problems }
+      });
+      if (!equalValues(summary(a), summary(b))) changes.push({ ...place, step: firstDifference(a, b), before: summary(a), after: summary(b) });
+    }
+    return [{ decision: d.name, signature, changes, incomplete }];
+  });
+  const ok = !removed.length && !added.length && !tests.length && compared.length > 0 && compared.every((r) => r.signature.same && !r.changes.length && !r.incomplete.length);
+  return {
+    ok,
+    now,
+    before: left.identity,
+    after: right.identity,
+    cases: old.cases.length,
+    removed,
+    added,
+    tests,
+    compared,
+    warnings: [...left.warnings, ...right.warnings, ...old.warnings, ...next.warnings]
+  };
+}
+var escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function sections(r) {
+  const parts2 = [
+    { title: "Models", lines: [
+      `Before  ${r.before.model.name} \xB7 ${r.before.model.sha256}`,
+      `After   ${r.after.model.name} \xB7 ${r.after.model.sha256}`,
+      `${r.cases} original cases at ${r.now}`,
+      ...r.added.map((s) => `Added ${s}`),
+      ...r.removed.map((s) => `Removed ${s}`)
+    ] }
+  ];
+  if (r.tests.length) parts2.push({ title: "Changes to the test file", lines: r.tests });
+  if (r.warnings.length) parts2.push({ title: "Warnings", lines: r.warnings });
+  for (const d of r.compared) {
+    const lines = [`${d.changes.length} changed \xB7 ${d.incomplete.length} incomplete`];
+    if (!d.signature.same) lines.push(`Service interface: ${JSON.stringify(d.signature)}`);
+    const groups = /* @__PURE__ */ new Map();
+    for (const c of d.changes) {
+      if (!groups.has(c.step)) groups.set(c.step, []);
+      groups.get(c.step).push(c);
+    }
+    for (const [step, list2] of groups) {
+      lines.push("", `${step} \xB7 ${list2.length} changed`);
+      for (const c of list2) lines.push(`${c.number}. ${c.name}
+   ${JSON.stringify(c.before.result ?? c.before)} \u2192 ${JSON.stringify(c.after.result ?? c.after)}`);
+    }
+    for (const c of d.incomplete) lines.push(`Incomplete: ${c.name}
+   ${JSON.stringify(c.before)} \u2192 ${JSON.stringify(c.after)}`);
+    parts2.push({ title: d.decision, lines });
+  }
+  return parts2;
+}
+function html(r) {
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Decision changes</title><style>
+body{max-width:64rem;margin:3rem auto;padding:0 1rem;font:16px/1.5 system-ui;color:#182f43;overflow-wrap:anywhere}
+h1{font-size:1.75rem}h2{font-size:1.1rem;border-top:1px solid #c0ccd6;padding-top:1rem;break-after:avoid}
+pre{font:14px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+</style><h1>${r.ok ? "No differences in the cases checked" : "Review the differences and incomplete cases"}</h1>
+${sections(r).map((s) => `<h2>${escape(s.title)}</h2><pre>${escape(s.lines.join("\n"))}</pre>`).join("\n")}</html>
+`;
+}
+function diffModels(before2, after, options, io) {
+  const report = compare(before2, after, options);
+  if (options["--html"]) writeNew(options["--html"], html(report), ".html");
+  io.out(options["--json"] ? JSON.stringify(report, null, 2) : sections(report).map((s) => [s.title, ...s.lines].join("\n")).join("\n\n"));
+  return report.ok ? 0 : 1;
+}
+
+// ../wizard/src/cli-decide.ts
+var selection = ["--decision", "--service", "--json"];
+var caseOptions = [...selection, "--input", "--case", "--tests", "--now", "--allow-missing", "--record"];
+var allowed = {
+  inspect: [...selection, "--example", "--tests"],
+  decide: [...caseOptions, "--explain"],
+  explain: caseOptions,
+  replay: ["--record", "--json", "--original"],
+  diff: [...selection, "--tests", "--now", "--html"]
+};
+var SOURCE_COMMANDS = Object.keys(allowed);
+var flags = ["--json", "--example", "--allow-missing"];
+function parse(command, args) {
+  const files = [];
+  const options = /* @__PURE__ */ Object.create(null);
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const value = args[i];
+    if (rest || !value.startsWith("-")) {
+      files.push(value);
+      continue;
+    }
+    if (value === "--") {
+      rest = true;
+      continue;
+    }
+    const at = value.indexOf("=");
+    const key = at < 0 ? value : value.slice(0, at);
+    if (!allowed[command].includes(key)) throw new UsageError(`Unknown option "${key}" for ${command}.`);
+    if (Object.hasOwn(options, key)) throw new UsageError(`Give ${key} only once.`);
+    if (flags.includes(key)) {
+      if (at >= 0) throw new UsageError(`${key} takes no value.`);
+      options[key] = "true";
+    } else {
+      const arg = at < 0 ? args[++i] : value.slice(at + 1);
+      if (!arg?.trim() || at < 0 && /^--/.test(arg)) throw new UsageError(`${key} needs a value.`);
+      options[key] = arg;
+    }
+  }
+  if (command === "diff") {
+    if (files.length !== 2) throw new UsageError('Give the two models. Try "dmn diff before.dmn after.dmn".');
+  } else if (files.length !== 1) {
+    throw new UsageError(files.length ? "Give one model. Put --input before the inputs file." : "Give a DMN file.");
+  }
+  if (options["--service"] && options["--decision"]) throw new UsageError("Give --decision or --service, not both.");
+  if (options["--tests"] && !options["--case"] && !["inspect", "diff"].includes(command)) throw new UsageError("Use --tests with --case.");
+  return { files, options };
+}
+function readJson(path, io, record = false) {
+  const text = path === "-" ? io.stdin?.() ?? inputText(readFileSync3(0)) : inputText(readFileSync3(requireFile(path)));
+  try {
+    return JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    const help = record ? "Give one record. From an APM file, select one line and pass it with --record -." : "Give one JSON object.";
+    throw new UsageError(`Invalid JSON in ${path === "-" ? "standard input" : path}. ${help}`);
+  }
+}
+function example(source, info, tests) {
+  const suite = readSuite(source.file, tests, true);
+  source.warnings.push(...suite.warnings);
+  const names = new Set(info.results.map((r) => r.name));
+  const order = (c) => Number(Object.keys(c.expect).some((n) => names.has(n)));
+  const now = clock(suite.now);
+  for (const c of [...suite.cases].sort((a, b) => order(b) - order(a))) {
+    if (decideCase(source.decider, info.name, c.inputs, { now, explain: "none" }).status === "decided") return { name: c.name, inputs: c.inputs };
+  }
+  return { inputs: Object.fromEntries(info.inputs.map((i) => [i.name, null])) };
+}
+function inspect(source, options, io) {
+  const { identity, decider } = source;
+  const sample = options["--example"] ? example(source, oneDecision(source), options["--tests"]) : void 0;
+  const data = { ...identity, decisions: decider.decisions, otherDecisions: decider.otherDecisions, example: sample, warnings: source.warnings };
+  if (options["--json"]) io.out(JSON.stringify(data, null, 2));
+  else {
+    const fields = (items) => items.map((i) => `${i.name}${i.type ? ` (${i.type})` : ""}`).join(", ") || "none";
+    const lines = [`${identity.model.name}  \xB7  ${identity.model.sha256.slice(0, 12)}`];
+    for (const d of decider.decisions) {
+      lines.push("", `${d.name} (${d.kind})`, `  Inputs: ${fields(d.inputs)}`, `  Results: ${fields(d.results)}`);
+      for (const i of d.inputs) if (i.fromDecision) lines.push(`  ${i.name} can come from ${i.fromDecision.inputs.join(", ")}.`);
+    }
+    if (decider.otherDecisions.length) lines.push("", `Other decisions: ${decider.otherDecisions.join(", ")}.`);
+    if (sample) lines.push("", sample.name ? `Example from "${sample.name}"` : "Template. Replace the null values with your inputs.", JSON.stringify(sample.inputs, null, 2));
+    io.out(lines.join("\n"));
+    for (const warning of source.warnings) io.err(warning);
+  }
+  return 0;
+}
+function outcomeLines(outcome) {
+  const lines = [`${outcome.decision} \xB7 ${outcome.status}`];
+  for (const [k, v] of Object.entries(outcome.result ?? {})) lines.push(`  ${k} = ${JSON.stringify(v)}`);
+  if (outcome.needs?.length) lines.push(`Give a value for ${outcome.needs.map((n) => n.name).join(", ")}.`);
+  if (outcome.why?.length) lines.push("", ...outcome.why);
+  if (outcome.trace) {
+    lines.push("", "Steps");
+    for (const d of outcome.trace.decisions) {
+      lines.push(`  ${d.decision} = ${JSON.stringify(d.value)}${d.rules?.length ? ` (rules ${d.rules.join(", ")})` : ""}`);
+      for (const note of d.notes ?? []) lines.push(`    ${note}`);
+    }
+    for (const c of outcome.trace.calls) lines.push(`  ${c.function}(${JSON.stringify(c.arguments)}) = ${JSON.stringify(c.result)}`);
+  }
+  return [...lines, ...outcome.problems ?? []];
+}
+function inputCase(source, options, io) {
+  const name = options["--case"], path = options["--input"];
+  if (name && path) throw new UsageError("Give --input or --case, not both.");
+  if (name) {
+    const tests = readSuite(source.file, options["--tests"]);
+    const found = tests.cases.filter((c) => c.name === name);
+    if (found.length > 1) {
+      const rows = tests.cases.flatMap((c, i) => c.name === name ? [i + 1] : []);
+      throw new UsageError(`Cases ${rows.join(", ")} are named "${name}". Give each case a different name.`);
+    }
+    if (!found.length) throw new UsageError(`No case named "${name}". Cases include ${tests.cases.slice(0, 6).map((c) => JSON.stringify(c.name)).join(", ")}.`);
+    source.warnings.push(...tests.warnings);
+    return { inputs: found[0].inputs, now: clock(options["--now"] ?? tests.now) };
+  }
+  if (!path) throw new UsageError(`Give --input inputs.json, --input - or --case "name". Try "dmn inspect ${basename3(source.file)}".`);
+  const inputs = readJson(path, io);
+  if (!isObject(inputs)) throw new UsageError("Give one JSON object with the input names and values.");
+  return { inputs, now: clock(options["--now"]) };
+}
+function decide(command, source, options, io) {
+  const info = oneDecision(source);
+  const explain = command === "explain" ? "full" : options["--explain"] ?? "brief";
+  if (explain !== "none" && explain !== "brief" && explain !== "full") throw new UsageError("--explain takes none, brief or full.");
+  const { inputs, now } = inputCase(source, options, io);
+  const allowMissing = !!options["--allow-missing"];
+  const record = options["--record"];
+  const result = decideCase(source.decider, info.name, inputs, { now, allowMissing, explain: record && explain === "none" ? "brief" : explain });
+  if (record) {
+    const data = {
+      type: "dmn-decision-record",
+      recordVersion: 1,
+      id: randomUUID(),
+      time: (/* @__PURE__ */ new Date()).toISOString(),
+      ...source.identity,
+      now,
+      inputs,
+      allowMissing,
+      ...result,
+      needs: result.needs?.map((n) => n.name)
+    };
+    writeNew(record, JSON.stringify(data, null, 2) + "\n", ".json");
+  }
+  if (explain === "none") delete result.why;
+  if (options["--json"]) io.out(JSON.stringify({ ...result, now, warnings: source.warnings }, null, 2));
+  else {
+    for (const warning of source.warnings) io.err(warning);
+    io.out(outcomeLines(result).join("\n"));
+  }
+  return result.status === "decided" ? 0 : result.status === "needs-input" ? 4 : 1;
+}
+function replay(file, options, io) {
+  const path = options["--record"];
+  if (!path) throw new UsageError("Give --record and the file with the decision record.");
+  const saved = savedRun(readJson(path, io, true));
+  if (typeof saved === "string") throw new UsageError(saved);
+  const now = clock(saved.now);
+  const run = (model) => {
+    const source = readSource(model, { "--decision": saved.decision });
+    const answer = decideCase(source.decider, saved.decision, saved.inputs, { now, allowMissing: saved.allowMissing, explain: "full" });
+    return { ...compareRecord(saved, source.identity, answer), identity: source.identity, answer, warnings: source.warnings };
+  };
+  const original = options["--original"] ? run(options["--original"]) : void 0;
+  const current = run(file);
+  const verified = (r) => r.same && !r.differences.length && r.answer.status === "decided";
+  const ok = original ? verified(original) && current.same && current.answer.status === "decided" : verified(current);
+  const previous = { decision: saved.decision, status: saved.status, result: saved.result, needs: saved.needs, why: saved.why };
+  if (options["--json"]) io.out(JSON.stringify({ ok, now, previous, original, current }, null, 2));
+  else {
+    const describe2 = (name, r) => [
+      "",
+      `${name} \xB7 ${r.same ? "same answer" : "different answer"}`,
+      ...r.differences,
+      ...r.warnings,
+      ...outcomeLines(r.answer)
+    ];
+    io.out([
+      `Recorded at ${now} \xB7 ${saved.status}`,
+      JSON.stringify(previous.result ?? previous.needs ?? null),
+      ...saved.why ?? [],
+      ...original ? describe2("Original", original) : [],
+      ...describe2("Current", current)
+    ].join("\n"));
+  }
+  return ok ? 0 : 1;
+}
+function runSource(command, args, io) {
+  try {
+    const { files, options } = parse(command, args);
+    if (command === "diff") return diffModels(files[0], files[1], options, io);
+    if (command === "replay") return replay(files[0], options, io);
+    const source = readSource(files[0], options);
+    if (command === "inspect") return inspect(source, options, io);
+    return decide(command, source, options, io);
+  } catch (e) {
+    const message = e.message.split("\n")[0];
+    const examples = {
+      inspect: "inspect model.dmn",
+      decide: "decide model.dmn --input case.json",
+      explain: 'explain model.dmn --case "Large order"',
+      replay: "replay model.dmn --record decision.json",
+      diff: "diff before.dmn after.dmn"
+    };
+    const hint = `Try 'dmn ${examples[command]}'. Run "dmn help ${command}" for the options.`;
+    if (args.slice(0, args.includes("--") ? args.indexOf("--") : args.length).includes("--json")) io.out(JSON.stringify({ status: "error", problems: [message], hint }));
+    else io.err(`${message}
+${hint}`);
+    return e instanceof UsageError ? 2 : 1;
+  }
+}
+
+// ../wizard/src/cli-watch.ts
+import { statSync as statSync3 } from "node:fs";
+import { resolve as resolve4 } from "node:path";
+import { testModel, textReport } from "./compile.mjs";
+function fingerprint(files) {
+  return files.map((name) => {
+    try {
+      const s = statSync3(name, { bigint: true });
+      return `${s.ino}:${s.mtimeNs}:${s.ctimeNs}:${s.size}`;
+    } catch {
+      return "-";
+    }
+  }).join("|");
+}
+function status(result) {
+  return new Map((result.outcome?.cases ?? []).map((c, i) => [`${i + 1}. ${c.name}`, c.skipped ? "SKIP" : c.pass ? "PASS" : "FAIL"]));
+}
+function watchTests(input, io, signal, delay = 400) {
+  const base = input.dmnPath.replace(/\.(dmn|xml)$/i, "");
+  const fixed = [input.dmnPath, ...[".tests.yaml", ".tests.yml", ".service.yaml", ".service.yml"].map((suffix) => base + suffix)];
+  if (input.testsPath) fixed.push(input.testsPath);
+  let files = fixed, previous = "", last, code = 1;
+  let missing = false;
+  function refresh() {
+    files = [.../* @__PURE__ */ new Set([...fixed, ...modelInputs(resolve4(input.dmnPath))])];
+    previous = fingerprint(files);
+  }
+  function run() {
+    refresh();
+    let result;
+    try {
+      result = testModel(input);
+    } catch (e) {
+      result = { ok: false, problems: [{ severity: "error", path: "", message: e.message }] };
+    }
+    code = result.ok ? 0 : 1;
+    for (const p of result.problems) io.err(p.message);
+    if (!result.outcome) {
+      io.err("The tests did not run. Waiting for a change.");
+      missing = true;
+      return;
+    }
+    missing = false;
+    const before2 = status(last ?? { ok: false, problems: [] }), after = status(result);
+    if (!last) io.out(textReport(result));
+    else {
+      const lines = [...after].filter(([name, value]) => before2.get(name) !== value).map(([name, value]) => `${value}  ${name}`);
+      for (const name of before2.keys()) if (!after.has(name)) lines.push(`REMOVED  ${name}`);
+      io.out([...lines, `${result.outcome.passed} passed, ${result.outcome.failed} failed, ${result.outcome.skipped ?? 0} skipped.`].join("\n"));
+    }
+    last = result;
+  }
+  return new Promise((done) => {
+    run();
+    io.err("Watching the model, imports, service and tests. Press Ctrl+C to stop.");
+    const timer = setInterval(() => {
+      if (previous !== fingerprint(files)) run();
+      else if (missing) {
+        const dependencies = modelInputs(resolve4(input.dmnPath));
+        if (dependencies.some((name) => !files.includes(name))) run();
+      }
+    }, delay);
+    function stop() {
+      clearInterval(timer);
+      process.removeListener("SIGINT", stop);
+      process.removeListener("SIGTERM", stop);
+      signal?.removeEventListener("abort", stop);
+      done(code);
+    }
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+    if (signal?.aborted) stop();
+    else signal?.addEventListener("abort", stop, { once: true });
+  });
+}
+
 // ../wizard/src/cli.ts
 var VALUE_OPTIONS = BUILD_OPTIONS.filter((o) => o.value).flatMap((o) => o.alias ? [o.name, o.alias] : [o.name]);
 var FLAGS = [...BUILD_OPTIONS.filter((o) => !o.value).map((o) => o.name), "-h", "--help"];
@@ -8892,10 +9589,9 @@ async function runCli(argv, io = { out: (t) => console.log(t), err: (t) => conso
     return 1;
   }
 }
-var COMMANDS = ["build", "check", "test", "targets", "help"];
-var DECIDE = 'A package that you build makes the decisions: see "dmn help decide".';
+var COMMANDS = ["build", "check", "test", ...SOURCE_COMMANDS, "targets", "help"];
+var DECIDE = 'Try "dmn decide model.dmn --input inputs.json". See "dmn help decide".';
 var INSTEAD = {
-  decide: DECIDE,
   run: DECIDE,
   eval: DECIDE,
   evaluate: DECIDE,
@@ -8942,13 +9638,14 @@ ${OVERVIEW}`);
   }
   if (!COMMANDS.includes(command)) {
     const instead = INSTEAD[command.toLowerCase()];
-    return usage(`There is no command "${command}". The commands: build, check, test, targets and help.${instead ? ` ${instead}` : ""}`);
+    return usage(`There is no command "${command}". The commands: ${COMMANDS.join(", ")}.${instead ? ` ${instead}` : ""}`);
   }
   if (argv.slice(1, optionsEnd(argv)).some((a) => a === "-h" || a === "--help")) {
     io.out(helpOf(command));
     return 0;
   }
   if (command === "targets") return runTargets(argv.slice(1), io, usage);
+  if (SOURCE_COMMANDS.includes(command)) return runSource(command, argv.slice(1), io);
   let input;
   const options = {};
   const given = [];
@@ -8956,6 +9653,7 @@ ${OVERVIEW}`);
   let noSidecar = false;
   let noTests = false;
   let json = false;
+  let watch = false;
   const isOption = (v) => VALUE_OPTIONS.includes(v) || FLAGS.includes(v) || /^--[a-z-]+=/.test(v);
   let rest = false;
   for (let i = 1; i < argv.length; i++) {
@@ -8981,7 +9679,8 @@ ${OVERVIEW}`);
     else if (rest) {
       if (input === void 0) input = a;
       else return usage(`Give one input file. "${a}" is one too many.`);
-    } else if (a === "--no-sidecar") {
+    } else if (a === "--watch" && command === "test") watch = true;
+    else if (a === "--no-sidecar") {
       noSidecar = true;
       given.push(a);
     } else if (a === "--no-tests") {
@@ -8995,13 +9694,20 @@ ${OVERVIEW}`);
     else return usage(`Give one input file. "${a}" is one too many.`);
   }
   if (!input) return usage(command === "test" ? "Give the DMN file." : "Give the DMN file or the sidecar file.");
-  if (!existsSync3(input)) return usage(`The file "${input}" does not exist.`);
+  if (!existsSync4(input)) return usage(`The file "${input}" does not exist.`);
   if (command === "test") {
     const wrong2 = given.find((o) => !findOption(o)?.test);
     if (wrong2) return usage(`${wrong2} is not an option of "test".`);
     if (json && options["--reporter"] !== void 0) return usage("Give --json or --reporter, not both: --json is --reporter json.");
-    if (options["--out"] !== void 0 && existsSync3(options["--out"]) && statSync2(options["--out"]).isDirectory()) return usage(`--out "${options["--out"]}" is a folder. Give a file for the report.`);
+    if (options["--out"] !== void 0 && existsSync4(options["--out"]) && statSync4(options["--out"]).isDirectory()) return usage(`--out "${options["--out"]}" is a folder. Give a file for the report.`);
     if (options["--service"] !== void 0 && decisions.length) return usage("Give --service or --decision, not both: --service is one decision service.");
+    if (watch) {
+      if (json || options["--out"] || options["--reporter"] && options["--reporter"] !== "text") return usage("--watch writes text to the terminal. Leave out --json, --out and other reporters.");
+      if (!/\.(dmn|xml)$/i.test(input) || !statSync4(input).isFile()) return usage("Give a DMN file to watch.");
+      const time = testClock2(options["--now"], "--now");
+      if (time.error) return usage(time.error);
+      return watchTests({ dmnPath: input, testsPath: options["--tests"], now: options["--now"], service: options["--service"], decisions }, io, io.signal);
+    }
     return runTests(input, options, decisions, json, io, usage);
   }
   const target = findTarget(options["--target"] ?? DEFAULT_TARGET);
@@ -9029,9 +9735,9 @@ ${OVERVIEW}`);
   const files = {};
   if (isModel) {
     files.dmnPath = input;
-    const sidecar = noSidecar ? void 0 : options["--sidecar"] ?? [`${base}.wizard.yaml`, `${base}.wizard.yml`].find((p) => existsSync3(p));
+    const sidecar = noSidecar ? void 0 : options["--sidecar"] ?? [`${base}.wizard.yaml`, `${base}.wizard.yml`].find((p) => existsSync4(p));
     if (sidecar !== void 0) {
-      if (!existsSync3(sidecar)) return usage(`The sidecar file "${sidecar}" does not exist.`);
+      if (!existsSync4(sidecar)) return usage(`The sidecar file "${sidecar}" does not exist.`);
       files.sidecarPath = sidecar;
     }
   } else {
@@ -9050,9 +9756,9 @@ ${OVERVIEW}`);
   const check = command === "check";
   if (!check) files.outPath = options["--out"] ?? `${base}.wizard.html`;
   else if (options["--out"] !== void 0) return usage('"check" writes nothing: --out is for "build".');
-  if (files.outPath && existsSync3(files.outPath) && statSync2(files.outPath).isDirectory()) return usage(`--out "${files.outPath}" is a folder. Give a file for the wizard, for example ${basename2(base)}.wizard.html.`);
+  if (files.outPath && existsSync4(files.outPath) && statSync4(files.outPath).isDirectory()) return usage(`--out "${files.outPath}" is a folder. Give a file for the wizard, for example ${basename4(base)}.wizard.html.`);
   const result = await compileWizard(files);
-  const shown = basename2(files.sidecarPath ?? input);
+  const shown = basename4(files.sidecarPath ?? input);
   if (json) {
     io.out(JSON.stringify({
       ok: result.ok,
@@ -9074,9 +9780,9 @@ ${check ? "Not valid" : "Not built"}: ${n} error${n === 1 ? "" : "s"}.`);
     return outPathFault(problems) ? 2 : 1;
   }
   const kind = result.mode === "guided" ? "guided wizard (the model chooses each question)" : "form wizard (it asks for the inputs, then shows the decision)";
-  const plain2 = files.sidecarPath === void 0 && !noSidecar ? `It has no sidecar, so it shows the names of the model. For your own words, order and look, write ${basename2(base)}.wizard.yaml: see "dmn help sidecar".` : "";
-  const found = isModel && files.sidecarPath !== void 0 ? basename2(files.sidecarPath) : void 0;
-  if (check) io.out(`OK: ${shown}${found ? ` (the sidecar of ${basename2(input)})` : ""} is a valid ${kind}.${plain2 ? ` ${plain2}` : ""}`);
+  const plain2 = files.sidecarPath === void 0 && !noSidecar ? `It has no sidecar, so it shows the names of the model. For your own words, order and look, write ${basename4(base)}.wizard.yaml: see "dmn help sidecar".` : "";
+  const found = isModel && files.sidecarPath !== void 0 ? basename4(files.sidecarPath) : void 0;
+  if (check) io.out(`OK: ${shown}${found ? ` (the sidecar of ${basename4(input)})` : ""} is a valid ${kind}.${plain2 ? ` ${plain2}` : ""}`);
   else {
     io.out(`Wrote ${result.outPath} (${Math.round((result.bytes ?? 0) / 1024)} KB, ${result.mode} wizard${found ? `, with the sidecar ${found}` : ""}).${plain2 ? ` ${plain2}` : ""}`);
     for (const file of result.scripts ?? []) io.out(`Wrote ${file.path} (${Math.round(file.bytes / 1024)} KB, the ${file.role} script). The HTML file loads it from ${file.url}`);
@@ -9086,10 +9792,10 @@ ${check ? "Not valid" : "Not built"}: ${n} error${n === 1 ? "" : "s"}.`);
 var outPathFault = (problems) => problems.some((p) => p.severity === "error" && p.path === "outPath");
 function modelOfSidecar(sidecar, dmn) {
   if (dmn !== void 0) return dmn;
-  const data = parseSidecarYaml(readFileSync2(sidecar, "utf8")).data;
+  const data = parseSidecarYaml(readFileSync4(sidecar, "utf8")).data;
   const named = typeof data?.model?.file === "string" ? data.model.file : void 0;
   if (!named) return { error: `The sidecar "${sidecar}" does not name its DMN file ("model.file"). Give the DMN file.` };
-  return resolve3(dirname3(sidecar), basename2(named.trim()));
+  return resolve5(dirname4(sidecar), basename4(named.trim()));
 }
 async function runDecisionTarget(target, input, options, decisions, noTests, json, io, usage) {
   const isModel = /\.(dmn|xml)$/i.test(input);
@@ -9097,8 +9803,8 @@ async function runDecisionTarget(target, input, options, decisions, noTests, jso
   if (isModel && options["--dmn"]) return usage("The input is a DMN file already: --dmn is for a sidecar.");
   const dmnPath = isModel ? input : modelOfSidecar(input, options["--dmn"]);
   if (typeof dmnPath !== "string") return usage(dmnPath.error);
-  if (!existsSync3(dmnPath)) return usage(`The DMN file "${dmnPath}" does not exist.`);
-  if (options["--tests"] !== void 0 && !existsSync3(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
+  if (!existsSync4(dmnPath)) return usage(`The DMN file "${dmnPath}" does not exist.`);
+  if (options["--tests"] !== void 0 && !existsSync4(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
   const build = target === "js" ? buildJsPackage : target === "batch" ? buildBatchPackage : target === "python" ? buildPythonPackage : target === "excel" ? buildExcelWorkbook : buildDecisionPackage;
   const result = await build({
     dmnPath,
@@ -9116,38 +9822,38 @@ async function runDecisionTarget(target, input, options, decisions, noTests, jso
     io.out(JSON.stringify({ ok: result.ok, apiVersion: COMPILER_API_VERSION, version: WIZARD_VERSION, target, problems: result.problems, ...result.ok ? { outDir: result.outDir, name: result.name, packageVersion: result.version, decisions: result.decisions, files: result.files } : {}, ...result.tests ? { tests: result.tests } : {}, ...result.checked ? { checked: result.checked } : {} }, null, 2));
     return code;
   }
-  if (result.problems.length) io.err(formatProblems(result.problems, basename2(dmnPath)));
+  if (result.problems.length) io.err(formatProblems(result.problems, basename4(dmnPath)));
   if (!result.ok) {
     io.err("\nNot built.");
     return code;
   }
   const skipped = result.tests?.skipped ? ` (${result.tests.skipped} with no expected values)` : "";
-  const tests = result.tests ? `, ${result.tests.passed} of ${result.tests.total} test cases pass${skipped}` : noTests ? ", no test cases: --no-tests" : `, no test cases: add ${basename2(dmnPath).replace(/\.(dmn|xml)$/i, "")}.tests.yaml to check the decisions, see "dmn help tests"`;
+  const tests = result.tests ? `, ${result.tests.passed} of ${result.tests.total} test cases pass${skipped}` : noTests ? ", no test cases: --no-tests" : `, no test cases: add ${basename4(dmnPath).replace(/\.(dmn|xml)$/i, "")}.tests.yaml to check the decisions, see "dmn help tests"`;
   const made = (result.decisions ?? []).map((d) => `"${d}"`).join(", ");
   if (target === "js") {
     io.out(`Wrote the JavaScript package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
-    io.out(`It makes: ${made}. Try it: node "${resolve3(result.outDir ?? "", "examples", "node.mjs")}"`);
+    io.out(`It makes: ${made}. Try it: node "${resolve5(result.outDir ?? "", "examples", "node.mjs")}"`);
     return 0;
   }
   const checked = result.checked ? ` The build compared it with the engine: ${result.checked.calls} calls in Python ${result.checked.python}, all the same.` : "";
   if (target === "python") {
     io.out(`Wrote the Python module ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).${checked}`);
-    io.out(`It makes: ${made}. Try it: python "${resolve3(result.outDir ?? "", `${result.name}.py`)}" --help`);
-    io.out(`Decide a case: python "${resolve3(result.outDir ?? "", `${result.name}.py`)}" decide inputs.json (the inputs as JSON, see "dmn help decide")`);
+    io.out(`It makes: ${made}. Try it: python "${resolve5(result.outDir ?? "", `${result.name}.py`)}" --help`);
+    io.out(`Decide a case: python "${resolve5(result.outDir ?? "", `${result.name}.py`)}" decide inputs.json (the inputs as JSON, see "dmn help decide")`);
     return 0;
   }
   if (target === "excel") {
-    io.out(`Wrote the Excel workbook ${resolve3(result.outDir ?? "", result.files?.[0]?.path ?? "")} (${Math.round((result.files?.[0]?.bytes ?? 0) / 1024)} KB${tests}).${checked}`);
+    io.out(`Wrote the Excel workbook ${resolve5(result.outDir ?? "", result.files?.[0]?.path ?? "")} (${Math.round((result.files?.[0]?.bytes ?? 0) / 1024)} KB${tests}).${checked}`);
     io.out(`It makes: ${made}. Open it in Excel with Python in Excel: a =PY cell in the column Status of each row makes the decision.`);
     return 0;
   }
   if (target === "batch") {
     io.out(`Wrote the batch runner ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
-    io.out(`It makes: ${made}. Try it: node "${resolve3(result.outDir ?? "", "batch.mjs")}" --help`);
+    io.out(`It makes: ${made}. Try it: node "${resolve5(result.outDir ?? "", "batch.mjs")}" --help`);
     return 0;
   }
   io.out(`Wrote the APM package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
-  const script = resolve3(result.outDir ?? "", ".apm", "skills", result.name ?? "", "scripts", "decide.mjs");
+  const script = resolve5(result.outDir ?? "", ".apm", "skills", result.name ?? "", "scripts", "decide.mjs");
   io.out(`The skill makes: ${made}. Try it: node "${script}" describe`);
   io.out(`Decide a case: node "${script}" decide inputs.json (the inputs as JSON, see "dmn help decide")`);
   return 0;
@@ -9172,14 +9878,14 @@ function runTests(input, options, decisions, json, io, usage) {
   if (!/\.(dmn|xml)$/i.test(input)) return usage(`"${input}" must be a DMN file (.dmn).`);
   const reporter = json ? "json" : options["--reporter"] ?? "text";
   if (reporter !== "text" && reporter !== "json" && reporter !== "junit") return usage(`--reporter must be "text", "json" or "junit", not "${reporter}".`);
-  if (options["--tests"] !== void 0 && !existsSync3(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
+  if (options["--tests"] !== void 0 && !existsSync4(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
   const out = options["--out"];
   if (out !== void 0) {
     if (isModelFileName(out)) return usage(`--out "${out}" has the name of a model file (.dmn, .tests.yaml, .wizard.yaml or .service.yaml). Give a file for the report, for example report.json or junit.xml.`);
     const stop = overwriteProblem([out], [...modelInputs(input), ...options["--tests"] !== void 0 ? [options["--tests"]] : []]) ?? placeProblem(out);
     if (stop) return usage(stop);
   }
-  const result = testModel({
+  const result = testModel2({
     dmnPath: input,
     ...options["--tests"] !== void 0 ? { testsPath: options["--tests"] } : {},
     ...options["--now"] !== void 0 ? { now: options["--now"] } : {},
@@ -9189,21 +9895,21 @@ function runTests(input, options, decisions, json, io, usage) {
   const code = result.problems.some((p) => p.severity === "error" && (p.path === "now" || p.path === "service" || p.path === "decision" || /^There is no test file/.test(p.message))) ? 2 : 1;
   if (!result.outcome) {
     if (options["--out"] !== void 0) {
-      mkdirSync(dirname3(resolve3(options["--out"])), { recursive: true });
-      writeFileSync(options["--out"], errorReport(reporter, result.problems, basename2(input)), "utf8");
+      mkdirSync2(dirname4(resolve5(options["--out"])), { recursive: true });
+      writeFileSync2(options["--out"], errorReport(reporter, result.problems, basename4(input)), "utf8");
     }
     if (reporter === "json" && options["--out"] === void 0) io.out(JSON.stringify({ ok: false, problems: result.problems }, null, 2));
-    else io.err(`${formatProblems(result.problems, basename2(input))}
+    else io.err(`${formatProblems(result.problems, basename4(input))}
 
-The tests did not run.${options["--out"] !== void 0 ? ` Wrote the error to ${resolve3(options["--out"])}.` : ""}`);
+The tests did not run.${options["--out"] !== void 0 ? ` Wrote the error to ${resolve5(options["--out"])}.` : ""}`);
     return code;
   }
-  if (result.problems.length) io.err(formatProblems(result.problems, basename2(input)));
-  const report = reporter === "junit" ? junitReport(result, basename2(input)) : reporter === "json" ? JSON.stringify({ ok: result.ok, model: result.model, ...result.service !== void 0 ? { service: result.service } : {}, tests: result.testsPath, ...result.now ? { now: result.now } : {}, ...result.outcome }, null, 2) : textReport(result);
+  if (result.problems.length) io.err(formatProblems(result.problems, basename4(input)));
+  const report = reporter === "junit" ? junitReport(result, basename4(input)) : reporter === "json" ? JSON.stringify({ ok: result.ok, model: result.model, ...result.service !== void 0 ? { service: result.service } : {}, tests: result.testsPath, ...result.now ? { now: result.now } : {}, ...result.outcome }, null, 2) : textReport2(result);
   if (options["--out"] !== void 0) {
-    mkdirSync(dirname3(resolve3(options["--out"])), { recursive: true });
-    writeFileSync(options["--out"], report.endsWith("\n") ? report : report + "\n", "utf8");
-    io.out(`${result.outcome.passed} of ${result.outcome.total} test cases pass${result.outcome.skipped ? ` (${result.outcome.skipped} with no expected values)` : ""}. Wrote ${resolve3(options["--out"])}.`);
+    mkdirSync2(dirname4(resolve5(options["--out"])), { recursive: true });
+    writeFileSync2(options["--out"], report.endsWith("\n") ? report : report + "\n", "utf8");
+    io.out(`${result.outcome.passed} of ${result.outcome.total} test cases pass${result.outcome.skipped ? ` (${result.outcome.skipped} with no expected values)` : ""}. Wrote ${resolve5(options["--out"])}.`);
   } else io.out(report.replace(/\n$/, ""));
   return result.ok ? 0 : 1;
 }
