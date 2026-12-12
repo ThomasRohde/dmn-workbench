@@ -49,6 +49,14 @@ npm run build && npm run typecheck && npm test
 git diff --exit-code -- plugin/extensions/dmn-workbench
 ```
 
+Then check the rules of the owner on your branch (the workflow `rules.yml` runs the same check on the pull request):
+
+```
+node scripts/repo-rules/check.mjs range main HEAD
+```
+
+A rule that changes goes into `scripts/repo-rules/repo-rules.dmn`, with its source and a test case.
+
 Browser tests need a global Playwright (`npm i -g playwright@1.65.2`, then `playwright install chromium`).
 On Windows they use Microsoft Edge when it is there.
 
@@ -97,7 +105,7 @@ to make them again are in `site/README.md`.
 | `examples/` | Three worked examples. They are also tests (`packages/workbench/test/examples.test.ts`). |
 | `site/` | The public web page (Astro). Not a workspace: it has its own `package-lock.json`. |
 | `docs/` | Reference documents. `docs/background/` holds old studies: do not use them as a reference. |
-| `scripts/` | The checks of CI and small tools. |
+| `scripts/` | The checks of CI and small tools. `scripts/repo-rules/` holds the rules of the owner as a DMN model, and the check that runs them (see its README). |
 
 ## Built files that are in Git
 
