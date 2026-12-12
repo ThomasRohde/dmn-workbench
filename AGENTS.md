@@ -13,7 +13,8 @@ Excel). The owner is Thomas Rohde (GitHub `ThomasRohde`). Version 1.x is stable:
 
 ## Set up and check
 
-Node.js 22.12 or newer (CI uses 22) and npm. Run all commands in the repository root.
+Node.js 22.12 or newer and npm. CI uses Node.js 22. Use an LTS version (22 or 24): with Node.js 25, `npm ci` warns
+that vitest does not support it. Run all commands in the repository root.
 
 ```
 npm ci
@@ -24,6 +25,10 @@ npm test             # vitest in each package; one package: npm test -w @dmn-wor
 
 The install and the build take seconds. The type check takes seconds, and the unit tests take about 2 minutes
 (about 2,200 tests).
+
+The build prints one known warning: `Import "readsDropped" will always be undefined` in
+`packages/workbench/src/store.ts`. It is on purpose. Only the chat host build (`packages/host-chat/src/api.ts`)
+gives that function. Do not change it.
 
 Before you push, run what the first CI job runs:
 
