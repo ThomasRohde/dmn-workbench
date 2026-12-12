@@ -10,6 +10,8 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-12
+
 ### Added
 
 - Inspect a model with `dmn inspect`, run a case with `dmn decide` and see its steps with `dmn explain`.
