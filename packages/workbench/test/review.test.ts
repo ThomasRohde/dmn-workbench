@@ -255,6 +255,21 @@ describe('the review of a proposal', () => {
     expect(q.cases.map(c => [c.value, c.now, c.withChange])).toEqual([[11, 'B', 'A'], [12, 'B', 'B'], [13, 'B', 'B']]);
   });
 
+  it('a large change runs only a limited number of limit cases', () => {
+    // a First table of 250 rules "< n"; the change moves each limit by a half
+    const big = (shift: number) => SMALL.replace('hitPolicy="UNIQUE"', 'hitPolicy="FIRST"').replace(/<rule id="rule1">.*<\/rule>/,
+      Array.from({ length: 250 }, (_x, n) => `<rule id="r${n}"><inputEntry id="ri${n}"><text>&lt; ${n + 1 + shift}</text></inputEntry><outputEntry id="ro${n}"><text>"${n % 2 ? 'A' : 'B'}"</text></outputEntry></rule>`).join(''));
+    const s0 = load(big(0), 'model: small.dmn\ncases:\n  - name: nine\n    inputs: {x: 9}\n');
+    const after = engine.parseDmn(big(0.5)).model!;
+    let cases = 0;
+    const run = (m: typeof s0.model, t: typeof s0.tests) => { cases += t.cases.length; return evaluateAll(m, t).results; };
+    const r = reviewChange({ model: s0.model, tests: s0.tests, results: s0.results }, { model: after, tests: s0.tests, results: run(after, s0.tests) }, run);
+    expect(r.limits.length).toBe(6);
+    expect(r.skippedLimits).toBe(500 - 6);
+    // the old case twice, and three cases of six limits, with the model now and with the change
+    expect(cases).toBe(2 + 2 * 6 * 3);
+  });
+
   it('a change of a knowledge model shows the results of the decisions that use it, also with no expected value', () => {
     const bkm = `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Fees" namespace="urn:fees">

@@ -92,7 +92,7 @@ export function ReviewDialog() {
             {r.limits.map((q, qi) => <Question p={p} q={q} qi={qi} />)}
           </section>
         )}
-        {r.skippedLimits > 0 && <p class="muted small" data-review="skipped">{r.skippedLimits} more {r.skippedLimits === 1 ? 'limit changes' : 'limits change'}. Check {r.skippedLimits === 1 ? 'it' : 'them'} with your own test cases.</p>}
+        {r.skippedLimits > 0 && <p class="muted small" data-review="skipped">{r.skippedLimits} more {r.skippedLimits === 1 ? 'limit is' : 'limits are'} not in the review. Check {r.skippedLimits === 1 ? 'it' : 'them'} with your own test cases.</p>}
         <Section title="Results that change" count={r.results.length} data="results">
           <table class="cov-table">
             <thead><tr><th>Test case</th><th>Decision</th><th>Now</th><th>With the change</th><th>The test case expected</th></tr></thead>

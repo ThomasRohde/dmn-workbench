@@ -48,13 +48,18 @@ export interface LimitQuestion {
 }
 export interface Review {
   results: ResultChange[]; expectations: ExpectationChange[]; errors: CaseError[]; limits: LimitQuestion[];
-  /** Limits that the change moves, but that have no questions: there are too many, or no test case to start from. */
+  /**
+   * Limits that the review did not check or that have no questions: there are too many, or no test case to start
+   * from. Each is a limit that the change moves or a limit that the review could not run in its work limit.
+   */
   skippedLimits: number;
 }
 export interface Side { model: DmnModel; tests: TestsDoc; results: CaseResult[] }
 export type Evaluate = (model: DmnModel, tests: TestsDoc) => CaseResult[];
 
 const MAX_LIMITS = 6;
+/** The work limit: at most this many limits are run (three cases each, with the model now and with the change). */
+const MAX_PROBED = 20;
 const ONE_RESULT = new Set(['UNIQUE', 'ANY', 'FIRST', 'PRIORITY']);
 
 /** One text for a value, with the keys of each group in order, so that two equal values give the same text. */
@@ -240,7 +245,7 @@ export function reviewChange(before: Side, after: Side, evaluate: Evaluate): Rev
 
   // 4. questions at the number limits that the change moves
   const limits: LimitQuestion[] = [];
-  let skippedLimits = 0;
+  let skippedLimits = 0, probed = 0;
   for (const el of after.model.drgElements) {
     const prev = before.model.drgElements.find(e => e.id === el.id);
     const t1 = exprOf(el), t0 = prev ? exprOf(prev) : undefined;
@@ -273,6 +278,18 @@ export function reviewChange(before: Side, after: Side, evaluate: Evaluate): Rev
         asked.push({ q: { decisionId: el.id, decision: el.name, column: col.label || col.text, limit, kind, baseCase: best.c.name, choices }, values });
       }
     });
+    // the work limit, before the runs: the new and gone limits first (each one is a question), then the limits that
+    // both have (a question only when a result changes). The limits over the work limit are not checked.
+    const order = [...asked.filter(a => a.q.kind !== 'same'), ...asked.filter(a => a.q.kind === 'same')];
+    let moved = limits.length;
+    const chosen = new Set(order.filter(a => {
+      const room = probed < MAX_PROBED && (a.q.kind === 'same' || moved < MAX_LIMITS);
+      if (!room) { skippedLimits++; return false; }
+      probed++;
+      if (a.q.kind !== 'same') moved++;
+      return true;
+    }));
+    asked.splice(0, asked.length, ...asked.filter(a => chosen.has(a)));
     if (!asked.length) continue;
     // one run of all limit cases of this table with the model now, and one with the change. Each run has the
     // settings of its own test file (the clock `now:`): an answer becomes a test case of the proposal.
