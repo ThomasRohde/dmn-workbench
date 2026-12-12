@@ -12,8 +12,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Review a change before you accept it. A proposal has a new button **Review**. The review compares with the test
   cases as they were before the proposal, so a changed expected value cannot hide a changed result. It shows the
-  results that change, the expected values that the proposal changes or removes, and the test cases that give an
-  error with the change. The proposal bar counts them.
+  results that change, the expected values that the proposal changes or removes, and the test cases and limit cases
+  that give an error with the change. The proposal bar counts them.
 - Questions at the limits. When a proposal moves a number limit in a decision table, the review makes cases just
   below, on and just above each limit that changes, from a test case. You choose the result that the policy gives
   (or "Unclear") before you see the result now and with the change, with the rule and its note. Each answer is a

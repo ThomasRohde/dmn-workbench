@@ -224,9 +224,10 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
   check('a limit case shows no result before the answer', (await count('.review-dialog [data-review-answer]')) === 0 && !/With the change/.test(await text('.review-dialog [data-review="limits"]')));
   await page.click('.review-dialog [data-review-limit="600"] [data-review-case="600"] .rv-choices button:text-is("Medium")');
   await page.waitForSelector('.review-dialog [data-review-answer]');
-  // [600..720) overlaps the rule "< 620" of this table (hit policy Unique): 600 gives no result with the change
+  // [600..720) overlaps the rule "< 620" of this table (hit policy Unique): 600 gives an error with the change
   check('after the answer, the results now and with the change show, the review finds the overlap at 600, and the answer is a test case of the proposal',
-    /Now: High.*With the change: no result/.test(await text('.review-dialog [data-review-answer]')) && (await page.getAttribute('.review-dialog [data-review-answer]', 'data-review-answer')) === 'differs'
+    /Now: High.*With the change: error/.test(await text('.review-dialog [data-review-answer]')) && (await count('.review-dialog [data-review-answer] [data-review-error]')) === 1
+      && (await page.getAttribute('.review-dialog [data-review-answer]', 'data-review-answer')) === 'differs'
       && await page.evaluate(() => window.__workbench.getState().proposal.tests.cases.some(c => c.name === 'Credit risk category: Credit score 600 (review)')), await text('.review-dialog [data-review-answer]'));
   await shot('29-review-limits');
   await page.keyboard.press('Escape');

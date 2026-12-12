@@ -913,7 +913,7 @@ export function pickProposal(index: number) {
   if (p && state.proposal && state.proposalOptions.includes(state.proposal)) showProposal(p, state.proposalOptions);
 }
 /** One answer of the user to a limit question, for the assistant. */
-export interface ReviewAnswer { decision: string; column: string; value: number; userExpects: unknown; withChange: unknown; agrees?: boolean }
+export interface ReviewAnswer { decision: string; column: string; value: number; userExpects: unknown; withChange: unknown; errorWithChange?: string; agrees?: boolean }
 /** The answers of the user to the limit questions of a proposal. */
 export function reviewAnswers(p: Proposal): ReviewAnswer[] {
   const out: ReviewAnswer[] = [];
@@ -922,7 +922,8 @@ export function reviewAnswers(p: Proposal): ReviewAnswer[] {
     const q = p.review?.limits[qi], c = q?.cases[ci];
     if (!q || !c) continue;
     const expects = a === 'unclear' ? 'unclear' : q.choices[a]?.value;
-    out.push({ decision: q.decision, column: q.column, value: c.value, userExpects: expects, withChange: c.withChange, ...(a === 'unclear' ? {} : { agrees: same(expects, c.withChange) }) });
+    // a result with an error never agrees, also when the user expects no result
+    out.push({ decision: q.decision, column: q.column, value: c.value, userExpects: expects, withChange: c.withChange, ...(c.changeError ? { errorWithChange: c.changeError } : {}), ...(a === 'unclear' ? {} : { agrees: !c.changeError && same(expects, c.withChange) }) });
   }
   return out;
 }

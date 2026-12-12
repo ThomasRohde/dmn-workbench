@@ -10,7 +10,7 @@
  * The limit questions are for a decision table with one result (hit policy UNIQUE, ANY, FIRST or PRIORITY), a
  * column that reads input data directly, and outputs that are fixed values.
  */
-import type { DecisionTable, DmnModel } from './engine';
+import type { DecisionResult, DecisionTable, DmnModel } from './engine';
 import * as engine from './engine';
 import type { TestsDoc } from './tests-file';
 import type { CaseResult } from './store';
@@ -31,6 +31,8 @@ export interface LimitCase {
   now: unknown; withChange: unknown;
   /** The rule (from 1) that gives the result, and its note: the source or the assumption. */
   nowRule?: number; nowNote?: string; changeRule?: number; changeNote?: string;
+  /** The error of the decision at this case, now and with the change. A result with an error is never right. */
+  nowError?: string; changeError?: string;
 }
 export interface LimitQuestion {
   decisionId: string; decision: string; column: string; limit: number;
@@ -227,19 +229,26 @@ export function reviewChange(before: Side, after: Side, evaluate: Evaluate): Rev
     const probe: TestsDoc = { ...before.tests, cases: asked.flatMap(a => a.values.map(v => ({ name: `${a.q.column} ${v.value}`, inputs: v.inputs, expect: {} }))) };
     const r0 = evaluate(before.model, probe), r1 = evaluate(after.model, probe);
     const note = (t: DecisionTable, r: number | undefined) => (r === undefined ? undefined : t.rules[r]?.annotationEntries[0]?.trim() || undefined);
+    // the error of the decision (for example two rules of a Unique table that match), or of the run
+    const fault = (r: CaseResult | undefined, x: DecisionResult | undefined) => (x ? x.issues.find(i => i.severity === 'error')?.message : errorOf(r) ?? 'The decision gives no result.');
     let k = 0;
     for (const a of asked) {
       const cases: LimitCase[] = a.values.map(v => {
         const x = r0[k]?.evaluation?.decisions[el.id], y = r1[k]?.evaluation?.decisions[el.id];
+        const nowError = fault(r0[k], x), changeError = fault(r1[k], y);
         k++;
         const nowRule = x?.table?.selectedRules[0], changeRule = y?.table?.selectedRules[0];
+        // a new error at a limit case is an error of the change, also when nobody answers the question
+        const name = `${a.q.decision}: ${a.q.column} ${v.value} (limit case)`;
+        if (changeError && !nowError && !errors.some(e => e.case === name)) errors.push({ case: name, text: changeError, before: false });
         return {
           ...v, now: x ? x.json : null, withChange: y ? y.json : null,
           ...(nowRule !== undefined ? { nowRule: nowRule + 1, nowNote: note(t0, nowRule) } : {}),
           ...(changeRule !== undefined ? { changeRule: changeRule + 1, changeNote: note(t1, changeRule) } : {}),
+          ...(nowError ? { nowError } : {}), ...(changeError ? { changeError } : {}),
         };
       });
-      if (a.q.kind === 'same' && cases.every(c => same(c.now, c.withChange))) continue;
+      if (a.q.kind === 'same' && cases.every(c => same(c.now, c.withChange) && same(c.nowError, c.changeError))) continue;
       if (limits.length >= MAX_LIMITS) { skippedLimits++; continue; }
       limits.push({ ...a.q, cases });
     }
@@ -276,7 +285,7 @@ export function reviewForAgent(r: Review) {
     ...cut('resultsThatChange', r.results, x => ({ case: x.case, decision: x.decision, now: x.now, withChange: x.withChange, ...('expected' in x ? { oldTestExpects: x.expected } : {}), ...(x.expectationChanges ? { proposalChangesTheExpectedValue: true } : {}) })),
     ...cut('expectedValuesThatChange', r.expectations.filter(x => x.what !== 'new'), x => (x.what === 'changed' ? { case: x.case, decision: x.decision, before: x.before ?? null, after: x.after ?? null } : x.what === 'removed' ? { case: x.case, removed: true } : { case: x.case, inputsChange: true })),
     ...cut('errors', r.errors, x => ({ case: x.case, error: x.text, ...(x.before ? { alsoBefore: true } : {}) })),
-    ...cut('limitCases', r.limits, q => ({ decision: q.decision, column: q.column, limit: q.limit, limitIs: q.kind === 'same' ? 'kept' : q.kind, from: q.baseCase, cases: q.cases.map(c => ({ value: c.value, now: c.now, withChange: c.withChange })) })),
+    ...cut('limitCases', r.limits, q => ({ decision: q.decision, column: q.column, limit: q.limit, limitIs: q.kind === 'same' ? 'kept' : q.kind, from: q.baseCase, cases: q.cases.map(c => ({ value: c.value, now: c.now, withChange: c.withChange, ...(c.nowError ? { errorNow: c.nowError } : {}), ...(c.changeError ? { errorWithChange: c.changeError } : {}) })) })),
     ...(r.skippedLimits ? { limitsNotChecked: r.skippedLimits } : {}),
   };
 }

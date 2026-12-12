@@ -159,11 +159,28 @@ describe('the review of a proposal', () => {
     const qi = p.review!.limits.findIndex(q => q.limit === 12);
     const q = p.review!.limits[qi];
     expect(q.choices).toEqual([{ label: 'A', value: 'A' }, { label: 'No result', value: null }]);
-    expect(q.cases.map(c => [c.value, c.withChange])).toEqual([[11, 'A'], [12, null], [13, null]]);
+    expect(q.cases.map(c => [c.value, c.withChange, c.changeError])).toEqual([[11, 'A', undefined], [12, null, undefined], [13, null, undefined]]);
     answerLimit(qi, 1, q.choices.findIndex(c => c.value === null));
     const s = getState();
     expect(s.proposal!.tests.cases.at(-1)).toMatchObject({ name: 'D: x 12 (review)', expect: { D: null } });
     expect(testCounts(s.proposal!.results)).toMatchObject({ failed: 0 });
+  });
+
+  it('a limit case with an error keeps the error: it is an error of the change, and no answer agrees with it', () => {
+    // a second rule from 10: the new limit 12 of the first rule overlaps it, and the Unique table gives an error at 11
+    const two = SMALL.replace(/<defaultOutputEntry id="def">.*<\/defaultOutputEntry>/, '').replace('</rule>', '</rule>\n      <rule id="rule2"><inputEntry id="c3"><text>&gt;= 10</text></inputEntry><outputEntry id="c4"><text>"B"</text></outputEntry></rule>');
+    load(two, 'model: small.dmn\ncases:\n  - name: nine\n    inputs: {x: 9}\n    expect: {D: A}\n');
+    propose({ title: 'Limit 12', operations: [{ op: 'set_cell', decision: 'D', rule: 1, column: 1, part: 'input', text: '< 12' }] as never });
+    const p = getState().proposal!;
+    const qi = p.review!.limits.findIndex(q => q.limit === 12);
+    const q = p.review!.limits[qi];
+    expect(q.cases.map(c => [c.value, c.withChange, !!c.changeError])).toEqual([[11, null, true], [12, 'B', false], [13, 'B', false]]);
+    // 10 and 11 match both rules with the change: new errors, also before an answer
+    expect(p.review!.errors.map(e => [e.case, e.before])).toEqual([['D: x 10 (limit case)', false], ['D: x 11 (limit case)', false]]);
+    // the user expects no result at 11: the change gives an error, so the answer does not agree
+    answerLimit(qi, 0, q.choices.findIndex(c => c.value === null));
+    expect((buildSnapshot().proposal as any).review.answers[0]).toMatchObject({ value: 11, userExpects: null, agrees: false });
+    expect((buildSnapshot().proposal as any).review.answers[0].errorWithChange).toMatch(/./);
   });
 
   it('a change of a knowledge model shows the results of the decisions that use it, also with no expected value', () => {

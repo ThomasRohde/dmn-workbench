@@ -34,7 +34,8 @@ function Question({ p, q, qi }: { p: Proposal; q: LimitQuestion; qi: number }) {
           {q.cases.map((c, ci) => {
             const a = p.answers?.[`${qi}:${ci}`];
             const expects = typeof a === 'number' ? q.choices[a]?.value : undefined;
-            const agrees = typeof a === 'number' ? same(expects, c.withChange) : undefined;
+            // a result with an error never agrees, also when the user expects no result
+            const agrees = typeof a === 'number' ? !c.changeError && same(expects, c.withChange) : undefined;
             return (
               <tr key={ci} data-review-case={c.value}>
                 <td class="rv-at"><b>{c.value}</b> <span class="muted small">{WHERE[c.where]}</span></td>
@@ -47,9 +48,12 @@ function Question({ p, q, qi }: { p: Proposal; q: LimitQuestion; qi: number }) {
                   </div>
                   {a === undefined ? <p class="muted small">Choose the result that the policy gives. The results show after your answer.</p> : (
                     <div class="rv-answer" data-review-answer={agrees === undefined ? 'unclear' : agrees ? 'agrees' : 'differs'}>
-                      <span>Now: <b>{show(c.now)}</b>{c.nowRule ? ` (rule ${c.nowRule})` : ''}</span>
-                      <span>With the change: <b class={agrees === false ? 'bad-text' : agrees ? 'ok-text' : ''}>{show(c.withChange)}</b>{c.changeRule ? ` (rule ${c.changeRule})` : ''}</span>
-                      {agrees === false && <span class="bad-text">The change gives another result than you expect. Your answer is a test case of the proposal, and it fails.</span>}
+                      <span>Now: <b>{c.nowError ? 'error' : show(c.now)}</b>{c.nowRule ? ` (rule ${c.nowRule})` : ''}</span>
+                      <span>With the change: <b class={agrees === false || c.changeError ? 'bad-text' : agrees ? 'ok-text' : ''}>{c.changeError ? 'error' : show(c.withChange)}</b>{c.changeRule ? ` (rule ${c.changeRule})` : ''}</span>
+                      {c.changeError && <span class="bad-text" data-review-error>Error with the change: {c.changeError}</span>}
+                      {c.nowError && !c.changeError && <span class="muted small">Error now: {c.nowError}</span>}
+                      {agrees === false && !c.changeError && <span class="bad-text">The change gives another result than you expect. Your answer is a test case of the proposal, and it fails.</span>}
+                      {agrees === false && c.changeError && <span class="bad-text">Correct the change first. Your answer is a test case of the proposal.</span>}
                       {agrees === true && <span class="ok-text">As you expect. Your answer is a test case of the proposal.</span>}
                       {a === 'unclear' && <span class="muted">Marked unclear. No test case is made. Ask the owner of the policy.</span>}
                       {c.changeNote && <span class="muted small" title="The note of the rule: its source or assumption">Rule {c.changeRule}: {c.changeNote}</span>}
