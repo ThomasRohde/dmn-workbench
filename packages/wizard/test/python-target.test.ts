@@ -1088,11 +1088,12 @@ describe.skipIf(!python)('the Excel workbook (--target excel)', () => {
     // texts that Excel changes when they are typed (1 becomes a number) get no drop-down list
     expect(cases.Code).toEqual({ prompt: 'One of: "1", "2".', range: 'H2:H12' });
     expect(cases['Earlier levels']).toEqual({ prompt: 'A list: the values with ; between them, from: Gold, Silver, Bronze. Or JSON text.', range: 'I2:I12' });
-    // printed across the page, made smaller to fit the width of the page, as many pages down as it takes (since
-    // 1.26.1): the columns of this sheet are 320 characters wide, so it takes 2 pages across (at most 300 on one page)
+    // printed across the page, made smaller to fit the width of the pages across, as many pages down as it takes
+    // (since 1.26.1); at three quarters of full size at least (since 1.26.3), so the cases take 2 pages across
+    // (columns of 320 characters) and the test cases 3 (383 characters, and the column of the names is on each page)
     expect(parts['xl/worksheets/sheet2.xml']).toContain('<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews>');
     expect(parts['xl/worksheets/sheet2.xml']).toContain('<pageSetup orientation="landscape" fitToWidth="2" fitToHeight="0"/>');
-    expect(parts['xl/worksheets/sheet3.xml']).toContain('<pageSetup orientation="landscape" fitToWidth="2" fitToHeight="0"/>');
+    expect(parts['xl/worksheets/sheet3.xml']).toContain('<pageSetup orientation="landscape" fitToWidth="3" fitToHeight="0"/>');
     expect(parts['xl/worksheets/sheet4.xml']).not.toContain('<pageSetup');
     // the input cells of the test cases have the same help
     const tests = rules(parts['xl/worksheets/sheet3.xml']);
