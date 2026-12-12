@@ -10,6 +10,15 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+## [1.26.3] - 2026-12-12
+
+### Fixed
+
+- Excel workbook (`--target excel`): the text of a printed sheet of cases or of test cases is at least about 8 points.
+  In 1.26.1 a wide sheet was made so small to fit one to three pages across that its text was about 5 points. Now a
+  sheet is never smaller than three quarters of full size, and a wide sheet takes more pages across (each page still
+  repeats the header row and the name of the case).
+
 ## [1.26.2] - 2026-12-12
 
 ### Changed
