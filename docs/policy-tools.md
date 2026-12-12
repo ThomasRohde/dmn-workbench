@@ -38,7 +38,7 @@ text such as `Courier` with or without quotes. A reason becomes the description 
 | Already tested | A saved test expects this answer for these inputs. |
 | Repeated | Another return gives this answer for these inputs. |
 | Conflict | A saved test or another return gives a different answer. Workbench shows the other value. |
-| Stale | The model, an import, the Workbench engine version or a fixed test clock differs. |
+| Stale | The logic of the model or of an import, or a fixed test clock, differs. Select **I checked that the stale questions still fit** to select it. The question must still run on the open model. |
 
 These checks compare the result name, the complete inputs and the given values. They use exact values.
 The normal test run still uses the test file rules for precision and partial groups. If there is no fixed
@@ -48,7 +48,9 @@ test. Workbench never changes the clock of the other tests.
 The JSON file has type `dmn-policy-answers` and version `1`. Its `packet` holds `name`, `model`, `engine`,
 `decision`, `result`, `clock` and `questions`. Each question has an `id`, a `title` and `inputs`. The top-level
 `id` is the SHA-256 hash of `JSON.stringify(packet)` in UTF-8. The first 12 digits appear in both file names.
-The model stamp covers the serialised model and all loaded imports. Even a layout change can change the stamp.
+The model stamp covers the model and all loaded imports without the diagram. A layout change keeps the stamp.
+A change of the logic, a type, a name or a note gives a new stamp. A return from another Workbench version
+is not stale. It shows the version as a note, because the answer is about the facts.
 Each entry in `answers` must match one question by `id` and give `unclear`, `text` and `reason`.
 The number detects changes to the questions. Anyone with the page can make answers or compute another
 number. Confirm who sent the file separately. Open only pages from people you trust.

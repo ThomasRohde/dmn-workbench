@@ -1,4 +1,5 @@
 // Start from real examples and take the questions page offline before a person answers it.
+import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -114,6 +115,27 @@ export async function policyChecks({ browser, startServer, samples, port, check 
     check('Two owners in conflict cannot overwrite a test', await page.locator('[data-state=Conflict] input:disabled').count() === 2);
     check('Each reply names the other amount', (await page.locator('[data-state=Conflict]').first().innerText()).includes('Return 2 · 30') &&
       (await page.locator('[data-state=Conflict]').last().innerText()).includes('Return 1 · 45'));
+    // A return for another version of the logic and of Workbench: stale, with the version as a note.
+    await page.locator('[data-answers]').getByRole('button', { name: 'Clear returns' }).click();
+    const stale = JSON.parse(await readFile(join(ws, 'answers.json'), 'utf8'));
+    stale.packet.model = 'a'.repeat(64);
+    stale.packet.engine = '1.0.0';
+    stale.id = createHash('sha256').update(JSON.stringify(stale.packet)).digest('hex');
+    if (!await page.getByLabel('Returned JSON').isVisible()) await page.getByText('Paste JSON', { exact: true }).click();
+    await page.getByLabel('Returned JSON').fill(JSON.stringify(stale));
+    await page.locator('[data-answers]').getByRole('button', { name: 'Read answers' }).click();
+    await page.waitForSelector('[data-state=Stale]');
+    const staleBox = page.locator('[data-state=Stale] input').first();
+    check('A stale answer waits for an explicit check and names the other version',
+      await staleBox.isDisabled() && (await page.locator('[data-engine-note]').first().innerText()).includes('1.0.0'));
+    await page.locator('[data-check-stale] input').check();
+    await staleBox.check();
+    await button('Review selected tests').click();
+    const fromStale = await get();
+    check('A checked stale answer that still runs goes into review', fromStale.proposal?.length === 1 && fromStale.proposal[0].expect.Shipping === 45,
+      JSON.stringify(fromStale.proposal));
+    await finish('Reject');
+    await policy();
     await button('Teach a table').click();
     check('Teach shows the one difference and the two gaps',
       (await page.locator('[data-contrast]').innerText()).includes('Express delivery') && (await page.locator('.policy-missing').innerText()).includes('2 of 4'));

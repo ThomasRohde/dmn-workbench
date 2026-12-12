@@ -445,6 +445,10 @@ the extension files.
 - **Editing and delivery.** Paste a range, find a failing field, save layouts, guide a first run and preview exports.
   The last draft prepares the Workbench release and the next CLI release with Explore and the test challenges.
 
+- **Policy tools: keep the returns after a review** (12 December 2026, from the review of #249). A review of selected
+  answers closes Policy tools, and closing clears the answer files that were read. To select more answers, the author
+  must read the files again. Keep the returns until the model file changes.
+
 - **A rule change that is safe to review: the next two parts** (12 December 2026, a suggestion of the agent Spot in
   Slack #workbench, from two reviews of the project). Thomas chose to build part 1 first: the review of a proposal
   (version 1.28.0). Then:

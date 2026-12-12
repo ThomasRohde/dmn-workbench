@@ -4,7 +4,7 @@ import { type DecisionInfo, type DecisionModelSource } from '@dmn-workbench/wiza
 import { type Facts } from '@dmn-workbench/wizard/decision/explore';
 import { equalValues, isObject } from '@dmn-workbench/wizard/decision/replay';
 import { answerValue, hashText } from '../explore';
-import { parseClock } from '../engine';
+import { parseClock, serializeDmn, type DmnModel } from '../engine';
 import type { TestCase } from '../tests-file';
 
 export interface Question { id: string; title: string; inputs: Facts }
@@ -19,6 +19,15 @@ export interface Packet {
 }
 export interface Answer { id: string; unclear: boolean; text: string; reason: string }
 export interface Response { id: string; packet: Packet; answers: Answer[] }
+
+/**
+ * The files of the stamp: the model and its imports without the diagram. A new layout keeps the answers current.
+ * A change of the logic, a type, a name or a note gives a new stamp.
+ */
+export function logicSource(model: DmnModel, imports: DmnModel[] = []): DecisionModelSource {
+  const text = (m: DmnModel) => serializeDmn({ ...m, diagrams: [], diagramExtra: undefined });
+  return { dmnXml: text(model), imports: imports.map(text) };
+}
 
 export async function identity(source: DecisionModelSource) {
   const files = [source.dmnXml, ...[...(source.imports ?? [])].sort()].map((text) => text.replace(/\r\n?/g, '\n'));
@@ -112,6 +121,8 @@ export interface AnswerRow {
   related: { from: string; value: unknown }[];
   state: 'New' | 'Unclear' | 'Stale' | 'Conflict' | 'Already tested' | 'Repeated';
   test?: TestCase;
+  /** The Workbench version that made the questions, when it is not this version. Only a note. */
+  engine?: string;
 }
 
 /** An answer is evidence, never authority to replace another person's expectation. */
@@ -119,22 +130,25 @@ export function classify(responses: Response[], model: string, tests: TestCase[]
   const rows: AnswerRow[] = [];
   for (const [returnIndex, { packet, answers }] of responses.entries()) for (const question of packet.questions) {
     const answer = answers.find((a) => a.id === question.id)!;
-    const state = packet.model !== model || packet.engine !== WIZARD_VERSION || clock !== undefined && clock !== packet.clock
+    // A different engine version is only a note: the answer is about the facts, not about the program.
+    const state = packet.model !== model || clock !== undefined && clock !== packet.clock
       ? 'Stale' : answer.unclear ? 'Unclear' : 'New';
-    const row: AnswerRow = { question, answer, state, returnIndex, related: [] };
+    const row: AnswerRow = { question, answer, state, returnIndex, related: [], ...(packet.engine !== WIZARD_VERSION ? { engine: packet.engine } : {}) };
     rows.push(row);
-    if (state !== 'New') continue;
+    if (answer.unclear) continue;
     const result = packet.result;
     const expected = answerValue(answer.text);
     const sameInputs = (c: TestCase) => equalValues(c.inputs, question.inputs) && Object.hasOwn(c.expect, result);
-    const old = tests.filter(sameInputs);
+    // A stale answer can become a test only after the author checks it. It takes no part in the comparisons.
     row.test = { name: `${question.title} · ${result}`, inputs: question.inputs, expect: { [result]: expected },
       ...(answer.reason ? { description: answer.reason } : {}) };
+    if (state !== 'New') continue;
+    const old = tests.filter(sameInputs);
     if (old.length) {
       row.state = old.some((c) => !equalValues(c.expect[result], expected)) ? 'Conflict' : 'Already tested';
       row.related = old.map((c) => ({ from: c.name, value: c.expect[result] }));
     }
-    const others = rows.filter((r) => r !== row && r.test && sameInputs(r.test));
+    const others = rows.filter((r) => r !== row && r.state !== 'Stale' && r.test && sameInputs(r.test));
     if (others.some((r) => !equalValues(r.test!.expect[result], expected))) {
       row.state = 'Conflict';
       for (const r of others) {

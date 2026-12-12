@@ -10,7 +10,7 @@ import { evaluateAll } from '../src/store';
 import { connect, createNode } from '../src/model-ops';
 import { setElementSources, setRuleSources } from '../src/sources';
 import { analyse, choice, teach, type Lesson } from '../src/policy/teach';
-import { checkPacket, classify, identity, invent, readAnswers, type Packet, type Response } from '../src/policy/questions';
+import { checkPacket, classify, identity, invent, logicSource, readAnswers, type Packet, type Response } from '../src/policy/questions';
 import { questionSheet } from '../src/policy/question-sheet';
 import { clauses, impact } from '../src/policy/clauses';
 
@@ -52,6 +52,21 @@ describe('questions for the policy owner', () => {
     expect(await identity({ dmnXml: 'M\n' })).not.toBe(stamp);
   });
 
+  it('keeps the stamp after a layout change and changes it with the logic', async () => {
+    const model = engine.parseDmn(sample('loan-pre-approval.dmn')).model!;
+    const stamp = await identity(logicSource(model));
+    const moved = structuredClone(model);
+    for (const shape of moved.diagrams[0].shapes) shape.bounds = { ...shape.bounds, x: shape.bounds.x + 40 };
+    expect(engine.serializeDmn(moved)).not.toBe(engine.serializeDmn(model));
+    expect(await identity(logicSource(moved))).toBe(stamp);
+    const changed = structuredClone(model);
+    const table = changed.drgElements.map((e) => e.kind === 'decision' ? e.expression : undefined).find((x) => x?.kind === 'decisionTable');
+    if (table?.kind !== 'decisionTable') throw new Error('The sample has a decision table.');
+    table.rules[0].outputEntries[0].text = '"Changed"';
+    expect(await identity(logicSource(changed))).not.toBe(stamp);
+    expect(await identity(logicSource(model, [basket()]))).not.toBe(stamp);
+  });
+
   it('refuses changed facts and incomplete, duplicate, malformed or oversized returns', async () => {
     const packet = await questions();
     const { id } = await questionSheet(packet);
@@ -86,9 +101,19 @@ describe('questions for the policy owner', () => {
     expect(rows[5].related).toEqual([{ from: 'Return 1', value: 10 }]);
     expect(rows[2].related).toEqual([{ from: 'Saved', value: 0 }]);
     expect(run([first, first])[5].state).toBe('Repeated');
-    expect(run([{ ...first, packet: { ...packet, engine: '1.0' } }])[0].state).toBe('Stale');
+    // Another Workbench version is a note, not a reason to refuse the answer.
+    const older = run([{ ...first, packet: { ...packet, engine: '1.0' } }]);
+    expect(older.map((r) => r.state)).toEqual(run([first]).map((r) => r.state));
+    expect(older[0]).toMatchObject({ state: 'New', engine: '1.0' });
+    expect(run([first])[0].engine).toBeUndefined();
     expect(classify([first], packet.model, saved, '2026-01-02')[0].state).toBe('Stale');
-    expect(classify([first], 'changed', saved).every((r) => r.state === 'Stale')).toBe(true);
+    const stale = classify([first], 'changed', saved);
+    expect(stale.every((r) => r.state === 'Stale')).toBe(true);
+    // A stale answer keeps its proposed test for an explicit check. An unclear answer has none.
+    expect(stale[0].test).toMatchObject({ expect: { Shipping: 10 } });
+    expect(stale[1].test).toBeUndefined();
+    // A stale answer takes no part in the comparison with the current returns.
+    expect(classify([first, { ...second, packet: { ...packet, model: 'changed' } }], packet.model, saved, clock)[0].state).toBe('New');
     expect(classify([first], packet.model, [{ ...saved[0], expect: { Shipping: 4 } }])[2].state).toBe('Conflict');
   });
 });
