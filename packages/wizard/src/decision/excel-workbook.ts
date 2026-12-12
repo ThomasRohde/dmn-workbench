@@ -511,20 +511,49 @@ function sheetXml(
 }
 
 /**
- * The widths of columns (in characters) that one page takes: a landscape page takes about 145 at full size, so a sheet
- * of up to 300 is made smaller (to half size at most) to fit the page width. A wider sheet takes more pages across.
+ * The width that a landscape page has for the columns, in pixels at full size: A4 (11.69 inches) less the margins
+ * of 0.5 inches, at 96 pixels an inch.
  */
-const PAGE_WIDTH = 300;
+const PAGE_PIXELS = Math.floor((11.69 - 1) * 96);
+/**
+ * The smallest size of a printed sheet: three quarters, so that the text (11 points) is at least about 8 points. A
+ * sheet that is wider takes more pages across (since 1.26.3; before, a wide sheet printed at about 5 points).
+ */
+const PRINT_SCALE = 0.75;
+
+/** The width of a column in pixels, as Excel shows a width in characters of the default font. */
+const columnPixels = (width: number) => Math.floor(width * 7 + 5);
+
+/**
+ * The number of pages across that a sheet takes at the size `PRINT_SCALE`: the columns go on a page in order until
+ * the next one does not fit, and each page repeats the first column. Excel then makes the sheet as large as that
+ * number of pages lets it be (never larger than full size).
+ */
+function pagesAcross(widths: number[]): number {
+  if (!widths.length) return 1;
+  const room = PAGE_PIXELS / PRINT_SCALE;
+  const first = columnPixels(widths[0]);
+  let pages = 1;
+  let used = first;
+  for (const w of widths.slice(1)) {
+    const px = columnPixels(w);
+    if (used + px > room && used > first) {
+      pages++;
+      used = first;
+    }
+    used += px;
+  }
+  return pages;
+}
 
 /**
  * Print setup (since 1.25; as wide as the page since 1.26.1): across the page (landscape), made smaller to fit the
- * width of one page (or of more pages for a very wide sheet), as many pages down as it takes, the sheet name and the
- * page number at the foot. Each page repeats the header row and the first column (the name of the case), so a page
- * that holds only the results of a wide sheet still names its cases.
+ * width of the pages across (`pagesAcross`, so the text is at least about 8 points), as many pages down as it takes,
+ * the sheet name and the page number at the foot. Each page repeats the header row and the first column (the name of
+ * the case), so a page that holds only the results of a wide sheet still names its cases.
  */
 function printXml(widths: number[]): string {
-  const across = Math.max(1, Math.ceil(widths.reduce((a, w) => a + w, 0) / PAGE_WIDTH));
-  return `<pageMargins left="0.5" right="0.5" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="${across}" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;A&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>`;
+  return `<pageMargins left="0.5" right="0.5" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="${pagesAcross(widths)}" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;A&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>`;
 }
 
 const row = (r: number, cells: string[], height?: number) => `<row r="${r}"${height ? ` ht="${height}" customHeight="1"` : ''}>${cells.join('')}</row>`;
