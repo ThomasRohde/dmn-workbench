@@ -86,11 +86,14 @@ export function CoverageDialog() {
     <Dialog label="Coverage" cls="coverage-dialog" onClose={close}>
       <div class="dialog-head">
         <h2>Coverage</h2>
-        <button class="btn outline sm" onClick={() => setState({ coverageOpen: false, exploreOpen: 'challenge' })}>Challenge my tests</button>
         <span class="grow" />
         <button class="btn ghost icon" aria-label="Close" onClick={close}><IconClose /></button>
       </div>
       <div class="dialog-body">
+        <div class="exp-line">
+          <button class="btn outline sm" onClick={() => setState({ coverageOpen: false, exploreOpen: 'challenge' })}>Challenge my tests</button>
+          <button class="btn outline sm" onClick={() => setState({ coverageOpen: false, policyOpen: 'ask' })}>Policy tools</button>
+        </div>
         <p class="muted small">Which test cases reach each rule, and where each rule comes from. The source of a rule is the first part of its note, up to the first colon, for example “Art. 16(b): …”. A note that starts with “Assumption:” marks a rule that the text does not have. A line “Assumption: …” in a description, or in a note on the diagram, has a row of its own.</p>
         <div class="cov-facts" data-coverage-summary>
           {fact(sum.rules, 'rule', 'rules', false)}

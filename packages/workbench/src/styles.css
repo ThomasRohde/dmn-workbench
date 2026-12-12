@@ -1004,6 +1004,42 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
 
 /* the Export dialog */
 .dialog.export-dialog { width: min(760px, 100%); }
+/* Policy tools. Keep the facts in view next to the question. */
+.policy-section, .policy-fields { min-width: 0; border: 0; padding: 0; margin: 0; overflow-wrap: anywhere; }
+.policy-section { max-width: 940px; margin: 18px auto; }
+.policy-section > *, .policy-fields > *, .policy-edit > * { margin-bottom: 12px; }
+.policy-section > label, .policy-fields > label { display: block; }
+.policy-grid, .policy-impact { display: grid; gap: 20px; grid-template-columns: minmax(0, 3fr) minmax(0, 5fr); align-items: start; }
+.policy-list { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow: auto; padding: 3px; }
+.policy-case { flex: none; background: var(--bg-muted); border: 0; border-left: 3px solid transparent; text-align: left; padding: 10px 12px; color: var(--fg-1); overflow-wrap: anywhere; }
+.policy-case:hover, .policy-case[aria-pressed=true] { color: var(--fg-brand); background: var(--color-sky-50); }
+.policy-case[aria-pressed=true] { border-left-color: var(--color-sky-600); }
+.policy-case span { display: block; font-size: 13px; line-height: 18px; color: var(--fg-2); }
+.policy-edit, .policy-scroll, .policy pre { overflow: auto; max-width: 100%; padding: 4px; margin-top: 12px; }
+.policy-edit { max-height: 44vh; }
+.policy-scroll { max-height: 45vh; }
+.policy-scroll .input { min-width: 120px; }
+.policy-scroll .cov-table th { top: 0; overflow-wrap: normal; }
+.policy-scroll .cov-table tbody th { position: static; }
+.policy-scroll .cov-table .link { white-space: nowrap; }
+.policy-answer details { margin: 8px 0; max-width: 100%; overflow: auto; }
+.policy-answer[data-state=Conflict] { border-color: var(--color-navy-300); background: var(--bg-subtle); }
+.policy-scroll .contrast { background: var(--color-sky-50); border-bottom: 2px solid var(--color-sky-600); }
+.policy-answer { border-left: 3px solid var(--border-2); padding: 10px 16px; background: var(--bg-muted); }
+.policy-answer[data-state=New] { border-color: var(--color-sky-600); background: var(--color-sky-50); }
+.policy-answer p:last-child { margin-bottom: 0; }
+.policy-impact { grid-template-columns: repeat(3, minmax(0,1fr)); margin: 20px 0; }
+.policy-impact section { background: var(--bg-muted); padding: 14px; border-top: 2px solid var(--color-navy-300); }
+.policy-impact h4 { padding-bottom: 8px; }
+.policy-missing .link, .policy-impact .link { display: block; margin-bottom: 8px; max-width: 100%; overflow-wrap: anywhere; }
+.policy-impact section > h4:not(:first-child) { margin-top: 16px; }
+@media (max-width: 780px) {
+  .policy-grid, .policy-impact, .policy .exp-columns { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .policy-grid .policy-list { max-height: 160px; }
+  .policy-scroll .cov-table :is(td, th) { padding: 4px; }
+  .policy-scroll .input { min-width: 96px; }
+  .policy .exp-line label:has(.input) { flex: 1 1 180px; }
+}
 .dialog.explore { width: min(1080px, 100%); }
 .explore .dialog-body { display: block; padding: 0 24px 24px; }
 .exp-nav, .exp-line, .exp-toolbar, .exp-pin { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

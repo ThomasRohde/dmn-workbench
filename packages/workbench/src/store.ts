@@ -172,6 +172,7 @@ export interface State {
   /** The Coverage view is open. */
   coverageOpen: boolean;
   exploreOpen?: 'compare' | 'challenge' | 'replay';
+  policyOpen?: 'ask' | 'answers' | 'teach' | 'clause';
   comparison?: import('./explore').Comparison;
   /** The editor for the sources of a rule (with `rule`, from 0) or of an element is open. */
   sourcesEdit: { elementId: string; rule?: number } | null;
@@ -223,7 +224,7 @@ export const getState = () => state;
 export function setState(patch: Partial<State>) {
   if ((patch.rev !== undefined && patch.rev !== state.rev) || (patch.filePath !== undefined && patch.filePath !== state.filePath)
     || (patch.importsRev !== undefined && patch.importsRev !== state.importsRev) || (patch.caseIndex !== undefined && patch.caseIndex !== state.caseIndex)) {
-    patch = { ...patch, comparison: undefined, exploreOpen: undefined };
+    patch = { ...patch, comparison: undefined, exploreOpen: undefined, policyOpen: undefined };
   }
   state = { ...state, ...patch };
   listeners.forEach(l => l());
@@ -811,7 +812,7 @@ export function reviewLocalChange(input: Pick<ProposalInput, 'title' | 'descript
   const { proposal } = makeProposal(input, 'local-' + Date.now().toString(36));
   proposal.source = { title: input.title ?? 'Workbench' };
   showProposal(proposal, [proposal]);
-  setState({ acceptedNote: null, reviewOpen: true, comparison: undefined, exploreOpen: undefined });
+  setState({ acceptedNote: null, reviewOpen: true, comparison: undefined, exploreOpen: undefined, policyOpen: undefined });
 }
 /** Make the proposal (or its alternatives) from the input and show it. Gives the answer for the assistant. */
 function showMade(input: ProposalInput, stamp: string) {

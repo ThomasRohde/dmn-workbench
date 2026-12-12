@@ -454,7 +454,7 @@ const SECTIONS: HelpSection[] = [
   // ------------------------------------------------------------------ 5
   {
     id: 'tests', title: 'Tests', about: 'The tests file, test cases, expected values and the test rail.',
-    subs: [{ id: 'tests-cases', title: 'Test cases' }, { id: 'tests-rail', title: 'The test rail' }, { id: 'tests-sources', title: 'Sources of the rules' }, { id: 'tests-edit', title: 'Edit a case' }, { id: 'tests-file', title: 'The tests file' }, { id: 'tests-wizard', title: 'A wizard run as a case' }],
+    subs: [{ id: 'tests-cases', title: 'Test cases' }, { id: 'tests-rail', title: 'The test rail' }, { id: 'tests-sources', title: 'Sources of the rules' }, { id: 'tests-policy', title: 'Policy tools' }, { id: 'tests-edit', title: 'Edit a case' }, { id: 'tests-file', title: 'The tests file' }, { id: 'tests-wizard', title: 'A wizard run as a case' }],
     body: () => (
       <>
         <Sub id="tests-cases">Test cases</Sub>
@@ -502,6 +502,13 @@ const SECTIONS: HelpSection[] = [
           <li>The clause then shows as a small label: point at it to read the quote, and click it to open the text.</li>
           <li>In <Ui>Coverage</Ui>, <Ui>Group by document</Ui> lists the clauses under their document. The documentation export has a table of the sources with the links.</li>
         </ul>
+
+        <Sub id="tests-policy">Policy tools</Sub>
+        <p>Open <b>Coverage</b> and select <b>Policy tools</b>. You can also find each tool in <b>Go to</b>. Keep the window open while you work. Closing it clears your drafts.</p>
+        <p><b>Send questions.</b> Choose a service or decision and a result. The examples start from the input types. Edit them and check that all the facts are invented and safe to share. Download the HTML page. Send it to the person who knows the policy. They can work offline, answer each question or select <b>Unclear</b>, then send you the JSON file. The page marks an incomplete list or group so the owner can correct it before saving.</p>
+        <p><b>Read answers.</b> Check the question number against the page you sent. A number cannot tell you who answered. Read several files to see where people disagree. A change of the model logic or of the test clock makes an answer stale. A new layout or a new Workbench version does not. Select a new answer. To use a stale answer, first confirm that its question still fits the model. A decision service can take the value of an input decision from each answer. Then choose that service in Export and select Save the choice first, so that the tests run as the service runs them. Review the proposed tests before you accept them.</p>
+        <p><b>Teach a table.</b> Give the result and inputs different names. List each possible input value. Give two examples with different answers. Compare the highlighted inputs. If the same facts give two answers, check for a missing fact. Open the list of gaps to give more examples. Review the table and tests together. One undo removes them together.</p>
+        <p><b>Follow a clause.</b> Choose the document and clause, then paste the revised paragraph. Check the rules, assumptions, decisions and services. A case that reached a rule is marked. Select a case to compare the current answer with your reading of the new wording. You can propose a test for that reading. The model stays as it is.</p>
 
         <Sub id="tests-edit">Edit a case</Sub>
         <p>Double-click a case, or press <Keys k="Enter" />, to open it. Each row also has buttons to edit, copy and delete the case.</p>

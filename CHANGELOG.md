@@ -13,6 +13,9 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   another split of the quantity you found and copy the command that runs it.
 - **Challenge my tests** tries a change at a number limit. Give your answer before you see the two results.
   **Replay** checks a saved decision against the open model and an optional original file.
+- **Policy tools** in Coverage. Send examples on an offline page and review the returned answers as tests.
+  The page checks the JSON of a list, group or quoted answer before it saves the file.
+  Teach a table from examples. Follow a clause to its rules, assumptions, tests and decision services.
 
 ## [1.28.1] - 2026-12-12
 
