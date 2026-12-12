@@ -38,6 +38,19 @@ export function copyRange(table: DecisionTable, area: Rectangle) {
   return rows.join('\n') + (rows.at(-1) === '' ? '\n' : '');
 }
 
+/**
+ * The text of one cell on the clipboard. Paste reads the clipboard as a range, so a cell that would not come back as
+ * the same one cell (a tab, a line break or a doubled quote) gets spreadsheet quoting. Other text, such as the FEEL
+ * string "High", stays as it is.
+ */
+export function copyCell(value: string) {
+  try {
+    const back = readRange(value);
+    if (back.length === 1 && back[0].length === 1 && back[0][0] === value) return value;
+  } catch { /* too long for a range: quote it */ }
+  return '"' + value.replace(/"/g, '""') + '"';
+}
+
 /** Keep plain FEEL strings such as "High". Decode spreadsheet quoting for a tab, a line break or a doubled quote. */
 export function readRange(text: string): string[][] {
   if (text.length > 1000000) throw new Error('The clipboard has too much text. Paste a smaller range.');

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { parseDmn, type DecisionTable } from '../src/engine';
-import { applyPaste, copyRange, planPaste, readRange, rectangle } from '../src/table-range';
+import { applyPaste, copyCell, copyRange, planPaste, readRange, rectangle } from '../src/table-range';
 
 function risk() {
   const model = parseDmn(readFileSync(new URL('../samples/loan-pre-approval.dmn', import.meta.url), 'utf8')).model!;
@@ -23,6 +23,16 @@ describe('rectangular table edits', () => {
     expect(() => readRange('1\t2\n3')).toThrow('same number');
     expect(() => readRange('a\t'.repeat(10000))).toThrow('10 000');
     expect(() => readRange('x'.repeat(1000001))).toThrow('too much');
+  });
+
+  it('copies one cell so that a paste gives the same cell back', () => {
+    for (const value of ['Section\t4', 'Line 1\nLine 2', 'Ends with a line break\n', '"a""b"', '"High"', '""', '', '>= 18', '"A", "B"']) {
+      expect(readRange(copyCell(value))).toEqual([[value]]);
+    }
+    // Text that a paste reads as one cell stays as it is, for other programs too.
+    expect(copyCell('"High"')).toBe('"High"');
+    expect(copyCell('>= 18')).toBe('>= 18');
+    expect(copyCell('Section\t4')).toBe('"Section\t4"');
   });
 
   it('copies a reversed selection with the exact contents, including an empty last note', () => {

@@ -86,6 +86,16 @@ export async function authoringChecks({ browser, startServer, samples, port, che
     await transfer('paste', '>= 31');
     check('Single cell paste still edits directly', (await risk()).table.rules[1].inputEntries[1].text === '>= 31');
     await page.keyboard.press('Control+z');
+    const before = (await risk()).undo;
+    await at(0, 3).click();
+    await transfer('paste', '"Section\t4"');
+    const noted = (await risk()).table.rules[0].annotationEntries[0];
+    const copied = await transfer('copy');
+    await transfer('paste', copied);
+    check('One copied note with a tab pastes back as the same note', noted === 'Section\t4' && copied === '"Section\t4"'
+      && (await risk()).table.rules[0].annotationEntries[0] === 'Section\t4' && !(await page.locator('[data-paste-preview]').count()),
+      JSON.stringify({ noted, copied }));
+    for (let n = (await risk()).undo; n > before; n--) await page.keyboard.press('Control+z');
 
     await open('wide');
     await page.keyboard.press('Alt+3');

@@ -27,7 +27,7 @@ import { hasChat } from '../assistant';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import type { Target } from '../copilot/actions';
 import { isMenuKey, openMenu as openContextMenu } from '../copilot/ui';
-import { applyPaste, copyRange, planPaste, readRange, rectangle } from '../table-range';
+import { applyPaste, copyCell, copyRange, planPaste, readRange, rectangle } from '../table-range';
 import { IconCheck, IconCopy, IconDown, IconLeft, IconPlus, IconQuote, IconRight, IconTrash, IconUp } from './icons';
 
 interface Col { part: ColumnPart; i: number }
@@ -469,7 +469,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
         if (selected && e.type === 'cut') throw new Error('Use Copy for a range. Cut changes one cell at a time.');
         const value = selected ? copyRange(table, selected) : text(a.r, cols[a.c]);
         if (value === null) return;
-        e.clipboardData.setData('text/plain', value);
+        e.clipboardData.setData('text/plain', selected ? value : copyCell(value));
         if (e.type === 'cut') write(a.r, cols[a.c], '');
         return;
       }
