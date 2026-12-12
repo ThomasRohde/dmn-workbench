@@ -73,7 +73,9 @@ Select one decision or service with `--decision` or `--service`. Use `--now` for
   With `--vary` give only the field name after `--split`. The start must be at least 2.
 - `--reverse "list"` tries the opposite order.
 - `--want` takes a JSON value for one result, or an object with result names. Only the named results
-  have to agree. Without it a match is any change in the result.
+  have to agree. Without it a match is any change in the result. For a decision with one result, an
+  object such as `{"amount": 2}` is the value of that result. Only an object with just the result name
+  as its key, such as `{"Price": 2}`, names the result.
 - `--json` gives the two runs or a search report with the counts and the first matching pair, if any.
 
 Exit code 0 means the comparison ran, including when there was no match. Code 1 means an error or
@@ -92,6 +94,10 @@ for example `<= 10` to `< 10`. Run the tests again. If they still pass, try the 
 in one input field at a time. Try the shortest examples first. Imported models stay the same. The
 first version tries up to 32 changes in the main model and 100 examples per change. It does not solve
 equations or search for combinations of inputs.
+
+With `--decision` or `--service` the challenge changes only the decisions and business knowledge models that
+the selection uses. **Explore → Challenge my tests** does the same for the selected decision or service.
+The text report shows the changed line of a long expression. `--json` gives the full text.
 
 - **Caught** lists the tests that fail after the change.
 - **Question** gives an example where both models run and the named result differs.

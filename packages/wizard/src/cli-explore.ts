@@ -25,7 +25,44 @@ function json(text: string): unknown {
 function range(text: string, step?: string): Range {
   const parts = text.split('..');
   if (parts.length !== 2) throw new UsageError('Give a range. For example, --vary "quantity=1..100".');
-  return { from: number(parts[0]), to: number(parts[1]), step: number(step ?? '1') };
+  const found = { from: number(parts[0]), to: number(parts[1]), step: number(step ?? '1') };
+  if (found.step <= 0) throw new UsageError(`Give a positive step, not ${found.step}.`);
+  if (found.from > found.to) throw new UsageError(`Give the smaller number first. For example, --vary "quantity=${found.to}..${found.from}".`);
+  return found;
+}
+
+/**
+ * The wanted results by name. With one result, a value is that result, also a context such as {"amount": 2}.
+ * Only an object with just the name of that result is the named form.
+ */
+export function wanted(value: unknown, results: string[]): Facts | undefined {
+  if (results.length === 1) {
+    const [only] = results;
+    return isObject(value) && Object.keys(value).length === 1 && Object.hasOwn(value, only) ? value : { [only]: value };
+  }
+  return isObject(value) ? value : undefined;
+}
+
+/** The field, split and range checks find a fault of the command line: exit code 2, not 1. */
+function asUsage<T>(run: () => T): T {
+  try { return run(); }
+  catch (e) { throw e instanceof UsageError ? e : new UsageError((e as Error).message); }
+}
+
+/** A short form of a changed expression: the changed line, cut around the first different character. */
+export function changedText(before: string, after: string, width = 120): string {
+  const a = before.split('\n'), b = after.split('\n');
+  if (a.length === 1 && before.length <= width) return `${before} → ${after}`;
+  const line = Math.max(0, a.findIndex((text, i) => text !== b[i]));
+  const [x, y] = [a[line] ?? '', b[line] ?? ''];
+  let at = 0;
+  while (at < x.length && x[at] === y[at]) at++;
+  const start = Math.max(0, at - Math.floor(width / 2));
+  const cut = (text: string) => {
+    const part = text.slice(start, start + width).trim();
+    return (start > 0 ? '…' : '') + part + (start + width < text.trimEnd().length ? '…' : '');
+  };
+  return `${a.length > 1 ? `line ${line + 1}: ` : ''}${cut(x)} → ${cut(y)}`;
 }
 
 export function explore(source: Source, options: Options, given: { inputs: Facts; now: string; name?: string }, io: CliIo) {
@@ -35,7 +72,7 @@ export function explore(source: Source, options: Options, given: { inputs: Facts
   let inputs = given.inputs;
   if (options['--set']) {
     const [key, raw] = assignment(options['--set']);
-    inputs = replaceField(inputs, fieldOf(inputs, key).path, json(raw));
+    inputs = asUsage(() => replaceField(inputs, fieldOf(inputs, key).path, json(raw)));
   }
   if (!vary && !split && !reverse && !options['--set']) throw new UsageError('Select a change with --vary, --set, --split or --reverse.');
   if (!vary && (options['--step'] || options['--want'])) throw new UsageError('Use --step and --want with --vary.');
@@ -47,9 +84,9 @@ export function explore(source: Source, options: Options, given: { inputs: Facts
     if (split && split !== name) throw new UsageError('For a range of splits give the name of the varied field after --split, with no values.');
     const expected = options['--want'];
     const value = expected ? json(expected) : undefined;
-    const want = !expected ? undefined : isObject(value) ? value : info.results.length === 1 ? { [info.results[0].name]: value } : undefined;
+    const want = !expected ? undefined : wanted(value, info.results.map((r) => r.name));
     if (expected && !want) throw new UsageError('This service has more than one result. Give a JSON object with the result names.');
-    const report = search(source.decider, info.name, inputs, now, { name, ...range(values, options['--step']), split: !!split, want });
+    const report = asUsage(() => search(source.decider, info.name, inputs, now, { name, ...range(values, options['--step']), split: !!split, want }));
     if (options['--json']) io.out(JSON.stringify({ ...metadata, report }, null, 2));
     else {
       const first = report.first;
@@ -68,9 +105,9 @@ export function explore(source: Source, options: Options, given: { inputs: Facts
     const [key, parts] = assignment(split);
     const numbers = parts.split('+').map(number);
     if (numbers.length !== 2) throw new UsageError('Give a split in two parts. For example, --split "Basket[1].quantity=6+6".');
-    inputs = splitLine(inputs, fieldOf(inputs, key), numbers[0], numbers[1]);
+    inputs = asUsage(() => splitLine(inputs, fieldOf(inputs, key), numbers[0], numbers[1]));
   } else if (reverse) {
-    const field = fieldOf(inputs, reverse);
+    const field = asUsage(() => fieldOf(inputs, reverse));
     if (!Array.isArray(field.value)) throw new UsageError(`"${reverse}" must be a list.`);
     inputs = replaceField(inputs, field.path, field.value.slice().reverse());
   }
@@ -104,7 +141,9 @@ export function testLimits(file: string, options: Options, io: CliIo, asJson: bo
   try {
     const source = readSource(file, options);
     const tests = readSuite(source.file, options['--tests']);
-    const result = challenge(source.modelSource, tests.cases, clock(options['--now'] ?? tests.now));
+    // With --decision or --service, change only the logic that the selection uses.
+    const scope = options['--decision'] || options['--service'] ? source.modelSource.decisions : undefined;
+    const result = challenge(source.modelSource, tests.cases, clock(options['--now'] ?? tests.now), scope);
     const warnings = [...source.warnings, ...tests.warnings];
     const ok = !result.questions && !result.omitted && !result.trials.some((t) => t.status === 'invalid');
     if (asJson) io.out(JSON.stringify({ ok, ...result, warnings }, null, 2));
@@ -113,7 +152,7 @@ export function testLimits(file: string, options: Options, io: CliIo, asJson: bo
       const lines = [`${result.passed} tests passed, ${result.skipped} skipped. ${result.trials.length} changes tried, ${result.omitted} omitted.`];
       for (const t of result.trials) {
         const q = t.question;
-        lines.push(`${t.status.toUpperCase()}  ${t.decision}${t.rule ? ' rule ' + t.rule : ''}: ${t.before} → ${t.after}`);
+        lines.push(`${t.status.toUpperCase()}  ${t.decision}${t.rule ? ' rule ' + t.rule : ''}: ${changedText(t.before, t.after)}`);
         if (q) lines.push(`  In "${q.caseName}", set ${q.field} to ${t.limit}. What should ${q.result} be?`);
         else if (t.caughtBy) lines.push(`  Caught by ${t.caughtBy.join(', ')}.`);
         else lines.push('  ' + (t.reason ?? `No example found in ${t.tried} attempts (${t.errors} incomplete).`));

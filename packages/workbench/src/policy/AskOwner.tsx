@@ -4,10 +4,12 @@ import { WIZARD_VERSION } from '@dmn-workbench/wizard';
 import { type Decider, type DecisionInfo } from '@dmn-workbench/wizard/decision/decider';
 import { decideCase } from '@dmn-workbench/wizard/decision/case';
 import { fieldsOf, type Facts } from '@dmn-workbench/wizard/decision/explore';
-import { checkPacket, classify, identity, invent, readAnswers, MAX_RETURN, type Packet, type Response } from './questions';
+import { checkPacket, classify, identity, invent, logicSource, readAnswers, MAX_RETURN, type Packet, type Response } from './questions';
+import { importedModels } from '../imports/registry';
+import type { DmnModel } from '../engine';
 import { questionSheet } from './question-sheet';
 import { useStore } from '../store';
-import { modelSource, shown } from '../explore';
+import { shown } from '../explore';
 import { ValueField } from '../components/InputFields';
 import { ReviewTests } from '../components/TrialQuestions';
 import { ValueView } from '../components/ValueView';
@@ -16,6 +18,9 @@ function summary(inputs: Facts) {
   const fields = fieldsOf(inputs).filter((f) => !f.value || typeof f.value !== 'object' || Object.keys(f.value).length === 0);
   return fields.slice(0, 3).map((f) => `${f.name} = ${shown(f.value)}`).join(' · ') + (fields.length > 3 ? ` · +${fields.length - 3}` : '');
 }
+
+/** The stamp of the logic of the open model and its imports. A layout change keeps it. */
+const stampOf = (model: DmnModel) => identity(logicSource(model, Object.values(importedModels())));
 
 function download(html: string, id: string) {
   const link = document.createElement('a');
@@ -41,7 +46,7 @@ export function Questions({ decider, info, clock }: { decider: Decider; info: De
   async function save() {
     setBusy(true); setError(''); setMessage('');
     try {
-      const packet: Packet = { name: s.model!.name, model: await identity(modelSource(s.model!)), engine: WIZARD_VERSION,
+      const packet: Packet = { name: s.model!.name, model: await stampOf(s.model!), engine: WIZARD_VERSION,
         decision: info.name, result, clock, questions };
       checkPacket(packet);
       for (const [i, row] of questions.entries()) {
@@ -98,17 +103,31 @@ export function Answers({ decider }: { decider: Decider }) {
   const [responses, setResponses] = useState<Response[]>([]);
   const [current, setCurrent] = useState('');
   const [chosen, setChosen] = useState<number[]>([]);
+  const [checkedStale, setCheckedStale] = useState(false);
   const clock = typeof s.tests.extra?.now === 'string' ? s.tests.extra.now : undefined;
   const rows = useMemo(() => classify(responses, current, s.tests.cases, clock), [responses, current, s.tests, clock]);
+  const selectable = (i: number) => rows[i].state === 'New' || (rows[i].state === 'Stale' && checkedStale && !!rows[i].test);
+  /** A stale answer becomes a test only when its question still runs on the open model. */
+  function tests() {
+    return chosen.filter(selectable).map((i) => {
+      const row = rows[i], p = responses[row.returnIndex].packet;
+      if (row.state === 'Stale') {
+        const info = decider.info(p.decision);
+        const run = info?.results.some((r) => r.name === p.result) ? decideCase(decider, p.decision, row.question.inputs, { now: clock ?? p.clock, explain: 'none' }) : undefined;
+        if (run?.status !== 'decided' || run.problems?.length) throw new Error(`"${row.question.title}" no longer fits the model. Send the question again.`);
+      }
+      return row.test!;
+    });
+  }
   async function read(file?: File) {
     setBusy(true); setError('');
     try {
       if (responses.length >= 10) throw new Error('Review at most ten returns at a time.');
       if (file && file.size > MAX_RETURN * 4) throw new Error('The answer file is too large.');
       const response = await readAnswers(file ? await file.text() : text);
-      const model = await identity(modelSource(s.model!));
+      const model = await stampOf(s.model!);
       const p = response.packet;
-      if (p.model === model && p.engine === WIZARD_VERSION) {
+      if (p.model === model) {
         const info = decider.info(p.decision);
         if (!info?.results.some((r) => r.name === p.result)) throw new Error('The result does not belong to this decision.');
         for (const q of p.questions) {
@@ -133,9 +152,14 @@ export function Answers({ decider }: { decider: Decider }) {
     {error && <p role="alert" class="bad-text">{error}</p>}
     {responses.length > 0 && <>
       {responses.map((r, i) => <p>Return {i + 1} · questions <b>{r.id.slice(0, 12)}</b> · {r.packet.name} · {r.packet.decision} · {r.packet.clock}</p>)}
-      <p>Review stale or conflicting answers separately. Only new answers can become tests. {clock ? 'The test file sets the time for all cases.' : 'The tests use the time of each run. Set now in the test file if the result depends on the date or time.'}</p>
+      <p>Review stale or conflicting answers separately. New answers can become tests. {clock ? 'The test file sets the time for all cases.' : 'The tests use the time of each run. Set now in the test file if the result depends on the date or time.'}</p>
+      {rows.some((r) => r.state === 'Stale' && r.test) && <label data-check-stale><input type="checkbox" checked={checkedStale} onChange={(e) => {
+        const on = e.currentTarget.checked;
+        setCheckedStale(on);
+        if (!on) setChosen(chosen.filter((i) => rows[i].state !== 'Stale'));
+      }} /> The model or the time changed after the questions were sent. I checked that the stale questions still fit. Let me select them.</label>}
       {rows.map((row, i) => <div class="policy-answer" data-state={row.state}>
-        <label><input type="checkbox" disabled={row.state !== 'New' || busy} checked={chosen.includes(i)} onChange={(e) =>
+        <label><input type="checkbox" disabled={!selectable(i) || busy} checked={chosen.includes(i)} onChange={(e) =>
           setChosen(e.currentTarget.checked ? [...chosen, i] : chosen.filter((j) => j !== i))} />
           <b>{row.question.title}</b> · Return {row.returnIndex + 1} · {row.state}</label>
         <details><summary>{summary(row.question.inputs) || 'Inputs'}</summary>
@@ -144,10 +168,11 @@ export function Answers({ decider }: { decider: Decider }) {
         <p><b>{responses[row.returnIndex].packet.result}</b> · {row.answer.unclear ? 'Unclear' : row.answer.text}</p>
         {row.related.map((other) => <p>{other.from} · {shown(other.value)}</p>)}
         {row.answer.reason && <p class="muted">{row.answer.reason}</p>}
+        {row.engine && <p class="muted small" data-engine-note>Made with Workbench {row.engine}. This is version {WIZARD_VERSION}. The answer is about the facts, so it still counts.</p>}
       </div>)}
       <div class="exp-line">
-        <ReviewTests title="Review selected tests" ready={!busy && !!chosen.length} rows={() => chosen.map((i) => rows[i].test!)} />
-        <button class="btn outline" disabled={busy} onClick={() => { setResponses([]); setChosen([]); setError(''); }}>Clear returns</button>
+        <ReviewTests title="Review selected tests" ready={!busy && chosen.some(selectable)} rows={tests} />
+        <button class="btn outline" disabled={busy} onClick={() => { setResponses([]); setChosen([]); setCheckedStale(false); setError(''); }}>Clear returns</button>
       </div>
     </>}
   </section>;

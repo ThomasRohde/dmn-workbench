@@ -2044,10 +2044,10 @@ function inPlace(original, model, options) {
     const changes = { ...rootChanges };
     for (const prefix of prefixes) {
       const key = "xmlns:" + prefix;
-      const wanted = next.attributes[key];
-      if (wanted === void 0) return giveUp(`the prefix "${prefix}" has no namespace`);
-      if (fileRoot.attributes[key] === void 0) changes[key] = wanted;
-      else if (fileRoot.attributes[key] !== wanted) return giveUp(`the prefix "${prefix}" means something else in the file`);
+      const wanted2 = next.attributes[key];
+      if (wanted2 === void 0) return giveUp(`the prefix "${prefix}" has no namespace`);
+      if (fileRoot.attributes[key] === void 0) changes[key] = wanted2;
+      else if (fileRoot.attributes[key] !== wanted2) return giveUp(`the prefix "${prefix}" means something else in the file`);
     }
     body = startTag(rootSpan, changes, rootSpan.selfClosing && body.length === 1) + body.slice(1);
   }
@@ -9640,12 +9640,12 @@ function createDecider(source) {
       else groups.set(by, [...groups.get(by) ?? [], key]);
     }
     const opts = { explain: "none", allowMissing: true };
-    const failWith = (decision, out, wanted) => {
+    const failWith = (decision, out, wanted2) => {
       problems2.push(...(out.problems ?? []).map((p) => `${decision}: ${p}`));
       if (!out.problems?.length) problems2.push(`${decision}: decide gives the status "${out.status}".`);
-      for (const k of wanted) mismatches.push({ decision: k, expected: expect[k], actual: `no result (${decision}: ${out.status})` });
+      for (const k of wanted2) mismatches.push({ decision: k, expected: expect[k], actual: `no result (${decision}: ${out.status})` });
     };
-    groups: for (const [decision, wanted] of groups) {
+    groups: for (const [decision, wanted2] of groups) {
       const target = byName(decision);
       let given = inputs;
       if (target && asFunction(target)) {
@@ -9654,7 +9654,7 @@ function createDecider(source) {
           if (given[p.name] !== void 0 || !p.fromDecision) continue;
           const made = decideWith(eng, inputs, { ...opts, decision: p.fromDecision.name });
           if (made.status !== "decided" || !made.result) {
-            failWith(p.fromDecision.name, made, wanted);
+            failWith(p.fromDecision.name, made, wanted2);
             continue groups;
           }
           given[p.name] = made.result[p.fromDecision.name] ?? null;
@@ -9663,12 +9663,12 @@ function createDecider(source) {
       }
       const out = decideWith(eng, given, { ...opts, decision });
       if (out.status !== "decided") {
-        failWith(decision, out, wanted);
+        failWith(decision, out, wanted2);
         continue;
       }
       const feel = out.result ? feelOf.get(out.result) : void 0;
       const names = Object.keys(out.result ?? {});
-      for (const k of wanted) {
+      for (const k of wanted2) {
         if (!names.includes(k)) mismatches.push({ decision: k, expected: expect[k], actual: `not a result of "${decision}": its results are ${names.map((n) => `"${n}"`).join(", ")}` });
         else compare2(k, out.result[k], feel?.[k]);
       }
@@ -9989,7 +9989,23 @@ function search(decider, decision, facts, now, options) {
 // ../wizard/src/decision/challenge.ts
 var MAX_CHANGES = 32;
 var MAX_INPUTS = 100;
-function edits(model) {
+function usedBy(model, names) {
+  const byId = new Map(model.drgElements.map((e) => [e.id, e]));
+  const ids = /* @__PURE__ */ new Set();
+  const visit = (id) => {
+    const e = id === void 0 ? void 0 : byId.get(id);
+    if (!e || ids.has(e.id)) return;
+    ids.add(e.id);
+    if (e.kind === "decision") {
+      e.informationRequirements.forEach((r) => visit(r.requiredDecision));
+      e.knowledgeRequirements.forEach((r) => visit(r.requiredKnowledge));
+    } else if (e.kind === "bkm") e.knowledgeRequirements.forEach((r) => visit(r.requiredKnowledge));
+    else if (e.kind === "decisionService") [...e.outputDecisions, ...e.encapsulatedDecisions, ...e.inputDecisions].forEach(visit);
+  };
+  for (const e of model.drgElements) if ((e.kind === "decision" || e.kind === "decisionService") && names.includes(e.name)) visit(e.id);
+  return ids;
+}
+function edits(model, scope) {
   const engine2 = createEngine(model);
   const changes = [];
   let decision = "";
@@ -10041,6 +10057,7 @@ function edits(model) {
     else boxedParts(x).forEach(({ part }) => visit(part.expression));
   }
   for (const e of model.drgElements) {
+    if (scope && !scope.has(e.id)) continue;
     decision = e.name;
     if (e.kind === "decision") visit(e.expression);
     if (e.kind === "bkm") visit(e.encapsulatedLogic);
@@ -10077,13 +10094,13 @@ function ask(trial, original, alternative, cases, now) {
     }
   }
 }
-function challenge(source, cases, now) {
+function challenge(source, cases, now, scope) {
   const made = createDecider(source);
   if (!made.decider) throw new Error(made.problems.join(" "));
   const baseline = made.decider.check(cases, now);
   if (baseline.failed || !baseline.passed) throw new Error("Run the tests and fix any failures first. At least one case needs an expected value.");
   const copy = createDecider(source).decider.model;
-  const changes = edits(copy);
+  const changes = edits(copy, scope?.length ? usedBy(copy, scope) : void 0);
   const trials = [];
   for (const change of changes.slice(0, MAX_CHANGES)) {
     const { decision, rule, cell, after, limit } = change;
@@ -10135,7 +10152,38 @@ function json(text) {
 function range(text, step) {
   const parts2 = text.split("..");
   if (parts2.length !== 2) throw new UsageError('Give a range. For example, --vary "quantity=1..100".');
-  return { from: number(parts2[0]), to: number(parts2[1]), step: number(step ?? "1") };
+  const found = { from: number(parts2[0]), to: number(parts2[1]), step: number(step ?? "1") };
+  if (found.step <= 0) throw new UsageError(`Give a positive step, not ${found.step}.`);
+  if (found.from > found.to) throw new UsageError(`Give the smaller number first. For example, --vary "quantity=${found.to}..${found.from}".`);
+  return found;
+}
+function wanted(value, results) {
+  if (results.length === 1) {
+    const [only] = results;
+    return isObject(value) && Object.keys(value).length === 1 && Object.hasOwn(value, only) ? value : { [only]: value };
+  }
+  return isObject(value) ? value : void 0;
+}
+function asUsage(run) {
+  try {
+    return run();
+  } catch (e) {
+    throw e instanceof UsageError ? e : new UsageError(e.message);
+  }
+}
+function changedText(before2, after, width = 120) {
+  const a = before2.split("\n"), b = after.split("\n");
+  if (a.length === 1 && before2.length <= width) return `${before2} \u2192 ${after}`;
+  const line = Math.max(0, a.findIndex((text, i) => text !== b[i]));
+  const [x, y] = [a[line] ?? "", b[line] ?? ""];
+  let at = 0;
+  while (at < x.length && x[at] === y[at]) at++;
+  const start = Math.max(0, at - Math.floor(width / 2));
+  const cut = (text) => {
+    const part = text.slice(start, start + width).trim();
+    return (start > 0 ? "\u2026" : "") + part + (start + width < text.trimEnd().length ? "\u2026" : "");
+  };
+  return `${a.length > 1 ? `line ${line + 1}: ` : ""}${cut(x)} \u2192 ${cut(y)}`;
 }
 function explore(source, options, given, io) {
   const info = oneDecision(source);
@@ -10144,7 +10192,7 @@ function explore(source, options, given, io) {
   let inputs = given.inputs;
   if (options["--set"]) {
     const [key, raw] = assignment(options["--set"]);
-    inputs = replaceField(inputs, fieldOf(inputs, key).path, json(raw));
+    inputs = asUsage(() => replaceField(inputs, fieldOf(inputs, key).path, json(raw)));
   }
   if (!vary && !split && !reverse && !options["--set"]) throw new UsageError("Select a change with --vary, --set, --split or --reverse.");
   if (!vary && (options["--step"] || options["--want"])) throw new UsageError("Use --step and --want with --vary.");
@@ -10156,9 +10204,9 @@ function explore(source, options, given, io) {
     if (split && split !== name) throw new UsageError("For a range of splits give the name of the varied field after --split, with no values.");
     const expected = options["--want"];
     const value = expected ? json(expected) : void 0;
-    const want = !expected ? void 0 : isObject(value) ? value : info.results.length === 1 ? { [info.results[0].name]: value } : void 0;
+    const want = !expected ? void 0 : wanted(value, info.results.map((r) => r.name));
     if (expected && !want) throw new UsageError("This service has more than one result. Give a JSON object with the result names.");
-    const report = search(source.decider, info.name, inputs, now, { name, ...range(values, options["--step"]), split: !!split, want });
+    const report = asUsage(() => search(source.decider, info.name, inputs, now, { name, ...range(values, options["--step"]), split: !!split, want }));
     if (options["--json"]) io.out(JSON.stringify({ ...metadata, report }, null, 2));
     else {
       const first = report.first;
@@ -10181,9 +10229,9 @@ function explore(source, options, given, io) {
     const [key, parts2] = assignment(split);
     const numbers2 = parts2.split("+").map(number);
     if (numbers2.length !== 2) throw new UsageError('Give a split in two parts. For example, --split "Basket[1].quantity=6+6".');
-    inputs = splitLine(inputs, fieldOf(inputs, key), numbers2[0], numbers2[1]);
+    inputs = asUsage(() => splitLine(inputs, fieldOf(inputs, key), numbers2[0], numbers2[1]));
   } else if (reverse) {
-    const field = fieldOf(inputs, reverse);
+    const field = asUsage(() => fieldOf(inputs, reverse));
     if (!Array.isArray(field.value)) throw new UsageError(`"${reverse}" must be a list.`);
     inputs = replaceField(inputs, field.path, field.value.slice().reverse());
   }
@@ -10216,7 +10264,8 @@ function testLimits(file, options, io, asJson) {
   try {
     const source = readSource(file, options);
     const tests = readSuite(source.file, options["--tests"]);
-    const result = challenge(source.modelSource, tests.cases, clock(options["--now"] ?? tests.now));
+    const scope = options["--decision"] || options["--service"] ? source.modelSource.decisions : void 0;
+    const result = challenge(source.modelSource, tests.cases, clock(options["--now"] ?? tests.now), scope);
     const warnings = [...source.warnings, ...tests.warnings];
     const ok = !result.questions && !result.omitted && !result.trials.some((t) => t.status === "invalid");
     if (asJson) io.out(JSON.stringify({ ok, ...result, warnings }, null, 2));
@@ -10225,7 +10274,7 @@ function testLimits(file, options, io, asJson) {
       const lines = [`${result.passed} tests passed, ${result.skipped} skipped. ${result.trials.length} changes tried, ${result.omitted} omitted.`];
       for (const t of result.trials) {
         const q = t.question;
-        lines.push(`${t.status.toUpperCase()}  ${t.decision}${t.rule ? " rule " + t.rule : ""}: ${t.before} \u2192 ${t.after}`);
+        lines.push(`${t.status.toUpperCase()}  ${t.decision}${t.rule ? " rule " + t.rule : ""}: ${changedText(t.before, t.after)}`);
         if (q) lines.push(`  In "${q.caseName}", set ${q.field} to ${t.limit}. What should ${q.result} be?`);
         else if (t.caughtBy) lines.push(`  Caught by ${t.caughtBy.join(", ")}.`);
         else lines.push("  " + (t.reason ?? `No example found in ${t.tried} attempts (${t.errors} incomplete).`));
