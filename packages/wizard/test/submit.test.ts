@@ -70,7 +70,7 @@ describe('the sidecar setting export.submit', () => {
   });
 
   it('knows an origin from a URL', () => {
-    for (const ok of ['*', 'https://example.com', 'https://danskebankgroup.sharepoint.com', 'http://localhost:8080']) expect(isTargetOrigin(ok), ok).toBe(true);
+    for (const ok of ['*', 'https://example.com', 'https://example.sharepoint.com', 'http://localhost:8080']) expect(isTargetOrigin(ok), ok).toBe(true);
     for (const bad of ['', 'example.com', 'https://example.com/', 'https://example.com/x', 'https://user@example.com', 'null', 'file://', 'https://a b']) expect(isTargetOrigin(bad), bad).toBe(false);
   });
 });
