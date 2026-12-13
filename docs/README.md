@@ -26,6 +26,7 @@ These documents describe the code as it is. They are written from the source.
 | [claude-desktop.md](claude-desktop.md) | The extension for the Claude desktop app (preview): install, use, what it does on your computer, its limits. |
 | [mcp-server.md](mcp-server.md) | The MCP server for a host without Copilot (the desktop app): the protocol version, what it uses from MCP and why, and its security. |
 | [brand-marks.md](brand-marks.md) | The marks of the assistants (Copilot, ChatGPT, Claude) next to their names: the source of each mark, the terms of its owner, and how the workbench obeys them. |
+| [multi-host-blueprint.md](multi-host-blueprint.md) | A blueprint for other projects: how to build one app for the Copilot app, Codex and ChatGPT, the Claude desktop app and an Electron app, with one shared core. The MCP design, the package of each host, the tests, the release and the known host limits. |
 
 Each package also has its own README:
 
