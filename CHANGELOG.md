@@ -16,6 +16,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   desk handbook. Three models show all seven hit policies, boxed expressions, an import, a decision service, a form
   wizard and a guided wizard. The page Examples shows it first, with its two wizards to try in the browser.
 
+### Fixed
+
+- The course page, after a first test by a new user: the step to hide the test cases applies only when they are
+  open, and the exercise with Undo says that an edit changes the file on disk only when you save. The README of
+  the workshop example builds the APM skill with the command `dmn` (`@trohde/dmn`), not with an inside path.
+
 ## [1.29.0] - 2026-12-12
 
 ### Added
