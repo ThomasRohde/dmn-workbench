@@ -6,6 +6,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `docs/multi-host-blueprint.md`: a blueprint for other projects that run one app in the Copilot app, Codex and
+  ChatGPT, the Claude desktop app and an Electron app. It gives the architecture, the MCP design, the package of
+  each host, the tests, the release flow and the known host limits.
+
 ## [1.29.1] - 2026-12-13
 
 ### Added

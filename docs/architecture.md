@@ -249,7 +249,7 @@ Then open `http://127.0.0.1:5173/`. In dev mode there is no path prefix and no C
 
 ## Hosts
 
-A host is the program around the workbench. It gives the page a place to run, and it can give an assistant. There are two hosts: the Copilot canvas and the desktop app. The code is split so that a second host needs no change of the page and no copy of the server.
+A host is the program around the workbench. It gives the page a place to run, and it can give an assistant. [multi-host-blueprint.md](multi-host-blueprint.md) is a generic version of this design, for other projects. There are two hosts: the Copilot canvas and the desktop app. The code is split so that a second host needs no change of the page and no copy of the server.
 
 | Package | What it has |
 |---|---|
