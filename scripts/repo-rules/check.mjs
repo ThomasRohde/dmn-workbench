@@ -175,10 +175,10 @@ if (mode === 'pre-push') {
     verdicts.push(await decide(pkg, facts, 'push'));
   }
   for (const r of branches) {
-    let base = ZERO.test(r.remoteSha) ? null : r.remoteSha;
-    if (base && git(['cat-file', '-e', `${base}^{commit}`], true) === null) base = null;
-    // A new branch: compare with main of the remote, as a pull request will.
-    if (!base) base = git(['merge-base', r.localSha, `${remote}/main`], true)?.trim() || null;
+    // Compare with main of the remote, as the pull request will. Then the rules about a version or a release see the
+    // whole branch, also on a later push of it. Without main of the remote, compare with the commit that the remote has.
+    let base = git(['merge-base', r.localSha, `${remote}/main`], true)?.trim() || null;
+    if (!base && !ZERO.test(r.remoteSha) && git(['cat-file', '-e', `${r.remoteSha}^{commit}`], true) !== null) base = r.remoteSha;
     const facts = collectFacts({ cwd: work, base, head: r.localSha, refs: pushed, repository, time: new Date().toISOString() });
     verdicts.push(await decide(pkg, facts, r.remoteRef.replace('refs/heads/', '')));
   }

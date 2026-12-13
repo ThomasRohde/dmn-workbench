@@ -105,6 +105,8 @@ before(() => {
   git(['update-index', '--chmod=+x', 'scripts/tool.mjs']);
   git(['commit', '-q', '-m', 'Start']);
   sha.main = git(['rev-parse', 'HEAD']);
+  // As after a fetch: the hook compares a branch with main of the remote.
+  git(['update-ref', 'refs/remotes/origin/main', sha.main]);
 
   branch('docs', 'main', () => write('docs/guide.md', 'Plain text for the guide.\n'));
   branch('mode', 'main', () => {}, { 'scripts/tool.mjs': false });
@@ -127,6 +129,20 @@ before(() => {
     { 'scripts/tool.mjs': false },
   );
 });
+
+// A release branch in two pushes: first the version, then the Codex copy of the build.
+function releaseInTwoPushes() {
+  git(['checkout', '-q', '-b', 'rel', 'main']);
+  write('package.json', '{ "name": "demo", "version": "1.1.0", "private": true }\n');
+  write('CHANGELOG.md', '# Change log\n\n## [Unreleased]\n\n## [1.1.0] - 2026-12-13\n\n### Added\n\n- A new part.\n\n## [1.0.0] - 2026-12-01\n\n### Added\n\n- The first version.\n');
+  git(['commit', '-q', '-am', 'Version 1.1.0']);
+  sha.rel1 = git(['rev-parse', 'HEAD']);
+  write('codex-plugin/plugin.json', '{ "version": "1.1.0" }\n');
+  git(['add', '-A']);
+  git(['commit', '-q', '-m', 'Codex copy']);
+  sha.rel2 = git(['rev-parse', 'HEAD']);
+  git(['checkout', '-q', 'main']);
+}
 
 after(() => {
   if (tmp) rmSync(tmp, { recursive: true, force: true });
@@ -203,6 +219,17 @@ test('pre-push: the refs that Git gives on stdin', () => {
   const main = checkJson(['pre-push', 'origin'], { input: line('refs/heads/docs', sha.docs, 'refs/heads/main', sha.main) });
   assert.ok(rules(main.outcome).includes('no-push-to-main:block'), rules(main.outcome).join(', '));
   assert.equal(main.code, 1);
+});
+
+test('pre-push: a later push of a branch is checked as the whole branch, as its pull request', () => {
+  releaseInTwoPushes();
+  const later = checkJson(['pre-push', 'origin'], { input: `refs/heads/rel ${sha.rel2} refs/heads/rel ${sha.rel1}\n` });
+  assert.ok(!rules(later.outcome).includes('codex-copy-with-version:block'), rules(later.outcome).join(', '));
+  assert.notEqual(later.outcome.result.Verdict, 'Stop', rules(later.outcome).join(', '));
+  assert.equal(later.code, 0);
+  // The same commit on its own changes the Codex copy with no new version.
+  const alone = checkJson(['range', sha.rel1, sha.rel2]);
+  assert.ok(rules(alone.outcome).includes('codex-copy-with-version:block'), rules(alone.outcome).join(', '));
 });
 
 test('ci: a pull request fails on Stop, a push to main only reports', () => {

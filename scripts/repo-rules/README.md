@@ -25,6 +25,9 @@ node scripts/repo-rules/check.mjs range 46a04e0^ 46a04e0 --time 2026-12-12T08:13
 The workflow `.github/workflows/rules.yml` runs the check on each pull request and each push to main. On a pull
 request it also knows the title, the other open pull requests and the state of CI on main.
 
+Before a push, the hook compares each branch with `main` of the remote, as its pull request will. So a later push
+of a branch is checked as the whole branch. Run `git fetch` now and then: an old `origin/main` gives more findings.
+
 The verdict is `Go` (no finding), `Check` (warnings only) or `Stop` (a finding blocks). `Stop` gives exit code 1: the
 push or the check stops. A block needs the word of the owner. With his word, `git push --no-verify` skips the hook.
 
