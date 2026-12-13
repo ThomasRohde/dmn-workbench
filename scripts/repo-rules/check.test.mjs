@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectFacts } from './facts.mjs';
+import { packageKey } from './package-key.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHECK = join(here, 'check.mjs');
@@ -296,6 +297,27 @@ test('a real git push through the pre-push hook', () => {
   const skip = push('--no-verify', 'origin', 'mode');
   assert.equal(skip.code, 0, skip.out);
   assert.ok(onRemote('refs/heads/mode'));
+});
+
+test('the package key changes with the model and with each file of the built command dmn', () => {
+  const model = join(tmp, 'key-model');
+  const dist = join(tmp, 'key-dist');
+  mkdirSync(model);
+  mkdirSync(dist);
+  writeFileSync(join(model, 'repo-rules.dmn'), '<definitions/>');
+  writeFileSync(join(model, 'repo-rules.tests.yaml'), 'cases: []');
+  for (const name of ['cli.mjs', 'compile.mjs', 'runtime.mjs']) writeFileSync(join(dist, name), name);
+  const first = packageKey(model, dist);
+  assert.equal(packageKey(model, dist), first, 'the same files give the same key');
+  const keys = new Set([first]);
+  const change = (dir, name) => {
+    writeFileSync(join(dir, name), `${readFileSync(join(dir, name), 'utf8')} changed`);
+    keys.add(packageKey(model, dist));
+  };
+  // cli.mjs loads compile.mjs, and the target js copies runtime.mjs: a new build of each needs a new package.
+  for (const name of ['compile.mjs', 'runtime.mjs', 'cli.mjs']) change(dist, name);
+  for (const name of ['repo-rules.dmn', 'repo-rules.tests.yaml']) change(model, name);
+  assert.equal(keys.size, 6);
 });
 
 test('install: writes the hook once and keeps a hook of another tool', () => {

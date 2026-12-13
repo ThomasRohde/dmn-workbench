@@ -10,6 +10,7 @@ decided it, when, and in which words. A push or a pull request that breaks a rul
 | `repo-rules.service.yaml` | The decision service `Repository check` and the names of the built package. |
 | `facts.mjs` | Reads Git: the changed files and their modes, the versions, the change logs, the built files, the packages, the added lines. It makes no decision. |
 | `check.mjs` | Builds the model with `dmn build --target js`, gives it the facts, prints the findings. |
+| `package-key.mjs` | The key of the built package in `node_modules/.cache/repo-rules/`. It changes with the model, its tests and each file of the built command `dmn`. |
 | `check.test.mjs` | Tests of `facts.mjs` and `check.mjs` on a temporary Git repository: the facts, each mode, the exit codes and a real `git push` through the hook. Run `node --test scripts/repo-rules/check.test.mjs`. |
 
 ## Use it

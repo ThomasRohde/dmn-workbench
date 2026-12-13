@@ -13,12 +13,12 @@
 //
 // This script makes no decision. It builds the model with the command dmn of this repository (target js), gives
 // it the facts of the change (facts.mjs), and prints the findings.
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { collectFacts, gitIn } from './facts.mjs';
+import { packageKey } from './package-key.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
@@ -40,15 +40,10 @@ function fail(text) {
   process.exit(mode === 'pre-push' ? 0 : 2);
 }
 
-// Build the model as a JavaScript package, once for each version of the model and its tests.
+// Build the model as a JavaScript package, once for each version of the model, its tests and the command dmn.
 async function loadPackage() {
   if (!existsSync(CLI)) fail('the command dmn is not built. Run npm ci and npm run build first.');
-  const hash = createHash('sha256');
-  for (const name of ['repo-rules.dmn', 'repo-rules.tests.yaml', 'repo-rules.service.yaml']) {
-    if (existsSync(join(here, name))) hash.update(readFileSync(join(here, name)));
-  }
-  hash.update(readFileSync(CLI));
-  const out = join(root, 'node_modules/.cache/repo-rules', hash.digest('hex').slice(0, 16));
+  const out = join(root, 'node_modules/.cache/repo-rules', packageKey(here, dirname(CLI)));
   if (!existsSync(join(out, 'index.mjs'))) {
     mkdirSync(dirname(out), { recursive: true });
     try {
