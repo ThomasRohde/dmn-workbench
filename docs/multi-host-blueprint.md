@@ -13,7 +13,7 @@ Host apps change each month. Check a host fact before you depend on it, and writ
 | Host | What the user installs | Where the page shows | How the assistant reaches the app | Status in the reference app |
 | --- | --- | --- | --- | --- |
 | GitHub Copilot app | A plugin from a GitHub marketplace: a canvas extension and skills | A canvas panel next to the chat | Canvas actions; the page asks the agent through the SDK session | Stable |
-| Codex and the ChatGPT desktop app | A plugin from a GitHub marketplace (Codex catalog) | An MCP Apps page in the chat, inline or full screen | MCP tools over stdio | Preview |
+| Codex and the ChatGPT desktop app | A plugin from a GitHub marketplace (Codex catalogue) | An MCP Apps page in the chat, inline or full screen | MCP tools over stdio | Preview |
 | Claude desktop app | One `.mcpb` file; the skills as an optional Claude plugin | An MCP Apps page in the chat, inline or full screen | MCP tools over stdio | Preview |
 | Own desktop app (Electron) | An installer or an AppImage that updates itself | A window of the app | An MCP server on 127.0.0.1, and a stdio bridge for any MCP client | Stable |
 
@@ -197,7 +197,7 @@ plugin/
     extension.json             the canvas: id, name, description, icon, input schema, actions
     icon.png                   must be PNG
     ui/                        the built page: index.html, app.js, lib-<hash>.js, app.css
-.github/plugin/marketplace.json  the catalog: "source": "./plugin"
+.github/plugin/marketplace.json  the catalogue: "source": "./plugin"
 ```
 
 ### How it works
@@ -244,7 +244,7 @@ In the app, the dialog "Install plugin" takes the same name, `<plugin>@<marketpl
 Codex and the ChatGPT desktop app load a plugin that starts a stdio MCP server. The server gives an MCP Apps page, and the page shows in the chat. The repository is a Codex marketplace that points to a committed build of the last release.
 
 ```text
-.agents/plugins/marketplace.json  the catalog: source {source: local, path: ./codex-plugin}, policy, category
+.agents/plugins/marketplace.json  the catalogue: source {source: local, path: ./codex-plugin}, policy, category
 codex-plugin/                     built and committed: the build of the LAST RELEASE
   plugin.json                     name, version, extensions.com.openai.interface (displayName, logo, composerIcon)
   .codex-plugin/plugin.json       the desktop manifest: interface, "mcpServers": "./.mcp.json"
@@ -288,7 +288,7 @@ The Claude desktop app runs the same MCP Apps server from one `.mcpb` file. Buil
 ```text
 packages/host-chat/claude/manifest.json   the .mcpb manifest (manifest_version 0.3)
 dist/<app>-claude-v<version>.mcpb         a zip: manifest.json, icon.png, dist/server.mjs, dist/editor.html, skills
-.claude-plugin/marketplace.json           the catalog for the optional skills plugin: "source": "./claude-plugin"
+.claude-plugin/marketplace.json           the catalogue for the optional skills plugin: "source": "./claude-plugin"
 claude-plugin/skills/                     a synced copy of the shared skills; a check fails when it is old
 ```
 
@@ -366,13 +366,13 @@ The first two forms start the stdio bridge with the program of the app itself. `
 
 ## Repository layout
 
-Use one repository for all hosts, with npm workspaces. The repository is also the marketplace of three hosts: each host reads its own catalog on the default branch.
+Use one repository for all hosts, with npm workspaces. The repository is also the marketplace of three hosts: each host reads its own catalogue on the default branch.
 
 ```text
-.github/plugin/marketplace.json    Copilot catalog -> ./plugin
+.github/plugin/marketplace.json    Copilot catalogue -> ./plugin
 .github/workflows/                 ci.yml, tag.yml, release.yml, pages.yml
-.agents/plugins/marketplace.json   Codex catalog -> ./codex-plugin
-.claude-plugin/marketplace.json    Claude catalog -> ./claude-plugin
+.agents/plugins/marketplace.json   Codex catalogue -> ./codex-plugin
+.claude-plugin/marketplace.json    Claude catalogue -> ./claude-plugin
 packages/
   core/          domain logic, no runtime dependencies
   ui/            the page, one source; api.ts is the host port
@@ -384,12 +384,12 @@ packages/
 plugin/          Copilot plugin: plugin.json, skills/, extensions/<app>/ (built)
 codex-plugin/    Codex plugin (built, last release only)
 claude-plugin/   skills/ (synced copy)
-scripts/         check-versions, sync of the skills, check of the Codex catalog, format check
+scripts/         check-versions, sync of the skills, check of the Codex catalogue, format check
 docs/            architecture, MCP server, one page for each host, stability promise
 AGENTS.md        rules for coding agents; CLAUDE.md holds only "@AGENTS.md"
 ```
 
-Codex can also read the Claude catalog. When both are present, it takes `.agents/plugins/marketplace.json`, so Codex users get the full plugin and not only the skills.
+Codex can also read the Claude catalogue. When both are present, it takes `.agents/plugins/marketplace.json`, so Codex users get the full plugin and not only the skills.
 
 ### Built files in Git
 
@@ -417,7 +417,7 @@ Test each layer where it is cheap, test each host package from its real archive 
 | `host-core` | File rules, tagged writes, the file watch | vitest |
 | `host-mcp` | The official MCP client over HTTP, once as a client of the newest revision and once as a 2025 client; skills through the extension and through the tool | `@modelcontextprotocol/client` |
 | Copilot extension | Each file below 900,000 bytes; the committed folder is the build of the source; both SDK shapes | vitest and `git diff --exit-code` |
-| ChatGPT and Codex plugin | The page in a sandboxed frame with no `allow-forms`, in a test host that has the ChatGPT file and message methods; install with the real Codex CLI in a profile of its own; the catalog points to a complete plugin | Playwright, Codex CLI with a fixed version |
+| ChatGPT and Codex plugin | The page in a sandboxed frame with no `allow-forms`, in a test host that has the ChatGPT file and message methods; install with the real Codex CLI in a profile of its own; the catalogue points to a complete plugin | Playwright, Codex CLI with a fixed version |
 | Claude extension | Extract the `.mcpb`, start the server with the command of the manifest, show the page in a host of the MCP Apps standard | Playwright |
 | Desktop app | The app on Windows and on Linux; the update rules and the signature check without a window | Electron and Playwright in CI |
 | Windows folder lock | Uninstall while the server runs | The Windows CI job |
@@ -449,7 +449,7 @@ A release needs no command: merge a pull request that changes the version, and t
 - A second release line (for example an npm package) gets its own version, tag prefix and change log. Use a matrix in `tag.yml`. Publish to npm with trusted publishing (`id-token: write`), with no token.
 - Do not push tags by hand. Cloud agents cannot push tags, and local safety checks refuse it. The workflow removes this step.
 - Users of Codex follow the default branch. Because `codex-plugin/` is the build of the last release, `main` can always be installed.
-- Each release adds the committed builds to the history (about 6 MB, 1.5 MB packed). Tell users about sparse paths. If the repository gets too large, publish the plugin as an npm package and use the `npm` source of the catalog.
+- Each release adds the committed builds to the history (about 6 MB, 1.5 MB packed). Tell users about sparse paths. If the repository gets too large, publish the plugin as an npm package and use the `npm` source of the catalogue.
 
 ## Known host limits and pitfalls
 
@@ -498,7 +498,7 @@ Build in this order: the shared core and one host first, then the MCP server, th
 - [ ] `host-mcp`: `buildServer`, tools from the action list, annotations, resources, prompts, instructions, skills, token and origin checks.
 - [ ] Desktop app: window, MCP server, the dialog Connect an assistant, stdio bridge with `ELECTRON_RUN_AS_NODE`, `connection.json`, signed updates.
 - [ ] Chat hosts: MCP Apps resource, entry tool, hidden page-only tools, `editorId` and `key`, long poll, one page build for each host name.
-- [ ] Codex: `codex-plugin/`, `.agents/plugins/marketplace.json`, `chdir` at the start, the catalog check, a test with the real Codex CLI.
+- [ ] Codex: `codex-plugin/`, `.agents/plugins/marketplace.json`, `chdir` at the start, the catalogue check, a test with the real Codex CLI.
 - [ ] Claude: `manifest.json`, the `.mcpb` in each release, `.claude-plugin/marketplace.json`, the check of the skills copy.
 
 ### Phase 3: release and documents
