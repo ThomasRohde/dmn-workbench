@@ -7,7 +7,7 @@
     <description>Count people who need seats. Remote guests use the link. Include the host in the headcount.</description>
     <variable name="Booking" typeRef="setup.tBooking"/>
   </inputData>
-  <knowledgeSource id="handbook" name="Workshop desk handbook" locationURI="clause-list.md">
+  <knowledgeSource id="handbook" name="Workshop desk handbook" locationURI="https://github.com/ThomasRohde/dmn-workbench/blob/main/examples/workshop-booking/clause-list.md">
     <description>The fictional desk handbook in clause-list.md sets the room sizes, setup jobs and booking instructions.</description>
   </knowledgeSource>
   <decision id="options" name="Room options">

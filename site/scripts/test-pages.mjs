@@ -97,6 +97,9 @@ const types = {
   '.webp': 'image/webp', '.avif': 'image/avif', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.zip': 'application/zip',
   '.ico': 'image/x-icon', '.txt': 'text/plain', '.mp4': 'video/mp4', '.vtt': 'text/vtt',
 };
+// The server gives a part of a file when the browser asks for it (a Range header), as GitHub Pages does. A browser
+// can jump to a time of a video only when the server does this.
+const bodies = new Map();
 const server = createServer((req, res) => {
   const path = new URL(req.url ?? '/', 'http://localhost').pathname;
   const file = fileOf(path);
@@ -104,8 +107,24 @@ const server = createServer((req, res) => {
     res.writeHead(404).end('Not found');
     return;
   }
-  res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
-  res.end(readFileSync(file));
+  if (!bodies.has(file)) bodies.set(file, readFileSync(file));
+  const body = bodies.get(file);
+  const headers = { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'accept-ranges': 'bytes' };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+  if (range && (range[1] !== '' || range[2] !== '')) {
+    const size = body.length;
+    const start = range[1] === '' ? Math.max(0, size - Number(range[2])) : Number(range[1]);
+    const end = range[1] !== '' && range[2] !== '' ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (start > end) {
+      res.writeHead(416, { 'content-range': `bytes */${size}` }).end();
+      return;
+    }
+    res.writeHead(206, { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 });
+    res.end(body.subarray(start, end + 1));
+    return;
+  }
+  res.writeHead(200, { ...headers, 'content-length': body.length });
+  res.end(body);
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const origin = `http://127.0.0.1:${server.address().port}`;

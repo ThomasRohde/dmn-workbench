@@ -12,7 +12,7 @@
     <description>Room names in catalogue order, starting with the smallest room.</description>
     <typeRef>tRoomName</typeRef>
   </itemDefinition>
-  <knowledgeSource id="handbook" name="Workshop desk handbook" locationURI="clause-list.md">
+  <knowledgeSource id="handbook" name="Workshop desk handbook" locationURI="https://github.com/ThomasRohde/dmn-workbench/blob/main/examples/workshop-booking/clause-list.md">
     <description>The fictional desk handbook in clause-list.md defines the room sizes, setup jobs and booking instructions used in this lesson.</description>
   </knowledgeSource>
   <businessKnowledgeModel id="shortlist" name="Find rooms">
