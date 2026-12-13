@@ -6,10 +6,11 @@ decided it, when, and in which words. A push or a pull request that breaks a rul
 | File | What it is |
 |---|---|
 | `repo-rules.dmn` | The model: 35 rules in 6 decision tables (hit policy Collect), each with its source and the time it came into force. Open it in DMN Workbench. |
-| `repo-rules.tests.yaml` | 43 test cases. 13 are real commits of main (PR 233, the releases 1.6.0, 1.12.0 and 1.27.1, and others). The others are made from the state of main at 1.28.0. |
+| `repo-rules.tests.yaml` | 45 test cases. 13 are real commits of main (PR 233, the releases 1.6.0, 1.12.0 and 1.27.1, and others). The others are made from the state of main at 1.28.0. |
 | `repo-rules.service.yaml` | The decision service `Repository check` and the names of the built package. |
 | `facts.mjs` | Reads Git: the changed files and their modes, the versions, the change logs, the built files, the packages, the added lines. It makes no decision. |
 | `check.mjs` | Builds the model with `dmn build --target js`, gives it the facts, prints the findings. |
+| `check.test.mjs` | Tests of `facts.mjs` and `check.mjs` on a temporary Git repository: the facts, each mode, the exit codes and a real `git push` through the hook. Run `node --test scripts/repo-rules/check.test.mjs`. |
 
 ## Use it
 
@@ -81,6 +82,8 @@ These decisions need a person or a review. They are not in the model:
 2. Add a test case to `repo-rules.tests.yaml`, and run `node packages/wizard-cli/dist/cli.mjs test scripts/repo-rules/repo-rules.dmn`.
 3. Commit the model and the tests together. The check builds the model again, and the build runs the test cases:
    a model that fails its tests does not run.
+4. When you change `facts.mjs` or `check.mjs`, run `node --test scripts/repo-rules/check.test.mjs` too. The option
+   `--repo <folder>` runs the check on another Git work tree; the tests use it.
 
 ## Limits
 

@@ -6,7 +6,9 @@
 //   node scripts/repo-rules/check.mjs range <base> <head>        any two commits, for example a past merge
 //   node scripts/repo-rules/check.mjs install                    writes .git/hooks/pre-push
 //
-// Options: --json (print the outcome as JSON), --title <text>, --open <n>, --main <state> (facts of GitHub by hand).
+// Options: --json (print the outcome as JSON), --title <text>, --open <n>, --main <state> (facts of GitHub by hand),
+// --repo <folder> (the Git work tree to check; default this repository. The model and the command dmn always come
+// from this repository. The tests use it: check.test.mjs).
 // Exit code: 0 Go or Check, 1 Stop, 2 the check could not run.
 //
 // This script makes no decision. It builds the model with the command dmn of this repository (target js), gives
@@ -131,10 +133,11 @@ async function decide(pkg, facts, label) {
   return outcome.result.Verdict;
 }
 
-const git = gitIn(root);
+const work = option('--repo') ? resolve(option('--repo')) : root;
+const git = gitIn(work);
 
 if (mode === 'install') {
-  const hooks = resolve(root, git(['rev-parse', '--git-path', 'hooks']).trim());
+  const hooks = resolve(work, git(['rev-parse', '--git-path', 'hooks']).trim());
   mkdirSync(hooks, { recursive: true });
   const file = join(hooks, 'pre-push');
   if (existsSync(file) && !readFileSync(file, 'utf8').includes('repo-rules/check.mjs')) fail(`${file} is there already. Add this line to it: node scripts/repo-rules/check.mjs pre-push "$@"`);
@@ -168,7 +171,7 @@ if (mode === 'pre-push') {
   if (branches.length === 0) {
     // A push of tags only: the rules about pushes still apply.
     const head = git(['rev-parse', 'HEAD']).trim();
-    const facts = collectFacts({ cwd: root, base: head, head, refs: pushed, repository, time: new Date().toISOString() });
+    const facts = collectFacts({ cwd: work, base: head, head, refs: pushed, repository, time: new Date().toISOString() });
     verdicts.push(await decide(pkg, facts, 'push'));
   }
   for (const r of branches) {
@@ -176,7 +179,7 @@ if (mode === 'pre-push') {
     if (base && git(['cat-file', '-e', `${base}^{commit}`], true) === null) base = null;
     // A new branch: compare with main of the remote, as a pull request will.
     if (!base) base = git(['merge-base', r.localSha, `${remote}/main`], true)?.trim() || null;
-    const facts = collectFacts({ cwd: root, base, head: r.localSha, refs: pushed, repository, time: new Date().toISOString() });
+    const facts = collectFacts({ cwd: work, base, head: r.localSha, refs: pushed, repository, time: new Date().toISOString() });
     verdicts.push(await decide(pkg, facts, r.remoteRef.replace('refs/heads/', '')));
   }
 } else if (mode === 'ci') {
@@ -186,15 +189,16 @@ if (mode === 'pre-push') {
   const before = event.before && !ZERO.test(event.before) && git(['cat-file', '-e', `${event.before}^{commit}`], true) !== null ? event.before : null;
   const base = option('--base') ?? (event.pull_request ? `${head}^1` : (before ?? `${head}^1`));
   const repository = byHand(await github());
-  const facts = collectFacts({ cwd: root, base: git(['rev-parse', base]).trim(), head, repository, time: new Date().toISOString() });
+  const facts = collectFacts({ cwd: work, base: git(['rev-parse', base]).trim(), head, repository, time: new Date().toISOString() });
   const verdict = await decide(pkg, facts, event.pull_request ? `pull request ${event.pull_request.number}` : 'main');
   // On main the change is in already: report, do not fail.
   if (event.pull_request || option('--base')) verdicts.push(verdict);
 } else if (mode === 'range') {
-  const [base, head] = [argv[1], argv[2] ?? 'HEAD'];
+  const given = (i) => (argv[i] && !argv[i].startsWith('--') ? argv[i] : undefined);
+  const [base, head] = [given(1), given(2) ?? 'HEAD'];
   if (!base) fail('give two commits: range <base> <head>.');
   const repository = byHand({ event: option('--event') ?? 'pull request' });
-  const facts = collectFacts({ cwd: root, base, head, repository, time: option('--time') ?? null });
+  const facts = collectFacts({ cwd: work, base, head, repository, time: option('--time') ?? null });
   verdicts.push(await decide(pkg, facts, `${base}..${head}`));
 } else {
   fail('give a mode: pre-push, ci, range or install.');

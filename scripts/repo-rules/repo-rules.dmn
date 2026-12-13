@@ -270,7 +270,7 @@ else string join(sublist(items, 1, 3), &quot;; &quot;) + &quot;; and &quot; + st
       </contextEntry>
       <contextEntry id="ce_d_f_file_7">
         <variable id="cv_d_f_file_7" name="engine dependencies" typeRef="tTexts"/>
-        <literalExpression id="le_d_f_file_7"><text>Dependencies[file = &quot;packages/engine/package.json&quot; and kind = &quot;dependencies&quot;].name</text></literalExpression>
+        <literalExpression id="le_d_f_file_7"><text>Dependencies[file = &quot;packages/engine/package.json&quot; and kind != &quot;devDependencies&quot;].name</text></literalExpression>
       </contextEntry>
       <contextEntry id="ce_d_f_file_8">
         <variable id="cv_d_f_file_8" name="editor packages" typeRef="tTexts"/>

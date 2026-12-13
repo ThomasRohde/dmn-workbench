@@ -55,7 +55,8 @@ Then check the rules of the owner on your branch (the workflow `rules.yml` runs 
 node scripts/repo-rules/check.mjs range main HEAD
 ```
 
-A rule that changes goes into `scripts/repo-rules/repo-rules.dmn`, with its source and a test case.
+A rule that changes goes into `scripts/repo-rules/repo-rules.dmn`, with its source and a test case. A change of
+`facts.mjs` or `check.mjs` also needs `node --test scripts/repo-rules/check.test.mjs` (`rules.yml` runs it).
 
 Browser tests need a global Playwright (`npm i -g playwright@1.65.2`, then `playwright install chromium`).
 On Windows they use Microsoft Edge when it is there.

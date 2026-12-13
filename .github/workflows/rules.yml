@@ -35,6 +35,8 @@ jobs:
       - run: npm ci
       # The check builds the model with the command dmn of this repository.
       - run: npm run build
+      # The tests of facts.mjs and check.mjs (a temporary Git repository, a real git push through the hook).
+      - run: node --test scripts/repo-rules/check.test.mjs
       - run: node scripts/repo-rules/check.mjs ci
         env:
           GITHUB_TOKEN: ${{ github.token }}

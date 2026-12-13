@@ -1811,6 +1811,114 @@ cases:
       Findings:
         - rule: engine-no-dependencies
           level: block
+  - name: The engine gets an optional dependency
+    description: npm installs an optional dependency too, so it is a runtime dependency. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: README.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - *a1
+        - *a2
+        - *a3
+        - *a4
+        - file: packages/engine/package.json
+          name: fsevents
+          kind: optionalDependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Stop
+      Findings:
+        - rule: engine-no-dependencies
+          level: block
+  - name: The engine gets a tool for its tests
+    description: A dev dependency is not a runtime dependency. Made from the state of main at 1.28.0.
+    inputs:
+      Changed files:
+        - path: README.md
+          change: modified
+          mode: "100644"
+          old mode: "100644"
+      Versions:
+        workbench before: 1.28.0
+        workbench after: 1.28.0
+        cli before: 1.28.0
+        cli after: 1.28.0
+      Change logs:
+        workbench versions:
+          - Unreleased
+          - 1.28.0
+        workbench headings:
+          - Added
+          - Changed
+          - Fixed
+        cli versions:
+          - Unreleased
+          - 1.28.0
+        cli headings:
+          - Added
+          - Fixed
+      Built files:
+        - path: plugin/extensions/dmn-workbench/wizard/compile.mjs
+          bytes: 877752
+        - path: plugin/extensions/dmn-workbench/ui/app.js
+          bytes: 872979
+      Dependencies:
+        - *a1
+        - *a2
+        - *a3
+        - *a4
+        - file: packages/engine/package.json
+          name: vitest
+          kind: devDependencies
+      Added lines:
+        - path: README.md
+          text: Plain, simple English.
+      Pushed refs: []
+      Repository:
+        event: pull request
+        title: "Docs: a plain sentence"
+        other open pull requests: 0
+        main checks: success
+      Time of the change: 2026-12-12T17:00:00Z
+    expect:
+      Verdict: Go
+      Findings: []
   - name: The workbench gets dmn-js
     description: Build the editor yourself. Made from the state of main at 1.28.0.
     inputs:
