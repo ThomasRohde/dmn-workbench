@@ -57,7 +57,7 @@ flowchart TB
   page -- calls --> domain
 ```
 
-Read it from the top. A host loads its adapter. The Copilot and desktop adapters start `host-core`, and `host-core` serves the page over HTTP. The desktop app also starts `host-mcp`. The chat adapter uses the action list and the file rules of `host-core`, but it starts no HTTP server: it gives the page as an MCP resource. The skills, the version and the icons have one source each, and the build copies them into each host package.
+Read it from the top. A host loads its adapter. The Copilot and desktop adapters start `host-core`, and `host-core` serves the page over HTTP. The desktop app also starts `host-mcp`. The chat adapter uses the action list and the file rules of `host-core`, but it does not serve the page over HTTP: it gives the page as an MCP resource. Only a preview in the browser starts a small server on 127.0.0.1, when the user asks for it. The skills, the version and the icons have one source each, and the build copies them into each host package.
 
 Six rules keep the hosts thin:
 
@@ -270,7 +270,7 @@ codex-plugin/                     built and committed: the build of the LAST REL
 - Call `process.chdir(homedir())` when the server starts. Codex starts it in the plugin folder, and on Windows the app then cannot uninstall or upgrade the plugin while it runs.
 - Use no `<form>` element. The frame has no `allow-forms`, so a submit is dropped with no message. Use buttons and key handlers.
 - Draw images from `data:` addresses. The frame refuses `blob:` addresses.
-- Do not read settings from environment variables of your own. Codex gives the server only some variables, such as `HOME` and `PATH`.
+- Do not expect that the server gets the variables of the shell. Codex gives the server only a small default set, such as `HOME` and `PATH`. Set each variable that the server needs in `env`, or forward it by name with `env_vars`.
 - Write `codex-plugin/` again only when the version changes. Codex keeps a plugin by version, and the app keeps the page by version.
 
 ### Install and update
@@ -473,7 +473,7 @@ Each row cost real time to find in the reference app. Many of them fail with no 
 | ChatGPT app | A page opened from the plugin page, not from a chat, has no composer: messages fail. | Find this, and tell the user to open the page from a chat. |
 | ChatGPT app | The preview reads the window of its nested frame directly. That works only while the frame of the app has `allow-same-origin`. | Put the nested page in `srcdoc`. Change to `postMessage` if the app takes `allow-same-origin` away. |
 | Codex on Windows | The server runs in the plugin folder, so uninstall and upgrade fail (EBUSY). | `process.chdir(homedir())` at the start. |
-| Codex | The server gets only some environment variables. | Do not read settings from your own variables. |
+| Codex | The server gets only some environment variables. | Do not expect the variables of the shell. Set the variables that the server needs in `env`, or forward them with `env_vars`. |
 | Codex | A marketplace of the same name from another Git ref is refused. `marketplace add` with the CLI changes the source but does not install again. | Remove the marketplace first. Run `codex plugin add` after `marketplace add`. |
 | Claude desktop app | `sendMessage` fills the chat input but does not send it. | Tell the user to press Enter. |
 | Claude desktop app | Each tool call can ask for permission, and the page calls its tools often. | Tell the user to choose Always allow. |

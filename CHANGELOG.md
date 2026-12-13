@@ -13,7 +13,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   each host, the tests, the release flow and the known host limits.
 - Docs: the blueprint and `docs/claude-desktop.md` after a review by Spot: the diagram shows how each host gets
   the page, a listing in the Claude directory goes through the submission form of Anthropic, Node.js on `PATH` for
-  Codex, and a proposal in parts is tied to the session and the revision.
+  Codex, a proposal in parts is tied to the session and the revision, and a Codex server gets only the variables
+  that are set in `env` or forwarded with `env_vars`.
 
 ## [1.29.1] - 2026-12-13
 
