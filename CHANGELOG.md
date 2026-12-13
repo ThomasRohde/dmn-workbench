@@ -6,6 +6,16 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The web page has a video course: **A room for seven** (page Course). In 8 minutes it follows one workshop
+  booking in DMN Workbench: the map, a test case, a rule at a limit, a mistake and its fix, Coverage, the review of
+  a proposal, an imported function, the hit policies and the two kinds of wizard. The page has the chapters,
+  subtitles, the full transcript, practice files and three exercises with their answers.
+- A fourth worked example, `examples/workshop-booking`: the small model of the course, from a fictional workshop
+  desk handbook. Three models show all seven hit policies, boxed expressions, an import, a decision service, a form
+  wizard and a guided wizard. The page Examples shows it first, with its two wizards to try in the browser.
+
 ## [1.29.0] - 2026-12-12
 
 ### Added

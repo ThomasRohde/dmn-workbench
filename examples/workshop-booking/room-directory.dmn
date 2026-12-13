@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" xmlns:wb="https://thomasrohde.github.io/dmn-workbench/ns/1" id="rooms" name="Room directory" namespace="https://example.org/dmn/workshop/rooms">
+  <description>Follow one guest count through the room catalogue. The desk checks rooms from smallest to largest.</description>
+  <itemDefinition id="t_room" name="tRoomName">
+    <description>A room name from the desk handbook.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"Nook", "Studio", "Hall"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_names" name="tRoomNames" isCollection="true">
+    <description>Room names in catalogue order, starting with the smallest room.</description>
+    <typeRef>tRoomName</typeRef>
+  </itemDefinition>
+  <knowledgeSource id="handbook" name="Workshop desk handbook" locationURI="clause-list.md">
+    <description>The fictional desk handbook in clause-list.md defines the room sizes, setup jobs and booking instructions used in this lesson.</description>
+  </knowledgeSource>
+  <businessKnowledgeModel id="shortlist" name="Find rooms">
+    <description>Takes a headcount and returns the names of all rooms that fit, in catalogue order. The two flags let you compare “some” with “every”.
+Assumption: All three rooms are free at the requested time.
+Source: Rooms</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Rooms" document="#handbook"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Find rooms"/>
+    <encapsulatedLogic>
+      <formalParameter name="people" typeRef="number"/>
+      <context>
+        <contextEntry>
+          <variable name="catalogue"/>
+          <relation>
+            <column name="room" typeRef="string"/>
+            <column name="seats" typeRef="number"/>
+            <row>
+              <literalExpression>
+                <text>"Nook"</text>
+              </literalExpression>
+              <literalExpression>
+                <text>6</text>
+              </literalExpression>
+            </row>
+            <row>
+              <literalExpression>
+                <text>"Studio"</text>
+              </literalExpression>
+              <literalExpression>
+                <text>12</text>
+              </literalExpression>
+            </row>
+            <row>
+              <literalExpression>
+                <text>"Hall"</text>
+              </literalExpression>
+              <literalExpression>
+                <text>24</text>
+              </literalExpression>
+            </row>
+          </relation>
+        </contextEntry>
+        <contextEntry>
+          <variable name="fits"/>
+          <functionDefinition>
+            <formalParameter name="seats" typeRef="number"/>
+            <literalExpression>
+              <text>seats &gt;= people</text>
+            </literalExpression>
+          </functionDefinition>
+        </contextEntry>
+        <contextEntry>
+          <variable name="available"/>
+          <filter>
+            <in>
+              <literalExpression>
+                <text>catalogue</text>
+              </literalExpression>
+            </in>
+            <match>
+              <literalExpression>
+                <text>fits(item.seats)</text>
+              </literalExpression>
+            </match>
+          </filter>
+        </contextEntry>
+        <contextEntry>
+          <variable name="choices" typeRef="tRoomNames"/>
+          <for iteratorVariable="candidate">
+            <in>
+              <literalExpression>
+                <text>available</text>
+              </literalExpression>
+            </in>
+            <return>
+              <literalExpression>
+                <text>candidate.room</text>
+              </literalExpression>
+            </return>
+          </for>
+        </contextEntry>
+        <contextEntry>
+          <variable name="any fit"/>
+          <some iteratorVariable="candidate">
+            <in>
+              <literalExpression>
+                <text>catalogue</text>
+              </literalExpression>
+            </in>
+            <satisfies>
+              <literalExpression>
+                <text>fits(candidate.seats)</text>
+              </literalExpression>
+            </satisfies>
+          </some>
+        </contextEntry>
+        <contextEntry>
+          <variable name="all fit"/>
+          <every iteratorVariable="candidate">
+            <in>
+              <literalExpression>
+                <text>catalogue</text>
+              </literalExpression>
+            </in>
+            <satisfies>
+              <literalExpression>
+                <text>fits(candidate.seats)</text>
+              </literalExpression>
+            </satisfies>
+          </every>
+        </contextEntry>
+        <contextEntry>
+          <literalExpression>
+            <text>{choices: choices, any fit: any fit, all fit: all fit}</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <authorityRequirement id="shortlist_handbook">
+      <requiredAuthority href="#handbook"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <textAnnotation id="read_boxes" name="">
+    <text>Open Find rooms. With 7 guests, filter drops Nook. The for box then returns the names Studio and Hall.</text>
+  </textAnnotation>
+  <association id="link_read_boxes" name="">
+    <sourceRef href="#read_boxes"/>
+    <targetRef href="#shortlist"/>
+  </association>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="rooms_map" name="Room directory">
+      <dmndi:DMNShape id="shape_handbook" dmnElementRef="handbook">
+        <dc:Bounds x="25" y="175" width="185" height="54"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_shortlist" dmnElementRef="shortlist">
+        <dc:Bounds x="35" y="45" width="165" height="55"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_read_boxes" dmnElementRef="read_boxes">
+        <dc:Bounds x="265" y="30" width="270" height="90"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNEdge id="edge_rfpnuax" dmnElementRef="shortlist_handbook">
+        <di:waypoint x="118" y="175"/>
+        <di:waypoint x="118" y="100"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_zajrqmx" dmnElementRef="link_read_boxes">
+        <di:waypoint x="265" y="74"/>
+        <di:waypoint x="200" y="73"/>
+      </dmndi:DMNEdge>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

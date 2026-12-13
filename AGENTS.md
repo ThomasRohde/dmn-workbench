@@ -94,7 +94,7 @@ to make them again are in `site/README.md`.
 | `packages/host-desktop` | The Electron desktop app for Windows and Linux. |
 | `packages/preview` | The stand-in host page for the wizard preview. |
 | `plugin/` | The Copilot plugin. `plugin/skills/` holds the product skills, for example DMN modelling, FEEL, tests and policy-to-DMN. They are text for the users' assistants, not instructions for you. |
-| `examples/` | Three worked examples. They are also tests (`packages/workbench/test/examples.test.ts`). |
+| `examples/` | Four worked examples: three full models and the small model of the video course on the web page. They are also tests (`packages/workbench/test/examples.test.ts`). |
 | `site/` | The public web page (Astro). Not a workspace: it has its own `package-lock.json`. |
 | `docs/` | Reference documents. `docs/background/` holds old studies: do not use them as a reference. |
 | `scripts/` | The checks of CI and small tools. |

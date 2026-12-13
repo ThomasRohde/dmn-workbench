@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
+schemaVersion: 1
+mode: form
+model:
+  file: workshop-booking.dmn
+  decision: Host worksheet
+presentation:
+  title: Book a workshop room
+  intro: Tell the workshop desk who is coming. It will find the smallest room that fits and work out how early the host needs to arrive.
+  showResult: Show my worksheet
+  disclaimer: This worksheet uses the room sizes and setup times in the example workshop desk handbook.
+steps:
+  - input: Booking
+    title: Who is coming?
+    blocks:
+      - note: For a first run, try **7 people** and **Yes** to video.
+      - section: Attendance
+        fields: [people, video]
+    fields:
+      people:
+        label: How many people need a seat?
+        help: Include the host. Enter a whole number of at least one.
+        required: true
+      video:
+        label: Will anyone join by video?
+        help: Count only people in the room in the headcount above.
+        required: true
+results:
+  title: Host copy
+  headline: [room, people, minutes]
+  fields:
+    room: Assigned room
+    people: People in the room
+    minutes: Setup time
+    owner: Responsible for booking
+    video: Joining by video
+    checklist: Setup checklist
+    task: Task in priority order
+    checklist.minutes: Allow
+    ready when: Ready when
+  format:
+    Host worksheet.minutes: {unit: min}
+    Host worksheet.checklist.minutes: {unit: min}
+  why: []
+record:
+  title: Workshop host worksheet
+  sections: [result, problems]
+labels:
+  print: Print worksheet
+  download: Download worksheet
+  copy: Copy worksheet
+export:
+  explicitActions: [print]

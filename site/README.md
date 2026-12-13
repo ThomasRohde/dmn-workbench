@@ -11,6 +11,7 @@ of the repository, so it has its own `package-lock.json`.
 |---|---|---|
 | `/` | `src/pages/index.astro` | The start: what the workbench does, three examples to try, the ways to install |
 | `/examples/` | `src/pages/examples.astro` | The worked examples, with their numbers, pictures and downloads |
+| `/course/` | `src/pages/course.astro` | The video course "A room for seven": the video, the chapters, the practice files, three exercises and the transcript |
 | `/dmn/` | `src/pages/dmn.astro` | DMN and FEEL in five minutes |
 | `/tour/` | `src/pages/tour.astro` | The parts of the workbench, with screenshots |
 | `/wizards/` | `src/pages/wizards.astro` | Wizards: the two modes, the sidecar, the look, where a wizard runs |
@@ -44,8 +45,9 @@ npm run dev
 Then open the address that Astro shows. `npm run build` writes the page to `site/dist`.
 
 `npm test` tests the built page (`scripts/test-pages.mjs`): each link inside the site goes to a page and a part
-that are there, each old link of the one-page site goes to its new page, and each Copy button copies the whole
-text (also when the browser refuses, and with no clipboard). It needs a global Playwright, as the other browser
+that are there, each file that a page loads is there, each old link of the one-page site goes to its new page, each
+Copy button copies the whole text (also when the browser refuses, and with no clipboard), and each chapter and each
+time of the transcript of the course sets the video to its time. It needs a global Playwright, as the other browser
 tests of the repository: `npm install --global playwright@1.65.2`, then `playwright install chromium`. The
 workflow `pages.yml` runs it after each build of the page.
 
@@ -63,17 +65,38 @@ Git ignores these files.
 
 ## The examples
 
-The page "Examples" shows the three worked examples of the folder `examples`.
-`scripts/pack-examples.mjs` runs before each build. It builds the wizard of each example and writes:
+The page "Examples" shows the four worked examples of the folder `examples`: the small model of the course first,
+then the three full models. `scripts/pack-examples.mjs` runs before each build. It builds the wizard of each
+example and writes:
 
-- `public/examples/<folder>.zip`: the folder of the example, with the built wizard in it
+- `public/examples/<folder>.zip`: the folder of the example, with the built wizards in it
 - `public/examples/<folder>/wizard.html` and `docs.html`: the wizard and the document, to open in the browser
+- `public/examples/workshop-booking/setup-policy.wizard.html`: the second wizard of the workshop booking, the guided
+  kit check of the course
 - `public/examples/dmn-workbench-examples.zip`: all the examples
 - `public/schemas/*.schema.json`: a copy of `docs/schemas/`, the JSON Schemas of the Submit message of a wizard. The web page is their public address.
 - `src/data/examples.json`: the numbers that the page shows
 
 Git ignores these files too. The script needs `npm ci` in the root of the repository, because the root
 packages build the wizards. The examples come from the source of `main`, not from the tag of a release.
+
+## The course
+
+The page "Course" shows the video course "A room for seven". Codex made it with DMN Workbench 1.28.1. Its practice
+files are the example `examples/workshop-booking`, as the examples script packs it. The files of the course:
+
+- `public/course/a-room-for-seven.mp4`: the video (H.264 and AAC, 1440 by 900 pixels, about 45 MB). The short notes
+  in the picture are a part of the video.
+- `public/course/a-room-for-seven.vtt`: the subtitles, with all the words of the narration
+- `src/assets/course/cover.png`: the first picture of the video. The page uses it before the video plays and for
+  a link preview.
+- `src/data/course.ts`: the chapters and the transcript, with the time of each line in seconds
+
+These files are in Git, because the build cannot make them. A video in Git stays in its history, also when a later
+change removes it: replace the video only when the course changes. Before you replace it, look at the full video and
+read the transcript. The video must show no font or logo that is not free to use, and no path or name of a computer.
+To make the subtitles from an SRT file, put the line `WEBVTT` and an empty line before the first cue, and change the
+comma in each time to a point.
 
 ## Publish
 

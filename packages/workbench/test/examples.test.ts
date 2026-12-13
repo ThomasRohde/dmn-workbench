@@ -3,9 +3,10 @@
  * test case passes with no input warning, and Coverage finds no rule without a test or without a source.
  *
  * An example can import other models of its folder. A model that another model of the folder imports is a module
- * of that example, not an example of its own: it has no tests file. For each example its imports are loaded into
- * the registry, as the workbench does, and the registry is emptied after the test, so that no example sees the
- * imports of another one. Each module must have no error, and each of its elements and rules must have a source.
+ * of that example. Each module must have no error, and each of its elements and rules must have a source. A module
+ * can also have a tests file of its own (the setup lab of workshop-booking has one). Then its test cases must pass
+ * too, as for a model. For each example its imports are loaded into the registry, as the workbench does, and the
+ * registry is emptied after the test, so that no example sees the imports of another one.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +37,7 @@ describe('the worked examples', () => {
   afterEach(() => setImportedModels({}));
 
   it('are there', () => {
-    expect(folders).toEqual(expect.arrayContaining(['aws-disaster-recovery', 'psd2-sca-exemptions', 'eu-bank-workload-placement']));
+    expect(folders).toEqual(expect.arrayContaining(['aws-disaster-recovery', 'psd2-sca-exemptions', 'eu-bank-workload-placement', 'workshop-booking']));
   });
 
   for (const folder of folders) {
@@ -57,14 +58,14 @@ describe('the worked examples', () => {
           expect(c.summary.rulesWithNoSource, 'rules with no source').toBe(0);
           expect(c.summary.elementsWithNoSource, 'elements with no source').toBe(0);
         });
-        continue;
+        if (!existsSync(join(dir, name + '.tests.yaml'))) continue;
       }
       it(`${folder}: ${name} passes its tests, and each rule has a test and a source`, async () => {
         const model = parsed.get(file);
         expect(model, 'the model can be read').toBeTruthy();
         expect(await loadImports(dir, model!), 'problems with the imports').toEqual([]);
         const tests = parseTests(read(join(dir, name + '.tests.yaml'))).doc;
-        expect(tests.cases.length).toBeGreaterThan(20);
+        expect(tests.cases.length).toBeGreaterThan(modules.has(file) ? 0 : 20);
         const { results, issues } = evaluateAll(model!, tests);
         expect(issues.filter(i => i.severity === 'error').map(i => i.message)).toEqual([]);
         const failed = tests.cases.filter((_c, i) => results[i].pass !== true).map(c => c.name);

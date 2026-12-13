@@ -1,0 +1,206 @@
+---
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
+import { getImage } from 'astro:assets';
+import Page from '../layouts/Page.astro';
+import { base, href, repo } from '../data/site';
+import { examplesData } from '../data/example-list';
+import { chapters, clock, course } from '../data/course';
+import cover from '../assets/course/cover.png';
+
+const title = 'Course: A room for seven. Learn DMN Workbench in 8 minutes';
+const description = 'A free video course of 8 minutes, with subtitles and a transcript. Follow one workshop booking in DMN Workbench: read the map and the test cases, trace a rule, find a mistake, compare the hit policies and build a wizard. Then try it yourself with the practice files.';
+
+const poster = await getImage({ src: cover, format: 'webp', width: 1440 });
+// The build runs in the folder site/. The video is not in the bundle: the page links to it.
+const videoMb = Math.round(statSync(join(process.cwd(), 'public', course.video)).size / 1_000_000);
+const practice = examplesData.examples[course.example as keyof typeof examplesData.examples];
+const length = `${Math.floor(course.seconds / 60)} min ${course.seconds % 60} s`;
+const two = (n: number) => String(n).padStart(2, '0');
+
+const learn = [
+  'Read the map of a model: the input data, the decisions and the arrows between them',
+  'Read a test case: its inputs, and the results that it expects',
+  'Trace a rule at a limit, and see when a request goes to the waitlist',
+  'Make a mistake on purpose, find it with the tests that fail, and undo it',
+  'Check which rules the test cases reach, and review a proposal before you accept it',
+  'Follow a function into an imported model',
+  'Compare the hit policies of decision tables on the same two jobs',
+  'Try a guided wizard and a form, and build the form as one HTML file',
+];
+
+const answers: [string, string, string, string, string][] = [
+  ['6', 'No', 'Nook', '0', 'Host'],
+  ['7', 'Yes', 'Studio', '25', 'Host'],
+  ['12', 'Yes', 'Studio', '25', 'Host'],
+  ['13', 'Yes', 'Hall', '25', 'Host'],
+  ['24', 'Yes', 'Hall', '25', 'Host'],
+  ['25', 'Yes', 'Awaiting allocation', '0', 'Desk'],
+];
+---
+<Page path="course/" title={title} description={description} ogImage={cover}>
+  <section class="page-head">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="wrap">
+      <p class="kicker">Course · 8 minutes</p>
+      <h1>{course.title}</h1>
+      <p class="lead">Seven people need seats, and one more person joins by video. Which room must the host book, and how early must the host arrive? Follow this booking in DMN Workbench, from a decision table to a form that a person can use. Then change the headcount and see who must act.</p>
+      <div class="cta">
+        <a class="btn primary" href="#watch">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5v11l9-5.500z"/></svg>
+          Watch the course
+        </a>
+        <a class="btn" href={`${base}examples/${practice.file}`} download>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
+          Get the practice files
+        </a>
+      </div>
+      <p class="cta-note">{chapters.length} chapters · {length} · English, with subtitles and a transcript · made with version {course.version}</p>
+    </div>
+  </section>
+
+  <section class="course" aria-label="The course">
+    <div class="wrap">
+      <div class="course-watch" id="watch">
+        <div class="course-player">
+          <video id="course-video" controls preload="metadata" playsinline poster={poster.src} width="1440" height="900" aria-label={`The course ${course.title}: DMN Workbench with English narration and short notes in the picture`}>
+            <source src={`${base}${course.video}`} type="video/mp4" />
+            <track kind="subtitles" srclang="en" label="English" src={`${base}${course.captions}`} />
+            <p>Your browser cannot play this video. <a href={`${base}${course.video}`} download>Save the video</a> and play it on your computer.</p>
+          </video>
+          <p class="small">The short notes in the picture give each step in a few words. For all the words of the narration, switch on the subtitles (CC) or read the <a href="#transcript">transcript</a>. A computer speaks the narration. <a href={`${base}${course.video}`} download>Save the video</a> (MP4, {videoMb} MB).</p>
+        </div>
+        <aside class="chapters" aria-labelledby="chapters-title">
+          <p class="toc-head" id="chapters-title">Chapters</p>
+          <ol>
+            {chapters.map((c) => (
+              <li><button type="button" data-at={c.start}><time>{clock(c.start)}</time><span>{c.title}<span class="sr-only">: play from {clock(c.start)}</span></span></button></li>
+            ))}
+          </ol>
+        </aside>
+      </div>
+
+      <section class="course-part" aria-labelledby="learn-title">
+        <p class="kicker">What you learn</p>
+        <h2 id="learn-title">One booking, all the main parts of the workbench</h2>
+        <ul class="ticks course-learn">
+          {learn.map((point) => <li>{point}</li>)}
+        </ul>
+      </section>
+
+      <section class="course-part" id="practice" aria-labelledby="practice-title">
+        <p class="kicker">Practice</p>
+        <h2 id="practice-title">Try it yourself</h2>
+        <div class="split">
+          <div>
+            <h3>Follow along</h3>
+            <ol class="mini-steps">
+              <li>Download the practice files and unzip them to a new folder. Keep the three models together: the booking model imports the other two.</li>
+              <li>Open the folder in DMN Workbench, and open <code>workshop-booking.dmn</code>.</li>
+              <li>For the layout of the video, select <b>Layout</b> and then <b>One view at a time</b>. Select <b>Hide</b> to make the test cases small. The coloured bars still select the cases.</li>
+              <li>Open <b>Map</b> and select <b>Fit</b>. Start at <b>Booking</b>. The first test case has seven people and a video call.</li>
+              <li>Read <code>clause-list.md</code> before you change a rule. It is the policy of this exercise. The README tells you about the three models.</li>
+            </ol>
+            <p>You can try the result with no workbench. The booking form and the guided kit check run in your browser.</p>
+            <div class="example-cta">
+              <a class="btn primary" href={`${base}examples/${practice.file}`} download>Get the practice files</a>
+              <a class="btn" href={`${base}examples/${practice.wizard}`} target="_blank" rel="noopener">Open the booking form<span class="sr-only"> (new tab)</span></a>
+              <a class="btn" href={`${base}examples/${course.example}/setup-policy.wizard.html`} target="_blank" rel="noopener">Open the guided kit check<span class="sr-only"> (new tab)</span></a>
+            </div>
+            <p class="small">The download is a zip file of {Math.round(practice.bytes / 1024)} KB. It has the three models, their {practice.cases} test cases, the sidecars and the built files of the two wizards, the diagram and the model as a document. The workshop desk and its handbook are fictional. Also: <a href={`${base}examples/${practice.docs}`} target="_blank" rel="noopener">the model as a document</a> and <a href={`${repo}/tree/main/examples/${course.example}`}>the folder on GitHub</a>.</p>
+          </div>
+          <div>
+            <h3>Three exercises</h3>
+            <ol class="mini-steps">
+              <li><b>Room size.</b> Keep video on. Compare 12 and 13 seats. Say which room and which setup time you expect before you run the form.</li>
+              <li><b>A policy change.</b> Select the case with seven people. Open <b>Desk instruction</b> in Focus. In the first rule, change the owner from <code>"Host"</code> to <code>"Desk"</code>. Compare the field that fails with the expected value. Then select <b>Undo</b>, and make sure that all 22 cases pass again.</li>
+              <li><b>A guided question.</b> Open the guided kit check. Enter seven seats. Then go back and enter six. Why does the guide ask one more question? Answer <b>No</b>.</li>
+            </ol>
+            <details class="more">
+              <summary>Check your answers</summary>
+              <div class="course-answers">
+                <div class="table-scroll">
+                  <table class="ref">
+                    <thead><tr><th scope="col">Seats</th><th scope="col">Video</th><th scope="col">Room</th><th scope="col">Minutes</th><th scope="col">Who books or follows up</th></tr></thead>
+                    <tbody>
+                      {answers.map(([seats, video, room, minutes, who]) => (
+                        <tr><td data-label="Seats">{seats}</td><td data-label="Video">{video}</td><td data-label="Room">{room}</td><td data-label="Minutes">{minutes}</td><td data-label="Who">{who}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p>With video on, Studio has 12 seats. One more person moves the group to Hall. The two jobs still take 25 minutes.</p>
+              </div>
+            </details>
+            <details class="more">
+              <summary>Why do 18 cases fail?</summary>
+              <div class="course-answers">
+                <p>In the first rule you gave the booking to the desk. All 18 cases with a room that fits expect the host to book it. Each of these cases also checks the plan and the worksheet, so 54 results change. The workbench keeps the model as it was until you accept a proposal.</p>
+              </div>
+            </details>
+            <details class="more">
+              <summary>Why does the guide skip a question?</summary>
+              <div class="course-answers">
+                <p>Above six people the host must arrange the tables, and so needs the kit. The answer about video cannot change that result. At six seats the answer about video decides whether the host needs the kit.</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="course-part" id="transcript" aria-labelledby="transcript-title">
+        <p class="kicker">Transcript</p>
+        <h2 id="transcript-title">All the words of the narration</h2>
+        <p class="section-lead">Select a time to play the video from there.</p>
+        <div class="transcript">
+          {chapters.map((c, i) => (
+            <section id={`chapter-${i + 1}`} aria-labelledby={`chapter-${i + 1}-title`}>
+              <h3 id={`chapter-${i + 1}-title`}><span>{two(i + 1)}</span>{c.title}</h3>
+              {c.lines.map(([at, text]) => (
+                <p><button type="button" class="cue" data-at={at}>{clock(at)}<span class="sr-only">: play from here</span></button>{text}</p>
+              ))}
+            </section>
+          ))}
+        </div>
+      </section>
+
+      <div class="next-page">
+        <div>
+          <b>Learn the parts of DMN</b>
+          <p>Decision tables, hit policies, FEEL, BKMs, imports and decision services, each with a small example.</p>
+        </div>
+        <a class="btn primary" href={href('dmn/')}>Learn DMN</a>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // The chapters and the times of the transcript play the video from their time. The chapter that plays is marked.
+    const video = document.querySelector<HTMLVideoElement>('#course-video');
+    const watch = document.getElementById('watch');
+    const chapterButtons = [...document.querySelectorAll<HTMLButtonElement>('.chapters button[data-at]')];
+    if (video && watch) {
+      const mark = () => {
+        // a small margin: the first words of a chapter come just before its start
+        const now = video.currentTime + 0.35;
+        const current = chapterButtons.filter((b) => Number(b.dataset.at) <= now).pop();
+        for (const b of chapterButtons) {
+          if (b === current) b.setAttribute('aria-current', 'true');
+          else b.removeAttribute('aria-current');
+        }
+      };
+      video.addEventListener('timeupdate', mark);
+      video.addEventListener('seeked', mark);
+      mark();
+      for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-at]')) {
+        button.addEventListener('click', () => {
+          video.currentTime = Number(button.dataset.at);
+          mark();
+          // A browser can refuse to play, for example a browser that cannot play MP4. The controls stay.
+          video.play().catch(() => {});
+          if (button.classList.contains('cue') || window.matchMedia('(max-width: 1000px)').matches) watch.scrollIntoView({ block: 'start' });
+        });
+      }
+    }
+  </script>
+</Page>
