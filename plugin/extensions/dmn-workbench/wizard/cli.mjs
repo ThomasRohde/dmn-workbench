@@ -568,7 +568,7 @@ function helpOf(name) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.29.0";
+var WIZARD_VERSION = "1.29.1";
 
 // ../wizard/src/out-guard.ts
 import { existsSync as existsSync2, realpathSync, statSync } from "node:fs";
@@ -8813,7 +8813,7 @@ function tableLimits(model, elementId, options = {}) {
 }
 
 // ../engine/src/index.ts
-var ENGINE_VERSION = "1.29.0";
+var ENGINE_VERSION = "1.29.1";
 
 // ../wizard/src/model-files.ts
 var engine = src_exports;
@@ -10032,6 +10032,19 @@ function edits(model, scope) {
             const opposite = node.op.length === 2 ? node.op[0] : node.op + "=";
             changes.push({ decision, rule, cell, after: text.slice(0, offset) + opposite + text.slice(offset + node.op.length), limit });
           }
+        }
+      }
+      if (node.type === "range") {
+        const number2 = (v) => v.type === "num" || v.type === "neg" && v.expr.type === "num";
+        const at = (v) => Number(text.slice(v.start, v.end).replace(/\s+/g, ""));
+        const open = text[node.start], close = text[node.end - 1];
+        if (number2(node.low) && "[(]".includes(open) && Number.isFinite(at(node.low))) {
+          const flipped = node.lowInclusive ? "(" : "[";
+          changes.push({ decision, rule, cell, after: text.slice(0, node.start) + flipped + text.slice(node.start + 1), limit: at(node.low) });
+        }
+        if (number2(node.high) && "])[".includes(close) && Number.isFinite(at(node.high))) {
+          const flipped = node.highInclusive ? ")" : "]";
+          changes.push({ decision, rule, cell, after: text.slice(0, node.end - 1) + flipped + text.slice(node.end), limit: at(node.high) });
         }
       }
       for (const child of Object.values(value)) visit2(child);

@@ -79,6 +79,21 @@ function edits(model: DmnModel, scope?: Set<string>) {
           }
         }
       }
+      // A range such as (1..20]: change the end at a number from included to excluded, or back. A boundary between
+      // two rules is often a shared range end, and a test that does not sit on it misses the change.
+      if (node.type === 'range') {
+        const number = (v: FeelNode) => v.type === 'num' || v.type === 'neg' && v.expr.type === 'num';
+        const at = (v: FeelNode) => Number(text.slice(v.start, v.end).replace(/\s+/g, ''));
+        const open = text[node.start], close = text[node.end - 1];
+        if (number(node.low) && '[(]'.includes(open) && Number.isFinite(at(node.low))) {
+          const flipped = node.lowInclusive ? '(' : '[';
+          changes.push({ decision, rule, cell, after: text.slice(0, node.start) + flipped + text.slice(node.start + 1), limit: at(node.low) });
+        }
+        if (number(node.high) && '])['.includes(close) && Number.isFinite(at(node.high))) {
+          const flipped = node.highInclusive ? ')' : ']';
+          changes.push({ decision, rule, cell, after: text.slice(0, node.end - 1) + flipped + text.slice(node.end), limit: at(node.high) });
+        }
+      }
       for (const child of Object.values(value)) visit(child);
     }
     visit(tree);

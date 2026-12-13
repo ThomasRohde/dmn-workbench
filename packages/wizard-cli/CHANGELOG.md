@@ -10,6 +10,13 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+## [1.30.1] - 2026-12-13
+
+### Fixed
+
+- `dmn test --challenge` also changes the number ends of a range, for example `(1..20]` to `(1..20)`. Before, it
+  changed only comparisons such as `<= 10`, so it missed a limit between two rules that a range gives.
+
 ## [1.30.0] - 2026-12-12
 
 ### Added

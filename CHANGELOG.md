@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.29.1] - 2026-12-13
+
 ### Added
 
 - The web page has a video course: **A room for seven** (page Course). In 8 minutes it follows one workshop
@@ -18,6 +20,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Challenge my tests** also tries the number ends of a range, for example `(1..20]` to `(1..20)`. Before, it
+  tried only comparisons such as `<= 10`, so it missed a limit between two rules that a range gives.
+- The questions page of **Policy tools** shows text that looks like a number, `true`, `false` or JSON in quotes.
+  Then `"10"` and `10` look different.
 - The course page, after a first test by a new user: the step to hide the test cases applies only when they are
   open, and the exercise with Undo says that an edit changes the file on disk only when you save. The README of
   the workshop example builds the APM skill with the command `dmn` (`@trohde/dmn`), not with an inside path.
