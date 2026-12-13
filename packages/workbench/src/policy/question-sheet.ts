@@ -14,6 +14,13 @@ const add = (parent, tag, text) => {
 };
 document.getElementById('model').textContent = packet.name + ' · ' + packet.decision;
 document.getElementById('stamp').textContent = 'Model ' + packet.model.slice(0, 12) + ' · ' + packet.clock;
+// A fact as the owner would type it in an answer: text in quotes when it could read as a number, true, false,
+// null or JSON. Then 10 and "10" look different.
+const shown = (v) => {
+  if (typeof v !== 'string') return JSON.stringify(v);
+  if (/^\s*[{\["]/.test(v)) return JSON.stringify(v);
+  try { JSON.parse(v); return JSON.stringify(v); } catch { return v; }
+};
 const controls = packet.questions.map((q, index) => {
   const fieldset = add(form, 'fieldset');
   add(fieldset, 'legend', (index + 1) + '. ' + q.title);
@@ -23,7 +30,7 @@ const controls = packet.questions.map((q, index) => {
       Object.entries(v).forEach(([k, item]) => facts(item, Array.isArray(v) ? name + '[' + (Number(k) + 1) + ']' : name ? name + '.' + k : k));
     } else {
       add(fields, 'dt', name || 'Inputs');
-      add(fields, 'dd', typeof v === 'string' ? v : JSON.stringify(v));
+      add(fields, 'dd', shown(v));
     }
   };
   facts(q.inputs, '');
@@ -99,7 +106,8 @@ button{color:white;background:#004661;border:none;border-radius:.35rem;padding:.
 </style></head>
 <body><main><div id="model"></div><h1>What should happen?</h1>
 <p>These are examples. Give the result you expect for each one. Select <b>Unclear</b> if a fact or a rule is missing.
-Use true or false for yes or no. Give a list or group as JSON. Put quotes around a number that is text.</p>
+Use true or false for yes or no. Give a list or group as JSON. Put quotes around a number that is text.
+The examples do the same: "10" is text, and 10 is a number.</p>
 <p>The page works offline. Save the answers and return the file to the author. Keep the page open until you have saved it.</p>
 <p id="stamp"></p><form></form><noscript>Open this page in a browser with JavaScript to answer the questions.</noscript>
 <script type="application/json" id="questions">${data}</script><script>${script}</script>

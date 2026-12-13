@@ -90,7 +90,8 @@ dmn test basket-check.dmn --decision Shipping --challenge --json
 ```
 
 The tests must pass first. In a private copy change one parsed comparison with a numeric constant,
-for example `<= 10` to `< 10`. Run the tests again. If they still pass, try the number at the limit
+for example `<= 10` to `< 10`, or one number end of a range, for example `(1..20]` to `(1..20)`. A limit
+between two rules is often such a shared end. Run the tests again. If they still pass, try the number at the limit
 in one input field at a time. Try the shortest examples first. Imported models stay the same. The
 first version tries up to 32 changes in the main model and 100 examples per change. It does not solve
 equations or search for combinations of inputs.

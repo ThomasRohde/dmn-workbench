@@ -64,6 +64,8 @@ export async function policyChecks({ browser, startServer, samples, port, check 
       await button('Download questions').isDisabled() && await page.locator('[data-questions] .policy-case').count() === 5);
     await confirm.check();
     await page.getByLabel('Title of question 1').fill('Small delivery </script>');
+    // A text that looks like a number must not look like the number on the page.
+    await page.locator('[data-questions] .policy-edit').getByLabel('product, row 1').fill('10');
     check('A change clears the confirmation', !await confirm.isChecked());
     await confirm.check();
     await shot('send');
@@ -74,6 +76,10 @@ export async function policyChecks({ browser, startServer, samples, port, check 
     check('The offline page has no saved tests, logic or computed results', (await cases.count()) === 5 &&
       (await sheet.locator('legend').first().textContent()).includes('Small delivery </script>') &&
       !/Each line is small|Large basket|Lamp|25/.test(await sheet.locator('fieldset').first().innerText()));
+    const facts = await cases.first().locator('dt, dd').allInnerTexts();
+    const fact = (name) => facts[facts.indexOf(name) + 1];
+    check('The offline page shows text that looks like a number in quotes, and a number without', fact('Basket[1].product') === '"10"'
+      && fact('Basket[1].quantity') === '1', JSON.stringify(facts));
     await shot('offline', sheet);
     for (let i = 0; i < 5; i++) {
       if (i === 4) await cases.nth(i).getByLabel('Unclear').check();

@@ -6,6 +6,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.29.1] - 2026-12-13
+
+### Fixed
+
+- **Challenge my tests** also tries the number ends of a range, for example `(1..20]` to `(1..20)`. Before, it
+  tried only comparisons such as `<= 10`, so it missed a limit between two rules that a range gives.
+- The questions page of **Policy tools** shows text that looks like a number, `true`, `false` or JSON in quotes.
+  Then `"10"` and `10` look different.
+
 ## [1.29.0] - 2026-12-12
 
 ### Added

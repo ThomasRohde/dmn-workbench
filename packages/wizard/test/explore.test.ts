@@ -150,6 +150,33 @@ describe('challenge the tests', () => {
     expect(names(usedBy(order, ['Free shipping']))).toContain('Net amount');
   });
 
+  it('changes each number end of a range, as at the limit between two rules', () => {
+    const table = (low: string, high: string, extra = '') => ({ dmnXml: `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="r" name="Ranges" namespace="urn:ranges">
+      <inputData id="in_m" name="Minutes"><variable name="Minutes" typeRef="number"/></inputData>
+      <decision id="d_s" name="Strategy"><variable name="Strategy" typeRef="string"/>
+        <informationRequirement><requiredInput href="#in_m"/></informationRequirement>
+        <decisionTable id="t" hitPolicy="UNIQUE"><input id="i"><inputExpression typeRef="number"><text>Minutes</text></inputExpression></input>
+          <output id="o" name="Strategy" typeRef="string"/>
+          <rule id="r1"><inputEntry><text>${low}</text></inputEntry><outputEntry><text>"Warm standby"</text></outputEntry></rule>
+          <rule id="r2"><inputEntry><text>${high}</text></inputEntry><outputEntry><text>"Pilot light"</text></outputEntry></rule>${extra}
+        </decisionTable></decision>
+    </definitions>` });
+    const at = (m: number, s: string) => ({ name: `${m} minutes`, inputs: { Minutes: m }, expect: { Strategy: s } });
+    const tests = [at(10, 'Warm standby'), at(16, 'Warm standby'), at(100, 'Pilot light')];
+    // The limit moved from 15 to 20 minutes. Both forms pass the tests. Only a case at 20 tells them apart.
+    for (const [low, high, answer] of [['(1..20]', '(20..240)', 'Warm standby'], ['(1..20)', '[20..240)', 'Pilot light']]) {
+      const result = challenge(table(low, high), tests, now);
+      expect(result.trials.map((t) => [t.rule, t.before, t.after, t.limit])).toEqual([
+        [1, low, `[${low.slice(1)}`, 1], [1, low, low.slice(0, -1) + (low.endsWith(']') ? ')' : ']'), 20],
+        [2, high, (high[0] === '(' ? '[' : '(') + high.slice(1), 20], [2, high, `${high.slice(0, -1)}]`, 240]]);
+      const question = result.trials.find((t) => t.status === 'question' && t.limit === 20)!.question!;
+      expect(question).toMatchObject({ inputs: { Minutes: 20 }, result: 'Strategy', original: answer });
+    }
+    // The other forms of an open end: ]1..20[ is (1..20).
+    const other = challenge(table(']1..20[', '[20..240)'), tests, now).trials.slice(0, 2).map((t) => t.after);
+    expect(other).toEqual(['[1..20[', ']1..20]']);
+  });
+
   it('shows the changed line of a long expression', () => {
     expect(changedText('a <= 10', 'a < 10')).toBe('a <= 10 → a < 10');
     const context = '{\n  x: 1,\n  y: if a >= 5 then 1 else 0\n}';
