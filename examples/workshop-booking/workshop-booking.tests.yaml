@@ -1,0 +1,163 @@
+# Expected values follow the fictional workshop desk handbook in clause-list.md.
+model: workshop-booking.dmn
+cases:
+  - name: 7 in person, with video
+    inputs:
+      Booking: {"people":7,"video":true}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Studio","jobs":["Video","Tables"],"minutes":25}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Studio","people":7,"minutes":25,"owner":"Host","video":true,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Test the video link","minutes":15,"ready when":"A remote participant can see and hear the room."},{"task":"Arrange the tables","minutes":10,"ready when":"There is a seat at a table for everyone in the room."}]}
+      Room options: {"choices":["Studio","Hall"],"any fit":true,"all fit":false}
+      Desk instruction: {"action":"Book","owner":"Host"}
+      Setup worksheet: {"people":7,"room":"Studio","first":"Tables","urgent":"Video","kit":true,"checklist":["Tables","Video"],"by urgency":["Video","Tables"],"durations":[10,15],"minutes":25,"jobs":2,"range":[10,15]}
+  - name: 7 in person, in room only
+    inputs:
+      Booking: {"people":7,"video":false}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Studio","jobs":["Tables"],"minutes":10}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Studio","people":7,"minutes":10,"owner":"Host","video":false,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Arrange the tables","minutes":10,"ready when":"There is a seat at a table for everyone in the room."}]}
+      Room options: {"choices":["Studio","Hall"],"any fit":true,"all fit":false}
+      Desk instruction: {"action":"Book","owner":"Host"}
+      Setup worksheet: {"people":7,"room":"Studio","first":"Tables","urgent":"Tables","kit":true,"checklist":["Tables"],"by urgency":["Tables"],"durations":[10],"minutes":10,"jobs":1,"range":[10,10]}
+  - name: 1 in person, with video
+    inputs:
+      Booking: {"people":1,"video":true}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Nook","jobs":["Video"],"minutes":15}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Nook","people":1,"minutes":15,"owner":"Host","video":true,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Test the video link","minutes":15,"ready when":"A remote participant can see and hear the room."}]}
+  - name: 1 in person, in room only
+    inputs:
+      Booking: {"people":1,"video":false}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Nook","jobs":[],"minutes":0}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Nook","people":1,"minutes":0,"owner":"Host","video":false,"next step":"Book the room. You can go straight there at the start of the workshop.","checklist":"No setup tasks are needed."}
+  - name: 5 in person, with video
+    inputs:
+      Booking: {"people":5,"video":true}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Nook","jobs":["Video"],"minutes":15}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Nook","people":5,"minutes":15,"owner":"Host","video":true,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Test the video link","minutes":15,"ready when":"A remote participant can see and hear the room."}]}
+  - name: 5 in person, in room only
+    inputs:
+      Booking: {"people":5,"video":false}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Nook","jobs":[],"minutes":0}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Nook","people":5,"minutes":0,"owner":"Host","video":false,"next step":"Book the room. You can go straight there at the start of the workshop.","checklist":"No setup tasks are needed."}
+  - name: 6 in person, with video
+    inputs:
+      Booking: {"people":6,"video":true}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Nook","jobs":["Video"],"minutes":15}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Nook","people":6,"minutes":15,"owner":"Host","video":true,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Test the video link","minutes":15,"ready when":"A remote participant can see and hear the room."}]}
+      Room options: {"choices":["Nook","Studio","Hall"],"any fit":true,"all fit":true}
+      Desk instruction: {"action":"Book","owner":"Host"}
+      Setup worksheet: {"people":6,"room":"Nook","first":"Video","urgent":"Video","kit":true,"checklist":["Video"],"by urgency":["Video"],"durations":[15],"minutes":15,"jobs":1,"range":[15,15]}
+  - name: 6 in person, in room only
+    inputs:
+      Booking: {"people":6,"video":false}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Nook","jobs":[],"minutes":0}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Nook","people":6,"minutes":0,"owner":"Host","video":false,"next step":"Book the room. You can go straight there at the start of the workshop.","checklist":"No setup tasks are needed."}
+      Room options: {"choices":["Nook","Studio","Hall"],"any fit":true,"all fit":true}
+      Desk instruction: {"action":"Book","owner":"Host"}
+      Setup worksheet: {"people":6,"room":"Nook","first":"None","urgent":"None","kit":false,"checklist":[],"by urgency":[],"durations":[],"minutes":0,"jobs":0,"range":[0,0]}
+  - name: 11 in person, with video
+    inputs:
+      Booking: {"people":11,"video":true}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Studio","jobs":["Video","Tables"],"minutes":25}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Studio","people":11,"minutes":25,"owner":"Host","video":true,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Test the video link","minutes":15,"ready when":"A remote participant can see and hear the room."},{"task":"Arrange the tables","minutes":10,"ready when":"There is a seat at a table for everyone in the room."}]}
+  - name: 11 in person, in room only
+    inputs:
+      Booking: {"people":11,"video":false}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Studio","jobs":["Tables"],"minutes":10}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Studio","people":11,"minutes":10,"owner":"Host","video":false,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Arrange the tables","minutes":10,"ready when":"There is a seat at a table for everyone in the room."}]}
+  - name: 12 in person, with video
+    inputs:
+      Booking: {"people":12,"video":true}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Studio","jobs":["Video","Tables"],"minutes":25}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Studio","people":12,"minutes":25,"owner":"Host","video":true,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Test the video link","minutes":15,"ready when":"A remote participant can see and hear the room."},{"task":"Arrange the tables","minutes":10,"ready when":"There is a seat at a table for everyone in the room."}]}
+      Room options: {"choices":["Studio","Hall"],"any fit":true,"all fit":false}
+      Desk instruction: {"action":"Book","owner":"Host"}
+  - name: 12 in person, in room only
+    inputs:
+      Booking: {"people":12,"video":false}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Studio","jobs":["Tables"],"minutes":10}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Studio","people":12,"minutes":10,"owner":"Host","video":false,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Arrange the tables","minutes":10,"ready when":"There is a seat at a table for everyone in the room."}]}
+      Room options: {"choices":["Studio","Hall"],"any fit":true,"all fit":false}
+      Desk instruction: {"action":"Book","owner":"Host"}
+  - name: 13 in person, with video
+    inputs:
+      Booking: {"people":13,"video":true}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Hall","jobs":["Video","Tables"],"minutes":25}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Hall","people":13,"minutes":25,"owner":"Host","video":true,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Test the video link","minutes":15,"ready when":"A remote participant can see and hear the room."},{"task":"Arrange the tables","minutes":10,"ready when":"There is a seat at a table for everyone in the room."}]}
+  - name: 13 in person, in room only
+    inputs:
+      Booking: {"people":13,"video":false}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Hall","jobs":["Tables"],"minutes":10}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Hall","people":13,"minutes":10,"owner":"Host","video":false,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Arrange the tables","minutes":10,"ready when":"There is a seat at a table for everyone in the room."}]}
+  - name: 23 in person, with video
+    inputs:
+      Booking: {"people":23,"video":true}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Hall","jobs":["Video","Tables"],"minutes":25}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Hall","people":23,"minutes":25,"owner":"Host","video":true,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Test the video link","minutes":15,"ready when":"A remote participant can see and hear the room."},{"task":"Arrange the tables","minutes":10,"ready when":"There is a seat at a table for everyone in the room."}]}
+  - name: 23 in person, in room only
+    inputs:
+      Booking: {"people":23,"video":false}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Hall","jobs":["Tables"],"minutes":10}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Hall","people":23,"minutes":10,"owner":"Host","video":false,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Arrange the tables","minutes":10,"ready when":"There is a seat at a table for everyone in the room."}]}
+  - name: 24 in person, with video
+    inputs:
+      Booking: {"people":24,"video":true}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Hall","jobs":["Video","Tables"],"minutes":25}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Hall","people":24,"minutes":25,"owner":"Host","video":true,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Test the video link","minutes":15,"ready when":"A remote participant can see and hear the room."},{"task":"Arrange the tables","minutes":10,"ready when":"There is a seat at a table for everyone in the room."}]}
+      Room options: {"choices":["Hall"],"any fit":true,"all fit":false}
+      Desk instruction: {"action":"Book","owner":"Host"}
+      Setup worksheet: {"people":24,"room":"Hall","first":"Tables","urgent":"Video","kit":true,"checklist":["Tables","Video"],"by urgency":["Video","Tables"],"durations":[10,15],"minutes":25,"jobs":2,"range":[10,15]}
+  - name: 24 in person, in room only
+    inputs:
+      Booking: {"people":24,"video":false}
+    expect:
+      Workshop plan: {"action":"Book","owner":"Host","room":"Hall","jobs":["Tables"],"minutes":10}
+      Host worksheet: {"title":"Workshop setup worksheet","room":"Hall","people":24,"minutes":10,"owner":"Host","video":false,"next step":"Book the room and arrive early enough to complete the tasks below.","checklist":[{"task":"Arrange the tables","minutes":10,"ready when":"There is a seat at a table for everyone in the room."}]}
+      Room options: {"choices":["Hall"],"any fit":true,"all fit":false}
+      Desk instruction: {"action":"Book","owner":"Host"}
+      Setup worksheet: {"people":24,"room":"Hall","first":"Tables","urgent":"Tables","kit":true,"checklist":["Tables"],"by urgency":["Tables"],"durations":[10],"minutes":10,"jobs":1,"range":[10,10]}
+  - name: 25 in person, with video
+    inputs:
+      Booking: {"people":25,"video":true}
+    expect:
+      Workshop plan: {"action":"Waitlist","owner":"Desk","room":null,"jobs":[],"minutes":0}
+      Host worksheet: {"title":"Workshop waitlist worksheet","room":"Awaiting allocation","people":25,"minutes":0,"owner":"Desk","video":true,"next step":"The desk will look for a larger room. Hold off on setup until a room is assigned.","checklist":"Setup is on hold."}
+      Room options: {"choices":[],"any fit":false,"all fit":false}
+      Desk instruction: {"action":"Waitlist","owner":"Desk"}
+      Setup worksheet: {"people":25,"room":null,"first":"Tables","urgent":"Video","kit":true,"checklist":["Tables","Video"],"by urgency":["Video","Tables"],"durations":[10,15],"minutes":25,"jobs":2,"range":[10,15]}
+  - name: 25 in person, in room only
+    inputs:
+      Booking: {"people":25,"video":false}
+    expect:
+      Workshop plan: {"action":"Waitlist","owner":"Desk","room":null,"jobs":[],"minutes":0}
+      Host worksheet: {"title":"Workshop waitlist worksheet","room":"Awaiting allocation","people":25,"minutes":0,"owner":"Desk","video":false,"next step":"The desk will look for a larger room. Hold off on setup until a room is assigned.","checklist":"Setup is on hold."}
+      Room options: {"choices":[],"any fit":false,"all fit":false}
+      Desk instruction: {"action":"Waitlist","owner":"Desk"}
+      Setup worksheet: {"people":25,"room":null,"first":"Tables","urgent":"Tables","kit":true,"checklist":["Tables"],"by urgency":["Tables"],"durations":[10],"minutes":10,"jobs":1,"range":[10,10]}
+  - name: 30 in person, with video
+    inputs:
+      Booking: {"people":30,"video":true}
+    expect:
+      Workshop plan: {"action":"Waitlist","owner":"Desk","room":null,"jobs":[],"minutes":0}
+      Host worksheet: {"title":"Workshop waitlist worksheet","room":"Awaiting allocation","people":30,"minutes":0,"owner":"Desk","video":true,"next step":"The desk will look for a larger room. Hold off on setup until a room is assigned.","checklist":"Setup is on hold."}
+  - name: 30 in person, in room only
+    inputs:
+      Booking: {"people":30,"video":false}
+    expect:
+      Workshop plan: {"action":"Waitlist","owner":"Desk","room":null,"jobs":[],"minutes":0}
+      Host worksheet: {"title":"Workshop waitlist worksheet","room":"Awaiting allocation","people":30,"minutes":0,"owner":"Desk","video":false,"next step":"The desk will look for a larger room. Hold off on setup until a room is assigned.","checklist":"Setup is on hold."}

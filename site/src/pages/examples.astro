@@ -1,21 +1,23 @@
 ---
 import Page from '../layouts/Page.astro';
 import Shot from '../components/Shot.astro';
-import { examples, examplesData } from '../data/example-list';
+import { Image } from 'astro:assets';
+import { examples, examplesData, starter } from '../data/example-list';
 import { base, href, repo } from '../data/site';
 import examplePsd2 from '../assets/shots/example-psd2.png';
 
-const title = 'Examples: three full DMN models with wizards, from banking and from IT';
-const description = 'Try the wizards of three worked DMN examples in your browser, with no install: PSD2 strong customer authentication, an AWS disaster recovery plan and an EU bank workload placement. Download each model with its test cases and sources.';
+const title = 'Examples: a small DMN model to learn with, and three full models from banking and from IT';
+const description = 'Try the wizards of four worked DMN examples in your browser, with no install: a workshop booking with a video course, PSD2 strong customer authentication, an AWS disaster recovery plan and an EU bank workload placement. Download each model with its test cases and sources.';
 ---
 <Page path="examples/" title={title} description={description} ogImage={examplePsd2}>
   <section class="page-head">
     <div class="hero-bg" aria-hidden="true"></div>
     <div class="wrap">
       <p class="kicker">Examples</p>
-      <h1>Three full models, from banking and from IT</h1>
-      <p class="lead">Each example is a real question. It has the model, the test cases, the source of each rule, the assumptions, a wizard and a document. Try the wizard here in your browser: you need no account and no install. Or download the folder and open it in the workbench.</p>
+      <h1>A small model to learn with, and three full models</h1>
+      <p class="lead">Each example has the model, the test cases, the source of each rule, a wizard and a document. Start with the small workshop booking: a video course follows it step by step. The three full models answer real questions from banking and from IT. Try each wizard here in your browser: you need no account and no install. Or download the folder and open it in the workbench.</p>
       <nav class="cta" aria-label="The examples">
+        <a class="btn" href={`#${starter.id}`}>{starter.name}</a>
         {examples.map((e) => <a class="btn" href={`#${e.id}`}>{e.name}</a>)}
       </nav>
     </div>
@@ -23,6 +25,30 @@ const description = 'Try the wizards of three worked DMN examples in your browse
 
   <section class="examples" aria-label="The examples">
     <div class="wrap">
+        <article class="example starter" id={starter.id} aria-labelledby={`${starter.id}-title`}>
+          <div class="example-text">
+            <p class="way-label">{starter.field}</p>
+            <h2 class="example-title" id={`${starter.id}-title`}>{starter.title}</h2>
+            <p>{starter.text}</p>
+            <dl class="example-facts">
+              <div><dt>{starter.data.decisions}</dt><dd>decisions in {starter.data.models} models</dd></div>
+              <div><dt>{starter.data.rules}</dt><dd>rules, each with a source in a fictional handbook</dd></div>
+              <div><dt>{starter.data.cases}</dt><dd>test cases, all pass</dd></div>
+            </dl>
+            <div class="example-cta">
+              <a class="btn primary" href={href('course/')}>Watch the course</a>
+              <a class="btn" href={`${base}examples/${starter.data.wizard}`} target="_blank" rel="noopener">Try the booking form<span class="sr-only"> (new tab)</span></a>
+              <a class="btn" href={`${base}examples/${starter.data.file}`} download>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
+                Download the example<span class="sr-only">: {starter.title}</span>
+              </a>
+            </div>
+            <p class="small">The download is a zip file of {Math.round(starter.data.bytes / 1024)} KB. In the workbench, open <code>{starter.data.model}</code>, and keep the other two models of the folder next to it. Also: <a href={`${base}examples/${starter.id}/setup-policy.wizard.html`} target="_blank" rel="noopener">the guided kit check</a>, <a href={`${base}examples/${starter.data.docs}`} target="_blank" rel="noopener">the model as a document</a> and <a href={`${repo}/tree/main/examples/${starter.id}`}>the folder on GitHub</a>.</p>
+          </div>
+          <div class="example-shots">
+            <a class="starter-shot" href={href('course/')}><Image src={starter.shot} alt={`${starter.shotAlt} Go to the course.`} widths={[640, 960, 1280]} sizes="(min-width: 1000px) 640px, 94vw" format="webp" quality={82} /></a>
+          </div>
+        </article>
         {examples.map(e => (
           <article class="example" id={e.id} aria-labelledby={`${e.id}-title`}>
             <div class="example-text">

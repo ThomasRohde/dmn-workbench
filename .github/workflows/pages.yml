@@ -71,7 +71,7 @@ jobs:
           unzip -l site/dist/download/dmn-workbench.zip | grep -q 'dmn-workbench/extension.mjs'
       - name: The site has each page, and the sitemap lists it
         run: |
-          for page in examples dmn tour wizards cli install desktop; do
+          for page in examples course dmn tour wizards cli install desktop; do
             test -s "site/dist/$page/index.html"
             grep -q "<loc>https://thomasrohde.github.io/dmn-workbench/$page/</loc>" site/dist/sitemap.xml
           done
@@ -80,12 +80,21 @@ jobs:
       - name: The page has the examples
         run: |
           grep -q 'id="psd2-sca-exemptions"' site/dist/examples/index.html
-          for name in psd2-sca-exemptions aws-disaster-recovery eu-bank-workload-placement; do
+          grep -q 'id="workshop-booking"' site/dist/examples/index.html
+          for name in psd2-sca-exemptions aws-disaster-recovery eu-bank-workload-placement workshop-booking; do
             test -s "site/dist/examples/$name/wizard.html"
             test -s "site/dist/examples/$name/docs.html"
             unzip -l "site/dist/examples/$name.zip" | grep -q "$name/.*\.wizard\.html"
           done
-          unzip -l site/dist/examples/dmn-workbench-examples.zip | grep -c '\.wizard\.html' | grep -qx 3
+          # the second wizard of the workshop booking: the guided kit check of the course
+          test -s site/dist/examples/workshop-booking/setup-policy.wizard.html
+          unzip -l site/dist/examples/workshop-booking.zip | grep -q 'workshop-booking/setup-policy\.wizard\.html'
+          unzip -l site/dist/examples/dmn-workbench-examples.zip | grep -c '\.wizard\.html' | grep -qx 5
+      - name: The page has the course
+        run: |
+          test "$(stat -c %s site/dist/course/a-room-for-seven.mp4)" -gt 10000000
+          head -n 1 site/dist/course/a-room-for-seven.vtt | grep -qx WEBVTT
+          grep -q 'id="course-video"' site/dist/course/index.html
       - name: The page has the JSON Schemas of the Submit message
         run: |
           for name in wizard-submit wizard-submitted; do

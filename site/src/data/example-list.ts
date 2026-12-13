@@ -1,5 +1,7 @@
-// The three worked examples of the folder examples/. The numbers and the files come from scripts/pack-examples.mjs.
+// The worked examples of the folder examples/: the three full models, and the small model of the course
+// (`starter`). The numbers and the files come from scripts/pack-examples.mjs.
 import examplesData from './examples.json';
+import courseCover from '../assets/course/cover.png';
 import examplePsd2 from '../assets/shots/example-psd2.png';
 import examplePsd2Wizard from '../assets/shots/example-psd2-wizard.png';
 import exampleDr from '../assets/shots/example-dr.png';
@@ -8,6 +10,20 @@ import examplePlacement from '../assets/shots/example-placement.png';
 import examplePlacementWizard from '../assets/shots/example-placement-wizard.png';
 
 export { examplesData };
+
+/** The small example of the course "A room for seven". The page Examples shows it first, with a link to the course. */
+export const starter = {
+  id: 'workshop-booking',
+  name: 'Workshop booking',
+  data: examplesData.examples['workshop-booking'],
+  field: 'Start here · a small model to learn with',
+  title: 'Which room fits seven people?',
+  text: 'Book a room for a workshop, and find how early the host must arrive. Three small models show the map, all seven hit policies, boxed expressions, an imported function, a decision service and the two kinds of wizard. A video course of 8 minutes follows this example step by step.',
+  shot: courseCover,
+  shotAlt: 'The start of the course A room for seven: the title next to the plan of a room with a table, seven chairs and a video camera.',
+};
+
+/** The three full models. */
 export const examples = [
   {
     id: 'psd2-sca-exemptions',

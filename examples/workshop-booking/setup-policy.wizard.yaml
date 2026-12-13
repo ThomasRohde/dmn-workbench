@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
+schemaVersion: 1
+mode: guided
+contentVersion: '1.0'
+model:
+  file: setup-policy.dmn
+  specification: OMG DMN 1.6
+  contract: basic
+  version: '1.0'
+  intakeDecision: Kit guide
+  intakeInput: Request
+presentation:
+  title: Should I bring the setup kit?
+  intro: Answer for one workshop. The desk stops asking as soon as it knows whether the host needs the kit.
+replay:
+  initial: {}
+questions:
+  people:
+    stage: Attendance
+    title: How many people need a seat?
+    mapLabel: People in the room
+    control: number
+    min: 1
+    bind: {op: set, field: people}
+  video:
+    stage: Equipment
+    title: Will anyone join by video?
+    mapLabel: Video link
+    control: yesno
+    bind: {op: set, field: video}
+results:
+  KIT:
+    title: Bring the setup kit
+    next: Collect the kit from the workshop desk before the session.
+  READY:
+    title: The room is ready
+    next: You can go straight to the room.
+  reasons:
+    WHOLE: Enter a whole number of at least one.
+export:
+  explicitActions: [copy, download-markdown, print]

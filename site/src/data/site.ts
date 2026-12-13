@@ -14,6 +14,7 @@ export interface PageInfo { path: string; name: string; nav?: string; }
 export const pages: PageInfo[] = [
   { path: '', name: 'Home' },
   { path: 'examples/', name: 'Examples', nav: 'Examples' },
+  { path: 'course/', name: 'Course', nav: 'Course' },
   { path: 'dmn/', name: 'DMN and FEEL', nav: 'Learn DMN' },
   { path: 'tour/', name: 'Tour', nav: 'Tour' },
   { path: 'wizards/', name: 'Wizards', nav: 'Wizards' },

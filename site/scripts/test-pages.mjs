@@ -1,10 +1,13 @@
 // Tests of the built web page (site/dist). Run it after "npm run build" in the folder site/: npm test.
 //
 // 1. Each link inside the site goes to a page or a file that is there, and each #part of a link is on its page.
+//    Each file that a page loads (src and poster: a picture, a script, the video of the course and its subtitles) is there.
 // 2. In a browser: an old link to a part of the one-page site (for example /#examples, which the Help and older
 //    desktop apps use) goes to the page that has the part now.
 // 3. In a browser: each command and file has a Copy button, the button copies the whole text, and the page tells
 //    the user when the browser does not let it copy. Without a clipboard there is no button.
+// 4. In a browser: on the page of the course, each chapter and each time of the transcript sets the video to its time,
+//    and the chapter list marks the chapter of that time.
 //
 // Playwright is not a dependency of the project. The test takes it from the global packages
 // (npm install --global playwright@1.65.2, then playwright install chromium), as the other browser tests do.
@@ -58,6 +61,7 @@ const fileOf = (path) => {
 };
 
 let links = 0;
+let files = 0;
 for (const file of htmlFiles) {
   // the built wizards and documents of the examples are not pages of the site
   if (relative(dist, file).split(sep)[0] === 'examples' && relative(dist, file).split(sep).length > 2) continue;
@@ -76,8 +80,14 @@ for (const file of htmlFiles) {
     if (hash && target.endsWith('.html') && !ids(target).has(hash)) fail(`${page}: the link "${href}" goes to a part that is not there.`);
     if (path !== '' && !path.startsWith(base)) fail(`${page}: the link "${href}" does not start with ${base}.`);
   }
+  for (const m of html.matchAll(/\s(?:src|poster)="([^"]*)"/g)) {
+    const src = m[1].replaceAll('&amp;', '&');
+    if (/^(https?:|data:)/.test(src)) continue;
+    files += 1;
+    if (!fileOf(src.split('#')[0].split('?')[0])) fail(`${page}: the file "${src}" is not there.`);
+  }
 }
-console.log(`Links: ${links} links in ${htmlFiles.length} files.`);
+console.log(`Links: ${links} links and ${files} files in ${htmlFiles.length} pages.`);
 
 // ---- A small server for site/dist at /dmn-workbench/ ----
 
@@ -85,8 +95,11 @@ const types = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.json': 'application/json', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.webp': 'image/webp', '.avif': 'image/avif', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.zip': 'application/zip',
-  '.ico': 'image/x-icon', '.txt': 'text/plain',
+  '.ico': 'image/x-icon', '.txt': 'text/plain', '.mp4': 'video/mp4', '.vtt': 'text/vtt',
 };
+// The server gives a part of a file when the browser asks for it (a Range header), as GitHub Pages does. A browser
+// can jump to a time of a video only when the server does this.
+const bodies = new Map();
 const server = createServer((req, res) => {
   const path = new URL(req.url ?? '/', 'http://localhost').pathname;
   const file = fileOf(path);
@@ -94,8 +107,24 @@ const server = createServer((req, res) => {
     res.writeHead(404).end('Not found');
     return;
   }
-  res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
-  res.end(readFileSync(file));
+  if (!bodies.has(file)) bodies.set(file, readFileSync(file));
+  const body = bodies.get(file);
+  const headers = { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'accept-ranges': 'bytes' };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+  if (range && (range[1] !== '' || range[2] !== '')) {
+    const size = body.length;
+    const start = range[1] === '' ? Math.max(0, size - Number(range[2])) : Number(range[1]);
+    const end = range[1] !== '' && range[2] !== '' ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (start > end) {
+      res.writeHead(416, { 'content-range': `bytes */${size}` }).end();
+      return;
+    }
+    res.writeHead(206, { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 });
+    res.end(body.subarray(start, end + 1));
+    return;
+  }
+  res.writeHead(200, { ...headers, 'content-length': body.length });
+  res.end(body);
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const origin = `http://127.0.0.1:${server.address().port}`;
@@ -151,7 +180,7 @@ try {
 
   // ---- 3. The Copy buttons ----
 
-  const pages = ['', 'examples/', 'dmn/', 'tour/', 'wizards/', 'cli/', 'install/', 'desktop/'];
+  const pages = ['', 'examples/', 'course/', 'dmn/', 'tour/', 'wizards/', 'cli/', 'install/', 'desktop/'];
   {
     // a phone: long lines wrap there
     const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
@@ -231,6 +260,44 @@ try {
     if ((await page.locator('pre').count()) < 20) fail('Without a clipboard the commands are not on the page.');
     await context.close();
     console.log('Copy buttons: a refused copy and a browser without a clipboard checked.');
+  }
+
+  // ---- 4. The chapters and the transcript of the course ----
+
+  {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    errorsOf(page, `${base}course/`);
+    await page.goto(`${site}course/`);
+    const video = page.locator('#course-video');
+    if ((await video.locator('source[type="video/mp4"]').count()) !== 1) fail('The course: the video has no MP4 file.');
+    if ((await video.locator('track[kind="subtitles"][srclang="en"]').count()) !== 1) fail('The course: the video has no English subtitles.');
+    const chapters = page.locator('.chapters button[data-at]');
+    const count = await chapters.count();
+    if (count < 5) fail(`The course: only ${count} chapters.`);
+    // A browser that cannot play MP4 (the Chromium of Playwright) keeps the time that the page sets, so this works there too.
+    const time = () => video.evaluate((v) => v.currentTime);
+    const marked = () => page.locator('.chapters button[aria-current="true"]').evaluateAll((list) => list.map((b) => b.dataset.at));
+    for (const n of [count - 1, 1]) {
+      const button = chapters.nth(n);
+      const at = Number(await button.getAttribute('data-at'));
+      await button.click();
+      const now = await time();
+      if (Math.abs(now - at) > 1.5) fail(`The course: chapter ${n + 1} starts the video at ${now} s, not at ${at} s.`);
+      const current = await marked();
+      if (current.length !== 1 || Number(current[0]) !== at) fail(`The course: after a click on chapter ${n + 1}, the list marks ${JSON.stringify(current)}.`);
+    }
+    const cues = await page.locator('.transcript button.cue[data-at]').count();
+    if (cues < 30) fail(`The course: the transcript has only ${cues} times.`);
+    const cue = page.locator('#chapter-4 button.cue').first();
+    const at = Number(await cue.getAttribute('data-at'));
+    await cue.click();
+    if (Math.abs((await time()) - at) > 1.5) fail(`The course: a time of the transcript does not start the video at ${at} s.`);
+    const chapter4 = Number(await chapters.nth(3).getAttribute('data-at'));
+    const current = await marked();
+    if (current.length !== 1 || Number(current[0]) !== chapter4) fail(`The course: a time of chapter 4 in the transcript marks ${JSON.stringify(current)}, not chapter 4.`);
+    await context.close();
+    console.log(`Course: ${count} chapters and ${cues} times of the transcript, of which 3 were played.`);
   }
 } finally {
   await browser.close();
