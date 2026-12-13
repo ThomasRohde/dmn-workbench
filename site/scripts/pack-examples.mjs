@@ -4,6 +4,7 @@
 // For each example it writes to public/examples/:
 //   <folder>.zip           the folder of the example, with the built wizard in it
 //   <folder>/wizard.html   the built wizard, for the link "Try the wizard"
+//   <folder>/<name>.wizard.html   a second wizard of the example, when it has one (`more` below)
 //   <folder>/docs.html     the documentation export, for the link "Read the document"
 // and one file with all the examples: dmn-workbench-examples.zip.
 // An example can import other models of its folder: the zip files have each file of the folder, and the numbers
@@ -23,7 +24,9 @@ const repo = resolve(site, '..');
 const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
 
 // folder: the folder in examples/. model: the name of its files, without the ending.
+// more: other models of the folder that have a wizard too. The page of the course links to them.
 const EXAMPLES = [
+  { folder: 'workshop-booking', model: 'workshop-booking', more: ['setup-policy'] },
   { folder: 'psd2-sca-exemptions', model: 'psd2-sca-exemptions' },
   { folder: 'aws-disaster-recovery', model: 'disaster-recovery-plan' },
   { folder: 'eu-bank-workload-placement', model: 'workload-placement' },
@@ -44,29 +47,32 @@ const count = (text, pattern) => (text.match(pattern) ?? []).length;
 const info = { all: { file: `${ALL}.zip`, bytes: 0 }, examples: {} };
 const allArgs = [];
 
-for (const { folder, model } of EXAMPLES) {
+for (const { folder, model, more = [] } of EXAMPLES) {
   const dir = join(repo, 'examples', folder);
   const file = name => join(dir, `${model}.${name}`);
-  // the wizard: always built again, so that it is the wizard of this source
-  execFileSync(process.execPath, [join(repo, 'packages/wizard/bin/build-wizard.mjs'), file('wizard.yaml')], { cwd: repo, stdio: ['ignore', 'ignore', 'inherit'] });
-  const wizard = file('wizard.html');
-  if (!existsSync(wizard)) throw new Error(`The wizard of ${folder} was not built: ${wizard} is not there.`);
-  // A built wizard must not say where it was built.
-  if (readFileSync(wizard, 'utf8').includes(repo)) throw new Error(`The built wizard of ${folder} has a path of this computer in it.`);
-
   mkdirSync(join(out, folder), { recursive: true });
-  copyFileSync(wizard, join(out, folder, 'wizard.html'));
+  // the wizards: always built again, so that they are the wizards of this source
+  const wizards = [];
+  for (const name of [model, ...more]) {
+    const wizard = join(dir, `${name}.wizard.html`);
+    execFileSync(process.execPath, [join(repo, 'packages/wizard/bin/build-wizard.mjs'), join(dir, `${name}.wizard.yaml`)], { cwd: repo, stdio: ['ignore', 'ignore', 'inherit'] });
+    if (!existsSync(wizard)) throw new Error(`The wizard of ${folder} was not built: ${wizard} is not there.`);
+    // A built wizard must not say where it was built.
+    if (readFileSync(wizard, 'utf8').includes(repo)) throw new Error(`The built wizard of ${folder} has a path of this computer in it.`);
+    copyFileSync(wizard, join(out, folder, name === model ? 'wizard.html' : `${name}.wizard.html`));
+    wizards.push(`--add-file=${wizard}`);
+  }
   copyFileSync(file('docs.html'), join(out, folder, 'docs.html'));
 
   const zip = join(out, `${folder}.zip`);
   // --add-file takes the prefix that stands before it. The last prefix is the one of the folder.
-  git('archive', '--format=zip', `--prefix=${folder}/`, `--add-file=${wizard}`, '-o', zip, `HEAD:examples/${folder}`);
-  allArgs.push(`--prefix=${ALL}/${folder}/`, `--add-file=${wizard}`);
+  git('archive', '--format=zip', `--prefix=${folder}/`, ...wizards, '-o', zip, `HEAD:examples/${folder}`);
+  allArgs.push(`--prefix=${ALL}/${folder}/`, ...wizards);
 
-  // the model and the models that it imports from its folder
+  // the model and the models that it imports from its folder, and all the test cases of the folder
   const models = readdirSync(dir).filter((f) => f.endsWith('.dmn'));
   const dmn = models.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
-  const tests = readFileSync(file('tests.yaml'), 'utf8');
+  const tests = readdirSync(dir).filter((f) => /\.tests\.ya?ml$/.test(f)).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
   info.examples[folder] = {
     file: `${folder}.zip`,
     // the model to open, and the count of the models of the folder (the model and its imports)

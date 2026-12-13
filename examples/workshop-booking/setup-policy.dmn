@@ -1,0 +1,1092 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" xmlns:wb="https://thomasrohde.github.io/dmn-workbench/ns/1" xmlns:rooms="https://example.org/dmn/workshop/rooms" id="setup" name="Setup policy lab" namespace="https://example.org/dmn/workshop/setup">
+  <description>Each table asks about the same two optional jobs. Select the Both jobs case and compare the results in Focus.</description>
+  <import id="import_rooms" name="rooms" namespace="https://example.org/dmn/workshop/rooms" locationURI="room-directory.dmn" importType="https://www.omg.org/spec/DMN/20240513/MODEL/"/>
+  <itemDefinition id="t_booking" name="tBooking">
+    <description>A workshop request gives its in-person headcount and whether anyone needs a video link.</description>
+    <itemComponent id="field_people" name="people">
+      <description>Count everyone who will need a seat, including the host.</description>
+      <typeRef>number</typeRef>
+      <typeConstraint>
+        <text>? &gt;= 1 and ? = floor(?)</text>
+      </typeConstraint>
+    </itemComponent>
+    <itemComponent id="field_video" name="video">
+      <description>True when at least one person joins by video.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <inputData id="request" name="Request">
+    <description>Give the two facts that control the jobs. Try seven people with video to make both rules match.</description>
+    <variable name="Request" typeRef="tBooking"/>
+  </inputData>
+  <knowledgeSource id="handbook" name="Workshop desk handbook" locationURI="https://github.com/ThomasRohde/dmn-workbench/blob/main/examples/workshop-booking/clause-list.md">
+    <description>The fictional desk handbook in clause-list.md sets the room sizes, setup jobs and booking instructions.</description>
+  </knowledgeSource>
+  <businessKnowledgeModel id="task_card" name="Task card">
+    <description>Look up one setup job by name. Its duration feeds the time estimates and its instructions go on the host worksheet.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+        <wb:source rule="card_tables" clause="Setup" document="#handbook"/>
+        <wb:source rule="card_video" clause="Setup" document="#handbook"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Task card"/>
+    <encapsulatedLogic>
+      <formalParameter name="job" typeRef="string"/>
+      <decisionTable id="card_table" hitPolicy="UNIQUE">
+        <input>
+          <inputExpression typeRef="string">
+            <text>job</text>
+          </inputExpression>
+          <inputValues>
+            <text>"Tables", "Video"</text>
+          </inputValues>
+        </input>
+        <output name="task" typeRef="string"/>
+        <output name="minutes" typeRef="number"/>
+        <output name="ready when" typeRef="string"/>
+        <annotation name="Source"/>
+        <rule id="card_tables">
+          <inputEntry>
+            <text>"Tables"</text>
+          </inputEntry>
+          <outputEntry>
+            <text>"Arrange the tables"</text>
+          </outputEntry>
+          <outputEntry>
+            <text>10</text>
+          </outputEntry>
+          <outputEntry>
+            <text>"There is a seat at a table for everyone in the room."</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>Setup: Tables job card.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="card_video">
+          <inputEntry>
+            <text>"Video"</text>
+          </inputEntry>
+          <outputEntry>
+            <text>"Test the video link"</text>
+          </outputEntry>
+          <outputEntry>
+            <text>15</text>
+          </outputEntry>
+          <outputEntry>
+            <text>"A remote participant can see and hear the room."</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>Setup: Video job card.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <decision id="first" name="First listed job">
+    <description>The checklist puts Tables on the first row. If both jobs apply, the first row wins.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+        <wb:source clause="Setup" document="#handbook" rule="first_r1"/>
+        <wb:source clause="Setup" document="#handbook" rule="first_r2"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="First listed job"/>
+    <informationRequirement id="first_request">
+      <requiredInput href="#request"/>
+    </informationRequirement>
+    <decisionTable id="table_first" hitPolicy="FIRST">
+      <input>
+        <inputExpression typeRef="number">
+          <text>Request.people</text>
+        </inputExpression>
+      </input>
+      <input>
+        <inputExpression typeRef="boolean">
+          <text>Request.video</text>
+        </inputExpression>
+      </input>
+      <output name="First listed job" typeRef="string">
+        <defaultOutputEntry>
+          <text>"None"</text>
+        </defaultOutputEntry>
+      </output>
+      <annotation name="Why"/>
+      <rule id="first_r1">
+        <description>More than six people need the tables arranged.</description>
+        <inputEntry>
+          <text>&gt; 6</text>
+        </inputEntry>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <outputEntry>
+          <text>"Tables"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: More than six people need the tables arranged.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="first_r2">
+        <description>A remote guest needs the video link checked.</description>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <inputEntry>
+          <text>true</text>
+        </inputEntry>
+        <outputEntry>
+          <text>"Video"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: A remote guest needs the video link checked.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="priority" name="Most urgent job">
+    <description>Video leads the output priority list. When both rows match, Video wins even though its row comes second.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+        <wb:source clause="Setup" document="#handbook" rule="priority_r1"/>
+        <wb:source clause="Setup" document="#handbook" rule="priority_r2"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Most urgent job"/>
+    <informationRequirement id="priority_request">
+      <requiredInput href="#request"/>
+    </informationRequirement>
+    <decisionTable id="table_priority" hitPolicy="PRIORITY">
+      <input>
+        <inputExpression typeRef="number">
+          <text>Request.people</text>
+        </inputExpression>
+      </input>
+      <input>
+        <inputExpression typeRef="boolean">
+          <text>Request.video</text>
+        </inputExpression>
+      </input>
+      <output name="Most urgent job" typeRef="string">
+        <outputValues>
+          <text>"Video", "Tables", "None"</text>
+        </outputValues>
+        <defaultOutputEntry>
+          <text>"None"</text>
+        </defaultOutputEntry>
+      </output>
+      <annotation name="Why"/>
+      <rule id="priority_r1">
+        <description>More than six people need the tables arranged.</description>
+        <inputEntry>
+          <text>&gt; 6</text>
+        </inputEntry>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <outputEntry>
+          <text>"Tables"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: More than six people need the tables arranged.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="priority_r2">
+        <description>A remote guest needs the video link checked.</description>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <inputEntry>
+          <text>true</text>
+        </inputEntry>
+        <outputEntry>
+          <text>"Video"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: A remote guest needs the video link checked.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="any" name="Kit needed">
+    <description>Either job needs the kit. Both rows may match because both give true.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+        <wb:source clause="Setup" document="#handbook" rule="any_r1"/>
+        <wb:source clause="Setup" document="#handbook" rule="any_r2"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Kit needed"/>
+    <informationRequirement id="any_request">
+      <requiredInput href="#request"/>
+    </informationRequirement>
+    <decisionTable id="table_any" hitPolicy="ANY">
+      <input>
+        <inputExpression typeRef="number">
+          <text>Request.people</text>
+        </inputExpression>
+      </input>
+      <input>
+        <inputExpression typeRef="boolean">
+          <text>Request.video</text>
+        </inputExpression>
+      </input>
+      <output name="Kit needed" typeRef="boolean">
+        <defaultOutputEntry>
+          <text>false</text>
+        </defaultOutputEntry>
+      </output>
+      <annotation name="Why"/>
+      <rule id="any_r1">
+        <description>More than six people need the tables arranged.</description>
+        <inputEntry>
+          <text>&gt; 6</text>
+        </inputEntry>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <outputEntry>
+          <text>true</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: More than six people need the tables arranged.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="any_r2">
+        <description>A remote guest needs the video link checked.</description>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <inputEntry>
+          <text>true</text>
+        </inputEntry>
+        <outputEntry>
+          <text>true</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: A remote guest needs the video link checked.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="ordered" name="Checklist order">
+    <description>Return every matching job in the order the desk wrote the rows.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+        <wb:source clause="Setup" document="#handbook" rule="ordered_r1"/>
+        <wb:source clause="Setup" document="#handbook" rule="ordered_r2"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Checklist order"/>
+    <informationRequirement id="ordered_request">
+      <requiredInput href="#request"/>
+    </informationRequirement>
+    <decisionTable id="table_ordered" hitPolicy="RULE ORDER">
+      <input>
+        <inputExpression typeRef="number">
+          <text>Request.people</text>
+        </inputExpression>
+      </input>
+      <input>
+        <inputExpression typeRef="boolean">
+          <text>Request.video</text>
+        </inputExpression>
+      </input>
+      <output name="Checklist order" typeRef="string"/>
+      <annotation name="Why"/>
+      <rule id="ordered_r1">
+        <description>More than six people need the tables arranged.</description>
+        <inputEntry>
+          <text>&gt; 6</text>
+        </inputEntry>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <outputEntry>
+          <text>"Tables"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: More than six people need the tables arranged.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="ordered_r2">
+        <description>A remote guest needs the video link checked.</description>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <inputEntry>
+          <text>true</text>
+        </inputEntry>
+        <outputEntry>
+          <text>"Video"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: A remote guest needs the video link checked.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="ranked" name="Urgency order">
+    <description>Return every matching job with the most urgent first. Read the output values for the priority.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+        <wb:source clause="Setup" document="#handbook" rule="ranked_r1"/>
+        <wb:source clause="Setup" document="#handbook" rule="ranked_r2"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Urgency order"/>
+    <informationRequirement id="ranked_request">
+      <requiredInput href="#request"/>
+    </informationRequirement>
+    <decisionTable id="table_ranked" hitPolicy="OUTPUT ORDER">
+      <input>
+        <inputExpression typeRef="number">
+          <text>Request.people</text>
+        </inputExpression>
+      </input>
+      <input>
+        <inputExpression typeRef="boolean">
+          <text>Request.video</text>
+        </inputExpression>
+      </input>
+      <output name="Urgency order" typeRef="string">
+        <outputValues>
+          <text>"Video", "Tables", "None"</text>
+        </outputValues>
+      </output>
+      <annotation name="Why"/>
+      <rule id="ranked_r1">
+        <description>More than six people need the tables arranged.</description>
+        <inputEntry>
+          <text>&gt; 6</text>
+        </inputEntry>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <outputEntry>
+          <text>"Tables"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: More than six people need the tables arranged.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="ranked_r2">
+        <description>A remote guest needs the video link checked.</description>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <inputEntry>
+          <text>true</text>
+        </inputEntry>
+        <outputEntry>
+          <text>"Video"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: A remote guest needs the video link checked.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="durations" name="Job durations">
+    <description>Collect the minutes for every matching job. The order of this list has no policy meaning.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+        <wb:source clause="Setup" document="#handbook" rule="durations_r1"/>
+        <wb:source clause="Setup" document="#handbook" rule="durations_r2"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Job durations"/>
+    <informationRequirement id="durations_request">
+      <requiredInput href="#request"/>
+    </informationRequirement>
+    <knowledgeRequirement id="durations_card">
+      <requiredKnowledge href="#task_card"/>
+    </knowledgeRequirement>
+    <decisionTable id="table_durations" hitPolicy="COLLECT">
+      <input>
+        <inputExpression typeRef="number">
+          <text>Request.people</text>
+        </inputExpression>
+      </input>
+      <input>
+        <inputExpression typeRef="boolean">
+          <text>Request.video</text>
+        </inputExpression>
+      </input>
+      <output name="Job durations" typeRef="number"/>
+      <annotation name="Why"/>
+      <rule id="durations_r1">
+        <description>More than six people need the tables arranged.</description>
+        <inputEntry>
+          <text>&gt; 6</text>
+        </inputEntry>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <outputEntry>
+          <text>Task card("Tables").minutes</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: More than six people need the tables arranged.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="durations_r2">
+        <description>A remote guest needs the video link checked.</description>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <inputEntry>
+          <text>true</text>
+        </inputEntry>
+        <outputEntry>
+          <text>Task card("Video").minutes</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: A remote guest needs the video link checked.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="total" name="Total minutes">
+    <description>Add the durations to budget time for one person to do all matching jobs.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+        <wb:source clause="Setup" document="#handbook" rule="total_r1"/>
+        <wb:source clause="Setup" document="#handbook" rule="total_r2"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Total minutes"/>
+    <informationRequirement id="total_request">
+      <requiredInput href="#request"/>
+    </informationRequirement>
+    <knowledgeRequirement id="total_card">
+      <requiredKnowledge href="#task_card"/>
+    </knowledgeRequirement>
+    <decisionTable id="table_total" hitPolicy="COLLECT" aggregation="SUM">
+      <input>
+        <inputExpression typeRef="number">
+          <text>Request.people</text>
+        </inputExpression>
+      </input>
+      <input>
+        <inputExpression typeRef="boolean">
+          <text>Request.video</text>
+        </inputExpression>
+      </input>
+      <output name="Total minutes" typeRef="number">
+        <defaultOutputEntry>
+          <text>0</text>
+        </defaultOutputEntry>
+      </output>
+      <annotation name="Why"/>
+      <rule id="total_r1">
+        <description>More than six people need the tables arranged.</description>
+        <inputEntry>
+          <text>&gt; 6</text>
+        </inputEntry>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <outputEntry>
+          <text>Task card("Tables").minutes</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: More than six people need the tables arranged.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="total_r2">
+        <description>A remote guest needs the video link checked.</description>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <inputEntry>
+          <text>true</text>
+        </inputEntry>
+        <outputEntry>
+          <text>Task card("Video").minutes</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: A remote guest needs the video link checked.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="shortest" name="Shortest job">
+    <description>Find the shortest matching job in minutes. The desk uses zero when no job applies.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+        <wb:source clause="Setup" document="#handbook" rule="shortest_r1"/>
+        <wb:source clause="Setup" document="#handbook" rule="shortest_r2"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Shortest job"/>
+    <informationRequirement id="shortest_request">
+      <requiredInput href="#request"/>
+    </informationRequirement>
+    <knowledgeRequirement id="shortest_card">
+      <requiredKnowledge href="#task_card"/>
+    </knowledgeRequirement>
+    <decisionTable id="table_shortest" hitPolicy="COLLECT" aggregation="MIN">
+      <input>
+        <inputExpression typeRef="number">
+          <text>Request.people</text>
+        </inputExpression>
+      </input>
+      <input>
+        <inputExpression typeRef="boolean">
+          <text>Request.video</text>
+        </inputExpression>
+      </input>
+      <output name="Shortest job" typeRef="number">
+        <defaultOutputEntry>
+          <text>0</text>
+        </defaultOutputEntry>
+      </output>
+      <annotation name="Why"/>
+      <rule id="shortest_r1">
+        <description>More than six people need the tables arranged.</description>
+        <inputEntry>
+          <text>&gt; 6</text>
+        </inputEntry>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <outputEntry>
+          <text>Task card("Tables").minutes</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: More than six people need the tables arranged.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="shortest_r2">
+        <description>A remote guest needs the video link checked.</description>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <inputEntry>
+          <text>true</text>
+        </inputEntry>
+        <outputEntry>
+          <text>Task card("Video").minutes</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: A remote guest needs the video link checked.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="longest" name="Longest job">
+    <description>Find the longest matching job in minutes. With two jobs, compare this with their sum.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+        <wb:source clause="Setup" document="#handbook" rule="longest_r1"/>
+        <wb:source clause="Setup" document="#handbook" rule="longest_r2"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Longest job"/>
+    <informationRequirement id="longest_request">
+      <requiredInput href="#request"/>
+    </informationRequirement>
+    <knowledgeRequirement id="longest_card">
+      <requiredKnowledge href="#task_card"/>
+    </knowledgeRequirement>
+    <decisionTable id="table_longest" hitPolicy="COLLECT" aggregation="MAX">
+      <input>
+        <inputExpression typeRef="number">
+          <text>Request.people</text>
+        </inputExpression>
+      </input>
+      <input>
+        <inputExpression typeRef="boolean">
+          <text>Request.video</text>
+        </inputExpression>
+      </input>
+      <output name="Longest job" typeRef="number">
+        <defaultOutputEntry>
+          <text>0</text>
+        </defaultOutputEntry>
+      </output>
+      <annotation name="Why"/>
+      <rule id="longest_r1">
+        <description>More than six people need the tables arranged.</description>
+        <inputEntry>
+          <text>&gt; 6</text>
+        </inputEntry>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <outputEntry>
+          <text>Task card("Tables").minutes</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: More than six people need the tables arranged.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="longest_r2">
+        <description>A remote guest needs the video link checked.</description>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <inputEntry>
+          <text>true</text>
+        </inputEntry>
+        <outputEntry>
+          <text>Task card("Video").minutes</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: A remote guest needs the video link checked.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="jobs" name="Job count">
+    <description>Count matching jobs. A ten-minute job and a fifteen-minute job count as two jobs.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+        <wb:source clause="Setup" document="#handbook" rule="jobs_r1"/>
+        <wb:source clause="Setup" document="#handbook" rule="jobs_r2"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Job count"/>
+    <informationRequirement id="jobs_request">
+      <requiredInput href="#request"/>
+    </informationRequirement>
+    <knowledgeRequirement id="jobs_card">
+      <requiredKnowledge href="#task_card"/>
+    </knowledgeRequirement>
+    <decisionTable id="table_jobs" hitPolicy="COLLECT" aggregation="COUNT">
+      <input>
+        <inputExpression typeRef="number">
+          <text>Request.people</text>
+        </inputExpression>
+      </input>
+      <input>
+        <inputExpression typeRef="boolean">
+          <text>Request.video</text>
+        </inputExpression>
+      </input>
+      <output name="Job count" typeRef="number"/>
+      <annotation name="Why"/>
+      <rule id="jobs_r1">
+        <description>More than six people need the tables arranged.</description>
+        <inputEntry>
+          <text>&gt; 6</text>
+        </inputEntry>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <outputEntry>
+          <text>Task card("Tables").minutes</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: More than six people need the tables arranged.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="jobs_r2">
+        <description>A remote guest needs the video link checked.</description>
+        <inputEntry>
+          <text>-</text>
+        </inputEntry>
+        <inputEntry>
+          <text>true</text>
+        </inputEntry>
+        <outputEntry>
+          <text>Task card("Video").minutes</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Setup: A remote guest needs the video link checked.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="worksheet" name="Worksheet">
+    <description>Start with the headcount and the smallest room that fits. The room is empty when the booking needs the waitlist. Compare the ordered lists and the time budget. The range is a boxed list of the shortest and longest job.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Worksheet"/>
+    <informationRequirement id="worksheet_request">
+      <requiredInput href="#request"/>
+    </informationRequirement>
+    <informationRequirement id="worksheet_first">
+      <requiredDecision href="#first"/>
+    </informationRequirement>
+    <informationRequirement id="worksheet_priority">
+      <requiredDecision href="#priority"/>
+    </informationRequirement>
+    <informationRequirement id="worksheet_any">
+      <requiredDecision href="#any"/>
+    </informationRequirement>
+    <informationRequirement id="worksheet_ordered">
+      <requiredDecision href="#ordered"/>
+    </informationRequirement>
+    <informationRequirement id="worksheet_ranked">
+      <requiredDecision href="#ranked"/>
+    </informationRequirement>
+    <informationRequirement id="worksheet_durations">
+      <requiredDecision href="#durations"/>
+    </informationRequirement>
+    <informationRequirement id="worksheet_total">
+      <requiredDecision href="#total"/>
+    </informationRequirement>
+    <informationRequirement id="worksheet_shortest">
+      <requiredDecision href="#shortest"/>
+    </informationRequirement>
+    <informationRequirement id="worksheet_longest">
+      <requiredDecision href="#longest"/>
+    </informationRequirement>
+    <informationRequirement id="worksheet_jobs">
+      <requiredDecision href="#jobs"/>
+    </informationRequirement>
+    <knowledgeRequirement id="worksheet_shortlist">
+      <requiredKnowledge href="https://example.org/dmn/workshop/rooms#shortlist"/>
+    </knowledgeRequirement>
+    <context>
+      <contextEntry>
+        <variable name="people"/>
+        <literalExpression>
+          <text>Request.people</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="room"/>
+        <literalExpression>
+          <text>rooms.Find rooms(people).choices[1]</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="first"/>
+        <literalExpression>
+          <text>First listed job</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="urgent"/>
+        <literalExpression>
+          <text>Most urgent job</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="kit"/>
+        <literalExpression>
+          <text>Kit needed</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="checklist"/>
+        <literalExpression>
+          <text>Checklist order</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="by urgency"/>
+        <literalExpression>
+          <text>Urgency order</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="durations"/>
+        <literalExpression>
+          <text>Job durations</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="minutes"/>
+        <literalExpression>
+          <text>Total minutes</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="jobs"/>
+        <literalExpression>
+          <text>Job count</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="range"/>
+        <list>
+          <literalExpression>
+            <text>Shortest job</text>
+          </literalExpression>
+          <literalExpression>
+            <text>Longest job</text>
+          </literalExpression>
+        </list>
+      </contextEntry>
+    </context>
+  </decision>
+  <decision id="guide" name="Kit guide">
+    <description>Ask for the headcount first. Once Kit needed is true, the desk can answer immediately. Ask about video only while that answer could still change.
+Source: Setup</description>
+    <variable name="Kit guide"/>
+    <informationRequirement id="guide_request">
+      <requiredInput href="#request"/>
+    </informationRequirement>
+    <informationRequirement id="guide_kit">
+      <requiredDecision href="#any"/>
+    </informationRequirement>
+    <literalExpression>
+      <text>if Request.people = null then
+  {action: "ASK", question: {key: "people"}, modelVersion: "1.0"}
+else if Request.people &lt; 1 or Request.people != floor(Request.people) then
+  {action: "ASK", question: {key: "people"}, modelVersion: "1.0", reason: "WHOLE"}
+else if Kit needed then
+  {action: "KIT", question: null, modelVersion: "1.0"}
+else if Request.video = null then
+  {action: "ASK", question: {key: "video"}, modelVersion: "1.0"}
+else
+  {action: "READY", question: null, modelVersion: "1.0"}</text>
+    </literalExpression>
+  </decision>
+  <decisionService id="service" name="Setup service">
+    <description>Call this service with one Request. It returns the worksheet and keeps the ten policy tables inside the service.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Setup service"/>
+    <outputDecision href="#worksheet"/>
+    <encapsulatedDecision href="#first"/>
+    <encapsulatedDecision href="#priority"/>
+    <encapsulatedDecision href="#any"/>
+    <encapsulatedDecision href="#ordered"/>
+    <encapsulatedDecision href="#ranked"/>
+    <encapsulatedDecision href="#durations"/>
+    <encapsulatedDecision href="#total"/>
+    <encapsulatedDecision href="#shortest"/>
+    <encapsulatedDecision href="#longest"/>
+    <encapsulatedDecision href="#jobs"/>
+    <inputData href="#request"/>
+  </decisionService>
+  <textAnnotation id="compare" name="">
+    <text>Try 7 people with video (Both jobs). Open the Worksheet result for the headcount and room. FIRST gives Tables and PRIORITY gives Video.</text>
+  </textAnnotation>
+  <association id="link_compare" name="">
+    <sourceRef href="#compare"/>
+    <targetRef href="#worksheet"/>
+  </association>
+  <textAnnotation id="zero" name="">
+    <text>Try Neither job. The ordered lists are empty, COUNT is zero, and SUM, MIN and MAX use their zero defaults.</text>
+  </textAnnotation>
+  <association id="link_zero" name="">
+    <sourceRef href="#zero"/>
+    <targetRef href="#request"/>
+  </association>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="setup_map" name="Workshop map">
+      <dmndi:DMNShape id="shape_rooms_shortlist" dmnElementRef="rooms:shortlist">
+        <dc:Bounds x="600" y="-55" width="190" height="52"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_task_card" dmnElementRef="task_card">
+        <dc:Bounds x="160" y="400" width="170" height="46"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_guide" dmnElementRef="guide">
+        <dc:Bounds x="230" y="475" width="172" height="52"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_service" dmnElementRef="service">
+        <dc:Bounds x="25" y="25" width="1090" height="350"/>
+        <dmndi:DMNDecisionServiceDividerLine>
+          <di:waypoint x="25" y="160"/>
+          <di:waypoint x="1115" y="160"/>
+        </dmndi:DMNDecisionServiceDividerLine>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_worksheet" dmnElementRef="worksheet">
+        <dc:Bounds x="480" y="72" width="177" height="52"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_request" dmnElementRef="request">
+        <dc:Bounds x="472" y="475" width="185" height="48"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_handbook" dmnElementRef="handbook">
+        <dc:Bounds x="1140" y="285" width="175" height="55"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_compare" dmnElementRef="compare">
+        <dc:Bounds x="1150" y="40" width="255" height="90"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_zero" dmnElementRef="zero">
+        <dc:Bounds x="760" y="470" width="260" height="90"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_first" dmnElementRef="first">
+        <dc:Bounds x="48" y="195" width="172" height="54"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_priority" dmnElementRef="priority">
+        <dc:Bounds x="258" y="195" width="172" height="54"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_any" dmnElementRef="any">
+        <dc:Bounds x="468" y="195" width="172" height="54"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ordered" dmnElementRef="ordered">
+        <dc:Bounds x="678" y="195" width="172" height="54"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ranked" dmnElementRef="ranked">
+        <dc:Bounds x="888" y="195" width="172" height="54"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_durations" dmnElementRef="durations">
+        <dc:Bounds x="48" y="300" width="172" height="54"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_total" dmnElementRef="total">
+        <dc:Bounds x="258" y="300" width="172" height="54"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_shortest" dmnElementRef="shortest">
+        <dc:Bounds x="468" y="300" width="172" height="54"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_longest" dmnElementRef="longest">
+        <dc:Bounds x="678" y="300" width="172" height="54"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_jobs" dmnElementRef="jobs">
+        <dc:Bounds x="888" y="300" width="172" height="54"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNEdge id="edge_ot6owhs" dmnElementRef="first_request">
+        <di:waypoint x="527" y="475"/>
+        <di:waypoint x="176" y="249"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_adonttv" dmnElementRef="priority_request">
+        <di:waypoint x="545" y="475"/>
+        <di:waypoint x="365" y="249"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_19ixj9a" dmnElementRef="any_request">
+        <di:waypoint x="564" y="475"/>
+        <di:waypoint x="555" y="249"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_3bp3tz6" dmnElementRef="ordered_request">
+        <di:waypoint x="582" y="475"/>
+        <di:waypoint x="745" y="249"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_yjee3gm" dmnElementRef="ranked_request">
+        <di:waypoint x="600" y="475"/>
+        <di:waypoint x="934" y="249"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_baird2a" dmnElementRef="durations_request">
+        <di:waypoint x="504" y="475"/>
+        <di:waypoint x="202" y="354"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_l5b5va5" dmnElementRef="total_request">
+        <di:waypoint x="534" y="475"/>
+        <di:waypoint x="379" y="354"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_w6t3w25" dmnElementRef="shortest_request">
+        <di:waypoint x="563" y="475"/>
+        <di:waypoint x="556" y="354"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_q9ei2tu" dmnElementRef="longest_request">
+        <di:waypoint x="592" y="475"/>
+        <di:waypoint x="733" y="354"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_066owzx" dmnElementRef="jobs_request">
+        <di:waypoint x="622" y="475"/>
+        <di:waypoint x="910" y="354"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_tb8sd4j" dmnElementRef="worksheet_first">
+        <di:waypoint x="220" y="197"/>
+        <di:waypoint x="480" y="123"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_2mv20lf" dmnElementRef="worksheet_priority">
+        <di:waypoint x="393" y="195"/>
+        <di:waypoint x="521" y="124"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_7hxhcvt" dmnElementRef="worksheet_any">
+        <di:waypoint x="557" y="195"/>
+        <di:waypoint x="565" y="124"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_hhv0ran" dmnElementRef="worksheet_ordered">
+        <di:waypoint x="721" y="195"/>
+        <di:waypoint x="609" y="124"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_0mips0q" dmnElementRef="worksheet_ranked">
+        <di:waypoint x="888" y="196"/>
+        <di:waypoint x="654" y="124"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_r0zakrp" dmnElementRef="worksheet_durations">
+        <di:waypoint x="185" y="300"/>
+        <di:waypoint x="519" y="124"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_f9uk9f9" dmnElementRef="worksheet_total">
+        <di:waypoint x="370" y="300"/>
+        <di:waypoint x="543" y="124"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_qkksgw7" dmnElementRef="worksheet_shortest">
+        <di:waypoint x="556" y="300"/>
+        <di:waypoint x="567" y="124"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_qs5clxt" dmnElementRef="worksheet_longest">
+        <di:waypoint x="741" y="300"/>
+        <di:waypoint x="591" y="124"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_pqx7un3" dmnElementRef="worksheet_jobs">
+        <di:waypoint x="926" y="300"/>
+        <di:waypoint x="615" y="124"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_ba47i33" dmnElementRef="guide_request">
+        <di:waypoint x="472" y="500"/>
+        <di:waypoint x="402" y="500"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_f2wihie" dmnElementRef="guide_kit">
+        <di:waypoint x="531" y="249"/>
+        <di:waypoint x="338" y="475"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_ilkdh10" dmnElementRef="link_compare">
+        <di:waypoint x="1150" y="87"/>
+        <di:waypoint x="657" y="96"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_oa41kfv" dmnElementRef="link_zero">
+        <di:waypoint x="760" y="509"/>
+        <di:waypoint x="657" y="504"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_uon44ts" dmnElementRef="worksheet_request">
+        <di:waypoint x="565" y="475"/>
+        <di:waypoint x="568" y="124"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_ypkbifh" dmnElementRef="worksheet_shortlist">
+        <di:waypoint x="669" y="-3"/>
+        <di:waypoint x="594" y="72"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_hsubpg1" dmnElementRef="durations_card">
+        <di:waypoint x="218" y="400"/>
+        <di:waypoint x="165" y="354"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_s78wl4q" dmnElementRef="total_card">
+        <di:waypoint x="269" y="400"/>
+        <di:waypoint x="316" y="354"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_bv63drl" dmnElementRef="shortest_card">
+        <di:waypoint x="319" y="400"/>
+        <di:waypoint x="468" y="354"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_rx15jyp" dmnElementRef="longest_card">
+        <di:waypoint x="330" y="407"/>
+        <di:waypoint x="678" y="343"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_6gpvpym" dmnElementRef="jobs_card">
+        <di:waypoint x="330" y="412"/>
+        <di:waypoint x="888" y="338"/>
+      </dmndi:DMNEdge>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

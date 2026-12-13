@@ -1,0 +1,67 @@
+# Expected values follow the fictional workshop desk handbook in clause-list.md.
+model: setup-policy.dmn
+cases:
+  - name: 6 people, in room only (Neither job)
+    inputs:
+      Request: {"people":6,"video":false}
+    expect:
+      First listed job: "None"
+      Most urgent job: "None"
+      Kit guide: {action: READY, question: null, modelVersion: '1.0'}
+      Kit needed: false
+      Checklist order: []
+      Urgency order: []
+      Job durations: []
+      Total minutes: 0
+      Shortest job: 0
+      Longest job: 0
+      Job count: 0
+      Worksheet: {"people":6,"room":"Nook","first":"None","urgent":"None","kit":false,"checklist":[],"by urgency":[],"durations":[],"minutes":0,"jobs":0,"range":[0,0]}
+  - name: 6 people, with video (Video only)
+    inputs:
+      Request: {"people":6,"video":true}
+    expect:
+      First listed job: "Video"
+      Most urgent job: "Video"
+      Kit guide: {action: KIT, question: null, modelVersion: '1.0'}
+      Kit needed: true
+      Checklist order: ["Video"]
+      Urgency order: ["Video"]
+      Job durations: [15]
+      Total minutes: 15
+      Shortest job: 15
+      Longest job: 15
+      Job count: 1
+      Worksheet: {"people":6,"room":"Nook","first":"Video","urgent":"Video","kit":true,"checklist":["Video"],"by urgency":["Video"],"durations":[15],"minutes":15,"jobs":1,"range":[15,15]}
+  - name: 7 people, in room only (Tables only)
+    inputs:
+      Request: {"people":7,"video":false}
+    expect:
+      First listed job: "Tables"
+      Most urgent job: "Tables"
+      Kit guide: {action: KIT, question: null, modelVersion: '1.0'}
+      Kit needed: true
+      Checklist order: ["Tables"]
+      Urgency order: ["Tables"]
+      Job durations: [10]
+      Total minutes: 10
+      Shortest job: 10
+      Longest job: 10
+      Job count: 1
+      Worksheet: {"people":7,"room":"Studio","first":"Tables","urgent":"Tables","kit":true,"checklist":["Tables"],"by urgency":["Tables"],"durations":[10],"minutes":10,"jobs":1,"range":[10,10]}
+  - name: 7 people, with video (Both jobs)
+    inputs:
+      Request: {"people":7,"video":true}
+    expect:
+      First listed job: "Tables"
+      Most urgent job: "Video"
+      Kit guide: {action: KIT, question: null, modelVersion: '1.0'}
+      Kit needed: true
+      Checklist order: ["Tables","Video"]
+      Urgency order: ["Video","Tables"]
+      Job durations: [10,15]
+      Total minutes: 25
+      Shortest job: 10
+      Longest job: 15
+      Job count: 2
+      Worksheet: {"people":7,"room":"Studio","first":"Tables","urgent":"Video","kit":true,"checklist":["Tables","Video"],"by urgency":["Video","Tables"],"durations":[10,15],"minutes":25,"jobs":2,"range":[10,15]}

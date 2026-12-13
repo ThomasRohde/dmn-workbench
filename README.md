@@ -76,11 +76,12 @@ A model is a group of files with the same name, next to each other. Only the mod
 
 ## Examples
 
-The folder [`examples`](examples/README.md) has three full models. Each one has its test cases, the
-source of each rule, its assumptions, a wizard and the documentation export.
+The folder [`examples`](examples/README.md) has three full models and a small model to learn with. Each one has
+its test cases, the source of each rule, its assumptions, a wizard and the documentation export.
 
 | Example | What it decides |
 |---|---|
+| [`workshop-booking`](examples/workshop-booking/README.md) | Start here. Which room fits a workshop, and how early must the host arrive? Three small models from a fictional handbook show all seven hit policies, boxed expressions, an import, a decision service and the two kinds of wizard. 22 test cases for the booking and 4 for the setup lab. The video course [A room for seven](https://thomasrohde.github.io/dmn-workbench/course/) follows this example. |
 | [`psd2-sca-exemptions`](examples/psd2-sca-exemptions/README.md) | Banking. Must a payment service provider apply strong customer authentication, or does an exemption apply? From Commission Delegated Regulation (EU) 2018/389. 22 decisions, 139 test cases, a guided wizard. |
 | [`aws-disaster-recovery`](examples/aws-disaster-recovery/README.md) | IT. A disaster recovery and backup plan for one workload, from the Reliability pillar of the AWS Well-Architected Framework. 15 decisions, 79 test cases, a form wizard. |
 | [`eu-bank-workload-placement`](examples/eu-bank-workload-placement/README.md) | Banking IT. Where each component of a workload runs (AWS, Azure, private cloud or mainframe), with which recovery pattern, and the full recovery time of each business service. A fictional bank policy; six models, of which five are imported. 12 decisions, 53 test cases, a form wizard. |
@@ -295,7 +296,7 @@ both.
 | `.agents/plugins/marketplace.json` | The marketplace file for Codex. It points to `codex-plugin`. |
 | `codex-plugin` | The plugin for Codex and the ChatGPT desktop app: the build of `packages/host-chat` for the last release. It is committed, so that Codex can install it from GitHub. `npm run check:codex-marketplace` checks that it is complete. |
 | `plugin/plugin.json` | The plugin file. It makes the folder `plugin` a Copilot plugin with the extension and the skills. |
-| `examples` | Three worked examples, from banking and from IT. `npm run examples` builds their wizards. They are tests too. |
+| `examples` | Four worked examples: three full models from banking and from IT, and the small model of the course. `npm run examples` builds their wizards. They are tests too. |
 | `plugin/skills` | The skills of the plugin: one folder with a `SKILL.md` for each skill. `packages/workbench/test/skills.test.ts` checks their examples. |
 | `.github/workflows/ci.yml` | The CI workflow. |
 | `site` | The public web page (Astro). `.github/workflows/pages.yml` publishes it on GitHub Pages, with the zip file of the newest release. See `site/README.md`. |

@@ -1,0 +1,10 @@
+# What the model repo-rules.dmn offers to a build. See docs/targets.md, part "The service file".
+service: Repository check
+version: 1.0.0
+targets:
+  js:
+    name: repo-rules
+    description: The rules of the owner of DMN Workbench for a push, a pull request and a release, as a check.
+  apm:
+    name: repo-rules
+    description: The rules of the owner of DMN Workbench for a push, a pull request and a release. An agent asks it before it pushes or merges.

@@ -18,3 +18,6 @@ packages/host-desktop/pages/code.js
 # Python byte code (the runtime of --target python)
 __pycache__/
 *.pyc
+
+# a local folder to make a course video in (see site/src/data/course.ts)
+/course/

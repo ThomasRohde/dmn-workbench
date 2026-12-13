@@ -536,3 +536,48 @@ pre.out code { color: inherit; }
   .ref td:empty { display: none; }
   .ref td[data-label]::before { content: attr(data-label) ": "; color: var(--navy-500); font-weight: 600; }
 }
+
+/* ---------------------------------------------------------------- the course: the video, the chapters, the transcript */
+.course { padding: 8px 0 104px; }
+.course-watch { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; scroll-margin-top: 88px; }
+.course-player video { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: var(--radius); background: var(--navy-700); box-shadow: var(--shadow-lg); }
+.course-player .small { max-width: 84ch; margin-top: 16px; }
+.chapters { padding: 18px 10px 12px; border: 1px solid var(--sand-2); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-sm); }
+.chapters .toc-head { padding: 0 12px; }
+.chapters ol { display: grid; gap: 2px; margin-top: 10px; }
+.chapters button { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: baseline; width: 100%; padding: 9px 12px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: inherit; font-size: 15px; line-height: 1.35; text-align: left; cursor: pointer; }
+.chapters button:hover { background: var(--sand); color: var(--navy-500); }
+.chapters button[aria-current="true"] { background: var(--sky-50); color: var(--navy-500); font-weight: 600; box-shadow: inset 3px 0 0 var(--sky-700); }
+.chapters time, .cue { color: var(--sky-700); font-family: var(--mono); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.course-part { margin-top: 88px; }
+.course-part h2 { font-size: clamp(28px, 3.4vw, 40px); }
+.course-part h3 { font-size: 19px; }
+.course-learn { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; max-width: 1000px; margin-top: 28px; }
+.course .mini-steps { margin-top: 12px; list-style: decimal; font-size: 16px; }
+.course .split p { margin-top: 16px; }
+.course .split .example-cta { margin-top: 20px; }
+.course .split h3 + .mini-steps + details.more, .course details.more + details.more { margin-top: 12px; }
+.course-answers { padding: 0 20px; }
+.course-answers .table-scroll { margin-top: 0; }
+.course-answers p { margin-top: 14px; color: var(--ink-2); font-size: 15.5px; }
+.transcript { display: grid; gap: 36px; max-width: 84ch; margin-top: 36px; }
+.transcript h3 { display: flex; gap: 12px; align-items: baseline; }
+.transcript h3 > span { color: var(--sky-700); font-family: var(--mono); font-size: 14px; font-weight: 600; }
+.transcript p { position: relative; margin-top: 10px; padding-left: 70px; color: var(--ink-2); }
+.cue { position: absolute; left: 0; top: 2px; padding: 1px 7px; border: 0; border-radius: 5px; background: var(--sky-50); cursor: pointer; }
+.cue:hover { background: var(--sky-100); color: var(--navy-500); }
+/* the starter example of the page Examples: the course cover next to the text */
+.example.starter { border-top: 0; padding-top: 24px; }
+.starter-shot { display: block; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-lg); }
+.starter-shot img { width: 100%; }
+@media (max-width: 1000px) {
+  .course-watch { grid-template-columns: 1fr; }
+  .course-learn { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .course { padding-bottom: 72px; }
+  .course-part { margin-top: 64px; }
+  .course-answers { padding: 0 12px; }
+  .transcript p { padding-left: 0; }
+  .cue { position: static; margin-right: 8px; }
+}

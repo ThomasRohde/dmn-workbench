@@ -1,0 +1,395 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" xmlns:wb="https://thomasrohde.github.io/dmn-workbench/ns/1" xmlns:rooms="https://example.org/dmn/workshop/rooms" xmlns:setup="https://example.org/dmn/workshop/setup" id="booking" name="Workshop booking" namespace="https://example.org/dmn/workshop/booking">
+  <description>Which room should the desk book, which jobs should it schedule, and how much setup time should it reserve? Start with 7 people and a video link.</description>
+  <import id="import_rooms" name="rooms" namespace="https://example.org/dmn/workshop/rooms" locationURI="room-directory.dmn" importType="https://www.omg.org/spec/DMN/20240513/MODEL/"/>
+  <import id="import_setup" name="setup" namespace="https://example.org/dmn/workshop/setup" locationURI="setup-policy.dmn" importType="https://www.omg.org/spec/DMN/20240513/MODEL/"/>
+  <inputData id="booking_request" name="Booking">
+    <description>Count people who need seats. Remote guests use the link. Include the host in the headcount.</description>
+    <variable name="Booking" typeRef="setup.tBooking"/>
+  </inputData>
+  <knowledgeSource id="handbook" name="Workshop desk handbook" locationURI="https://github.com/ThomasRohde/dmn-workbench/blob/main/examples/workshop-booking/clause-list.md">
+    <description>The fictional desk handbook in clause-list.md sets the room sizes, setup jobs and booking instructions.</description>
+  </knowledgeSource>
+  <decision id="options" name="Room options">
+    <description>Pass the headcount to the room directory. Its first qualifying room is the smallest one that fits.
+Source: Rooms</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Rooms" document="#handbook"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Room options"/>
+    <informationRequirement id="options_booking_request">
+      <requiredInput href="#booking_request"/>
+    </informationRequirement>
+    <knowledgeRequirement id="options_shortlist">
+      <requiredKnowledge href="https://example.org/dmn/workshop/rooms#shortlist"/>
+    </knowledgeRequirement>
+    <invocation>
+      <literalExpression>
+        <text>rooms.Find rooms</text>
+      </literalExpression>
+      <binding>
+        <parameter name="people"/>
+        <literalExpression>
+          <text>Booking.people</text>
+        </literalExpression>
+      </binding>
+    </invocation>
+  </decision>
+  <decision id="work" name="Setup worksheet">
+    <description>Pass the booking to the setup service. Its worksheet starts with people and room, followed by the matching jobs, their order and setup minutes.
+Source: Setup</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Setup" document="#handbook"/>
+      </wb:sources>
+    </extensionElements>
+    <variable name="Setup worksheet"/>
+    <informationRequirement id="work_booking_request">
+      <requiredInput href="#booking_request"/>
+    </informationRequirement>
+    <knowledgeRequirement id="work_service">
+      <requiredKnowledge href="https://example.org/dmn/workshop/setup#service"/>
+    </knowledgeRequirement>
+    <invocation>
+      <literalExpression>
+        <text>setup.Setup service</text>
+      </literalExpression>
+      <binding>
+        <parameter name="Request"/>
+        <literalExpression>
+          <text>Booking</text>
+        </literalExpression>
+      </binding>
+    </invocation>
+  </decision>
+  <decision id="desk" name="Desk instruction">
+    <description>Exactly one row matches. Read across that row to get both the action and the team that owns it.
+Source: Booking</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Booking" document="#handbook"/>
+        <wb:source clause="Booking" document="#handbook" rule="desk_r1"/>
+        <wb:source clause="Booking" document="#handbook" rule="desk_r2"/>
+      </wb:sources>
+    </extensionElements>
+    <question>Who takes the next step?</question>
+    <variable name="Desk instruction"/>
+    <informationRequirement id="desk_options">
+      <requiredDecision href="#options"/>
+    </informationRequirement>
+    <authorityRequirement id="desk_handbook">
+      <requiredAuthority href="#handbook"/>
+    </authorityRequirement>
+    <decisionTable id="table_desk" hitPolicy="UNIQUE">
+      <input>
+        <inputExpression typeRef="boolean">
+          <text>Room options.any fit</text>
+        </inputExpression>
+      </input>
+      <output name="action" typeRef="string"/>
+      <output name="owner" typeRef="string"/>
+      <annotation name="Why"/>
+      <rule id="desk_r1">
+        <description>The host can book a room from the shortlist.</description>
+        <inputEntry>
+          <text>true</text>
+        </inputEntry>
+        <outputEntry>
+          <text>"Book"</text>
+        </outputEntry>
+        <outputEntry>
+          <text>"Host"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Booking: The host can book a room from the shortlist.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="desk_r2">
+        <description>The desk handles requests larger than its rooms.</description>
+        <inputEntry>
+          <text>false</text>
+        </inputEntry>
+        <outputEntry>
+          <text>"Waitlist"</text>
+        </outputEntry>
+        <outputEntry>
+          <text>"Desk"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Booking: The desk handles requests larger than its rooms.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="plan" name="Workshop plan">
+    <description>Give the host the room, owner and setup budget. A waitlisted request gets no room or scheduled work until the desk finds space.
+Source: Booking</description>
+    <extensionElements>
+      <wb:sources>
+        <wb:source clause="Booking" document="#handbook"/>
+      </wb:sources>
+    </extensionElements>
+    <question>What should the workshop host do?</question>
+    <variable name="Workshop plan"/>
+    <informationRequirement id="plan_options">
+      <requiredDecision href="#options"/>
+    </informationRequirement>
+    <informationRequirement id="plan_desk">
+      <requiredDecision href="#desk"/>
+    </informationRequirement>
+    <informationRequirement id="plan_work">
+      <requiredDecision href="#work"/>
+    </informationRequirement>
+    <context>
+      <contextEntry>
+        <variable name="action"/>
+        <literalExpression>
+          <text>Desk instruction.action</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="owner"/>
+        <literalExpression>
+          <text>Desk instruction.owner</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="room"/>
+        <literalExpression>
+          <text>Setup worksheet.room</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="jobs"/>
+        <conditional>
+          <if>
+            <literalExpression>
+              <text>Room options.any fit</text>
+            </literalExpression>
+          </if>
+          <then>
+            <literalExpression>
+              <text>Setup worksheet.by urgency</text>
+            </literalExpression>
+          </then>
+          <else>
+            <literalExpression>
+              <text>[]</text>
+            </literalExpression>
+          </else>
+        </conditional>
+      </contextEntry>
+      <contextEntry>
+        <variable name="minutes"/>
+        <conditional>
+          <if>
+            <literalExpression>
+              <text>Room options.any fit</text>
+            </literalExpression>
+          </if>
+          <then>
+            <literalExpression>
+              <text>Setup worksheet.minutes</text>
+            </literalExpression>
+          </then>
+          <else>
+            <literalExpression>
+              <text>0</text>
+            </literalExpression>
+          </else>
+        </conditional>
+      </contextEntry>
+    </context>
+  </decision>
+  <decision id="host_sheet" name="Host worksheet">
+    <description>Give the host the room, headcount and preparation time together. Read the task cards in work order. A waitlisted request goes to the desk with no work scheduled.
+Source: Booking
+Source: Setup</description>
+    <variable name="Host worksheet"/>
+    <informationRequirement id="sheet_plan">
+      <requiredDecision href="#plan"/>
+    </informationRequirement>
+    <informationRequirement id="sheet_booking">
+      <requiredInput href="#booking_request"/>
+    </informationRequirement>
+    <knowledgeRequirement id="sheet_card">
+      <requiredKnowledge href="https://example.org/dmn/workshop/setup#task_card"/>
+    </knowledgeRequirement>
+    <context>
+      <contextEntry>
+        <variable name="title"/>
+        <literalExpression>
+          <text>if Workshop plan.action = "Waitlist" then "Workshop waitlist worksheet" else "Workshop setup worksheet"</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="room"/>
+        <literalExpression>
+          <text>if Workshop plan.room = null then "Awaiting allocation" else Workshop plan.room</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="people"/>
+        <literalExpression>
+          <text>Booking.people</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="minutes"/>
+        <literalExpression>
+          <text>Workshop plan.minutes</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="owner"/>
+        <literalExpression>
+          <text>Workshop plan.owner</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="video"/>
+        <literalExpression>
+          <text>Booking.video</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="next step"/>
+        <literalExpression>
+          <text>if Workshop plan.action = "Waitlist" then "The desk will look for a larger room. Hold off on setup until a room is assigned." else if Workshop plan.minutes = 0 then "Book the room. You can go straight there at the start of the workshop." else "Book the room and arrive early enough to complete the tasks below."</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <variable name="checklist"/>
+        <literalExpression>
+          <text>if Workshop plan.action = "Waitlist" then "Setup is on hold." else if count(Workshop plan.jobs) = 0 then "No setup tasks are needed." else for job in Workshop plan.jobs return setup.Task card(job)</text>
+        </literalExpression>
+      </contextEntry>
+    </context>
+  </decision>
+  <textAnnotation id="start" name="">
+    <text>Start with Booking. Try 7 people with video. Which room would you choose? Follow the arrows up to Workshop plan.</text>
+  </textAnnotation>
+  <association id="link_start" name="">
+    <sourceRef href="#start"/>
+    <targetRef href="#booking_request"/>
+  </association>
+  <textAnnotation id="trace" name="">
+    <text>Select Desk instruction in Split. Change 24 people to 25 and trace the rule that hands the request to the desk.</text>
+  </textAnnotation>
+  <association id="link_trace" name="">
+    <sourceRef href="#trace"/>
+    <targetRef href="#desk"/>
+  </association>
+  <textAnnotation id="deeper" name="">
+    <text>Open setup-policy.dmn to compare the job tables. For 7 people with video, the two jobs take 25 minutes together.</text>
+  </textAnnotation>
+  <association id="link_deeper" name="">
+    <sourceRef href="#deeper"/>
+    <targetRef href="#work"/>
+  </association>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="booking_map" name="Workshop map">
+      <dmndi:DMNShape id="shape_booking_request" dmnElementRef="booking_request">
+        <dc:Bounds x="445" y="465" width="170" height="45"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_rooms_shortlist" dmnElementRef="rooms:shortlist">
+        <dc:Bounds x="165" y="465" width="170" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_setup_service" dmnElementRef="setup:service">
+        <dc:Bounds x="850" y="465" width="190" height="52"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_options" dmnElementRef="options">
+        <dc:Bounds x="300" y="325" width="180" height="52"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_work" dmnElementRef="work">
+        <dc:Bounds x="680" y="325" width="180" height="52"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_desk" dmnElementRef="desk">
+        <dc:Bounds x="335" y="185" width="180" height="52"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_handbook" dmnElementRef="handbook">
+        <dc:Bounds x="45" y="235" width="175" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_host_sheet" dmnElementRef="host_sheet">
+        <dc:Bounds x="730" y="-75" width="180" height="52"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_setup_card" dmnElementRef="setup:task_card">
+        <dc:Bounds x="945" y="55" width="175" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_plan" dmnElementRef="plan">
+        <dc:Bounds x="505" y="55" width="180" height="52"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_start" dmnElementRef="start">
+        <dc:Bounds x="405" y="565" width="270" height="85"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_trace" dmnElementRef="trace">
+        <dc:Bounds x="30" y="75" width="240" height="90"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_deeper" dmnElementRef="deeper">
+        <dc:Bounds x="920" y="245" width="245" height="95"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNEdge id="edge_9b4dqnk" dmnElementRef="options_booking_request">
+        <di:waypoint x="507" y="465"/>
+        <di:waypoint x="417" y="377"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_thiehnl" dmnElementRef="options_shortlist">
+        <di:waypoint x="275" y="465"/>
+        <di:waypoint x="364" y="377"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_b85njfr" dmnElementRef="work_booking_request">
+        <di:waypoint x="570" y="465"/>
+        <di:waypoint x="724" y="377"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_slvs2po" dmnElementRef="work_service">
+        <di:waypoint x="913" y="465"/>
+        <di:waypoint x="803" y="377"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_wq3xk5x" dmnElementRef="desk_options">
+        <di:waypoint x="397" y="325"/>
+        <di:waypoint x="419" y="237"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_phxa2no" dmnElementRef="desk_handbook">
+        <di:waypoint x="220" y="247"/>
+        <di:waypoint x="335" y="227"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_32kqosj" dmnElementRef="plan_options">
+        <di:waypoint x="410" y="325"/>
+        <di:waypoint x="575" y="107"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_1agk8sx" dmnElementRef="plan_desk">
+        <di:waypoint x="459" y="185"/>
+        <di:waypoint x="561" y="107"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_zu3m5ig" dmnElementRef="plan_work">
+        <di:waypoint x="753" y="325"/>
+        <di:waypoint x="612" y="107"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_305qod6" dmnElementRef="link_start">
+        <di:waypoint x="536" y="565"/>
+        <di:waypoint x="532" y="510"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_4mdgjvr" dmnElementRef="link_trace">
+        <di:waypoint x="270" y="160"/>
+        <di:waypoint x="346" y="185"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_qm937md" dmnElementRef="link_deeper">
+        <di:waypoint x="920" y="319"/>
+        <di:waypoint x="860" y="332"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_9ztpwgw" dmnElementRef="sheet_plan">
+        <di:waypoint x="640" y="55"/>
+        <di:waypoint x="775" y="-23"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_bti2f0t" dmnElementRef="sheet_booking">
+        <di:waypoint x="542" y="465"/>
+        <di:waypoint x="806" y="-23"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_gum3s7o" dmnElementRef="sheet_card">
+        <di:waypoint x="991" y="55"/>
+        <di:waypoint x="863" y="-23"/>
+      </dmndi:DMNEdge>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>
