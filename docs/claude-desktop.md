@@ -100,7 +100,8 @@ after you open a model in the page.
   Claude desktop app has no such entry. Open a model from the page, or let Claude open it.
 - **An organization can switch off local extensions.** On a Team or Enterprise plan, an owner decides if
   `.mcpb` files and local servers are permitted.
-- **No listing in the directory of Claude.** The directory takes no `.mcpb` files. Install from the release.
+- **No listing in the directory of Claude.** Install from the release. A listing needs the
+  [desktop extension submission form](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop) of Anthropic.
 - **Claude Code shows no page.** With the server in Claude Code, Claude uses the tools as text, and no
   workbench shows.
 
