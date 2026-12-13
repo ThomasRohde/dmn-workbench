@@ -52,9 +52,12 @@ The main model has 22 saved bookings. The setup lab has four cases covering ever
 
 The [printable model documentation](workshop-booking.docs.html) and [booking diagram](workshop-booking.diagram.svg) are included for use outside the app. Build HTML file in either Wizard view produces a standalone questionnaire.
 
-To try the same booking decision from an agent, build its APM skill from the repository root with the built wizard CLI. The package includes both imports and the 22 booking cases.
+To try the same booking decision from an agent, build its APM skill with the command `dmn` (the npm package `@trohde/dmn`). Run the commands in this folder. The package includes both imports and the 22 booking cases.
 
 ```sh
-node packages/wizard/dist/cli.mjs build examples/workshop-booking/workshop-booking.dmn --target apm --decision "Workshop plan" --out workshop-booking-apm
+npm install -g @trohde/dmn
+dmn build workshop-booking.dmn --target apm --decision "Workshop plan" --out workshop-booking-apm
 node workshop-booking-apm/.apm/skills/workshop-booking/scripts/decide.mjs check
 ```
+
+In a clone of the repository, `node packages/wizard-cli/dist/cli.mjs` (after `npm run build`) is the same command as `dmn`.

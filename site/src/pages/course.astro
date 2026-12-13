@@ -97,7 +97,7 @@ const answers: [string, string, string, string, string][] = [
             <ol class="mini-steps">
               <li>Download the practice files and unzip them to a new folder. Keep the three models together: the booking model imports the other two.</li>
               <li>Open the folder in DMN Workbench, and open <code>workshop-booking.dmn</code>.</li>
-              <li>For the layout of the video, select <b>Layout</b> and then <b>One view at a time</b>. Select <b>Hide</b> to make the test cases small. The coloured bars still select the cases.</li>
+              <li>For the layout of the video, select <b>Layout</b> and then <b>One view at a time</b>. If the test cases are open, select <b>Hide</b> to make them small. The coloured bars still select the cases.</li>
               <li>Open <b>Map</b> and select <b>Fit</b>. Start at <b>Booking</b>. The first test case has seven people and a video call.</li>
               <li>Read <code>clause-list.md</code> before you change a rule. It is the policy of this exercise. The README tells you about the three models.</li>
             </ol>
@@ -113,7 +113,7 @@ const answers: [string, string, string, string, string][] = [
             <h3>Three exercises</h3>
             <ol class="mini-steps">
               <li><b>Room size.</b> Keep video on. Compare 12 and 13 seats. Say which room and which setup time you expect before you run the form.</li>
-              <li><b>A policy change.</b> Select the case with seven people. Open <b>Desk instruction</b> in Focus. In the first rule, change the owner from <code>"Host"</code> to <code>"Desk"</code>. Compare the field that fails with the expected value. Then select <b>Undo</b>, and make sure that all 22 cases pass again.</li>
+              <li><b>A policy change.</b> Select the case with seven people. Open <b>Desk instruction</b> in Focus. In the first rule, change the owner from <code>"Host"</code> to <code>"Desk"</code>. The editor and the test results change at once, but the file on disk does not change until you save. Compare the field that fails with the expected value. Then select <b>Undo</b>, and make sure that all 22 cases pass again.</li>
               <li><b>A guided question.</b> Open the guided kit check. Enter seven seats. Then go back and enter six. Why does the guide ask one more question? Answer <b>No</b>.</li>
             </ol>
             <details class="more">
@@ -135,7 +135,7 @@ const answers: [string, string, string, string, string][] = [
             <details class="more">
               <summary>Why do 18 cases fail?</summary>
               <div class="course-answers">
-                <p>In the first rule you gave the booking to the desk. All 18 cases with a room that fits expect the host to book it. Each of these cases also checks the plan and the worksheet, so 54 results change. The workbench keeps the model as it was until you accept a proposal.</p>
+                <p>In the first rule you gave the booking to the desk. All 18 cases with a room that fits expect the host to book it. Each of these cases also checks the plan and the worksheet, so 54 results change. Your edit is in the workbench only: the file on disk changes when you save, and Undo takes the edit back.</p>
               </div>
             </details>
             <details class="more">
