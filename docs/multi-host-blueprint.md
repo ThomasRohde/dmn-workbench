@@ -47,15 +47,17 @@ flowchart TB
   claude --> chat
   desktop --> electron
   canvas --> core
-  chat --> core
-  chat --> mcp
+  electron --> core
   electron --> mcp
+  chat --> mcp
+  chat -- action list, file rules --> core
   mcp -- actions --> core
-  core -- serves --> page
+  core -- serves over HTTP --> page
+  chat -- gives as an MCP resource --> page
   page -- calls --> domain
 ```
 
-Read it from the top. A host loads its adapter, the adapter starts the shared server parts, and `host-core` serves the one page. The desktop app starts both `host-core` and `host-mcp`. The skills, the version and the icons have one source each, and the build copies them into each host package.
+Read it from the top. A host loads its adapter. The Copilot and desktop adapters start `host-core`, and `host-core` serves the page over HTTP. The desktop app also starts `host-mcp`. The chat adapter uses the action list and the file rules of `host-core`, but it starts no HTTP server: it gives the page as an MCP resource. The skills, the version and the icons have one source each, and the build copies them into each host package.
 
 Six rules keep the hosts thin:
 
@@ -154,7 +156,7 @@ A chat can show more than one page. Each page gets an `editorId`, which the assi
 
 ### Size limits
 
-Do not send large text in one call. The Copilot app refused tool calls of about 100 KB, also when the server accepts 8 MB. Add `part` and `parts` fields for a long text, and keep the parts per action until the last part comes. Above 25,000 characters, a read action gives a map of the keys, and the whole text only on request.
+Do not send large text in one call. The Copilot app refused tool calls of about 100 KB one time, also when the server accepted 8 MB. That is an observed refusal: the real limit is not known. Add `part` and `parts` fields for a long text, and keep the parts per action until the last part comes. Tie the parts to the editor session and the document revision of part 1. Refuse a part when either one changed, and check again just before the page shows the proposal. Else a correct upload can land on the wrong draft. Above 25,000 characters, a read action gives a map of the keys, and the whole text only on request.
 
 ### Security of the HTTP server
 
@@ -273,6 +275,8 @@ codex-plugin/                     built and committed: the build of the LAST REL
 
 ### Install and update
 
+The user needs Node.js 22.12 or newer on `PATH`, because the plugin server runs with `node`.
+
 ```sh
 codex plugin marketplace add <owner>/<repo>
 codex plugin add <plugin>@<marketplace>
@@ -319,7 +323,7 @@ The important parts of the manifest:
 ### Rules for this host
 
 - Put the page in the `.mcpb` file. A Claude plugin in a chat loads only its skills. The local server of a plugin loads only in Cowork and Claude Code, and Claude Code shows no page.
-- Give the `.mcpb` file with each GitHub release. The Claude directory does not take new `.mcpb` files.
+- Give the `.mcpb` file with each GitHub release: that is the direct install. For a listing in the Claude directory, use the [desktop extension submission form](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop) of Anthropic.
 - Use a neutral chat icon. Anthropic permits its marks only in materials that it approves in writing.
 - Tell the user to quit the app fully after an update, and to open a new chat. An old chat keeps its old page.
 - Say in the docs that an organisation on a Team or Enterprise plan can switch off local extensions. Some also demand a signed `.mcpb` file (`mcpb sign`).
@@ -430,7 +434,7 @@ Test each layer where it is cheap, test each host package from its real archive 
 4. Check the installed files with a read-only script (hashes), to know which build the app has.
 5. Keep a list of checks for each host, and write down what you checked, where and when, in `TODO.md` or the host page of `docs/`.
 
-An agent can do the checks with computer use in the Copilot app and the ChatGPT app. Computer use cannot control the Claude desktop app, so a person must check it. To test a real assistant answer, add a live mode that sends sample requests through a signed-in account.
+An agent can do the checks with computer use in the Copilot app and the ChatGPT app. In the reference test setup, computer use could not control the Claude desktop app, so a person checked it. To test a real assistant answer, add a live mode that sends sample requests through a signed-in account.
 
 ## Release and versioning
 
@@ -462,19 +466,19 @@ Each row cost real time to find in the reference app. Many of them fail with no 
 | Copilot app | Two copies of the extension (personal and plugin): the canvas does not open. The extension never starts, so it cannot tell the user. | Say "one copy only" in the install text. |
 | Copilot app | The canvas icon must be a PNG file. | Use `icon.png`. |
 | Copilot app | The page loads only when the session shows in the panel. | An action for a hidden canvas waits 10 seconds, then says what to do. |
-| Copilot app | A tool call of about 100 KB was refused (9 December 2026). | Send long text in parts. Give a key map above 25,000 characters. |
+| Copilot app | A tool call of about 100 KB was refused one time (9 December 2026). The real limit is not known. | Send long text in parts, tied to the session and the revision. Give a key map above 25,000 characters. |
 | ChatGPT app | The frame has no `allow-forms`: a form submit is dropped with no message. | Use no `<form>` element. |
 | ChatGPT app | An image from a `blob:` address is refused. | Use `data:` addresses. |
 | ChatGPT app | The app keeps the page of a plugin for each version number, also after a restart. An open page stays old until the app restarts and the page opens again. | Give each test build its own version. |
 | ChatGPT app | A page opened from the plugin page, not from a chat, has no composer: messages fail. | Find this, and tell the user to open the page from a chat. |
-| ChatGPT app | A nested frame works only while the frame of the app has `allow-same-origin`. | Put the nested page in `srcdoc`. Plan `postMessage` in case the app changes. |
+| ChatGPT app | The preview reads the window of its nested frame directly. That works only while the frame of the app has `allow-same-origin`. | Put the nested page in `srcdoc`. Change to `postMessage` if the app takes `allow-same-origin` away. |
 | Codex on Windows | The server runs in the plugin folder, so uninstall and upgrade fail (EBUSY). | `process.chdir(homedir())` at the start. |
 | Codex | The server gets only some environment variables. | Do not read settings from your own variables. |
 | Codex | A marketplace of the same name from another Git ref is refused. `marketplace add` with the CLI changes the source but does not install again. | Remove the marketplace first. Run `codex plugin add` after `marketplace add`. |
 | Claude desktop app | `sendMessage` fills the chat input but does not send it. | Tell the user to press Enter. |
 | Claude desktop app | Each tool call can ask for permission, and the page calls its tools often. | Tell the user to choose Always allow. |
-| Claude desktop app | A plugin in a chat loads only skills. The directory takes no new `.mcpb` files. An organisation can switch off local extensions. | Ship the page in the `.mcpb` file, on GitHub Releases. Say the limits in the docs. |
-| Claude desktop app | Computer use cannot control the app. | A person checks the real app. |
+| Claude desktop app | A plugin in a chat loads only skills. An organisation can switch off local extensions. | Ship the page in the `.mcpb` file, on GitHub Releases. A listing in the directory goes through the desktop extension submission form. Say the limits in the docs. |
+| Claude desktop app | In the reference test setup (computer use through the Claude desktop app on the same computer), computer use could not control the Claude desktop app. | A person checks the real app. |
 | Claude desktop app | An old chat keeps its old page after an update. | Tell the user to quit the app and open a new chat. |
 | Chat hosts | The test frames have no `allow-modals`, so print is blocked. Not yet checked in the real apps. | Check print in each app. Hide the button where it does not work. |
 | Electron | An unsigned Windows installer gives the warning "Windows protected your PC". The deb package does not update itself. | Plan code signing early. Say it in the install text. |
@@ -524,5 +528,6 @@ The reference app, read on 13 December 2026:
 - [Chat host server](https://github.com/ThomasRohde/dmn-workbench/blob/main/packages/host-chat/src/server.ts)
 - [tag.yml](https://github.com/ThomasRohde/dmn-workbench/blob/main/.github/workflows/tag.yml) and [release.yml](https://github.com/ThomasRohde/dmn-workbench/blob/main/.github/workflows/release.yml)
 - [TODO.md](https://github.com/ThomasRohde/dmn-workbench/blob/main/TODO.md): the open host limits
+- [Getting started with local MCP servers on Claude Desktop](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop): the submission routes of Anthropic
 
 The checks in the real apps were made from 2 to 12 December 2026. `TODO.md` keeps the open points of each host.
