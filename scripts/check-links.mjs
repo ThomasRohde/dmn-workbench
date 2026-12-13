@@ -66,12 +66,17 @@ const OWN_SCHEMA = /^https:\/\/thomasrohde\.github\.io\/dmn-workbench\/schemas\/
 // A page of the web page of the project: the Pages workflow publishes it when the change is merged. So the source of
 // the page in the repository is checked, and an example can link a new page in the pull request that adds it.
 const OWN_PAGE = /^https:\/\/thomasrohde\.github\.io\/dmn-workbench\/([\w-]+)\/(#[\w-]*)?$/;
+// A file of this repository on GitHub, on the branch main: GitHub shows it when the change is merged. So the file in
+// the repository is checked, and an example can link a file in the pull request that adds it.
+const OWN_FILE = /^https:\/\/github\.com\/ThomasRohde\/dmn-workbench\/blob\/main\/([\w./-]+?)(#[\w-]*)?$/;
 
 const check = async (url, ids) => {
   const schema = OWN_SCHEMA.exec(url);
   if (schema) return existsSync(join(repo, 'docs/schemas', schema[1])) ? '' : `the file docs/schemas/${schema[1]} is not in the repository`;
   const page = OWN_PAGE.exec(url);
   if (page) return existsSync(join(repo, 'site/src/pages', `${page[1]}.astro`)) ? '' : `the page site/src/pages/${page[1]}.astro is not in the repository`;
+  const own = OWN_FILE.exec(url);
+  if (own && !own[1].split('/').includes('..')) return existsSync(join(repo, own[1])) ? '' : `the file ${own[1]} is not in the repository`;
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await fetch(url, {
