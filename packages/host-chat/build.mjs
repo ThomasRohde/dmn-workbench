@@ -19,6 +19,7 @@ const frameDoc = (await readFile(resolve(here, '../workbench/src/wizard-frame.ht
 if (!frameDoc.includes('DmnWizardFrame')) throw new Error('The script of the wizard preview frame is not in its page.');
 // One page for each chat host: the name of the assistant is in menu labels and request texts, which are made when the page loads.
 const template = await readFile(resolve(here, 'src/editor.html'), 'utf8');
+const lesson = (await readFile(resolve(here, '../workbench/samples/basket-check.dmn'), 'utf8')).replace(/\r\n?/g, '\n');
 async function buildPage(hostName) {
   const browser = await build({
     ...shared, entryPoints: ['../workbench/src/main.tsx'], outfile: 'editor.js', write: false,
@@ -26,6 +27,7 @@ async function buildPage(hostName) {
     alias: { 'dockview-core': resolve(here, '../../node_modules/dockview-core/dist/dockview-core.js') },
     loader: { '.otf': 'dataurl' },
     define: {
+      __BASKET_LESSON__: JSON.stringify(lesson),
       __ENGINE__: '"real"', __WORKBENCH_CHAT_HOST__: JSON.stringify({
         name: hostName, icon: hostName === 'ChatGPT' ? 'chatgpt' : 'chat', readOnlyCompanions: false,
         howToRead: '- Use the DMN Workbench MCP tools for the editorId in this request. Read get_model_summary and inspect the relevant rule or element before proposing.',

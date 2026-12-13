@@ -491,9 +491,10 @@ export function forConfluence(sidecar: Sidecar | null): { sidecar: Sidecar; prob
 }
 
 export { validateWizard, formatProblems, applySidecarOverrides, parseSidecarYaml } from './sidecar';
-export { findImportedModels, findImportedFiles } from './model-files';
+export { findImportedModels, findImportedFiles, readModelText } from './model-files';
 export { buildDecisionPackage, packageNameFor, readTestCases } from './decision/package';
-export { readServiceFile, serviceFileOf } from './decision/build-core';
+export { readServiceFile, serviceFileOf, deciderFor, testClock } from './decision/build-core';
+export { textHash } from './decision/package';
 export type { ServiceFile } from './decision/build-core';
 export { identityOf } from './decision/identity';
 export type { DecisionIdentity, ModelFileIdentity } from './decision/identity';

@@ -151,6 +151,28 @@ give it as text (`"12345678901234567890"`).
 
 Exit code: `0` decided, `1` needs inputs or an error of the decision, `2` a wrong command line or file.
 
+## Preview a case in DMN Workbench
+
+Open **Export**, choose a decision service and select **Preview one case**. Choose a test case or edit
+the invented inputs. All calls use the clock in the test file when it has one. Otherwise they use the
+time when you opened the preview. Save your changes before you copy a build command. Run the command
+in the folder of the model. It builds from your files. A temporary example stays in the preview.
+
+The service test is the reference. It can use the facts behind an input decision and reads a missing
+input as null. **Same** and **Different** compare each named result with that reference. A missing
+result gives **No comparison**. These checks cover one case. They cannot establish that two builds
+give the same answers for all inputs.
+
+- **Worksheet** runs the form with its own decision and sidecar. It can ask for other inputs or show
+  another decision. If the wizard uses guided mode or the form cannot run, the worksheet shows the
+  service result when there is one. **Download for print** puts the displayed case in an offline HTML
+  file. Check the values before you share it. The build command makes the interactive wizard.
+- **JSON** shows the direct call to the JavaScript runtime. Give each input decision as a value.
+- **Excel row** uses the workbook code to fill the cells. Workbench reads the cells back and runs the
+  service with those inputs. If a row cannot keep a value, the preview says so. The result is a forecast.
+  The browser does not run Python in Excel. Check the translated model at build time and the workbook in Excel.
+- **Batch** gives one line of JSON inputs. The batch runner can calculate an input decision from its facts.
+
 ## Build the Excel workbook
 
 ```

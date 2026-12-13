@@ -22,8 +22,11 @@ import { fileURLToPath } from 'node:url';
 import { ENGINE_VERSION, parseClock } from '@dmn-workbench/engine';
 import { createDecider, type Decider, type DecisionInfo, type DecisionInputInfo, type DecisionOutcome, type ExplainLevel } from './decider';
 import { identityOf, type DecisionIdentity } from './identity';
-import type { JsonSchema } from './schema';
+import { cellValue, columnMapFor, resolvePath, type ColumnMap } from './columns';
 import { inputText } from './script';
+import { decideCase } from './case';
+
+export { cellValue, columnMapFor, losesDigits, resolvePath, type ColumnMap, type ColumnSpec } from './columns';
 
 /** The file `model/manifest.json` of a batch export. The build writes it; see batch-package.ts. */
 export interface BatchManifest {
@@ -115,25 +118,6 @@ export interface BatchCompareResult {
     problems?: { before?: string[]; after?: string[] };
   }[];
   problems?: string[];
-}
-
-/** A column of the map: the column name, the separator of a list, and the value for a cell text. */
-export interface ColumnSpec {
-  column: string;
-  separator?: string;
-  /** The value for a cell text, for example `{"yes": true, "no": false}`. Upper and lower case do not matter. */
-  values?: Record<string, unknown>;
-}
-
-/** A column map: which column of a CSV file gives which input, or which field of a structure. */
-export interface ColumnMap {
-  /** The column with the id of a case. */
-  id?: string;
-  /**
-   * For each input (`Applicant`) or field of a structure (`Applicant.age`): the column, or the column with the
-   * separator of a list and the value for a cell text (`"values": {"yes": true, "no": false}`).
-   */
-  inputs: Record<string, string | ColumnSpec>;
 }
 
 const HELP_HINT = 'Run "node batch.mjs --help" for the usage.';
@@ -244,75 +228,6 @@ export function parseCsv(text: string, delimiter?: string): { delimiter: string;
   }
   // an empty line is not a row (a line with spaces only neither); a quoted empty cell is
   return { delimiter: d, rows: rows.filter((_, n) => !blank.has(n)) };
-}
-
-/**
- * Where a path of a column map goes: an input and the fields under it. A name of an input or a field can have a dot
- * (`net.income`): the path is read against the names of the inputs and the fields of their types, the longest
- * name first. `facts`: the inputs of the input decisions of a service (`factsOf`), which a case may give in place of
- * the value of that decision.
- */
-export function resolvePath(path: string, info: DecisionInfo, facts: DecisionInputInfo[] = []): { input: string; fields: string[]; schema: JsonSchema } | undefined {
-  const fieldsOf = (rest: string, schema: JsonSchema, depth: number): { fields: string[]; schema: JsonSchema } | undefined => {
-    if (rest === '') return { fields: [], schema };
-    const props = schema.properties as Record<string, JsonSchema> | undefined;
-    if (!props || depth > 30) return undefined;
-    for (const f of Object.keys(props).sort((a, b) => b.length - a.length)) {
-      if (rest !== f && !rest.startsWith(`${f}.`)) continue;
-      const below = fieldsOf(rest.slice(f.length + 1), props[f], depth + 1);
-      if (below) return { fields: [f, ...below.fields], schema: below.schema };
-    }
-    return undefined;
-  };
-  for (const input of [...info.inputs, ...facts].sort((a, b) => b.name.length - a.name.length)) {
-    if (path !== input.name && !path.startsWith(`${input.name}.`)) continue;
-    const found = fieldsOf(path.slice(input.name.length + 1), input.schema, 0);
-    if (found) return { input: input.name, ...found };
-  }
-  return undefined;
-}
-
-const typeOf = (schema: JsonSchema): string | undefined => {
-  if (typeof schema.type === 'string') return schema.type;
-  if (Array.isArray(schema.enum)) return typeof schema.enum[0] === 'number' ? 'number' : 'string';
-  return undefined;
-};
-
-/** The digits of a decimal number in text with no zeros at the start or the end, and its exponent: "0.0120" is 12e-3. */
-function decimalParts(text: string): { negative: boolean; digits: string; exponent: number } {
-  const [, sign = '', whole = '', part = '', exp = '0'] = /^([-+]?)(\d*)\.?(\d*)(?:[eE]([-+]?\d+))?$/.exec(text) ?? [];
-  const all = (whole + part).replace(/^0+/, '');
-  const digits = all.replace(/0+$/, '');
-  return { negative: sign === '-' && digits !== '', digits, exponent: Number(exp) - part.length + (all.length - digits.length) };
-}
-
-/** Whether a JavaScript number made from the text has other digits than the text (a number with more than 15 digits). */
-export function losesDigits(text: string): boolean {
-  const n = Number(text);
-  // too large for a number: the engine says so for the number, as before
-  if (!Number.isFinite(n)) return false;
-  const [a, b] = [decimalParts(text), decimalParts(String(n))];
-  return a.negative !== b.negative || a.digits !== b.digits || (a.digits !== '' && a.exponent !== b.exponent);
-}
-
-/** The value of a cell, by the type of its input: empty is missing (undefined), #null is null. */
-export function cellValue(text: string, schema: JsonSchema, separator = ';'): unknown {
-  const t = text.trim();
-  if (t === '') return undefined;
-  if (t.toLowerCase() === '#null') return null;
-  const type = typeOf(schema);
-  if ((type === 'array' || type === 'object' || type === undefined) && /^[[{]/.test(t)) {
-    try { return JSON.parse(t); } catch { return t; }
-  }
-  // a number with more digits than a JavaScript number holds (9007199254740993) stays text: the engine reads the text
-  // with all its digits, as it does for JSON Lines (since 1.27.2)
-  if (type === 'number' || type === 'integer') return /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t) ? (losesDigits(t) ? t : Number(t)) : t;
-  if (type === 'boolean') return /^true$/i.test(t) ? true : /^false$/i.test(t) ? false : t;
-  if (type === 'array') {
-    const items = isMap(schema.items) ? (schema.items as JsonSchema) : {};
-    return t.split(separator).map((s) => s.trim()).filter((s) => s !== '').map((s) => cellValue(s, items, separator));
-  }
-  return t;
 }
 
 /** The value that "values" of the map gives a cell (`yes` → true), with upper and lower case as one; else none. */
@@ -433,30 +348,6 @@ export function parseColumnMap(text: string): { map?: ColumnMap; error?: string 
 }
 
 /**
- * A column map with a column for each input and each field of a structure, named as the path. `facts`
- * (`factsOf`): the inputs of the input decisions of a service get columns too, after the inputs of the service.
- */
-export function columnMapFor(info: DecisionInfo, facts: DecisionInputInfo[] = []): ColumnMap {
-  const inputs: ColumnMap['inputs'] = {};
-  const walk = (path: string, schema: JsonSchema, depth: number) => {
-    const props = schema.properties as Record<string, JsonSchema> | undefined;
-    if (typeOf(schema) === 'object' && props && Object.keys(props).length && depth < 6) {
-      for (const [key, s] of Object.entries(props)) walk(`${path}.${key}`, s, depth + 1);
-      return;
-    }
-    const items = isMap(schema.items) ? (schema.items as JsonSchema) : undefined;
-    // a list of simple values: one cell, with a separator; a list of structures: JSON text in the cell
-    inputs[path] = typeOf(schema) === 'array' && items && typeOf(items) !== 'object' && typeOf(items) !== 'array' ? { column: path, separator: ';' } : path;
-  };
-  for (const i of [...info.inputs, ...facts]) walk(i.name, i.schema, 0);
-  // the column of the case id must not be the column of an input (an input named "id")
-  const columns = new Set(Object.values(inputs).map((spec) => (typeof spec === 'string' ? spec : spec.column).toLowerCase()));
-  let id = 'id';
-  for (let n = 2; columns.has(id.toLowerCase()); n++) id = n === 2 ? 'case id' : `case id ${n - 1}`;
-  return { id, inputs };
-}
-
-/**
  * The inputs of the input decisions of a decision service that the service does not have itself. A case may give
  * these facts in place of the value of the input decision: the runner makes that decision first.
  */
@@ -478,33 +369,9 @@ export function factsOf(decider: Pick<Decider, 'info'>, info: DecisionInfo): Dec
  * of the case, as `check` does: a historical case has the facts, not the value of that decision.
  */
 export function runBatchCases(decider: Decider, decision: string, cases: BatchCase[], options: { now: string; explain?: ExplainLevel; allowMissing?: boolean }): BatchCaseResult[] {
-  const info = decider.info(decision)!;
   const explain = options.explain ?? 'none';
-  const base = { now: options.now, ...(options.allowMissing ? { allowMissing: true } : {}) };
-  /** One case: its input decisions first, then the decision. */
   const runCase = (head: Pick<BatchCaseResult, 'line' | 'id'>, facts: Record<string, unknown>): BatchCaseResult => {
-    // each input decision is made from the facts of the case; the facts that only an input decision reads are
-    // removed after all of them are made (two input decisions can read the same fact)
-    let given = facts;
-    const used: string[] = [];
-    for (const i of info.inputs) {
-      if (!i.fromDecision || facts[i.name] !== undefined) continue;
-      // a decision that reads no input (a constant) is made too; with missing inputs allowed, also one whose facts
-      // are all missing (they are read as null, as for every other input)
-      if (i.fromDecision.inputs.length && !options.allowMissing && !i.fromDecision.inputs.some((n) => facts[n] !== undefined)) continue;
-      const made = decider.decide(facts, { ...base, decision: i.fromDecision.name, explain: 'none' });
-      if (made.status !== 'decided' || !made.result) {
-        return { ...head, status: made.status, ...(made.needs ? { needs: made.needs.map((n) => n.name) } : {}), problems: (made.problems ?? [`decide gives the status "${made.status}".`]).map((p) => `${i.fromDecision!.name}: ${p}`) };
-      }
-      if (given === facts) given = { ...facts };
-      given[i.name] = made.result[i.fromDecision.name] ?? null;
-      used.push(...i.fromDecision.inputs);
-    }
-    if (used.length) {
-      const own = new Set(info.inputs.map((x) => x.name));
-      for (const n of used) if (!own.has(n)) delete given[n];
-    }
-    const out: DecisionOutcome = decider.decide(given, { ...base, decision, explain });
+    const out = decideCase(decider, decision, facts, { ...options, explain });
     return {
       ...head,
       status: out.status,
@@ -573,8 +440,8 @@ function canonical(value: unknown): string {
 }
 const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 
-/** What is not the same between two runs of the same cases. */
-export function compareRuns(before: BatchRunResult, after: BatchRunResult): BatchCompareResult {
+/** Changes to the contract matter even if a test does not use a changed field. */
+export function compareSignatures(before: Pick<BatchRunResult, 'decision' | 'signature'>, after: Pick<BatchRunResult, 'decision' | 'signature'>): BatchCompareResult['compatibility'] {
   const diff = <T extends { name: string; type?: string; schema?: string }>(a: T[], b: T[]) => ({
     added: b.filter((x) => !a.some((y) => y.name === x.name)).map((x) => x.name),
     removed: a.filter((x) => !b.some((y) => y.name === x.name)).map((x) => x.name),
@@ -597,6 +464,12 @@ export function compareRuns(before: BatchRunResult, after: BatchRunResult): Batc
     resultsChanged: results.changed,
   };
   compatibility.same = !compatibility.decision && ![inputs.added, inputs.removed, inputs.changed, results.added, results.removed, results.changed].some((l) => l.length);
+  return compatibility;
+}
+
+/** What is not the same between two runs of the same cases. */
+export function compareRuns(before: BatchRunResult, after: BatchRunResult): BatchCompareResult {
+  const compatibility = compareSignatures(before, after);
   const changed: BatchCompareResult['changed'] = [];
   const problems: string[] = [];
   if (before.cases.length !== after.cases.length) problems.push(`The two runs read ${before.cases.length} and ${after.cases.length} cases from the file: only the cases at the same place are compared.`);

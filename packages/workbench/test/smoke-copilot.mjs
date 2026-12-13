@@ -98,6 +98,22 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
   check('an answered request can still show the text that went to Copilot', /^Explain "Credit risk category"/.test(await text('.cp-ask-source .ask-pre')));
   await closePanel();
 
+  // Both commands are present after a reply. Selecting policy answers must leave the reply intact.
+  await page.keyboard.press('Control+k');
+  await page.fill('.goto-input', 'answers');
+  const choices = await page.locator('.goto-list .goto-label').allTextContents();
+  check('Go to distinguishes policy answers from a Copilot reply', choices.includes('Read policy answers') && choices.includes('Show the answers from Copilot'), choices.join());
+  await page.fill('.goto-input', 'Read policy answers');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.policy [data-answers]');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await page.fill('.goto-input', 'Show the answers from Copilot');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.answer[data-status="answered"]');
+  check('the original answer still opens from Go to', (await text('.answer-body')).includes('credit score'));
+  await closePanel();
+
   // the toolbar of the selected node, an action that needs a text, the preview, a proposal, accept, undo
   await page.click('[data-node="d_risk"] .shape');
   await page.click('.node-actions .cp-btn');
@@ -232,7 +248,19 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
   await shot('29-review-limits');
   await page.keyboard.press('Escape');
   await page.waitForSelector('.review-dialog', { state: 'detached' });
-  await accept();
+  // the answer disagrees with the change: Accept asks again (since 1.28.1)
+  check('the bar says that an answer disagrees', /1 answer disagrees/.test(await text('.proposal [data-review-against]')), await text('.proposal'));
+  await page.click('.proposal button:text-is("Accept")');
+  await page.waitForSelector('.proposal [data-review-confirm]');
+  check('Accept asks again and the proposal stays', /disagrees with this change/.test(await text('.proposal [data-review-confirm]')) && (await count('.proposal button:text-is("Accept")')) === 0, await text('.proposal'));
+  await page.click('.proposal button:text-is("Back to the review")');
+  await page.waitForSelector('.review-dialog [data-review-answer]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.review-dialog', { state: 'detached' });
+  await page.click('.proposal button:text-is("Accept")');
+  await page.click('.proposal button:text-is("Accept anyway")');
+  await page.waitForSelector('.proposal', { state: 'detached' });
+  await page.waitForTimeout(200);
   check('the cell proposal is accepted', /^\[600\.\.720\) /.test((await st()).risk[1]), (await st()).risk[1]);
   await undo();
   check('and undone', (await st()).risk[1] === before.risk[1]);

@@ -52,7 +52,14 @@ export function viewInUse<V extends string>(view: V): V | 'wizard' | 'split' {
  * What the layout menu of the top bar shows and does: the tiles that are open, and the ways to open, close and
  * reset them. The tiled layout gives it while it is on the page.
  */
-export interface TileControl { all: { id: string; title: string }[]; open: string[]; toggle(id: string): void; reset(): void }
+export interface TileControl {
+  all: { id: string; title: string }[];
+  open: string[];
+  toggle(id: string): void;
+  reset(): void;
+  snapshot(): string;
+  restore(saved: string): boolean;
+}
 let control: TileControl | null = null;
 export function setTileControl(value: TileControl | null) { control = value; listeners.forEach(l => l()); }
 export function useTileControl(): TileControl | null { useTiles(); return control; }

@@ -27,7 +27,7 @@ import { hasChat } from '../assistant';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import type { Target } from '../copilot/actions';
 import { isMenuKey, openMenu as openContextMenu } from '../copilot/ui';
-import { clipboard } from '../windows';
+import { applyPaste, copyCell, copyRange, planPaste, readRange, rectangle } from '../table-range';
 import { IconCheck, IconCopy, IconDown, IconLeft, IconPlus, IconQuote, IconRight, IconTrash, IconUp } from './icons';
 
 interface Col { part: ColumnPart; i: number }
@@ -190,7 +190,9 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     ...table.annotations.map((_, i) => ({ part: 'annotation' as const, i })),
   ], [table.inputs.length, table.outputs.length, table.annotations.length]);
   const names = useMemo(() => scopeNamesOnly(scope), [scope]);
-  const [active, setActive] = useState<Pos>({ r: 0, c: 0 });
+  const [active, moveActive] = useState<Pos>({ r: 0, c: 0 });
+  const [anchor, setAnchor] = useState<Pos | null>(null);
+  const setActive = (p: Pos) => { setAnchor(null); moveActive(p); };
   const [editing, setEditing] = useState<(Pos & { initial?: string }) | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -211,6 +213,13 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
   const clampRow = Math.min(Math.max(active.r, HEAD), rows - 1);
   const a: Pos = active.c === CORNER ? { r: HEAD, c: CORNER }
     : { r: !showVals && (clampRow === VALS || clampRow === DEF) ? TYPE : clampRow, c: Math.min(Math.max(active.c, 0), Math.max(cols.length - 1, 0)) };
+  const selected = anchor && a.r >= 0 && anchor.r < rows && anchor.c < cols.length ? rectangle(anchor, a) : null;
+  const extend = (p: Pos) => {
+    if (p.r < 0 || p.c < 0 || p.r >= rows || p.c >= cols.length) return;
+    setAnchor(anchor ?? a);
+    moveActive(p);
+  };
+  useEffect(() => setAnchor(null), [table]);
   useEffect(() => { setEditing(null); setMenu(null); setSplits(new Set()); setValsOpen(false); setActive({ r: rows ? 0 : HEAD, c: 0 }); }, [elementId]);
   // a large table draws only the rules near the visible part
   const big = rows > BIG && !removed?.size;
@@ -246,6 +255,29 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
       scroller.scrollTop += top - scroller.clientHeight / 2;
     }
   }, [a.r, a.c]);
+
+  // The Focus pane scrolls vertically. The table scrolls horizontally. Move the column heads as one
+  // block, without changing the height or the scroll position used by the large table.
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    const pane = grid?.closest('.focus');
+    const head = grid?.querySelector<HTMLElement>('.dt-corner');
+    if (!grid || !pane || !head || nested) return;
+    const pin = () => {
+      const top = pane.getBoundingClientRect().top - grid.getBoundingClientRect().top;
+      const h = head.offsetHeight;
+      const space = pane.clientHeight - h;
+      const enabled = space >= 2 * ROW;
+      const shift = enabled ? Math.max(0, Math.min(top, grid.offsetHeight - h)) : 0;
+      grid.style.setProperty('--pin-head', `${shift}px`);
+      grid.style.setProperty('--pin-height', enabled ? `${h}px` : '0px');
+    };
+    pin();
+    const observer = new ResizeObserver(pin);
+    for (const el of [pane, grid, head]) observer.observe(el);
+    pane.addEventListener('scroll', pin, { passive: true });
+    return () => { observer.disconnect(); pane.removeEventListener('scroll', pin); };
+  }, [nested, elementId]);
 
   // ---------------------------------------------------------------- merged cells
   // Input cells merge when the rules follow each other, the text is the same (and not "-"), and the cells in
@@ -428,6 +460,34 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     ],
   });
 
+  const transfer = (e: ClipboardEvent) => {
+    if (editing || e.target !== gridRef.current || !e.clipboardData || a.c === CORNER) return;
+    if (readOnly && e.type !== 'copy') return;
+    e.preventDefault();
+    try {
+      if (e.type !== 'paste') {
+        if (selected && e.type === 'cut') throw new Error('Use Copy for a range. Cut changes one cell at a time.');
+        const value = selected ? copyRange(table, selected) : text(a.r, cols[a.c]);
+        if (value === null) return;
+        e.clipboardData.setData('text/plain', selected ? value : copyCell(value));
+        if (e.type === 'cut') write(a.r, cols[a.c], '');
+        return;
+      }
+      if (!e.clipboardData.types.includes('text/plain')) throw new Error('Paste a range as text with tabs between columns.');
+      const values = readRange(e.clipboardData.getData('text/plain'));
+      if (!selected && values.length === 1 && values[0].length === 1) {
+        write(a.r, cols[a.c], values[0][0]);
+        return;
+      }
+      const plan = planPaste(table, selected ?? rectangle(a), values);
+      if (!plan.changes.length) { toast('These cells already have the same values.'); return; }
+      setState({ tablePaste: { plan, apply: () => {
+        mutate('Paste a range', t => applyPaste(t, plan));
+        setActive({ r: plan.top, c: plan.left });
+      } } });
+    } catch (error) { toast((error as Error).message, 'error'); }
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (editing || e.target !== gridRef.current) return;
     if (isMenuKey(e)) { e.preventDefault(); const el = gridRef.current?.querySelector(`[data-r="${a.r}"][data-c="${a.c}"]`); cellMenu(el ?? gridRef.current!, a); return; }
@@ -448,10 +508,14 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
       return;
     }
     const toCorner = () => { lastCol.current = a.c; go({ r: HEAD, c: CORNER }); };
-    if (mod && e.key.toLowerCase() === 'c') { const v = text(a.r, cols[a.c]); if (v !== null) clipboard()?.writeText(v).catch(() => {}); return; }
-    if (mod && e.key.toLowerCase() === 'x' && !readOnly) { const v = text(a.r, cols[a.c]); if (v !== null) { clipboard()?.writeText(v).catch(() => {}); write(a.r, cols[a.c], ''); } return; }
-    if (mod && e.key.toLowerCase() === 'v' && !readOnly) { e.preventDefault(); clipboard()?.readText().then(v => write(a.r, cols[a.c], v.replace(/\r?\n/g, ' ').trim())).catch(() => toast('The clipboard cannot be read here. Press Enter and paste in the cell.', 'error')); return; }
     if (mod || e.altKey) return;
+    if (e.shiftKey && a.r >= 0 && e.key.startsWith('Arrow')) {
+      e.preventDefault();
+      extend({ r: a.r + Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp'),
+        c: a.c + Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft') });
+      return;
+    }
+    if (selected && e.key === 'Escape') { e.preventDefault(); setAnchor(null); return; }
     switch (e.key) {
       case 'ArrowUp': return a.r === HEAD ? toCorner() : go(move(-1, 0));
       case 'ArrowDown': return go(move(1, 0));
@@ -489,7 +553,10 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
   const owner = useMemo(() => (nested ? undefined : model.drgElements.find(e => e.id === elementId)), [model, elementId, nested]);
   const sourceData = useMemo(() => (owner ? readSources(model, owner) : null), [model, owner]);
   const hasSourceData = !!sourceData && Object.keys(sourceData.rules).length > 0;
-  const template = `44px ${table.inputs.map(() => 'minmax(132px, 1.3fr)').join(' ')} ${table.outputs.map(() => 'minmax(120px, 1fr)').join(' ')} ${table.annotations.map(() => 'minmax(120px, 1.1fr)').join(' ')}`;
+  const nameColumn = table.annotations.findIndex((column) => /^(?:rule )?name$/i.test(column.name.trim()));
+  const rowName = (rule: TableRule) => rule.description?.trim() || rule.annotationEntries[nameColumn]?.trim();
+  const named = table.rules.some(rowName);
+  const template = `${named ? 150 : 44}px ${table.inputs.map(() => 'minmax(132px, 1.3fr)').join(' ')} ${table.outputs.map(() => 'minmax(120px, 1fr)').join(' ')} ${table.annotations.map(() => 'minmax(120px, 1.1fr)').join(' ')}`;
   const types = useMemo(() => typeNames(model), [model.itemDefinitions]);
   const activeIssue = a.r >= HEAD && cols[a.c] ? issueAt(a.r, cols[a.c]) : undefined;
   /** The last row above the rules: it gets the double line. Input columns have no default, so their cell for the allowed values is two rows high. */
@@ -500,7 +567,8 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     const value = text(r, column);
     const g = column.part === 'input' ? groupOf(r, c) : null;
     const shown = !g || r === leadOf(g); // the other cells of a merged cell are empty
-    const isActive = a.c === c && (g ? a.r >= g.s && a.r <= g.e : a.r === r);
+    const inRange = !!selected && r >= selected.top && r < selected.top + selected.height && c >= selected.left && c < selected.left + selected.width;
+    const isActive = a.c === c && (g && !selected ? a.r >= g.s && a.r <= g.e : a.r === r);
     const isEditing = editing?.r === r && editing?.c === c;
     const kind = kindOf(r, column);
     const issue = issueAt(r, column);
@@ -542,10 +610,17 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
       : r === VALS ? `The values that ${column.part === 'input' ? 'this input can have' : 'this output can give'}, as a FEEL list. For example "Low", "High" or [0..100].${column.part === 'output' ? ' The default output is underlined.' : ''}`
       : r === DEF ? 'The default output: the result when no rule matches.' : undefined);
     return (
-      <div key={`${r}:${c}`} role={r < 0 ? 'columnheader' : 'gridcell'} class={cls} data-r={r} data-c={c} data-merge={g ? `${g.s + 1}-${g.e + 1}` : undefined} aria-selected={isActive} title={tip}
+      <div key={`${r}:${c}`} role={r < 0 ? 'columnheader' : 'gridcell'} class={cls} data-r={r} data-c={c} data-merge={g ? `${g.s + 1}-${g.e + 1}` : undefined} aria-selected={inRange || isActive} data-range={inRange || undefined} title={tip}
         style={r === VALS && column.part === 'input' ? { gridRow: 'span 2' } : undefined}
         aria-label={isEditing ? undefined : `${g ? `${range(g.s, g.e)}, merged cell, ${labelFor(HEAD, column).replace(/^Column /, '')}` : labelFor(r, column)}: ${value || 'empty'}${issue ? '. Error: ' + issue.message : ''}`}
-        onMouseDown={e => { if (isEditing) return; if (value === null) return; e.preventDefault(); setEditing(null); setActive({ r, c }); focusGrid(); }}
+        onMouseDown={e => {
+          if (isEditing || value === null) return;
+          e.preventDefault();
+          setEditing(null);
+          if (e.shiftKey && a.r >= 0 && r >= 0) extend({ r, c });
+          else setActive({ r, c });
+          focusGrid();
+        }}
         onContextMenu={e => { if (isEditing || value === null || nested) return; if (cellMenu({ x: e.clientX, y: e.clientY }, { r, c })) e.preventDefault(); }}
         onDblClick={() => { if (!isEditing) startEdit({ r, c }); }}>
         {content}
@@ -603,9 +678,11 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
         </div>
       )}
       <div class="dt-box">
+        {selected && <div class="dt-selection" role="status">{selected.height} × {selected.width} cells · Ctrl C to copy · Esc to clear the selection</div>}
         {title && <div class="dt-name" title="The name of this table"><span>{title}</span></div>}
         <div class="dt-scroll">
-          <div class={`dt${big ? ' big' : ''}`} role="grid" aria-label={title ? `Decision table ${title}` : 'Decision table'} aria-rowcount={rows + (showVals ? 4 : 2)} tabIndex={0} ref={gridRef} onKeyDown={onKeyDown} style={{ gridTemplateColumns: template }}>
+          <div class={`dt${big ? ' big' : ''}${named ? ' named' : ''}`} role="grid" aria-label={title ? `Decision table ${title}` : 'Decision table'} aria-rowcount={rows + (showVals ? 4 : 2)} aria-multiselectable="true" tabIndex={0} ref={gridRef}
+            onKeyDown={onKeyDown} onCopy={transfer} onCut={transfer} onPaste={transfer} style={{ gridTemplateColumns: template }}>
             <div class={`dt-corner${onCorner ? ' active' : ''}${readOnly ? '' : ' can-edit'}`} role="columnheader" data-r={HEAD} data-c={CORNER} data-hit={choice.letter} aria-selected={onCorner}
               aria-haspopup={readOnly ? undefined : 'menu'} aria-expanded={readOnly ? undefined : !!menu} style={{ gridRow: `span ${showVals ? 5 : 3}` }}
               aria-label={`Hit policy: ${choice.name} (${choice.letter}). ${choice.hint}`} title={`Hit policy: ${choice.name}. ${choice.hint}${readOnly ? '' : ' Click or press Enter to change it.'}`}
@@ -632,7 +709,8 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
                   {removed?.get(r)?.map(gone => removedRow(gone))}
                   <div role="row" aria-rowindex={r + (showVals ? 5 : 3)} class={`dt-row ${hit} ${mark ? 'prop-' + mark : ''}${flag ? ' flag' : ''}${a.r === r ? ' current' : ''}`}>
                     <div class="idx" onMouseDown={e => { e.preventDefault(); setEditing(null); setActive({ r, c: Math.max(a.c, 0) }); focusGrid(); }} title={hit === 'hit' ? 'This rule gives the result for the selected test case' : hit ? 'This rule matches too' : mark ? 'Proposed' : noTest ? 'No test case reaches this rule' : flag ? 'One of the rules that are pointed out' : undefined}>
-                      {hit === 'hit' ? <IconCheck /> : mark === 'added' ? '+' : r + 1}
+                      {hit === 'hit' && <IconCheck />}{mark === 'added' ? '+' : r + 1}
+                      {named && <span class="dt-rule-name" title={rowName(rule)}>{rowName(rule)}</span>}
                       {noTest && <i class="no-test" data-no-test role="img" aria-label="No test case reaches this rule" />}
                     </div>
                     {cols.map((_, c) => cell(r, c))}

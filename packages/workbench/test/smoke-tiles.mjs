@@ -354,8 +354,7 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await page.evaluate(() => window.__workbench.setTheme('light'));
 
     // back to the tiles: the button of the window
-    await pop.click('[data-popout-dock]');
-    await pop.waitForEvent('close').catch(() => {});
+    await Promise.all([pop.waitForEvent('close'), pop.click('[data-popout-dock]')]);
     await page.waitForFunction(() => [...document.querySelectorAll('.tiles .dv-tab')].some(t => t.textContent.trim() === 'Focus'));
     check('window: "Back to the workbench" closes the window and the view is a tile again', pop.isClosed() && (await tabs()).includes('Focus') && (await page.locator('.tile-focus .feel-editor .cm-content').count()) === 1, JSON.stringify(await tabs()));
     // back to the tiles: the user closes the window
@@ -367,17 +366,15 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     // "Go to" a decision brings the window of Focus to the front, and the layout menu closes the view
     pop = await popOut();
     await layoutMenu(true);
-    await page.click('[data-tile-view="focus"]');
+    await Promise.all([pop.waitForEvent('close'), page.click('[data-tile-view="focus"]')]);
     await layoutMenu(false);
-    await pop.waitForEvent('close').catch(() => {});
     check('window: the layout menu closes a view that has a window', pop.isClosed() && !(await tabs()).includes('Focus'), JSON.stringify(await tabs()));
     await views('focus');
     check('window: and opens it again as a tile', (await tabs()).includes('Focus'));
     // one view at a time: the windows close
     pop = await popOut();
-    await page.keyboard.press('Alt+3');
+    await Promise.all([pop.waitForEvent('close'), page.keyboard.press('Alt+3')]);
     await page.waitForSelector('.workspace');
-    await pop.waitForEvent('close').catch(() => {});
     check('window: with one view at a time there is no second window', pop.isClosed());
     await page.keyboard.press('Alt+6');
     await page.waitForSelector('.tiles .dv-dockview', { timeout: 10000 });

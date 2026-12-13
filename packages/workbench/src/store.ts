@@ -171,6 +171,12 @@ export interface State {
   exportOpen: boolean;
   /** The Coverage view is open. */
   coverageOpen: boolean;
+  exploreOpen?: 'compare' | 'challenge' | 'replay';
+  policyOpen?: 'ask' | 'answers' | 'teach' | 'clause';
+  tablePaste?: import('./table-range').PasteReview;
+  layoutsOpen?: boolean;
+  walk?: 'lesson' | 'present';
+  comparison?: import('./explore').Comparison;
   /** The editor for the sources of a rule (with `rule`, from 0) or of an element is open. */
   sourcesEdit: { elementId: string; rule?: number } | null;
   editCase: number | null;
@@ -219,6 +225,11 @@ let nextRev = 1;
 
 export const getState = () => state;
 export function setState(patch: Partial<State>) {
+  if ((patch.rev !== undefined && patch.rev !== state.rev) || (patch.filePath !== undefined && patch.filePath !== state.filePath)
+    || (patch.importsRev !== undefined && patch.importsRev !== state.importsRev) || (patch.caseIndex !== undefined && patch.caseIndex !== state.caseIndex)) {
+    patch = { ...patch, comparison: undefined, exploreOpen: undefined, policyOpen: undefined, tablePaste: undefined, walk: undefined };
+  }
+  if (patch.proposal || patch.selectedId !== undefined && patch.selectedId !== state.selectedId) patch = { ...patch, tablePaste: undefined };
   state = { ...state, ...patch };
   listeners.forEach(l => l());
   schedulePush();
@@ -796,6 +807,17 @@ export function propose(input: ProposalInput) {
   void keepWaiting(input, stamp);
   return answer;
 }
+
+/** Review a change made in the editor. Do not assign it to a pending assistant request. */
+export function reviewLocalChange(input: Pick<ProposalInput, 'title' | 'description' | 'dmn' | 'tests' | 'operations'>) {
+  if (state.proposal) throw new Error('Review the waiting proposal first.');
+  if (input.tests && state.testsError) throw new Error('Fix the test file before adding tests.');
+  if (input.tests && chatHost.readOnlyCompanions) throw new Error('Tests are read-only here.');
+  const { proposal } = makeProposal(input, 'local-' + Date.now().toString(36));
+  proposal.source = { title: input.title ?? 'Workbench' };
+  showProposal(proposal, [proposal]);
+  setState({ acceptedNote: null, reviewOpen: true, comparison: undefined, exploreOpen: undefined, policyOpen: undefined });
+}
 /** Make the proposal (or its alternatives) from the input and show it. Gives the answer for the assistant. */
 function showMade(input: ProposalInput, stamp: string) {
   const alts = Array.isArray(input.alternatives) ? input.alternatives.filter(a => a && typeof a === 'object') : [];
@@ -828,6 +850,10 @@ function showMade(input: ProposalInput, stamp: string) {
  * the workbench knows the newest files, and then a change by another program would go by with no notice.
  */
 let loadedFiles: { path: string; dmn: string; tests: string | null; sidecar: string | null } | null = null;
+/** A record identifies the exact file contents, including formatting. */
+export function savedModelText(): string | undefined {
+  return loadedFiles?.path === state.filePath && !isDirty() && !state.diskChanged ? loadedFiles?.dmn : undefined;
+}
 const WAITING_KEY = 'dmnwb.waitingProposal';
 /** Larger inputs are not kept: the store of the view has a limit, and it holds other things too. */
 const WAITING_MAX_CHARS = 150_000;
@@ -919,6 +945,8 @@ export function pickProposal(index: number) {
 }
 /** One answer of the user to a limit question, for the assistant. */
 export interface ReviewAnswer { decision: string; column: string; value: number; userExpects: unknown; withChange: unknown; errorWithChange?: string; agrees?: boolean }
+/** The number of answers of the user that the change does not give: Accept asks again when there are some (since 1.28.1). */
+export const disagreements = (p: Proposal) => reviewAnswers(p).filter(a => a.agrees === false).length;
 /** The answers of the user to the limit questions of a proposal. */
 export function reviewAnswers(p: Proposal): ReviewAnswer[] {
   const out: ReviewAnswer[] = [];

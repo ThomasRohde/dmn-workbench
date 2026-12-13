@@ -5,12 +5,13 @@
 import { chatName } from '../chat-name';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  useStore, getState, setState, setView, save, undo, redo, runNow, isDirty, testCounts, acceptProposal, acceptProposalAndSave, rejectProposal, openFileKeepingPlace, toast, newModel, openFile, openAsk,
+  useStore, getState, setState, setView, save, undo, redo, runNow, isDirty, testCounts, acceptProposal, acceptProposalAndSave, rejectProposal, openFileKeepingPlace, toast, newModel, openFile, openAsk, disagreements,
   type State, type View,
 } from '../store';
 import { MapView } from './MapView';
 import { FocusView } from './FocusView';
 import { TestRail } from './TestRail';
+import { ComparisonStrip } from './Comparison';
 import { ImportProblems, IconImport } from '../imports/ImportsUI';
 import { openImports } from '../imports/state';
 import { Sash } from './Sash';
@@ -21,7 +22,7 @@ import { Overlays } from './Overlays';
 import { activeDoc, eachWindow } from '../windows';
 import { TilesView } from './TilesView';
 import { setTiles, tilesOn, useTileControl, useTiles } from '../tiles';
-import { useValues } from '../value-viewer';
+import { closeViewer, useValues, viewerOpen } from '../value-viewer';
 import { reviewCounts } from '../review';
 import { ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
 import { hasChat, proposalFrom, Who } from '../assistant';
@@ -54,6 +55,9 @@ function LayoutMenu({ tiles }: { tiles: boolean }) {
           <div class="lm-head">Layout</div>
           <button role="menuitemradio" aria-checked={tiles} data-layout="tiles" title="The views as tabs that you can drag, split and maximize" onClick={() => setTiles(true)}>{mark(tiles)}Tiles<kbd>Alt 6</kbd></button>
           <button role="menuitemradio" aria-checked={!tiles} data-layout="single" title="Map, Focus, Split, Wizard or Help: one at a time, with the names in the top bar" onClick={() => setTiles(false)}>{mark(!tiles)}One view at a time</button>
+          <button role="menuitem" data-layout-saved onClick={() => { close(); setState({ layoutsOpen: true }); }}><span class="lm-mark" />Saved layouts…</button>
+          <button role="menuitem" data-present onClick={() => { close(); setState({ walk: 'present' }); }}><span class="lm-mark" />Present a case</button>
+          <button role="menuitem" data-lesson onClick={() => { close(); setState({ walk: 'lesson' }); }}><span class="lm-mark" />Five-minute lesson</button>
           {tiles && control && (
             <>
               <hr />
@@ -137,6 +141,15 @@ function ProposalBar({ s }: { s: State }) {
   // the limit cases that have no answer yet
   const unanswered = p.review ? p.review.limits.reduce((n, q, qi) => n + q.cases.filter((_c, ci) => p.answers?.[`${qi}:${ci}`] === undefined).length, 0) : 0;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  // Accept asks again when an answer of the review says that the change is wrong (since 1.28.1)
+  const against = disagreements(p);
+  const [confirm, setConfirm] = useState<{ id: string; save: boolean } | null>(null);
+  const asking = confirm?.id === p.id && against > 0 ? confirm : null;
+  const take = (andSave: boolean) => {
+    if (against > 0 && !asking) { setConfirm({ id: p.id, save: andSave }); return; }
+    setConfirm(null);
+    if (andSave) void acceptProposalAndSave(); else acceptProposal();
+  };
   return (
     <section class="proposal" aria-label={proposalFrom()}>
       <div class="proposal-text">
@@ -144,15 +157,25 @@ function ProposalBar({ s }: { s: State }) {
         <span><b>{Who()} proposes: {p.title}.</b> {p.description}</span>
         <span class="proposal-facts">
           <button class="link" aria-expanded={open} onClick={() => setOpen(!open)}>{p.changes.length} {p.changes.length === 1 ? 'change' : 'changes'}</button>
-          {rc && <span data-review-facts>· {plural(rc.results, 'result changes', 'results change')} · {plural(rc.expectations, 'expected value changes', 'expected values change')}{rc.errors > 0 && <> · <b class="bad-text">{plural(rc.errors, 'new error', 'new errors')}</b></>}</span>}
+          {rc && <span data-review-facts>· {plural(rc.results, 'result changes', 'results change')} · {plural(rc.expectations, 'expected value changes', 'expected values change')}{rc.errors > 0 && <> · <b class="bad-text">{plural(rc.errors, 'new error', 'new errors')}</b></>}{against > 0 && <> · <b class="bad-text" data-review-against>{plural(against, 'answer disagrees', 'answers disagree')}</b></>}</span>}
           <span>· Tests with this change: <b class="ok-text">{after.passed} passed</b>{after.failed > 0 && <>, <b class="bad-text">{after.failed} failed</b></>} (now {before.passed} passed{before.failed ? `, ${before.failed} failed` : ''})</span>
           {errors > 0 && <span class="bad-text">· {errors} {errors === 1 ? 'error' : 'errors'} in the proposed model</span>}
         </span>
         {open && <ul class="proposal-list">{p.changes.map(c => <li class={c.kind}>{c.sidecar ? <button class="link" onClick={() => setView('wizard')}>{c.text}</button> : c.elementId ? <button class="link" onClick={() => setState({ selectedId: c.elementId!, selectedIds: [c.elementId!], showTypes: false })}>{c.text}</button> : c.text}</li>)}</ul>}
       </div>
       {rc && <button class={`btn${unanswered ? ' primary' : ''}`} data-review-open onClick={() => setState({ reviewOpen: true })} title="Compare with the test cases as they were, and check the limits that the change moves.">{unanswered ? `Review (${plural(unanswered, 'question', 'questions')})` : 'Review'}</button>}
-      <button class="btn dark" onClick={() => { acceptProposal(); }} title={(s.proposalOptions.length > 1 ? 'Take the way that is shown into the model.' : 'Take the proposal into the model.') + ' The files do not change until you save. Undo takes it out again.'}>Accept</button>
-      <button class="btn" onClick={() => { void acceptProposalAndSave(); }} title="Take it into the model and save the model, the tests and the wizard sidecar in one step.">Accept and save</button>
+      {asking ? (
+        <div class="proposal-confirm" role="alert" data-review-confirm>
+          <span class="bad-text">{against === 1 ? 'Your answer in the review disagrees' : `${against} of your answers in the review disagree`} with this change. {against === 1 ? 'Its test case fails' : 'Their test cases fail'}.</span>
+          <button class="btn dark" onClick={() => take(asking.save)}>{asking.save ? 'Accept and save anyway' : 'Accept anyway'}</button>
+          <button class="btn" onClick={() => { setConfirm(null); setState({ reviewOpen: true }); }}>Back to the review</button>
+        </div>
+      ) : (
+        <>
+          <button class="btn dark" onClick={() => take(false)} title={(s.proposalOptions.length > 1 ? 'Take the way that is shown into the model.' : 'Take the proposal into the model.') + ' The files do not change until you save. Undo takes it out again.'}>Accept</button>
+          <button class="btn" onClick={() => take(true)} title="Take it into the model and save the model, the tests and the wizard sidecar in one step.">Accept and save</button>
+        </>
+      )}
       <button class="btn" onClick={rejectProposal}>{s.proposalOptions.length > 1 ? 'Reject all' : 'Reject'}</button>
       <ProposalChoices s={s} />
     </section>
@@ -177,6 +200,7 @@ function Welcome({ s }: { s: State }) {
           onKeyDown={e => { if (e.key === 'Enter' && !e.isComposing && name.trim()) { e.preventDefault(); newModel(name, ''); } }} />
         <button class="btn primary" type="button" disabled={!name.trim()} onClick={() => newModel(name, '')}>Make a new model</button>
       </div>
+      <button class="btn outline" data-lesson onClick={() => setState({ walk: 'lesson' })}>Try the five-minute lesson</button>
       <p class="hp-welcome-help">New here? <button class="link" onClick={() => openHelp('introduction')}>Read the introduction</button> or the <button class="link" onClick={() => openHelp('quick-start')}>quick start</button>.</p>
     </main>
   );
@@ -202,6 +226,10 @@ export function App() {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       // Esc closes the window on top, also when the focus is not inside it (yet)
+      if (viewerOpen()) {
+        if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); closeViewer(); }
+        return;
+      }
       if (e.key === 'Escape' && !e.defaultPrevented && !s.confirm && !s.help && !s.ask && !s.goTo && s.importsPanel) { e.preventDefault(); setState({ importsPanel: false }); return; }
       if (e.key === 'Escape' && !e.defaultPrevented && (s.confirm || s.help || s.ask || s.goTo)) {
         e.preventDefault();
@@ -209,6 +237,10 @@ export function App() {
         return;
       }
       // Export and Coverage close themselves when they have the focus. After "Go to" opens one, the focus can be outside it.
+      if (s.exploreOpen || s.policyOpen || s.tablePaste || s.layoutsOpen || s.walk) {
+        if (e.key === 'Escape') { e.preventDefault(); setState({ exploreOpen: undefined, policyOpen: undefined, tablePaste: undefined, layoutsOpen: false, walk: undefined }); }
+        return;
+      }
       // A key from inside the window does not come here. So this key is from the page below, and what the page did with it does not count.
       if (e.key === 'Escape' && (s.exportOpen || s.coverageOpen || s.reviewOpen || s.sourcesEdit)) { e.preventDefault(); setState(s.sourcesEdit ? { sourcesEdit: null } : { exportOpen: false, coverageOpen: false, reviewOpen: false }); return; }
       // in the editor of a note, Ctrl K makes a link and Ctrl I makes italic text: the editor took the key already
@@ -264,6 +296,7 @@ export function App() {
               <button class="btn sm" onClick={() => setState({ acceptedNote: null })}>Close</button>
             </div>
           )}
+          {s.comparison && <ComparisonStrip />}
           {tiles ? <TilesView /> : view === 'help' ? <HelpView narrow={narrow} /> : <>
           <main class="workspace">
             {view === 'wizard' ? <WizardView narrow={narrow} wide={width >= 1800} /> : (

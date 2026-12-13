@@ -11,7 +11,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createDecider } from '@dmn-workbench/wizard/decision/decider';
 import * as engine from '../src/engine';
 import type { DmnModel } from '../src/engine';
-import { evaluateAll, setState } from '../src/store';
+import { checkWizard, evaluateAll, setState } from '../src/store';
+import { comparison, previewCase } from '../src/export/preview';
+import { paperFor, printPage } from '../src/export/worksheet';
 import { parseTests } from '../src/tests-file';
 import { setImportedModels } from '../src/imports/registry';
 import { runService } from '../src/service-run';
@@ -49,6 +51,56 @@ const DATES = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/"
 describe('one test runner', () => {
   afterEach(() => { setImportedModels({}); setState({ serviceText: null }); });
 
+  it('compares by result name, including a null, without treating a missing answer as agreement', () => {
+    expect(comparison(['A', 'B', 'C', 'D'], { A: null, B: [1, 2], C: null, D: { x: 1, y: 2 } },
+      { D: { y: 2, x: 1 }, B: [2, 1], A: null }).map(r => r.status)).toEqual(['Same', 'Different', 'No comparison', 'Same']);
+  });
+
+  it('shows when the form computes a decision that a caller supplied, and uses the same fixed clock', () => {
+    const dmnXml = DATES.replace('Day.year + Base','Day.year + Base + today().year');
+    const model = engine.parseDmn(dmnXml).model!;
+    const decider = createDecider({ dmnXml }).decider!;
+    const info = decider.info('Next year')!;
+    const sidecar = 'schemaVersion: 1\nmode: form\nmodel:\n  file: dates.dmn\n  decision: Year\npresentation:\n  title: Which year?\n';
+    const check = checkWizard(model, sidecar, 'dates.dmn');
+    const example = { name: 'Today', inputs: { Day: '2026-03-04', Base: 1 }, expect: {} };
+    const run = previewCase(decider, info, example, check, '2030-01-01T00:01:00+02:00');
+    expect(run.reference.result).toEqual({ Year: 4057 });
+    expect(run.json.result).toEqual(run.reference.result);
+    expect(run.sheet).toMatchObject({ title: 'Which year?', result: { Year: 4155 } });
+    expect(run.checks.standard).toEqual([{ name: 'Year', status: 'Different' }]);
+    expect(run.checks.excel).toEqual([{ name: 'Year', status: 'Same' }]);
+    const partial = previewCase(decider, info, { ...example, inputs: { Day: '2026-03-04' } }, check, '2030-01-01');
+    expect(partial.batch.result).toEqual({ Year: 4155 });
+    expect(partial.json.status).toBe('needs-input');
+    expect(partial.checks.js[0].status).toBe('No comparison');
+    expect(partial.excel).toMatch(/input decision/);
+    expect(partial.checks.excel[0].status).toBe('No comparison');
+  });
+
+  it('reads an Excel row back, protects numbers and gives the printable file only the chosen values', () => {
+    const dmnXml = read(fileURLToPath(new URL('../samples/order-price.dmn', import.meta.url)));
+    const model = engine.parseDmn(dmnXml).model!;
+    const decider = createDecider({ dmnXml }).decider!;
+    const info = decider.info('Pricing service')!;
+    const check = checkWizard(model, null, 'order-price.dmn');
+    const run = (Order: unknown) => previewCase(decider, info, { name: 'Gold', inputs: { Order }, expect: {} }, check, '2026-12-05');
+    const inputs = { Order: { customer: 'Gold', amount: 100 } };
+    const result = run(inputs.Order);
+    expect(result.excel).toMatchObject({ response: { status: 'decided', result: { Price: 111.25 } } });
+    if (typeof result.excel !== 'string') {
+      expect(result.excel.headers.slice(0, 5)).toEqual(['Case', 'Order.amount', 'Order.customer', 'Status', 'Price']);
+      expect(result.excel.values.slice(0, 5)).toEqual(['Gold', 100, 'Gold', 'decided', 111.25]);
+    }
+    expect(run(null).excel).toMatch(/cannot hold/);
+    expect(run({ customer: 'Gold', amount: 1234567890123456 }).excel).toMatch(/lose digits/);
+    expect(run({ customer: 'Gold', amount: null }).excel).toMatchObject({ values: expect.arrayContaining(['#null']) });
+    const page = printPage(paperFor('No wizard', result.reference, inputs)!, '<script>x</script>', '2026-12-05');
+    expect(page).toContain('&lt;script&gt;x&lt;/script&gt;');
+    expect(page).toContain('Gold');
+    expect(page).not.toMatch(/<script|Regular|Free shipping|<input/i);
+  });
+
   for (const folder of folders) {
     const dir = join(root, folder);
     for (const file of readdirSync(dir).filter(f => f.endsWith('.dmn') && existsSync(join(dir, f.slice(0, -4) + '.tests.yaml')))) {
@@ -80,7 +132,8 @@ describe('one test runner', () => {
     setState({ serviceText: 'service: Next year\n' });
     const chosen = evaluateAll(model, tests);
     expect(chosen.results[0]).toMatchObject({ pass: false, serviceFail: 'As the decision service "Next year" runs it (as the package that a build makes runs it): Year is 2027, and the test expects 2125.' });
-    expect(chosen.serviceRun).toEqual({ service: 'Next year', cases: [{ pass: false, text: chosen.results[0].serviceFail }] });
+    expect(chosen.serviceRun).toEqual({ service: 'Next year', cases: [{ pass: false, text: chosen.results[0].serviceFail,
+      first: { decision: 'Year', expected: 2125, actual: 2027 } }] });
     // a service that the model does not have: the rail says so and keeps its own verdict
     setState({ serviceText: 'service: Gone\n' });
     const gone = evaluateAll(model, tests);
@@ -137,5 +190,9 @@ describe('one test runner', () => {
     expect(buildCommand('dates.dmn', 'apm', {}, { service: 'Next year' })).toBeUndefined();
     expect(buildCommand('dates.dmn', 'apm', { service: 'Next year' }, { service: 'Next year', version: '1.0.0' })).toBeUndefined();
     expect(buildCommand('dates.dmn', 'apm', {}, {})).toBe('npx @trohde/dmn build dates.dmn --target apm');
+    expect(buildCommand('dates.dmn', 'standard', { service: 'Next year' }, {})).toBe('npx @trohde/dmn build dates.dmn --target standard');
+    expect(buildCommand('dates.dmn', 'js', { service: '$variable' }, {})).toBeUndefined();
+    expect(buildCommand('not"one.dmn', 'excel', {}, {})).toBeUndefined();
+    expect(buildCommand('-v.dmn', 'batch', {}, {})).toBeUndefined();
   });
 });

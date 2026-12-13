@@ -3,6 +3,7 @@
  * the same word for the same thing. Describe only what the workbench does.
  */
 import { chatName, inChatApp } from '../chat-name';
+import { setState } from '../store';
 import { hasThemeSelector } from '../theme';
 import type { ComponentChildren } from 'preact';
 import { BUILTIN_NAMES } from '../engine';
@@ -173,6 +174,7 @@ const SECTIONS: HelpSection[] = [
           <div><dt>One view at a time</dt><dd>Choose it in the menu of the layout button. Then the top bar has the names Map, Focus, Split, Wizard and Help, and the test rail is at the bottom. Split shows the Map and Focus side by side, and the Map has the larger part. A narrow panel always has one view at a time, and no Split.</dd></div>
           <div><dt>The dividers</dt><dd>Drag the line between two views to give one of them more room. With one view at a time: between the Map and Focus in Split, beside the panel of the selected node in the Map, between the preview and the sidecar in the Wizard, and above the test cases. There, a double click takes the normal size back.</dd></div>
           <div><dt>What is remembered</dt><dd>The layout, the sizes and the theme are kept, also after a new start.</dd></div>
+          <div><dt>Saved layouts</dt><dd>In the layout menu, choose <Ui>Saved layouts</Ui>. Give the arrangement a name. You can use it with any model in this browser. It keeps the views and pane sizes in this window. It leaves out the model, test values and other windows.</dd></div>
           <div><dt>The theme</dt><dd>{hasThemeSelector() ? <>The workbench has a light and a dark theme. At first it follows your system. The button with the sun or the moon in the top bar changes it: as the system, light, dark.</> : <>The workbench has a light and a dark theme. At first it follows your system. Choose another in the menu <Ui>View</Ui> of the app, under <Ui>Theme</Ui>.</>}</dd></div>
         </dl>
         <dl class="hp-views">
@@ -193,6 +195,7 @@ const SECTIONS: HelpSection[] = [
     subs: [],
     body: () => (
       <>
+        <p>New to decisions? <button class="link" data-lesson onClick={() => setState({ walk: 'lesson' })}>Try the five-minute lesson</button> with a practice copy of Basket check. You can try different shipping charges without a file.</p>
         <p>These eight steps build the first part of the loan sample: the decision “Credit risk category”. The full sample is the file <File>loan-pre-approval.dmn</File>.</p>
         {inChatApp && <Note>In {chatName}, the workbench works in the folder of the open model. So first open a model, or the practice copy of the loan sample (<Ui>Loan pre-approval</Ui> on the start page). The new model goes in the same folder. Type the file name without a folder.</Note>}
         <ol class="hp-steps">
@@ -328,6 +331,8 @@ const SECTIONS: HelpSection[] = [
         <p>A new decision has no logic. Focus then asks how to write it: as a <Ui>Decision table</Ui>, as a <Ui>FEEL expression</Ui> or as a <Ui>Context</Ui>. Under <Ui>Description and question</Ui> you can write what the decision is for.</p>
 
         <Sub id="focus-tables">Decision tables</Sub>
+        <p>As you scroll, the column headings and rule numbers stay in view. Beside the number you can see the rule description, or the text in an annotation column called <Ui>Name</Ui> or <Ui>Rule name</Ui>.</p>
+        <p>Click a rule cell. Hold Shift and click the opposite corner or use Shift with the arrow keys to select a range. Copy or paste with Ctrl C or Ctrl V. To paste from a spreadsheet, select the first cell or a range of the same size. The range must fit and can have up to 10 000 cells. Check the changes and select <Ui>Paste changes</Ui>. An empty input means any value. One Undo reverses the paste.</p>
         <p>The table is drawn in the standard DMN notation, with the rules as rows. It has input columns (<Ui>Inputs</Ui>), output columns (<Ui>Outputs</Ui>) and note columns (<Ui>Notes</Ui>). A double line stands between the inputs and the outputs. Each row is a rule. A rule matches when all its input cells fit.</p>
         <TinyTable policy="U" inputs={['Applicant.credit score', 'Applicant.age']} outputs={['Credit risk category']} hit={1}
           rules={[['>= 720', '-', '"Low"'], ['[620..720)', '>= 25', '"Medium"'], ['[620..720)', '< 25', '"High"'], ['< 620', '-', '"High"']]}
@@ -454,10 +459,18 @@ const SECTIONS: HelpSection[] = [
   // ------------------------------------------------------------------ 5
   {
     id: 'tests', title: 'Tests', about: 'The tests file, test cases, expected values and the test rail.',
-    subs: [{ id: 'tests-cases', title: 'Test cases' }, { id: 'tests-rail', title: 'The test rail' }, { id: 'tests-sources', title: 'Sources of the rules' }, { id: 'tests-edit', title: 'Edit a case' }, { id: 'tests-file', title: 'The tests file' }, { id: 'tests-wizard', title: 'A wizard run as a case' }],
+    subs: [{ id: 'tests-cases', title: 'Test cases' }, { id: 'tests-rail', title: 'The test rail' }, { id: 'tests-sources', title: 'Sources of the rules' }, { id: 'tests-policy', title: 'Policy tools' }, { id: 'tests-edit', title: 'Edit a case' }, { id: 'tests-file', title: 'The tests file' }, { id: 'tests-wizard', title: 'A wizard run as a case' }],
     body: () => (
       <>
         <Sub id="tests-cases">Test cases</Sub>
+        <p>When a test fails, select <Ui>Show the first difference</Ui>. The two values open at the field or list item that differs. Check the path and the two values before you change the test or the decision.</p>
+        <p>In the layout menu or <Ui>Go to</Ui>, select <Ui>Present a case</Ui>. Choose a case and a decision or service. You can also present a pinned comparison from <Ui>Explore</Ui>. Check who can see your data. Use the arrow keys to show the inputs, the steps and the answer.</p>
+        <p><b>Explore</b> runs a temporary copy. Select a decision service or decision. Compare with another case or edit the copy. Start with <b>New case</b> to enter the inputs yourself. The two runs use one clock. Save first to copy the terminal command for the saved case.</p>
+        <p>In Basket check, select <b>Many pieces of one product</b> and <b>Shipping</b>. Split the quantity into 6 and 6. Read the steps, select a decision for Focus or <b>Pin on Map</b>. For a range, use <b>Find the first difference</b>. The search holds all other fields fixed. With a split, it tries each ordered pair. Give a wanted result to find the first case that gives it.</p>
+        <p>Try a second split of the quantity you found. For 11 cups, set <b>First part</b> to 2 and select <b>Split into 2 + 9</b>. <b>Reset the copy</b> brings back the saved 12 cups.</p>
+        <p>Enter your own expected values under <b>Make two tests</b>. Review and accept the proposal to add the cases. Save to write them to the file. Close Explore or unpin to leave the comparison.</p>
+        <p><b>Challenge my tests</b> tries one change at each number limit in a copy. When all the tests still pass, it looks for an example that gives a different answer. Give your answer first. A search that finds no example does not prove that the two rules are the same. Only the logic that the selected decision or service uses changes.</p>
+        <p><b>Replay</b> checks a decision record or a wizard Submit message. Select the original file if you have it. Check the clock, engine, model and imports before you use the comparison. A record can contain personal data.</p>
         <p>A test case gives values to the inputs and says which results you expect. The engine runs all cases again after every change of the model. So a change that breaks something shows at once.</p>
         <ul>
           <li><b>Inputs:</b> one value for each input data node, by its name.</li>
@@ -496,6 +509,13 @@ const SECTIONS: HelpSection[] = [
           <li>The clause then shows as a small label: point at it to read the quote, and click it to open the text.</li>
           <li>In <Ui>Coverage</Ui>, <Ui>Group by document</Ui> lists the clauses under their document. The documentation export has a table of the sources with the links.</li>
         </ul>
+
+        <Sub id="tests-policy">Policy tools</Sub>
+        <p>Open <b>Coverage</b> and select <b>Policy tools</b>. You can also find each tool in <b>Go to</b>. Keep the window open while you work. Closing it clears your drafts.</p>
+        <p><b>Send questions.</b> Choose a service or decision and a result. The examples start from the input types. Edit them and check that all the facts are invented and safe to share. Download the HTML page. Send it to the person who knows the policy. They can work offline, answer each question or select <b>Unclear</b>, then send you the JSON file. The page marks an incomplete list or group so the owner can correct it before saving.</p>
+        <p><b>Read answers.</b> Check the question number against the page you sent. A number cannot tell you who answered. Read several files to see where people disagree. A change of the model logic or of the test clock makes an answer stale. A new layout or a new Workbench version does not. Select a new answer. To use a stale answer, first confirm that its question still fits the model. A decision service can take the value of an input decision from each answer. Then choose that service in Export and select Save the choice first, so that the tests run as the service runs them. Review the proposed tests before you accept them.</p>
+        <p><b>Teach a table.</b> Give the result and inputs different names. List each possible input value. Give two examples with different answers. Compare the highlighted inputs. If the same facts give two answers, check for a missing fact. Open the list of gaps to give more examples. Review the table and tests together. One undo removes them together.</p>
+        <p><b>Follow a clause.</b> Choose the document and clause, then paste the revised paragraph. Check the rules, assumptions, decisions and services. A case that reached a rule is marked. Select a case to compare the current answer with your reading of the new wording. You can propose a test for that reading. The model stays as it is.</p>
 
         <Sub id="tests-edit">Edit a case</Sub>
         <p>Double-click a case, or press <Keys k="Enter" />, to open it. Each row also has buttons to edit, copy and delete the case.</p>
@@ -840,6 +860,9 @@ results:
           <li><Ui>Save the choice</Ui> writes the service and the <Ui>Version of the model</Ui> into <File>name.service.yaml</File> next to the model. A build on the command line reads it, so it makes the same. The file is saved at once: it is not a part of Undo or Save.</li>
           <li>With a saved service, the test rail runs each case as that service, as the build does. A case that the build would stop at fails, with the reason. The values in the columns of the rail still come from the whole model. When the two differ, a remark on the case says so.</li>
           <li><Ui>Copy command</Ui> puts the command that builds the <Ui>Target</Ui> on the clipboard. Run it in the folder of the model. Save a changed version first: a build reads it from the service file.</li>
+          <li>Choose a service and select <Ui>Preview one case</Ui>. Choose a test case or change the invented inputs of <Ui>Temporary example</Ui>. Compare each service result with the form wizard, the JSON response, the Excel row or the batch call. The same name and value must occur on both sides for <Ui>Same</Ui>.</li>
+          <li>The worksheet uses the words and inputs of the form. It can show a different decision. When the form cannot run, you can print the service answer instead. <Ui>Download for print</Ui> makes an HTML file. Check the values before you share it.</li>
+          <li>Workbench reads the Excel input cells back and runs the service with those values. Check the workbook in Excel after you build it. To copy a build command, save your work first.</li>
           <li><Ui>Make a decision service</Ui> proposes a service with the top decisions as its results. Accept it or reject it.</li>
         </ul>
       </>
@@ -1133,7 +1156,7 @@ export const helpSections = (): HelpSection[] => (hasChat() ? SECTIONS : SECTION
 
 /** The Review button of a proposal (since 1.28.0). */
 function ReviewItem() {
-  return <li data-help-review><b>Review</b> compares with the test cases as they were before the proposal. A pass count alone can hide a wrong change: a proposal can change a result and the expected value of its test case together. The review shows the results that change, the expected values that the proposal changes or removes, and the errors. When the change moves a number limit in a decision table, the review asks what the result must be just below, on and just above the limit. You answer first. Then you see the result now and with the change, with the rule and its note. Each answer is a new test case of the proposal: if the change gives another result, that test case fails. Choose <Ui>Unclear</Ui> when the policy does not say. The questions are for a table with one result (hit policy Unique, Any, First or Priority), a column that reads an input, and outputs that are fixed texts, numbers or true/false values.</li>;
+  return <li data-help-review><b>Review</b> compares with the test cases as they were before the proposal. A pass count alone can hide a wrong change: a proposal can change a result and the expected value of its test case together. The review shows the results that change, the expected values that the proposal changes or removes, and the errors. When the change moves a number limit in a decision table, the review asks what the result must be just below, on and just above the limit. You answer first. Then you see the result now and with the change, with the rule and its note. Each answer is a new test case of the proposal: if the change gives another result, that test case fails. Choose <Ui>Unclear</Ui> when the policy does not say. When an answer disagrees with the change, <Ui>Accept</Ui> asks again: choose <Ui>Accept anyway</Ui> or <Ui>Back to the review</Ui>. The questions are for a table with one result (hit policy Unique, Any, First or Priority), a column that reads an input, and outputs that are fixed texts, numbers or true/false values.</li>;
 }
 
 function ProposalPicture() {

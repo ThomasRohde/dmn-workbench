@@ -13,7 +13,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
-import { answerLimit, buildSnapshot, evaluateAll, getState, propose, rejectProposal, setState, testCounts, type State } from '../src/store';
+import { answerLimit, buildSnapshot, disagreements, evaluateAll, getState, propose, rejectProposal, setState, testCounts, type State } from '../src/store';
 import { parseTests } from '../src/tests-file';
 import { decimals, reviewChange, same, type Review } from '../src/review';
 import { setImportedModels } from '../src/imports/registry';
@@ -119,6 +119,8 @@ describe('the review of a proposal', () => {
     let s = getState();
     expect(s.proposal!.tests.cases.at(-1)).toMatchObject({ name: 'RTO strategy: RTO (minutes) 20 (review)', expect: { 'RTO strategy': 'Warm standby' } });
     expect(testCounts(s.proposal!.results)).toMatchObject({ passed: before.passed, failed: 1 });
+    // one answer disagrees: Accept asks again (since 1.28.1)
+    expect(disagreements(s.proposal!)).toBe(1);
     expect(s.proposal!.changes.filter(c => c.review).map(c => c.text)).toEqual(['New test case "RTO strategy: RTO (minutes) 20 (review)" (from your review)']);
     // the assistant sees the answer
     const status = buildSnapshot().proposal as any;
@@ -127,6 +129,7 @@ describe('the review of a proposal', () => {
     // "Unclear" takes the test case out again
     answerLimit(qi, 1, 'unclear');
     s = getState();
+    expect(disagreements(s.proposal!)).toBe(0);
     expect(s.proposal!.tests.cases.some(c => c.name.endsWith('(review)'))).toBe(false);
     expect(testCounts(s.proposal!.results).failed).toBe(0);
     expect((buildSnapshot().proposal as any).review.answers[0]).toMatchObject({ userExpects: 'unclear' });

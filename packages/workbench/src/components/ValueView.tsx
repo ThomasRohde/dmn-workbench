@@ -3,7 +3,7 @@
  * A list or a group has four shapes (chips or lines, rows of name and value, a table), the same as in
  * the wizards. A tight place shows a summary such as "6 rows"; a click opens the value viewer.
  */
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { shapeOf, summarize, readable, readableText, differences, pathKey, pathLabel, type Difference, type ValuePath, type ValueShape, type ValueSummary } from '@dmn-workbench/wizard';
 import { matchesExpected } from '../tests-file';
 import { show } from '../describe';
@@ -230,6 +230,59 @@ async function copy(text: string, done: string) {
   }
 }
 
+/** Keep common fields in the same order. Do not invent expectations for omitted fields. */
+function orderLike(expected: unknown, actual: unknown): unknown {
+  if (!actual || !expected || typeof actual !== 'object' || typeof expected !== 'object') return expected;
+  if (Array.isArray(expected)) return Array.isArray(actual) ? expected.map((v, i) => orderLike(v, actual[i])) : expected;
+  if (Array.isArray(actual)) return expected;
+  const keys = new Set([...Object.keys(actual), ...Object.keys(expected)]);
+  return Object.fromEntries([...keys].filter(k => Object.hasOwn(expected, k)).map(k =>
+    [k, orderLike((expected as Record<string, unknown>)[k], (actual as Record<string, unknown>)[k])]));
+}
+
+/** Keep the path in view while both long values scroll to the changed field. */
+function FailedValue({ viewer, diffs }: { viewer: ViewerState; diffs: Difference[] }) {
+  const [index, setIndex] = useState(0);
+  const panel = useRef<HTMLDivElement>(null);
+  const expected = useMemo(() => orderLike(viewer.expected!.json, viewer.json), [viewer]);
+  const current = diffs[index] ?? diffs[0];
+  const marks = new Set([pathKey(current.path)]);
+  useLayoutEffect(() => {
+    for (const section of panel.current?.querySelectorAll('section') ?? []) {
+      const field = section.querySelector<HTMLElement>('.v-diff');
+      if (field) field.scrollIntoView({ block: 'center', inline: 'nearest' });
+      else section.scrollTop = 0;
+    }
+  }, [index, viewer]);
+  return <Dialog label={`Difference in ${viewer.title}`} cls="value-viewer vv-failed" onClose={closeViewer}>
+    <div class="dialog-head">
+      <div class="vv-title"><h2>{viewer.title}</h2><p class="muted">{viewer.caption}</p></div>
+      <span class="spacer" />
+      <button class="btn ghost icon" aria-label="Close" onClick={closeViewer}><IconClose /></button>
+    </div>
+    <div class="vv-location" role="status">
+      <b>Difference {index + 1} of {diffs.length}</b> · {differenceText(current)}
+    </div>
+    <div class="dialog-body vv-pair" ref={panel}>
+      <section aria-label="Result"><h3 class="vv-part">Result</h3>
+        {viewer.json === undefined ? 'Missing' : <ValueView json={viewer.json} marks={marks} />}
+      </section>
+      <section aria-label="The test case expects"><h3 class="vv-part">The test case expects</h3>
+        <ValueView json={expected} marks={marks} />
+      </section>
+    </div>
+    <div class="dialog-foot">
+      {diffs.length > 1 && <>
+        <button class="btn sm" disabled={!index} onClick={() => setIndex(index - 1)}>Previous difference</button>
+        <button class="btn sm" disabled={index === diffs.length - 1} onClick={() => setIndex(index + 1)}>Next difference</button>
+      </>}
+      <span class="spacer" />
+      <button class="btn sm outline" onClick={() => openViewer({ ...viewer, firstDifference: false })}>Full comparison</button>
+      <button class="btn sm primary" data-autofocus onClick={closeViewer}>Close</button>
+    </div>
+  </Dialog>;
+}
+
 /** The window with the full value. One for the whole app. */
 export function ValueViewer() {
   const { viewer, mode } = useValues();
@@ -237,6 +290,10 @@ export function ValueViewer() {
   const summary = summarize(viewer.json);
   const exp = viewer.expected;
   const diffs = exp ? testDifferences(exp.json, viewer.json) : [];
+  if (exp && viewer.firstDifference) {
+    // A missing decision can fail even when the expected value is null.
+    return <FailedValue viewer={viewer} diffs={diffs.length ? diffs : [{ path: [], expected: exp.json, actual: viewer.json }]} />;
+  }
   const marks = new Set(diffs.map(d => pathKey(d.path)));
   return (
     <Dialog label={`Value of ${viewer.title}`} cls="value-viewer" onClose={closeViewer}>

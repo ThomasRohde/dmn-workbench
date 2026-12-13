@@ -7,7 +7,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { listTargets } from '@dmn-workbench/wizard/targets';
 import { SEMVER } from '@dmn-workbench/wizard/decision/service-file';
 import * as engine from '../engine';
-import { propose, saveServiceChoice, serviceChoice, toast, type State } from '../store';
+import { isDirty, propose, saveServiceChoice, serviceChoice, toast, type State } from '../store';
 import { servicePathFor } from '../companions';
 import { clipboard } from '../windows';
 import { IconCopy, IconSave } from '../components/icons';
@@ -18,7 +18,9 @@ const TARGETS = listTargets().filter(t => t.from === 'decisions');
 const baseName = (path: string) => path.split('/').pop() ?? path;
 const names = (list: string[]) => (list.length ? list.join(', ') : 'none');
 
-export function ServiceSection({ s, busy, run }: { s: State; busy: string; run: (name: string, work: () => Promise<void>) => () => void }) {
+export interface PreviewChoice { service: string; version?: string }
+
+export function ServiceSection({ s, busy, run, preview }: { s: State; busy: string; run: (name: string, work: () => Promise<void>) => () => void; preview: (choice: PreviewChoice) => void }) {
   const model = s.model!;
   const file = s.filePath;
   const services = servicesOf(model);
@@ -38,7 +40,9 @@ export function ServiceSection({ s, busy, run }: { s: State; busy: string; run: 
   const counts = runOf?.cases ? { pass: runOf.cases.filter(c => c.pass === true).length, fail: runOf.cases.filter(c => c.pass === false).length } : null;
   const targetInfo = TARGETS.find(t => t.name === target);
   // a cleared service or version has no option on the command line: the saved file would win
-  const command = file ? buildCommand(baseName(file), target, { service: service || undefined, version: version.trim() || undefined }, saved) : undefined;
+  const choice = { service, version: version.trim() || undefined };
+  const command = file ? buildCommand(baseName(file), target, choice, saved) : undefined;
+  const stale = isDirty(s) || s.diskChanged;
 
   const save = run('save-service', async () => {
     if (versionWrong) throw new Error(`The version "${version}" is not a semantic version such as 1.0.0.`);
@@ -103,10 +107,12 @@ export function ServiceSection({ s, busy, run }: { s: State; busy: string; run: 
           {targetInfo && <p class="muted small">{targetInfo.summary}</p>}
           <div class="ex-actions">
             <button class="btn primary" data-export="save-service" disabled={!!busy || !file || !changed || versionWrong} title="Write the choice into the service file next to the model" onClick={save}><IconSave />Save the choice</button>
-            <button class="btn" data-export="copy-command" disabled={!!busy || !command || versionWrong} title={file && !command ? 'Save the choice first: a build reads the version and a cleared service from the service file only' : 'Put the command that builds the target on the clipboard'} onClick={copy}><IconCopy />Copy command</button>
+            {chosen && <button class="btn" data-export="preview-case" disabled={!!busy} onClick={() => preview(choice)}>Preview one case</button>}
+            <button class="btn" data-export="copy-command" disabled={!!busy || !command || versionWrong || stale} title="Put the command that builds the target on the clipboard" onClick={copy}><IconCopy />Copy command</button>
             {!s.proposal && <button class="btn ghost" data-export="make-service" disabled={!!busy} title="Propose one more decision service, with the top decisions as its results" onClick={make}>Make a decision service</button>}
           </div>
-          {file && !command && <p class="muted small" data-service-unsaved>{saved.service && !service ? `Save the choice first. The service file keeps the service "${saved.service}", and the command line cannot clear it.` : 'Save the choice first. A build takes the version of the model from the service file only.'}</p>}
+          {stale && <p class="muted small">Save or reload before you copy a command. A build reads the files on disk.</p>}
+          {file && !command && <p class="muted small" data-service-unsaved>{saved.service && !service ? `Save the choice first. The service file keeps the service "${saved.service}", and the command line cannot clear it.` : version.trim() !== (saved.version ?? '') ? 'Save the choice first. A build takes the version of the model from the service file only.' : 'The command cannot quote this file or service name. Save the choice or use a simpler file name.'}</p>}
           {runOf?.error && <p class="ex-empty" role="alert" data-service-run>The test cases did not run as the service "{runOf.service}": {runOf.error}</p>}
           {counts && <p class={`small ${counts.fail ? 'bad-text' : 'muted'}`} data-service-run>As the service "{runOf!.service}" runs them (as a build does): {counts.pass} of {counts.pass + counts.fail} test cases pass.{counts.fail ? ' A build stops at a failing case: see the test rail.' : ''}</p>}
         </>

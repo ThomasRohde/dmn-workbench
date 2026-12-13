@@ -6,6 +6,33 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-12
+
+### Added
+
+- **Explore** in Test cases. Try inputs without changing a file. Compare the steps on the Map and in Focus,
+  find the first change in a range and review two tests with your own expected values. You can try
+  another split of the quantity you found and copy the command that runs it.
+- **Challenge my tests** tries a change at a number limit. Give your answer before you see the two results.
+  **Replay** checks a saved decision against the open model and an optional original file.
+- **Policy tools** in Coverage. Send examples on an offline page and review the returned answers as tests.
+  The page checks the JSON of a list, group or quoted answer before it saves the file.
+  Teach a table from examples. Follow a clause to its rules, assumptions, tests and decision services.
+- Select and copy a range in a decision table. Review a paste before you apply it. One Undo reverses it.
+  The column headings and rule names stay in view as you scroll.
+- **Show the first difference** opens the field or list item that failed a test.
+- **Saved layouts** keeps several arrangements of the views. **Present a case** shows one decision at a
+  time. Try the five-minute lesson with a practice copy of Basket check.
+- In Export, choose a decision service and **Preview one case**. Print a worksheet, copy the JSON response,
+  check the Excel row or prepare a batch input. Compare the named results and copy the build commands.
+
+## [1.28.1] - 2026-12-12
+
+### Changed
+
+- Accept asks again when an answer in the review disagrees with the change: "Accept anyway" or "Back to the review".
+  The proposal bar also counts the answers that disagree. A proposal with no such answer is accepted as before.
+
 ## [1.28.0] - 2026-12-12
 
 ### Added

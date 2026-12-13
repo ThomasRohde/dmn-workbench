@@ -10,6 +10,36 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-12
+
+### Added
+
+- `dmn explore` varies one input, splits a line or reverses a list. A search reports the first match,
+  the number of cases tried and any incomplete runs.
+- `dmn test --challenge` checks which changes at number limits the tests detect. It gives a case for each
+  different result it finds after all tests still pass.
+  With `--decision` or `--service` it changes only the logic that the selection uses. A command line fault
+  of `dmn explore`, such as an unknown field or a range that ends before it starts, gives exit code 2.
+
+## [1.29.1] - 2026-12-12
+
+### Fixed
+
+- A record of an APM skill (`decide.mjs --record`) now has `allowMissing`. So `dmn replay` reads a missing input
+  as that run did. Before, a case decided with `--allow-missing` gave `needs-input` in the replay.
+- `docs/run-case.md` shows how to give one line of an APM record file to `dmn replay`, and which records a replay
+  can verify.
+
+## [1.29.0] - 2026-12-12
+
+### Added
+
+- Inspect a model with `dmn inspect`, run a case with `dmn decide` and see its steps with `dmn explain`.
+  Give a saved case, a JSON file or standard input. No package build is necessary.
+- Save a decision with `--record` and check it with `dmn replay`. Compare two models on the same cases
+  with `dmn diff`. The report can be text, JSON or an HTML page.
+- `dmn test --watch` runs the cases again when a model, import, test file or service file changes.
+
 ## [1.28.0] - 2026-12-12
 
 ### Added
