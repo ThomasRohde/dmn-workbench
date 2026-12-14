@@ -639,6 +639,7 @@ __export(src_exports, {
   feelTree: () => feelTree,
   feelTypes: () => feelTypes,
   fieldsOfType: () => fieldsOfType,
+  fixedOutputs: () => fixedOutputs,
   formatValue: () => formatValue,
   fromJson: () => fromJson,
   listImports: () => listImports,
@@ -8551,9 +8552,49 @@ function simpleTypeOf(engine2, typeRef) {
   return name;
 }
 var NOT_FIXED = /* @__PURE__ */ Symbol("not fixed");
-function fixedValue(text) {
+var FIXED_CALLS = /* @__PURE__ */ new Set(["date", "time", "date and time", "duration"]);
+function modelHas(engine2, name) {
+  const key = normalizeName(name);
+  return engine2.byName.has(key) || engine2.links.some((l) => l.name === "" && !!l.unit?.byName.has(key));
+}
+function isFixed(engine2, n) {
+  switch (n.type) {
+    case "num":
+    case "str":
+    case "bool":
+    case "null":
+    case "temporal":
+      return true;
+    case "neg":
+      return isFixed(engine2, n.expr);
+    case "list":
+      return n.items.every((x) => isFixed(engine2, x));
+    case "context":
+      return n.entries.every((e) => isFixed(engine2, e.value));
+    case "binary":
+      return isFixed(engine2, n.left) && isFixed(engine2, n.right);
+    case "call":
+      return n.fn.type === "name" && FIXED_CALLS.has(n.fn.name) && !modelHas(engine2, n.fn.name) && !n.names && n.args.every((a) => a.type === "str");
+    default:
+      return false;
+  }
+}
+function fixedValue(engine2, text) {
+  const c = engine2.compile(text, "expression");
+  if (!c.node || !isFixed(engine2, c.node)) return NOT_FIXED;
   const r = evaluateFeel(text);
   return r.issues.length ? NOT_FIXED : r.value;
+}
+function fixedOutputs(model, elementId, options = {}) {
+  const engine2 = new EngineImpl(model, options);
+  const found = tableOf(engine2, elementId);
+  if (!found) return void 0;
+  return found.table.rules.map(
+    (rule) => rule.outputEntries.map((o) => {
+      const v = fixedValue(engine2, o.text);
+      return v === NOT_FIXED ? void 0 : { value: v };
+    })
+  );
 }
 function tableOf(engine2, elementId) {
   const element = engine2.find(elementId);
@@ -8816,10 +8857,14 @@ function analyzeTable(model, elementId, options = {}) {
   const noMatch = hasDefault ? [] : merge(gapBoxes);
   const gaps = emptyGives ? [] : noMatch.map((b) => ({ description: `No rule matches when ${describe2(b)}.`, example: example2(b), cells: cellsOf(b) }));
   const emptyResults = emptyGives ? noMatch.map((b) => ({ description: `No rule matches when ${describe2(b)}. The table gives ${emptyGives}.`, example: example2(b), cells: cellsOf(b) })) : [];
-  const outputValues = table.rules.map((rule) => rule.outputEntries.map((o) => fixedValue(o.text)));
+  const outputValues = /* @__PURE__ */ new Map();
+  const valuesOf = (r) => {
+    if (!outputValues.has(r)) outputValues.set(r, table.rules[r].outputEntries.map((o) => fixedValue(engine2, o.text)));
+    return outputValues.get(r);
+  };
   const sameOutputs = (a, b) => table.rules[a].outputEntries.every((o, k) => {
-    const x = outputValues[a][k];
-    const y = outputValues[b][k];
+    const x = valuesOf(a)[k];
+    const y = valuesOf(b)[k];
     if (x !== NOT_FIXED && y !== NOT_FIXED) return feelEquals(x, y) === true;
     return o.text.trim() === (table.rules[b].outputEntries[k]?.text.trim() ?? "");
   });
@@ -11386,18 +11431,19 @@ var DUTY_TEXT = {
   noOverlap: { prop: "NoOverlap allowed rules", doc: "Hit policy UNIQUE with a default output: for each allowed input, at most one rule matches." },
   sameOutput: { prop: "NoOverlap allowed (byOutput rules outputs)", doc: "Hit policy ANY: rules that match together give the same output. (At most one output matches.)" }
 };
-function fixedOutputs(table) {
+function sameValueTexts(model, id, table, options) {
+  const fixed = fixedOutputs(model, id, options) ?? [];
   const seen = [];
   const out = [];
   for (let r = 0; r < table.rules.length; r++) {
     const row = [];
     for (let k = 0; k < table.rules[r].outputEntries.length; k++) {
       const text = table.rules[r].outputEntries[k].text.trim();
-      const result = evaluateFeel(text);
-      if (result.issues.length) return `Rule ${r + 1} gives the output "${text}", which is not a fixed value. For hit policy ANY, the proof compares only fixed outputs, such as 1 or "high".`;
+      const f = fixed[r]?.[k];
+      if (!f) return `Rule ${r + 1} gives the output "${text}", which is not a fixed value. For hit policy ANY, the proof compares only fixed outputs, such as 1 or "high".`;
       seen[k] ??= [];
-      const same3 = seen[k].find((s) => feelEquals(s.value, result.value) === true);
-      if (!same3) seen[k].push({ value: result.value, text });
+      const same3 = seen[k].find((s) => feelEquals(s.value, f.value) === true);
+      if (!same3) seen[k].push({ value: f.value, text });
       row.push(same3 ? same3.text : text);
     }
     out.push(row);
@@ -11412,7 +11458,7 @@ function tableProof(model, id, table, options, input, module) {
   const notTranslated = (reason, workbench2 = base) => ({ ...head, workbench: { status: workbench2.status, summary: workbench2.summary, ...workbench2.reason ? { reason: workbench2.reason } : {} }, reason, examples: [], parts: [], notes: [] });
   if (!table.inputs.length) return notTranslated("The table has no input columns.");
   if (!table.rules.length) return notTranslated("The table has no rules.");
-  const outputTexts = duty.includes("sameOutput") ? fixedOutputs(table) : table.rules.map((rule) => rule.outputEntries.map((o) => o.text.trim()));
+  const outputTexts = duty.includes("sameOutput") ? sameValueTexts(model, id, table, options) : table.rules.map((rule) => rule.outputEntries.map((o) => o.text.trim()));
   if (typeof outputTexts === "string") return notTranslated(outputTexts);
   const infos = tableColumns(model, id, options);
   const ctx = createEngine(model, options);

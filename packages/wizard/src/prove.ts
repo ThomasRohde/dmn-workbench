@@ -735,20 +735,22 @@ const DUTY_TEXT: Record<Duty, { prop: string; doc: string }> = {
 /**
  * The outputs of each rule for hit policy ANY, so that the same value has the same text: 1 + 0 becomes 1 when an
  * earlier rule gives 1, as the engine compares the outputs by value when it runs the table. A text (the reason) when
- * an output is not a fixed value: it needs an input, or it gives a problem, such as 1 / 0.
+ * an output is not a fixed value (see `fixedOutputs` of the engine): it needs an input, reads the clock, uses a name
+ * of the model or gives a problem, such as 1 / 0.
  */
-function fixedOutputs(table: DecisionTable): string[][] | string {
+function sameValueTexts(model: DmnModel, id: string, table: DecisionTable, options: engine.EngineOptions): string[][] | string {
+  const fixed = engine.fixedOutputs(model, id, options) ?? [];
   const seen: { value: engine.FeelValue; text: string }[][] = [];
   const out: string[][] = [];
   for (let r = 0; r < table.rules.length; r++) {
     const row: string[] = [];
     for (let k = 0; k < table.rules[r].outputEntries.length; k++) {
       const text = table.rules[r].outputEntries[k].text.trim();
-      const result = engine.evaluateFeel(text);
-      if (result.issues.length) return `Rule ${r + 1} gives the output "${text}", which is not a fixed value. For hit policy ANY, the proof compares only fixed outputs, such as 1 or "high".`;
+      const f = fixed[r]?.[k];
+      if (!f) return `Rule ${r + 1} gives the output "${text}", which is not a fixed value. For hit policy ANY, the proof compares only fixed outputs, such as 1 or "high".`;
       seen[k] ??= [];
-      const same = seen[k].find((s) => engine.feelEquals(s.value, result.value) === true);
-      if (!same) seen[k].push({ value: result.value, text });
+      const same = seen[k].find((s) => engine.feelEquals(s.value, f.value) === true);
+      if (!same) seen[k].push({ value: f.value, text });
       row.push(same ? same.text : text);
     }
     out.push(row);
@@ -765,7 +767,7 @@ function tableProof(model: DmnModel, id: string, table: DecisionTable, options: 
   if (!table.inputs.length) return notTranslated('The table has no input columns.');
   if (!table.rules.length) return notTranslated('The table has no rules.');
   // Hit policy ANY: the proof compares the outputs of the rules. It can do that only for fixed outputs, by their value.
-  const outputTexts = duty.includes('sameOutput') ? fixedOutputs(table) : table.rules.map((rule) => rule.outputEntries.map((o) => o.text.trim()));
+  const outputTexts = duty.includes('sameOutput') ? sameValueTexts(model, id, table, options) : table.rules.map((rule) => rule.outputEntries.map((o) => o.text.trim()));
   if (typeof outputTexts === 'string') return notTranslated(outputTexts);
   const infos = engine.tableColumns(model, id, options)!;
   const ctx = engine.createEngine(model, options);

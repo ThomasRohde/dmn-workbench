@@ -462,7 +462,7 @@ element has no decision table.
 |---|---|
 | `title` | The name of the column in the examples of `analyzeTable`: the input expression, else the label. |
 | `text` | The input expression. |
-| `baseType` | The simple type after named types, for example `number` or `string`. Left out when it is not known. |
+| `baseType` | The simple type after named types, for example `number`, `string` or `Any`: the type of the input data, parameter or field that the column reads, else the type of the input expression. Left out when it is not known. |
 | `allowed` | The allowed values as unary tests texts: the input values of the column, then the allowed values and the constraint of its type (also of a type from an imported model). |
 | `min0`, `whole` | The value is never below 0, or always a whole number (for example a count). |
 | `source` | `input` or `computed`, as in `tableLimits`. |
@@ -471,6 +471,25 @@ element has no decision table.
 tableColumns(model, 'd_etv');
 // [{ title: "Request.instrument", text: "Request.instrument", baseType: "string",
 //    allowed: ['"Card", "Credit transfer", "Other"'], min0: false, whole: false, source: "input" }, …]
+```
+
+### fixedOutputs
+
+```ts
+fixedOutputs(model: DmnModel, elementId: string, options?: EngineOptions): ({ value: FeelValue } | undefined)[][] | undefined
+```
+
+The outputs of each rule (a list for each rule, one entry for each output column) of the decision table of a
+decision or a BKM that are fixed values: `{ value }`, else `undefined`. A fixed value needs no input and gives the
+same value each time: literals, lists and contexts of them, calculations on them (`1 + 0`), and `date`, `time`,
+`date and time` and `duration` of fixed text. A name, a loop, the clock (`today()`, `now()`), another function, a
+function that the model gives another meaning (an element named `date`) and an output that gives a problem
+(`1 / 0`) are not fixed. The gap check compares the outputs of hit policy ANY with it, by value, as the engine does
+when it runs the table, and `dmn prove` does too. `undefined` when the element has no decision table.
+
+```ts
+fixedOutputs(model, 'd_fee');
+// [[{ value: 2 }], [undefined]]   rule 1 gives 1 + 1, rule 2 gives Amount * 0.01
 ```
 
 ## Evaluate FEEL text

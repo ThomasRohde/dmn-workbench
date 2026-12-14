@@ -385,10 +385,67 @@ function simpleTypeOf(engine: EngineImpl, typeRef: string | undefined): string |
 
 const NOT_FIXED = Symbol('not fixed');
 
-/** The value of an output cell that needs no input and gives no problem, such as 1 or "high". Else NOT_FIXED. */
-function fixedValue(text: string): FeelValue | typeof NOT_FIXED {
+/** The functions that give a fixed value when they get fixed text, for example date("2026-01-01"). */
+const FIXED_CALLS = new Set(['date', 'time', 'date and time', 'duration']);
+
+/** True when the model (or a model it imports with no import name) has an element of this name. */
+function modelHas(engine: EngineImpl, name: string): boolean {
+  const key = normalizeName(name);
+  return engine.byName.has(key) || engine.links.some((l) => l.name === '' && !!l.unit?.byName.has(key));
+}
+
+/**
+ * True for a FEEL expression that gives the same value each time, with no input: literals, lists and contexts of
+ * them, calculations on them (1 + 0), and date, time and duration of fixed text. Not a name, a loop, the clock
+ * (today(), now()) or a function that the model can give another meaning (a BKM named date).
+ */
+function isFixed(engine: EngineImpl, n: Node): boolean {
+  switch (n.type) {
+    case 'num':
+    case 'str':
+    case 'bool':
+    case 'null':
+    case 'temporal':
+      return true;
+    case 'neg':
+      return isFixed(engine, n.expr);
+    case 'list':
+      return n.items.every((x) => isFixed(engine, x));
+    case 'context':
+      return n.entries.every((e) => isFixed(engine, e.value));
+    case 'binary':
+      return isFixed(engine, n.left) && isFixed(engine, n.right);
+    case 'call':
+      return n.fn.type === 'name' && FIXED_CALLS.has(n.fn.name) && !modelHas(engine, n.fn.name) && !n.names && n.args.every((a) => a.type === 'str');
+    default:
+      return false;
+  }
+}
+
+/** The value of an output cell that is a fixed value (see isFixed) and gives no problem, such as 1 or "high". Else NOT_FIXED. */
+function fixedValue(engine: EngineImpl, text: string): FeelValue | typeof NOT_FIXED {
+  const c = engine.compile(text, 'expression');
+  if (!c.node || !isFixed(engine, c.node)) return NOT_FIXED;
   const r = evaluateFeel(text);
   return r.issues.length ? NOT_FIXED : r.value;
+}
+
+/**
+ * The outputs of each rule of the decision table of a decision or a BKM that are fixed values, such as 1, 1 + 0,
+ * "high" or date("2026-01-01"): `{ value }`, or undefined for an output that needs an input, reads the clock or
+ * gives a problem. The gap check and `dmn prove` compare the outputs of hit policy ANY with it, by value, as the
+ * engine does when it runs the table. Undefined when the element has no decision table.
+ */
+export function fixedOutputs(model: DmnModel, elementId: string, options: EngineOptions = {}): ({ value: FeelValue } | undefined)[][] | undefined {
+  const engine = new EngineImpl(model, options);
+  const found = tableOf(engine, elementId);
+  if (!found) return undefined;
+  return found.table.rules.map((rule) =>
+    rule.outputEntries.map((o) => {
+      const v = fixedValue(engine, o.text);
+      return v === NOT_FIXED ? undefined : { value: v };
+    }),
+  );
 }
 
 /** The decision table of a decision or a BKM, with the parameters of the BKM and their types. */
@@ -709,11 +766,16 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
 
   // Hit policy ANY: do the rules give the same output? A fixed output (such as 1, 1 + 0 or "high") counts by its
   // value, as the engine compares them when it runs the table. Other outputs count by their text.
-  const outputValues = table.rules.map((rule) => rule.outputEntries.map((o) => fixedValue(o.text)));
+  // Only the rules of a place where rules match together need it, so the values are made when they are needed.
+  const outputValues = new Map<number, (FeelValue | typeof NOT_FIXED)[]>();
+  const valuesOf = (r: number) => {
+    if (!outputValues.has(r)) outputValues.set(r, table!.rules[r].outputEntries.map((o) => fixedValue(engine, o.text)));
+    return outputValues.get(r)!;
+  };
   const sameOutputs = (a: number, b: number) =>
     table!.rules[a].outputEntries.every((o, k) => {
-      const x = outputValues[a][k];
-      const y = outputValues[b][k];
+      const x = valuesOf(a)[k];
+      const y = valuesOf(b)[k];
       if (x !== NOT_FIXED && y !== NOT_FIXED) return feelEquals(x, y) === true;
       return o.text.trim() === (table!.rules[b].outputEntries[k]?.text.trim() ?? '');
     });

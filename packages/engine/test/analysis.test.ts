@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { analyzeTable, createEngine, createModel, parseDmn, tableColumns, tableLimits } from '../src';
+import { analyzeTable, createEngine, createModel, fixedOutputs, parseDmn, tableColumns, tableLimits } from '../src';
 import type { Decision, DecisionTable, DmnModel, HitPolicy } from '../src';
 
 const loan = () => parseDmn(readFileSync(new URL('./fixtures/loan-pre-approval.dmn', import.meta.url), 'utf8')).model!;
@@ -130,6 +130,22 @@ describe('gap and overlap check', () => {
     expect(any('Score * 2', 'Score * 2').status).toBe('complete');
     expect(any('Score * 2', '2 * Score').overlaps[0].conflict).toBe(true);
     expect(any('1 / 0', '1 / 0').status).toBe('complete');
+    // no fixed value: a function call other than date, time or duration, the clock, a name of the model
+    expect(any('count([1])', '1').overlaps[0].conflict).toBe(true);
+    const today = new Date().toISOString().slice(0, 10);
+    expect(any('today()', `date("${today}")`).overlaps[0].conflict).toBe(true);
+    expect(any('date("2026-01-01")', '@"2026-01-01"').status).toBe('complete');
+    const m = model('ANY', ['Score'], [['>= 10', 'date("2026-01-01")'], ['>= 20', '@"2026-01-01"'], ['< 10', '"b"']]);
+    m.drgElements.unshift({ kind: 'inputData', id: 'in_date', name: 'date', variable: { name: 'date' } });
+    expect(analyzeTable(m, 'd').overlaps[0].conflict).toBe(true);
+  });
+
+  it('gives the fixed outputs of each rule, and does not run an output that is not fixed', () => {
+    const m = model('UNIQUE', ['Score'], [['>= 10', '1 + 1'], ['>= 20', 'for i in 1..100000000 return i'], ['< 10', 'Score']]);
+    expect(fixedOutputs(m, 'd')).toEqual([[{ value: 2 }], [undefined], [undefined]]);
+    // the check of the overlap of rules 1 and 2 does not make the list of 100 million numbers
+    expect(analyzeTable(m, 'd').overlaps[0].conflict).toBe(true);
+    expect(fixedOutputs(m, 'nothing')).toBeUndefined();
   });
 
   it('says so when rules match together and the hit policy allows it (issue 58)', () => {

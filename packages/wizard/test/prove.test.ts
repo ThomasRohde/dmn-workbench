@@ -78,6 +78,7 @@ ${[
   { id: 'd_number', policy: 'UNIQUE', input: 'N', rules: [['< 0', '1'], ['>= 0', '2']] },
   { id: 'd_same', policy: 'ANY', input: 'N', rules: [['-', '1'], ['-', '1 + 0']] },
   { id: 'd_div', policy: 'ANY', input: 'N', rules: [['-', '1 / 0'], ['-', '1 / 0']] },
+  { id: 'd_clock', policy: 'ANY', input: 'N', rules: [['-', 'today()'], ['-', `date(&quot;${new Date().toISOString().slice(0, 10)}&quot;)`]] },
   { id: 'd_flag', policy: 'UNIQUE', input: 'F', rules: [['true', '1'], ['false', '2']] },
 ].map(({ id, policy, input, rules }) => `  <decision id="${id}" name="${id}">
     <variable name="${id}" typeRef="number"/>
@@ -219,6 +220,8 @@ describe('the Lean text of dmn prove', () => {
     expect(same.text).toContain('⟨"R2", fun _ => true, ["1"]⟩');
     expect(same.text).toContain('def outputs : List (List String) := [["1"]]');
     expect(table(p, 'd_div').reason).toBe('Rule 1 gives the output "1 / 0", which is not a fixed value. For hit policy ANY, the proof compares only fixed outputs, such as 1 or "high".');
+    // the clock is not a fixed value: today() is the same as the date of today only today
+    expect(table(p, 'd_clock').reason).toContain('Rule 1 gives the output "today()", which is not a fixed value.');
     // a count needs no type: it is always a number
     expect(table(plain, 'd_whole').reason).toBeUndefined();
   });
@@ -335,7 +338,7 @@ describe('the command dmn prove', () => {
     const r = await call(['prove', model, '--json', '--lake', lake, '--out', out]);
     const report = JSON.parse(r.out);
     expect(Object.fromEntries(report.tables.map((t: { id: string; status: string }) => [t.id, t.status]))).toEqual({
-      d_any_type: 'not-translated', d_number: 'proved', d_same: 'proved', d_div: 'not-translated', d_flag: 'proved',
+      d_any_type: 'not-translated', d_number: 'proved', d_same: 'proved', d_div: 'not-translated', d_clock: 'not-translated', d_flag: 'proved',
     });
     expect(report.tables.filter((t: { agrees?: boolean }) => t.agrees === false)).toEqual([]);
     // Swap the tests of the two rules in the Lean file: the proof still holds, but the rule check fails.
