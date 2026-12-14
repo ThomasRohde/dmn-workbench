@@ -45,6 +45,7 @@ dmn build <model.dmn> --target python [options]  build a Python module that make
 dmn build <model.dmn> --target excel [options]   build an Excel workbook with Python in Excel (since 1.22)
 dmn test <model.dmn> [options]                   run the test cases of the model (since 1.17)
 dmn targets [--json]                             list the targets of "build" (since 1.19)
+dmn prove <model.dmn> [options]                  prove the decision tables with Lean (since 1.31.0, see prove.md)
 dmn help [<command or topic>]                    the help (topics since 1.27.0)
 dmn --version
 dmn --help

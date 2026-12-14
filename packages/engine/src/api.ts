@@ -188,6 +188,24 @@ export interface TableLimits {
   }[];
 }
 
+/** One input column of a decision table, as the gap check sees it: the result of `tableColumns`. */
+export interface TableColumn {
+  /** The name of the column in the examples of the gap check: the input expression, else the label. */
+  title: string;
+  /** The input expression of the column, for example `Payment.amount`. */
+  text: string;
+  /** The simple type behind the column after named types, for example `number` or `string`. Left out when it is not known. */
+  baseType?: string;
+  /** The allowed values as unary tests texts: the input values of the column, then the allowed values and constraints of its type. */
+  allowed: string[];
+  /** True when the value is never below 0 (for example a count). */
+  min0: boolean;
+  /** True when the value is always a whole number (for example a count). */
+  whole: boolean;
+  /** 'input': the column reads input data (or a parameter). 'computed': it is the result of other logic. */
+  source: 'input' | 'computed';
+}
+
 /** Result of the gap and overlap check of one decision table. */
 export interface TableAnalysis {
   /**

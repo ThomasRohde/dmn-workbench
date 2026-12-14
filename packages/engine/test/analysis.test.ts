@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { analyzeTable, createEngine, createModel, parseDmn, tableLimits } from '../src';
+import { analyzeTable, createEngine, createModel, parseDmn, tableColumns, tableLimits } from '../src';
 import type { Decision, DecisionTable, DmnModel, HitPolicy } from '../src';
 
 const loan = () => parseDmn(readFileSync(new URL('./fixtures/loan-pre-approval.dmn', import.meta.url), 'utf8')).model!;
@@ -361,5 +361,29 @@ describe('tableLimits (since 1.28.0)', () => {
   it('gives undefined for an element with no decision table', () => {
     expect(tableLimits(loan(), 'd_affordability')).toBeUndefined();
     expect(tableLimits(loan(), 'no such id')).toBeUndefined();
+  });
+});
+
+describe('tableColumns', () => {
+  it('gives the allowed values of a column and of its type, also of a type from an imported model', () => {
+    const types = createModel('Types');
+    types.namespace = 'https://example.org/types';
+    types.itemDefinitions = [{ name: 'tLevel', typeRef: 'string', isCollection: false, components: [], allowedValues: { text: '"Low", "High"' } }];
+    const m = model('UNIQUE', ['level', 'amount'], [['"Low"', '> 0', '"a"']]);
+    m.imports = [{ id: 'imp', name: 'types', namespace: types.namespace, importType: 'https://www.omg.org/spec/DMN/20240513/MODEL/' }];
+    (m.drgElements[0] as { variable: { typeRef?: string } }).variable.typeRef = 'types.tLevel';
+    (m.drgElements[1] as { variable: { typeRef?: string } }).variable.typeRef = 'number';
+    tableOf(m).inputs[1].inputValues = { text: '[0..1000]' };
+    const columns = tableColumns(m, 'd', { imports: { [types.namespace]: types } })!;
+    expect(columns[0]).toEqual({ title: 'level', text: 'level', baseType: 'string', allowed: ['"Low", "High"'], min0: false, whole: false, source: 'input' });
+    expect(columns[1]).toMatchObject({ baseType: 'number', allowed: ['[0..1000]'], min0: false, whole: false });
+    // without the imported model, the type is only a name
+    expect(tableColumns(m, 'd')![0]).toMatchObject({ baseType: 'types.tLevel', allowed: [] });
+  });
+  it('knows that a count is a whole number that is never below 0, and gives undefined with no table', () => {
+    const m = model('UNIQUE', ['items'], [['>= 0', '"x"']]);
+    tableOf(m).inputs[0].expression.text = 'count(items)';
+    expect(tableColumns(m, 'd')).toEqual([{ title: 'count(items)', text: 'count(items)', allowed: [], min0: true, whole: true, source: 'computed' }]);
+    expect(tableColumns(loan(), 'd_affordability')).toBeUndefined();
   });
 });

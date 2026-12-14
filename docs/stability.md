@@ -120,6 +120,11 @@ The commands `dmn explore` and `dmn test --challenge` have the same 1.x promise 
 [Explore a decision](explore.md) lists the options, exit codes and reports. The set of comparisons that
 the challenge can check and the search limits can grow.
 
+`dmn prove` (since `@trohde/dmn` 1.31.0) has the same 1.x promise from its first release:
+[Prove the decision tables](prove.md) lists the options, the statuses, the fields of the JSON output and the exit
+codes. The text of the Lean files is not a promise, and a minor version can move to a newer Lean version. More
+tables can be translated in a later version.
+
 ## The APM package (since version 1.17)
 
 [apm-package.md](apm-package.md) is the reference. The promise:

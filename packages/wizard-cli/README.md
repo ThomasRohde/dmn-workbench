@@ -25,6 +25,7 @@ dmn test model.dmn --challenge              # look for a limit the tests miss
 dmn test model.dmn --watch                  # test again after a save
 dmn diff old.dmn new.dmn --html review.html # original cases with both models
 dmn replay model.dmn --record record.json   # a record from dmn decide --record
+dmn prove model.dmn                         # prove with Lean that each decision table has no gap or overlap
 
 dmn build model.dmn                         # writes model.wizard.html, with model.wizard.yaml when it is there
 dmn build model.dmn --sidecar other.yaml --out public/wizard.html

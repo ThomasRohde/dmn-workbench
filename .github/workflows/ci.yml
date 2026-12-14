@@ -78,6 +78,29 @@ jobs:
       - run: pipx install apm-cli==0.40.0
       - run: npm run test:apm -w @dmn-workbench/wizard
 
+  # "dmn prove" with Lean on the examples and on the test model of seeded faults (scripts/prove-examples.mjs).
+  # elan installs Lean. Both versions are fixed, so that a run can be repeated: elan from its release on GitHub,
+  # Lean as in the lean-toolchain file that dmn prove writes (LEAN_TOOLCHAIN in packages/wizard/src/prove.ts).
+  prove:
+    name: Lean proofs of the decision tables
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install Lean
+        run: |
+          curl -sSfL https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: lake --version
+      - run: node scripts/prove-examples.mjs
+
   # The browser tests in three jobs at the same time, each with about 2 minutes of tests (they took 6 minutes in one
   # job). The parts of the workbench smoke test are named in PARTS; together the three jobs run every part.
   # 30 minutes: on 8 December 2026 the step "playwright install --with-deps" took 13 to 16 minutes in three runs (the

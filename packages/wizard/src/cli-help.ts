@@ -41,6 +41,7 @@ Commands:
   build <model.dmn>      Build a wizard (default) or, with --target <where>, a package. See "dmn help build".
   check <model.dmn>      Check the model and the sidecar of its wizard. Write nothing.
   test <model.dmn>       Run the test cases of the model (<name>.tests.yaml).
+  prove <model.dmn>      Prove with Lean that each decision table has no gap or overlap, for all inputs.
   targets                List the targets of "build", with their options.
   help [<topic>]         Show the help of a command or a topic.
 
@@ -58,10 +59,9 @@ Start here:
   dmn test model.dmn                         Run the test cases in model.tests.yaml.
   dmn build model.dmn --target apm           Write model-apm/, a skill for an agent with a script that decides.
 
-To decide one case directly or from a package, see "dmn help decide".
+To decide one case directly or from a package, see "dmn help decide". For a target, try "dmn help excel".
 
-Help: dmn help inspect | decide | explain | explore | diff | replay | build | check | test | targets | sidecar | tests | service | all
-For a target, try "dmn help excel".
+Help: dmn help inspect | decide | explain | explore | diff | replay | build | check | test | prove | targets | sidecar | tests | service | all
 Exit code: 0 it worked, 1 an error or difference, 2 a wrong command or file, 4 more inputs needed to decide.`;
 
 export const BUILD_HELP = `Usage: dmn build <model.dmn | sidecar.yaml> [options]
@@ -318,6 +318,39 @@ It is read by: dmn build --target apm, js, batch, python and excel; dmn test ("s
 A key that a build does not know gives a warning.
 More: ${REFERENCE}/targets.md`;
 
+const PROVE_HELP = `Usage: dmn prove <model.dmn> [options]
+
+Proves with Lean 4 that each decision table does what its hit policy asks, for all input values, not only for the
+test cases. UNIQUE: exactly one rule matches each input. FIRST and PRIORITY: one rule or more matches. ANY: rules
+that match together give the same output. COLLECT, RULE ORDER, OUTPUT ORDER and a default output need no proof.
+The proof uses the allowed values of the columns and their types, as the gap check of the workbench does. When the
+gap check finds a gap or an overlap, Lean checks its example. Each result says if Lean and the gap check agree.
+
+It writes a Lean project (one file for each table) and runs Lean on it. Install Lean with elan:
+https://lean-lang.org/install. The first run installs the Lean version of the project (lean-toolchain).
+
+Options of prove:
+  --out <folder>         Keep the Lean project in this folder (new, empty, or made by dmn prove before).
+                         Default: a temporary folder that is removed after the run.
+  --no-run               Write the project to --out, and do not run Lean.
+  --empty                Each input can also be empty (null). A test on an empty value matches as the FEEL engine
+                         says: most tests do not match, "-" does.
+  --decision <name>      Only the table of this decision or BKM (name or id). Give it again for more.
+  --lake <path>          The program lake of Lean. Default: lake on the PATH, else ~/.elan/bin/lake.
+  --timeout <seconds>    The time limit of Lean for each table. Default: 300.
+  --json                 ok, model, lean, tables (with status, workbench, agrees, examples) and nested.
+
+Examples:
+  dmn prove model.dmn
+  dmn prove model.dmn --out model-lean          then open the files in VS Code with the Lean 4 extension
+  dmn prove model.dmn --empty --decision "Risk level"
+
+Status of a table: proved, gap, overlap (Lean confirms the example), not-proved, no-duty, not-translated (the
+reason says why, for example a cell that uses another value), not-run, timeout, error.
+Exit code: 0 each table is proved or has nothing to prove; 1 a gap, an overlap, a table that is not proved, Lean
+and the gap check do not agree, or Lean is not installed; 2 a wrong command line or a file that does not exist.
+More: ${REFERENCE}/prove.md`;
+
 const INSPECT_HELP = `Usage: dmn inspect <model.dmn> [--service <name> | --decision <name>] [--example] [--tests <file>] [--json]
 
 Show the decisions, inputs, results and model identity. --json includes their schemas.
@@ -463,7 +496,7 @@ function targetHelp(t: TargetInfo): string {
 }
 
 /** The help of each command: `dmn help <command>` and `dmn <command> --help`. */
-export const COMMAND_HELP: Readonly<Record<string, string>> = { build: BUILD_HELP, check: CHECK_HELP, test: TEST_HELP, targets: TARGETS_HELP, inspect: INSPECT_HELP, explore: EXPLORE_HELP, explain: EXPLAIN_HELP, replay: REPLAY_HELP, diff: DIFF_HELP };
+export const COMMAND_HELP: Readonly<Record<string, string>> = { build: BUILD_HELP, check: CHECK_HELP, test: TEST_HELP, targets: TARGETS_HELP, inspect: INSPECT_HELP, explore: EXPLORE_HELP, explain: EXPLAIN_HELP, replay: REPLAY_HELP, diff: DIFF_HELP, prove: PROVE_HELP };
 /** The topics of `dmn help <topic>`. */
 export const TOPIC_HELP: Readonly<Record<string, string>> = { sidecar: SIDECAR_HELP, tests: TESTS_HELP, service: SERVICE_HELP, decide: DECIDE_HELP };
 /** Other words for a topic: `dmn help wizard`, `dmn help yaml`. */
