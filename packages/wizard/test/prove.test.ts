@@ -46,6 +46,27 @@ async function call(args: string[]) {
   return { code, out: out.join('\n'), err: err.join('\n') };
 }
 
+/** Tests with null: FEEL answers "< null" with null, so not(< null) never matches, but != null always does. */
+const nullModel = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="nulls" name="Null tests" namespace="urn:dmn-workbench:test:prove-nulls">
+  <inputData id="i_amount" name="Amount"><variable name="Amount" typeRef="number"/></inputData>
+${[
+  { id: 'd_not_less', rules: ['not(< null)'] },
+  { id: 'd_not_equal', rules: ['!= null'] },
+  { id: 'd_or_less', rules: ['< 5, < null', '>= 5'] },
+  { id: 'd_not_range', rules: ['not(>= 5, [1..null])', '>= 5'] },
+].map(({ id, rules }) => `  <decision id="${id}" name="${id}">
+    <variable name="${id}" typeRef="number"/>
+    <informationRequirement><requiredInput href="#i_amount"/></informationRequirement>
+    <decisionTable id="${id}_t" hitPolicy="UNIQUE">
+      <input id="${id}_in0" label="Amount"><inputExpression typeRef="number"><text>Amount</text></inputExpression></input>
+      <output id="${id}_out" name="${id}" typeRef="number"></output>
+${rules.map((r, i) => `      <rule id="${id}_r${i + 1}"><inputEntry><text>${r.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text></inputEntry><outputEntry><text>${i + 1}</text></outputEntry></rule>`).join('\n')}
+    </decisionTable>
+  </decision>`).join('\n')}
+</definitions>
+`;
+
 describe('the Lean text of dmn prove', () => {
   const plain = leanProject({ dmnXml: read(seeded), source: 'seeded.dmn' });
 
@@ -154,6 +175,17 @@ describe('the Lean text of dmn prove', () => {
     expect(t.text).toContain('def gap_1_input : Input := ⟨"(other)*"⟩');
   });
 
+  it('keeps the third answer of FEEL: a test with < null never matches, also inside not(…)', () => {
+    const p = leanProject({ dmnXml: nullModel });
+    expect(table(p, 'd_not_less').text).toContain('⟨"R1", fun _ => false, ["1"]⟩');
+    expect(table(p, 'd_not_equal').text).toContain('⟨"R1", fun _ => true, ["1"]⟩');
+    expect(table(p, 'd_or_less').text).toContain('⟨"R1", fun x => decide (x.c1 < (5 : Rat)), ["1"]⟩');
+    expect(table(p, 'd_not_range').text).toContain('⟨"R1", fun _ => false, ["1"]⟩');
+    // The translation check also compares a column whose cells name no value but null.
+    expect(table(p, 'd_not_less').text).toContain('#guard (fun (_ : Unit) => false) () == false  -- not(< null) on "x"');
+    expect(evaluateUnaryTests('not(< null)', 'x').matches).toBeNull();
+  });
+
   it('writes Lean strings with escapes', () => {
     expect(leanString('a "b" \\ c\nd\u0001')).toBe('"a \\"b\\" \\\\ c\\nd\\x01"');
   });
@@ -231,6 +263,18 @@ describe('the command dmn prove', () => {
     });
     expect(report.tables.filter((t: { agrees?: boolean }) => t.agrees === false)).toEqual([]);
     expect(r.code).toBe(1);
+  }, 300_000);
+
+  it.skipIf(!hasLean)('proves no false fact when a test compares with null', async () => {
+    const dir = folder();
+    const model = join(dir, 'nulls.dmn');
+    writeFileSync(model, nullModel);
+    const r = await call(['prove', model, '--json', '--lake', lake, '--out', join(dir, 'lean')]);
+    const report = JSON.parse(r.out);
+    expect(Object.fromEntries(report.tables.map((t: { id: string; status: string }) => [t.id, t.status]))).toEqual({
+      d_not_less: 'not-proved', d_not_equal: 'proved', d_or_less: 'proved', d_not_range: 'gap',
+    });
+    expect(report.tables.filter((t: { agrees?: boolean }) => t.agrees === false)).toEqual([]);
   }, 300_000);
 
   it.skipIf(!hasLean)('confirms a gap at a text that the allowed values accept', async () => {

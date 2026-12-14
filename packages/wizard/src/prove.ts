@@ -324,7 +324,16 @@ function leanValue(col: Col, l: Literal, round?: 'down' | 'up'): string {
   throw new Unsupported('mixes values of different types');
 }
 
-/** The Lean test (a Bool) of one part of a cell on the value `v`, or 'false' when it can never match. */
+/**
+ * A part of a cell that FEEL answers with null (not true, not false) for each value: a comparison or a range with
+ * null as its limit, such as "< null". Only cellTest sees it: it is not Lean.
+ */
+const UNKNOWN = '<unknown>';
+
+/**
+ * The Lean test (a Bool) of one part of a cell on the value `v`, 'false' when it can never match, or UNKNOWN when
+ * FEEL answers null for each value.
+ */
 function oneTest(col: Col, t: FeelNode, text: string, v: string): string {
   const ordered = col.kind === 'int' || col.kind === 'rat' || col.kind === 'date';
   const whole = col.kind === 'int' || col.kind === 'date';
@@ -337,7 +346,8 @@ function oneTest(col: Col, t: FeelNode, text: string, v: string): string {
   };
   // The comparison with a limit. For whole numbers, a limit such as 2.5 becomes 2 or 3.
   const cmp = (op: string, l: Literal): string => {
-    if (l.kind === 'null') return 'false';
+    // A value is never equal to null; any other comparison with null is null in FEEL.
+    if (l.kind === 'null') return op === '=' ? 'false' : op === '!=' ? 'true' : UNKNOWN;
     if (!ordered) throw new Unsupported(`compares ${col.kind === 'bool' ? 'true or false' : 'text'} with <, > or a range. The proof works with text only as separate values`);
     const r = (dir: 'down' | 'up') => (whole && l.kind === 'number' ? leanValue(col, l, dir) : leanValue(col, l));
     switch (op) {
@@ -354,6 +364,8 @@ function oneTest(col: Col, t: FeelNode, text: string, v: string): string {
   if (t.type === 'range') {
     const low = cmp(t.lowInclusive ? '>=' : '>', literal(t.low, text));
     const high = cmp(t.highInclusive ? '<=' : '<', literal(t.high, text));
+    // The engine answers null for a range with a null limit, also on a value outside the other limit.
+    if (low === UNKNOWN || high === UNKNOWN) return UNKNOWN;
     return low === 'false' || high === 'false' ? 'false' : `(${low} && ${high})`;
   }
   return eq(literal(t, text));
@@ -363,8 +375,12 @@ function oneTest(col: Col, t: FeelNode, text: string, v: string): string {
 function cellTest(col: Col, node: FeelNode, text: string, v: string): string {
   const t = testsOf(node);
   if (!t) return 'true';
-  const parts = t.tests.map((x) => oneTest(col, x, text, v)).filter((p) => p !== 'false');
+  const all = t.tests.map((x) => oneTest(col, x, text, v));
+  const parts = all.filter((p) => p !== 'false' && p !== UNKNOWN);
   if (parts.includes('true')) return t.negate ? 'false' : 'true';
+  // FEEL has three values: "a or null" is true or null, never false. So not(…) with a null part never matches,
+  // and without not, a null part is only no match.
+  if (t.negate && all.includes(UNKNOWN)) return 'false';
   const any = parts.length === 0 ? 'false' : parts.length === 1 ? parts[0] : `(${parts.join(' || ')})`;
   if (!t.negate) return any;
   return any === 'false' ? 'true' : `!${any.startsWith('(') ? any : `(${any})`}`;
@@ -499,6 +515,9 @@ function leanOf(col: Col, value: unknown, empty: boolean, others: string[]): str
 function samplesOf(col: Col, literals: Literal[]): { lean: string; feel: unknown; label: string }[] {
   const out: { lean: string; feel: unknown; label: string }[] = [];
   switch (col.kind) {
+    case 'unit':
+      // A column whose cells name no value but null: the answer must be the same for each value.
+      return [0, 'x', true].map((x) => ({ lean: '()', feel: x, label: JSON.stringify(x) }));
     case 'bool':
       return [true, false].map((b) => ({ lean: String(b), feel: b, label: String(b) }));
     case 'enum':

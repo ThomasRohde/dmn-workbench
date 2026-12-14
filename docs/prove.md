@@ -35,7 +35,8 @@ say what happens when an input is empty. The result shows each one.
    table in `Proofs/`. A column becomes a Lean type: a list of allowed texts becomes its own type, a number becomes
    `Rat` (exact fractions, so `0.01` is exactly 1/100), a count becomes `Int`, a date becomes `Int` (days since
    1970-01-01), a text becomes `String`, true or false becomes `Bool`. A column where every cell is `-` becomes
-   `Unit`. With `--empty`, each type is an `Option`.
+   `Unit`. With `--empty`, each type is an `Option`. A comparison with null, such as `< null`, gives no answer
+   in FEEL (null, not true or false). The proof keeps that: such a test never matches, also inside `not(…)`.
 3. It runs the gap check of the workbench on each table (with `--empty`, also on each set of empty columns). When the
    check finds a gap or an overlap, the file gets a theorem that the example of the check really is one, and Lean
    checks it. Then the file does not try the proof of the hit policy, because it is false.

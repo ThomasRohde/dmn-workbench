@@ -11006,6 +11006,7 @@ function leanValue(col, l, round) {
   }
   throw new Unsupported("mixes values of different types");
 }
+var UNKNOWN = "<unknown>";
 function oneTest(col, t, text, v) {
   const ordered = col.kind === "int" || col.kind === "rat" || col.kind === "date";
   const whole = col.kind === "int" || col.kind === "date";
@@ -11017,7 +11018,7 @@ function oneTest(col, t, text, v) {
     return ordered ? `decide (${v} = ${leanValue(col, l)})` : `${v} == ${leanValue(col, l)}`;
   };
   const cmp = (op, l) => {
-    if (l.kind === "null") return "false";
+    if (l.kind === "null") return op === "=" ? "false" : op === "!=" ? "true" : UNKNOWN;
     if (!ordered) throw new Unsupported(`compares ${col.kind === "bool" ? "true or false" : "text"} with <, > or a range. The proof works with text only as separate values`);
     const r = (dir) => whole && l.kind === "number" ? leanValue(col, l, dir) : leanValue(col, l);
     switch (op) {
@@ -11042,6 +11043,7 @@ function oneTest(col, t, text, v) {
   if (t.type === "range") {
     const low = cmp(t.lowInclusive ? ">=" : ">", literal2(t.low, text));
     const high = cmp(t.highInclusive ? "<=" : "<", literal2(t.high, text));
+    if (low === UNKNOWN || high === UNKNOWN) return UNKNOWN;
     return low === "false" || high === "false" ? "false" : `(${low} && ${high})`;
   }
   return eq(literal2(t, text));
@@ -11049,8 +11051,10 @@ function oneTest(col, t, text, v) {
 function cellTest(col, node, text, v) {
   const t = testsOf(node);
   if (!t) return "true";
-  const parts2 = t.tests.map((x) => oneTest(col, x, text, v)).filter((p) => p !== "false");
+  const all = t.tests.map((x) => oneTest(col, x, text, v));
+  const parts2 = all.filter((p) => p !== "false" && p !== UNKNOWN);
   if (parts2.includes("true")) return t.negate ? "false" : "true";
+  if (t.negate && all.includes(UNKNOWN)) return "false";
   const any = parts2.length === 0 ? "false" : parts2.length === 1 ? parts2[0] : `(${parts2.join(" || ")})`;
   if (!t.negate) return any;
   return any === "false" ? "true" : `!${any.startsWith("(") ? any : `(${any})`}`;
@@ -11171,6 +11175,8 @@ function leanOf(col, value, empty, others) {
 function samplesOf(col, literals) {
   const out = [];
   switch (col.kind) {
+    case "unit":
+      return [0, "x", true].map((x) => ({ lean: "()", feel: x, label: JSON.stringify(x) }));
     case "bool":
       return [true, false].map((b) => ({ lean: String(b), feel: b, label: String(b) }));
     case "enum":
