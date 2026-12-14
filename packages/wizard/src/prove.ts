@@ -395,6 +395,8 @@ function onEmpty(text: string): boolean {
 
 /** The kinds of column that each simple type of FEEL can give. */
 const KINDS_OF_TYPE: Record<string, Kind[]> = { number: ['int', 'rat'], string: ['string', 'enum'], boolean: ['bool'], date: ['date'] };
+/** The column types of Camunda Modeler. The engine reads them as number (SIMPLE_TYPES in the engine). */
+const NUMBER_TYPES = new Set(['integer', 'long', 'double']);
 
 /**
  * Throws Unsupported when the type of the column does not tell that its values are of the kind that the cells test.
@@ -403,7 +405,8 @@ const KINDS_OF_TYPE: Record<string, Kind[]> = { number: ['int', 'rat'], string: 
  */
 function typeFits(info: TableColumn, index: number, kind: Kind): void {
   if (kind === 'unit') return;
-  const type = info.baseType?.replace(/^feel:/, '');
+  const given = info.baseType?.replace(/^feel:/, '');
+  const type = given && NUMBER_TYPES.has(given) ? 'number' : given;
   const word = { bool: 'true or false', enum: 'texts', string: 'texts', int: 'numbers', rat: 'numbers', date: 'dates' }[kind];
   const name = `input column ${index + 1} ("${info.title}")`;
   if (!type || type === 'Any') {
@@ -412,8 +415,8 @@ function typeFits(info: TableColumn, index: number, kind: Kind): void {
     const like = { bool: 'boolean', enum: 'string', string: 'string', int: 'number', rat: 'number', date: 'date' }[kind];
     throw new Unsupported(`The cells of ${name} test only ${word}, but the column has no type, so it can hold any value. Give the input a type, such as ${like}.`);
   }
-  if (!KINDS_OF_TYPE[type]) throw new Unsupported(`The type of ${name} is ${type}. The proof works with the types number, string, boolean and date.`);
-  if (!KINDS_OF_TYPE[type].includes(kind)) throw new Unsupported(`The cells of ${name} test ${word}, but its type is ${type}.`);
+  if (!KINDS_OF_TYPE[type]) throw new Unsupported(`The type of ${name} is ${given}. The proof works with the types number, string, boolean and date.`);
+  if (!KINDS_OF_TYPE[type].includes(kind)) throw new Unsupported(`The cells of ${name} test ${word}, but its type is ${given}.`);
 }
 
 function columnOf(ctx: engine.Engine, info: TableColumn, index: number, cells: { node: FeelNode; text: string }[]): { col: Col; notes: string[] } {

@@ -17,7 +17,8 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 - `dmn prove` no longer says "proved" for a column with no type (or the type Any). Such a column can hold any
   value, also a text in a column of numbers, so the table is not translated, and the reason says to give the input
   a type. A column whose type does not fit its cells is not translated either. A calculation, such as
-  `count(Items)`, takes the type of its input expression, and a count is always a number.
+  `count(Items)`, takes the type of its input expression, and a count is always a number. The types `integer`,
+  `long` and `double` of Camunda Modeler are numbers, as in the engine.
 - Hit policy ANY: `dmn prove` and the gap check compare fixed outputs by value, as the engine does when it runs
   the table. So `1` and `1 + 0` are the same output, and a date is not the same as a text with the same digits.
   Each value is fitted to the type of its output column first, as the engine does. An output that does not fit

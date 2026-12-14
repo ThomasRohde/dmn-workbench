@@ -11150,9 +11150,11 @@ function onEmpty(text) {
   return evaluateUnaryTests(text, null).matches === true;
 }
 var KINDS_OF_TYPE = { number: ["int", "rat"], string: ["string", "enum"], boolean: ["bool"], date: ["date"] };
+var NUMBER_TYPES = /* @__PURE__ */ new Set(["integer", "long", "double"]);
 function typeFits(info, index, kind) {
   if (kind === "unit") return;
-  const type = info.baseType?.replace(/^feel:/, "");
+  const given = info.baseType?.replace(/^feel:/, "");
+  const type = given && NUMBER_TYPES.has(given) ? "number" : given;
   const word = { bool: "true or false", enum: "texts", string: "texts", int: "numbers", rat: "numbers", date: "dates" }[kind];
   const name = `input column ${index + 1} ("${info.title}")`;
   if (!type || type === "Any") {
@@ -11160,8 +11162,8 @@ function typeFits(info, index, kind) {
     const like = { bool: "boolean", enum: "string", string: "string", int: "number", rat: "number", date: "date" }[kind];
     throw new Unsupported(`The cells of ${name} test only ${word}, but the column has no type, so it can hold any value. Give the input a type, such as ${like}.`);
   }
-  if (!KINDS_OF_TYPE[type]) throw new Unsupported(`The type of ${name} is ${type}. The proof works with the types number, string, boolean and date.`);
-  if (!KINDS_OF_TYPE[type].includes(kind)) throw new Unsupported(`The cells of ${name} test ${word}, but its type is ${type}.`);
+  if (!KINDS_OF_TYPE[type]) throw new Unsupported(`The type of ${name} is ${given}. The proof works with the types number, string, boolean and date.`);
+  if (!KINDS_OF_TYPE[type].includes(kind)) throw new Unsupported(`The cells of ${name} test ${word}, but its type is ${given}.`);
 }
 function columnOf(ctx, info, index, cells) {
   const notes = [];

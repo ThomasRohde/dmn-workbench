@@ -73,6 +73,7 @@ const domainModel = `<?xml version="1.0" encoding="UTF-8"?>
   <inputData id="i_x" name="X"><variable name="X" typeRef="Any"/></inputData>
   <inputData id="i_n" name="N"><variable name="N" typeRef="number"/></inputData>
   <inputData id="i_f" name="F"><variable name="F" typeRef="boolean"/></inputData>
+  <inputData id="i_l" name="L"><variable name="L" typeRef="long"/></inputData>
 ${[
   { id: 'd_any_type', policy: 'UNIQUE', input: 'X', rules: [['< 0', '1'], ['>= 0', '2']] },
   { id: 'd_number', policy: 'UNIQUE', input: 'N', rules: [['< 0', '1'], ['>= 0', '2']] },
@@ -80,6 +81,8 @@ ${[
   { id: 'd_div', policy: 'ANY', input: 'N', rules: [['-', '1 / 0'], ['-', '1 / 0']] },
   { id: 'd_clock', policy: 'ANY', input: 'N', rules: [['-', 'today()'], ['-', `date(&quot;${new Date().toISOString().slice(0, 10)}&quot;)`]] },
   { id: 'd_flag', policy: 'UNIQUE', input: 'F', rules: [['true', '1'], ['false', '2']] },
+  // long is a type of Camunda Modeler: the engine reads it as number
+  { id: 'd_long', policy: 'UNIQUE', input: 'L', rules: [['< 0', '1'], ['>= 0', '2']] },
 ].map(({ id, policy, input, rules }) => `  <decision id="${id}" name="${id}">
     <variable name="${id}" typeRef="number"/>
     <informationRequirement><requiredInput href="#i_${input.toLowerCase()}"/></informationRequirement>
@@ -215,6 +218,12 @@ describe('the Lean text of dmn prove', () => {
     const p = leanProject({ dmnXml: domainModel });
     expect(table(p, 'd_any_type').reason).toBe('The cells of input column 1 ("X") test only numbers, but the column has no type, so it can hold any value. Give the input a type, such as number.');
     expect(table(p, 'd_number').reason).toBeUndefined();
+    // the types of Camunda Modeler integer, long and double are numbers, as in the engine
+    expect(table(p, 'd_long').reason).toBeUndefined();
+    for (const type of ['integer', 'double']) {
+      const q = leanProject({ dmnXml: domainModel.replace('typeRef="long"', `typeRef="${type}"`) });
+      expect(table(q, 'd_long').reason, type).toBeUndefined();
+    }
     const same = table(p, 'd_same');
     expect(same.workbench.status).toBe('complete');
     expect(same.text).toContain('⟨"R2", fun _ => true, ["1"]⟩');
@@ -338,7 +347,7 @@ describe('the command dmn prove', () => {
     const r = await call(['prove', model, '--json', '--lake', lake, '--out', out]);
     const report = JSON.parse(r.out);
     expect(Object.fromEntries(report.tables.map((t: { id: string; status: string }) => [t.id, t.status]))).toEqual({
-      d_any_type: 'not-translated', d_number: 'proved', d_same: 'proved', d_div: 'not-translated', d_clock: 'not-translated', d_flag: 'proved',
+      d_any_type: 'not-translated', d_number: 'proved', d_same: 'proved', d_div: 'not-translated', d_clock: 'not-translated', d_flag: 'proved', d_long: 'proved',
     });
     expect(report.tables.filter((t: { agrees?: boolean }) => t.agrees === false)).toEqual([]);
     // Swap the tests of the two rules in the Lean file: the proof still holds, but the rule check fails.

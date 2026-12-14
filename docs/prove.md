@@ -118,6 +118,7 @@ is proved.
 - That a value of another type gives a result. The proof is about the values of the type of each column. So a
   column must have a type (from its input data, parameter or input expression): a column with no type, or with
   the type Any, can hold any value, and is not translated. A count, such as `count(Items)`, is always a number.
+  The types `integer`, `long` and `double` of Camunda Modeler are numbers, as in the engine.
 - That the output cells give the right values. The proof is about which rules match.
 - That the Lean text is the same as the model in every case. The translation check compares the two at the values
   around each limit. It does not prove the translation.
