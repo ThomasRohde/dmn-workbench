@@ -13,7 +13,7 @@ The command is in the npm package `@trohde/dmn` since 1.31.0.
 | UNIQUE | Exactly one rule matches each allowed input (`Unique`). |
 | UNIQUE with a default output | At most one rule matches each allowed input (`NoOverlap`). |
 | FIRST, PRIORITY | One rule or more matches each allowed input (`Complete`). |
-| ANY | One rule or more matches, and rules that match together give the same output (`sameOutput`). |
+| ANY | One rule or more matches, and rules that match together give the same output (`sameOutput`). The outputs must be fixed values, such as `1` or `"high"`: they are compared by value, as the engine does, so `1` and `1 + 0` are the same. |
 | ANY with a default output | Only `sameOutput`. |
 | FIRST or PRIORITY with a default output, COLLECT, RULE ORDER, OUTPUT ORDER | Nothing: the hit policy allows gaps and overlaps. |
 
@@ -43,7 +43,9 @@ say what happens when an input is empty. The result shows each one.
 4. Else the file has the theorem of the hit policy. The proof splits the cases of the columns with a list of values,
    and then uses `decide` (when every column has a list of values) or `simp` and `grind` (for numbers and texts).
 5. Each file ends with a translation check: for each cell, at the values around its limits, Lean must give the same
-   answer as the FEEL engine. A failed check is a fault of `dmn prove`, not of the model.
+   answer as the FEEL engine. Then a rule check: on inputs at the edge of each rule, the same rules must match in
+   Lean (the `rules` that the proofs use) as in the FEEL engine. A failed check is a fault of `dmn prove`, not of
+   the model.
 6. It runs Lean on each file and compares the result with the gap check.
 
 The proofs use only the core library of Lean (no Mathlib). The project fixes the Lean version in `lean-toolchain`.
@@ -105,13 +107,17 @@ prove), `status`, `workbench` (`status`, `summary`, `reason` of the gap check), 
 check does not check them either.
 
 Exit code: 0 when each table is proved or has nothing to prove (a table that is not translated does not change
-it); 1 for a gap, an overlap, a table that is not proved, an error, a disagreement with the gap check, or when Lean
+it: Lean did not check it, and the report says so); 1 for a gap, an overlap, a table that is not proved, an error, a disagreement with the gap check, or when Lean
 is not installed; 2 for a wrong command line or a file that does not exist. With `--no-run`, 0 when the files are
-written.
+written. In CI, also read the `status` of each table in the JSON output: exit code 0 does not say that each table
+is proved.
 
 ## What a proof does not show
 
 - That the engine computes the input values right. The proof starts from the values of the columns.
+- That a value of another type gives a result. The proof is about the values of the type of each column. So a
+  column must have a type (from its input data, parameter or input expression): a column with no type, or with
+  the type Any, can hold any value, and is not translated. A count, such as `count(Items)`, is always a number.
 - That the output cells give the right values. The proof is about which rules match.
 - That the Lean text is the same as the model in every case. The translation check compares the two at the values
   around each limit. It does not prove the translation.
@@ -120,7 +126,8 @@ written.
 ## Limits
 
 These tables are not translated (the result says why): a cell that uses a name or a calculation, a date and time, a
-time or a duration, text compared with `<`, `>` or a range, a column that mixes types, and a table with no input
+time or a duration, text compared with `<`, `>` or a range, a column that mixes types, a column with no type (or a
+type that does not fit its cells), an output of hit policy ANY that is not a fixed value, and a table with no input
 column. Decision tables inside a boxed context, a function or another expression are listed in `nested`.
 With `--empty`, the gap check tries at most 64 sets of empty columns for a table. For a larger table, `agrees` is
 left out.
@@ -130,4 +137,6 @@ left out.
 The job "prove" of `.github/workflows/ci.yml` installs Lean and runs `node scripts/prove-examples.mjs`. It proves
 the tables of each model in `examples/`, without and with empty values, and of the test model
 `packages/wizard/test/prove/seeded.dmn`, whose tables have known gaps and overlaps. It fails when Lean and the gap
-check do not agree, when a table has an error, or when the test model does not give its known results.
+check do not agree, when a table has an error, or when the test model does not give its known results. The job
+"prove-windows" runs the same script on Windows, with Lean in a home folder whose name has a space and not on the
+PATH: so `dmn prove` must find `lake` in `~/.elan/bin` by itself.

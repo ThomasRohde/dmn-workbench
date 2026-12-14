@@ -180,7 +180,7 @@ There are two versions, each with its own tag and release. The table is in `CONT
   - update the documents in `docs/` when a format, a command or an interface changes;
   - add a test for each change of behaviour. For a fix, add a test that fails without the fix.
 - CI (`.github/workflows/ci.yml`) must pass: build, checks and unit tests; three browser jobs; the desktop app on
-  Windows and on Linux; the real Codex CLI and APM CLI; the Lean proofs of the examples. A full run takes about 8 minutes, sometimes up to 30
+  Windows and on Linux; the real Codex CLI and APM CLI; the Lean proofs of the examples (on Linux and on Windows). A full run takes about 8 minutes, sometimes up to 30
   minutes when the install of the browser is slow.
 - A pull request with a merge conflict gets no CI run. Merge `main` into it first.
 - Codex and Copilot review each push automatically. Fix each finding, or say in the pull request why it does not

@@ -10,6 +10,22 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+## [1.31.1] - 2026-12-14
+
+### Fixed
+
+- `dmn prove` no longer says "proved" for a column with no type (or the type Any). Such a column can hold any
+  value, also a text in a column of numbers, so the table is not translated, and the reason says to give the input
+  a type. A column whose type does not fit its cells is not translated either. A calculation, such as
+  `count(Items)`, takes the type of its input expression, and a count is always a number.
+- Hit policy ANY: `dmn prove` and the gap check compare fixed outputs by value, as the engine does when it runs
+  the table. So `1` and `1 + 0` are the same output, and a date is not the same as a text with the same digits.
+  `dmn prove` does not translate an ANY table whose output is not a fixed value, such as `Score * 2` or `1 / 0`.
+- Each Lean file has a rule check: on inputs at the edge of each rule, the same rules match in Lean as in the FEEL
+  engine. It checks the rules that the proofs use, so a cell in the wrong rule or column fails the check.
+- The help and the report say that a table that is not translated was not checked by Lean, and that exit code 0
+  does not say that each table is proved.
+
 ## [1.31.0] - 2026-12-14
 
 ### Added

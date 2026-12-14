@@ -101,6 +101,44 @@ jobs:
       - run: lake --version
       - run: node scripts/prove-examples.mjs
 
+  # The same proofs on Windows, as the owner runs them: Lean in a home folder with a space in its name and not on
+  # the PATH, so that dmn prove must find lake in ~/.elan/bin by itself, and the Lean projects in a temporary folder
+  # with a space in its name.
+  prove-windows:
+    name: Lean proofs on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      DMN_HOME: C:\dmn home
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @trohde/dmn
+      - name: Install Lean in a home folder with a space
+        shell: pwsh
+        env:
+          USERPROFILE: ${{ env.DMN_HOME }}
+          ELAN_HOME: ${{ env.DMN_HOME }}\.elan
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:USERPROFILE, "$env:USERPROFILE\temp files" | Out-Null
+          Invoke-WebRequest https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-pc-windows-msvc.zip -OutFile "$env:RUNNER_TEMP\elan.zip"
+          Expand-Archive "$env:RUNNER_TEMP\elan.zip" -DestinationPath "$env:RUNNER_TEMP\elan"
+          & "$env:RUNNER_TEMP\elan\elan-init.exe" -y --no-modify-path --default-toolchain leanprover/lean4:v4.36.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Get-Command lake -ErrorAction SilentlyContinue) { throw 'lake is on the PATH: the test of ~/.elan/bin needs it not to be.' }
+          & "$env:USERPROFILE\.elan\bin\lake.exe" --version
+      - name: Prove the examples (dmn prove finds lake by itself)
+        env:
+          USERPROFILE: ${{ env.DMN_HOME }}
+          ELAN_HOME: ${{ env.DMN_HOME }}\.elan
+          TEMP: ${{ env.DMN_HOME }}\temp files
+          TMP: ${{ env.DMN_HOME }}\temp files
+        run: node scripts/prove-examples.mjs
+
   # The browser tests in three jobs at the same time, each with about 2 minutes of tests (they took 6 minutes in one
   # job). The parts of the workbench smoke test are named in PARTS; together the three jobs run every part.
   # 30 minutes: on 8 December 2026 the step "playwright install --with-deps" took 13 to 16 minutes in three runs (the

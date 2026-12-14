@@ -119,6 +119,19 @@ describe('gap and overlap check', () => {
     expect(analyzeTable(model('ANY', ['Score'], rules), 'd').overlaps[0].conflict).toBe(true);
   });
 
+  it('ANY: compares fixed outputs by their value, as the engine does when it runs the table', () => {
+    const any = (a: string, b: string) => analyzeTable(model('ANY', ['Score'], [['>= 10', a], ['>= 20', b], ['< 10', '"b"']]), 'd');
+    expect(any('1', '1 + 0').status).toBe('complete');
+    expect(any('1', '1.0').status).toBe('complete');
+    expect(any('1', '2').overlaps[0].conflict).toBe(true);
+    // a date and a text are not the same value, also with the same digits
+    expect(any('date("2026-01-01")', '"2026-01-01"').overlaps[0].conflict).toBe(true);
+    // an output that needs an input, or that gives a problem, counts by its text
+    expect(any('Score * 2', 'Score * 2').status).toBe('complete');
+    expect(any('Score * 2', '2 * Score').overlaps[0].conflict).toBe(true);
+    expect(any('1 / 0', '1 / 0').status).toBe('complete');
+  });
+
   it('says so when rules match together and the hit policy allows it (issue 58)', () => {
     // rules 1 and 2 both match from 20 up
     const rules = [['>= 10', '"a"'], ['>= 20', '"a"'], ['< 10', '"b"']];
@@ -385,5 +398,14 @@ describe('tableColumns', () => {
     tableOf(m).inputs[0].expression.text = 'count(items)';
     expect(tableColumns(m, 'd')).toEqual([{ title: 'count(items)', text: 'count(items)', allowed: [], min0: true, whole: true, source: 'computed' }]);
     expect(tableColumns(loan(), 'd_affordability')).toBeUndefined();
+  });
+  it('takes the type of the input expression when the column is a calculation', () => {
+    const m = model('UNIQUE', ['items'], [['>= 0', '"x"']]);
+    m.itemDefinitions = [{ name: 'tCount', typeRef: 'number', isCollection: false, components: [] }];
+    tableOf(m).inputs[0].expression.text = 'count(items)';
+    tableOf(m).inputs[0].expression.typeRef = 'tCount';
+    expect(tableColumns(m, 'd')![0]).toMatchObject({ baseType: 'number', whole: true });
+    tableOf(m).inputs[0].expression.typeRef = 'Any';
+    expect(tableColumns(m, 'd')![0].baseType).toBe('Any');
   });
 });
