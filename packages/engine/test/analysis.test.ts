@@ -148,6 +148,30 @@ describe('gap and overlap check', () => {
     expect(fixedOutputs(bkm, 'b')![0]).toMatchObject([{ value: expect.anything() }]);
   });
 
+  it('ANY: fits a fixed output to the type of its output column first, as the engine does when it runs the table', () => {
+    const typed = (typeRef: string, a: string, b: string, items: DmnModel['itemDefinitions'] = []) => {
+      const m = model('ANY', ['Score'], [['>= 10', a], ['>= 20', b], ['< 10', 'null']]);
+      tableOf(m).outputs[0].typeRef = typeRef;
+      m.itemDefinitions = items;
+      return m;
+    };
+    // the same moment, but only 12:00 fits the type: the engine makes the second output null, and the rules disagree
+    const noon = [{ name: 'tNoon', typeRef: 'date and time', isCollection: false, components: [], allowedValues: { text: '?.hour = 12' } }];
+    const m = typed('tNoon', 'date and time("2026-01-01T12:00:00Z")', 'date and time("2026-01-01T13:00:00+01:00")', noon);
+    expect(fixedOutputs(m, 'd')![1]).toEqual([undefined]);
+    expect(analyzeTable(m, 'd').overlaps[0].conflict).toBe(true);
+    const run = createEngine(m).evaluate({ Score: 25 }, ['D']);
+    expect(run.issues.map((i) => i.code)).toContain('HIT_POLICY_ANY');
+    // a list of one item is that item when the type is not a list: the engine gives 1 for both rules
+    const one = typed('number', '[1]', '1');
+    expect(analyzeTable(one, 'd').status).toBe('complete');
+    expect(fixedOutputs(one, 'd')![0]).toEqual([{ value: 1 }]);
+    expect(createEngine(one).evaluate({ Score: 25 }, ['D']).values.D).toBe(1);
+    // a constraint that reads the clock can change from day to day: the output is not a fixed value
+    const clock = [{ name: 'tLate', typeRef: 'date', isCollection: false, components: [], allowedValues: { text: '>= today()' } }];
+    expect(fixedOutputs(typed('tLate', 'date("2999-01-01")', 'date("2999-01-01")', clock), 'd')![0]).toEqual([undefined]);
+  });
+
   it('gives the fixed outputs of each rule, and does not run an output that is not fixed', () => {
     const m = model('UNIQUE', ['Score'], [['>= 10', '1 + 1'], ['>= 20', 'for i in 1..100000000 return i'], ['< 10', 'Score']]);
     expect(fixedOutputs(m, 'd')).toEqual([[{ value: 2 }], [undefined], [undefined]]);

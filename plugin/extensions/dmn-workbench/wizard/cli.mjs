@@ -7123,6 +7123,21 @@ var EngineImpl = class _EngineImpl {
     report("INPUT_TYPE", `The input "${label}" must be of type ${type}, but the value is ${formatValue(value)}.${hint[type] ?? ""}`, label);
     return null;
   }
+  /**
+   * The value as the type asks for it: a date becomes a date and time, a list of one item becomes the item, and an
+   * item becomes a list of one. `mismatch` says why the value does not fit; the engine then makes it null.
+   */
+  fitValue(value, typeRef, rt) {
+    if (value === null || !typeRef) return { value };
+    value = dateAsDateTime(value, typeRef);
+    if (Array.isArray(value) && value.length === 1 && !this.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.lookupType(typeRef))) {
+      if (this.mismatch(value[0], typeRef, rt) === void 0) return { value: value[0] };
+    }
+    const m = this.mismatch(value, typeRef, rt);
+    if (!m) return { value };
+    if (this.isCollectionType(typeRef) && !Array.isArray(value) && this.mismatch([value], typeRef, rt) === void 0) return { value: [value] };
+    return { mismatch: m };
+  }
   /** Says why a value does not fit a type, or returns undefined when it fits. */
   /**
    * `exact` is the check of `instance of`: the question there is the shape of the value, so a structure
@@ -7769,15 +7784,9 @@ var Run = class _Run {
     return result.value;
   }
   fitType(value, typeRef, what, where) {
-    if (value === null || !typeRef) return value;
-    value = dateAsDateTime(value, typeRef);
-    if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.engine.lookupType(typeRef))) {
-      if (this.engine.mismatch(value[0], typeRef, this.rt) === void 0) return value[0];
-    }
-    const m = this.engine.mismatch(value, typeRef, this.rt);
-    if (!m) return value;
-    if (this.engine.isCollectionType(typeRef) && !Array.isArray(value) && this.engine.mismatch([value], typeRef, this.rt) === void 0) return [value];
-    return this.at(where, void 0, () => this.rt.warn("TYPE_MISMATCH", `${what} does not fit its type ${typeRef}: ${m}. So the result is null.`, void 0));
+    const fit2 = this.engine.fitValue(value, typeRef, this.rt);
+    if ("value" in fit2) return fit2.value;
+    return this.at(where, void 0, () => this.rt.warn("TYPE_MISMATCH", `${what} does not fit its type ${typeRef}: ${fit2.mismatch}. So the result is null.`, void 0));
   }
   /** Puts the functions that an element may call (BKMs, decision services) into `vars`. */
   knowledge(unit, e, vars, structural) {
@@ -8579,19 +8588,27 @@ function isFixed(engine2, n, parameters) {
       return false;
   }
 }
-function fixedValue(engine2, text, parameters) {
+function fixedValue(engine2, text, parameters, typeRef) {
   const c = engine2.compile(text, "expression");
   if (!c.node || !isFixed(engine2, c.node, parameters)) return NOT_FIXED;
   const r = evaluateFeel(text);
-  return r.issues.length ? NOT_FIXED : r.value;
+  if (r.issues.length) return NOT_FIXED;
+  let clock2 = false;
+  const rt = new Runtime(() => {
+    clock2 = true;
+    return /* @__PURE__ */ new Date();
+  });
+  rt.resolveType = (name) => engine2.lookupType(name) ? (v) => engine2.mismatch(v, name, rt, 0, true) === void 0 : void 0;
+  const fit2 = engine2.fitValue(r.value, typeRef, rt);
+  return "value" in fit2 && !clock2 ? fit2.value : NOT_FIXED;
 }
 function fixedOutputs(model, elementId, options = {}) {
   const engine2 = new EngineImpl(model, options);
   const found = tableOf(engine2, elementId);
   if (!found) return void 0;
   return found.table.rules.map(
-    (rule) => rule.outputEntries.map((o) => {
-      const v = fixedValue(engine2, o.text, found.parameters);
+    (rule) => rule.outputEntries.map((o, k) => {
+      const v = fixedValue(engine2, o.text, found.parameters, found.table.outputs[k]?.typeRef);
       return v === NOT_FIXED ? void 0 : { value: v };
     })
   );
@@ -8859,7 +8876,7 @@ function analyzeTable(model, elementId, options = {}) {
   const emptyResults = emptyGives ? noMatch.map((b) => ({ description: `No rule matches when ${describe2(b)}. The table gives ${emptyGives}.`, example: example2(b), cells: cellsOf(b) })) : [];
   const outputValues = /* @__PURE__ */ new Map();
   const valuesOf = (r) => {
-    if (!outputValues.has(r)) outputValues.set(r, table.rules[r].outputEntries.map((o) => fixedValue(engine2, o.text, parameters)));
+    if (!outputValues.has(r)) outputValues.set(r, table.rules[r].outputEntries.map((o, k) => fixedValue(engine2, o.text, parameters, table.outputs[k]?.typeRef)));
     return outputValues.get(r);
   };
   const sameOutputs = (a, b) => table.rules[a].outputEntries.every((o, k) => {

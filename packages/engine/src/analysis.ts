@@ -425,12 +425,25 @@ function isFixed(engine: EngineImpl, n: Node, parameters: Map<string, unknown>):
   }
 }
 
-/** The value of an output cell that is a fixed value (see isFixed) and gives no problem, such as 1 or "high". Else NOT_FIXED. */
-function fixedValue(engine: EngineImpl, text: string, parameters: Map<string, unknown>): FeelValue | typeof NOT_FIXED {
+/**
+ * The value of an output cell that is a fixed value (see isFixed) and gives no problem, such as 1 or "high", fitted
+ * to the type of its output column as the engine does when it runs the table ([1] for a number is 1). Else
+ * NOT_FIXED: also when the value does not fit the type (the engine makes it null), or when the check of the type
+ * reads the clock (such as allowed values >= today()).
+ */
+function fixedValue(engine: EngineImpl, text: string, parameters: Map<string, unknown>, typeRef: string | undefined): FeelValue | typeof NOT_FIXED {
   const c = engine.compile(text, 'expression');
   if (!c.node || !isFixed(engine, c.node, parameters)) return NOT_FIXED;
   const r = evaluateFeel(text);
-  return r.issues.length ? NOT_FIXED : r.value;
+  if (r.issues.length) return NOT_FIXED;
+  let clock = false;
+  const rt = new Runtime(() => {
+    clock = true;
+    return new Date();
+  });
+  rt.resolveType = (name) => (engine.lookupType(name) ? (v) => engine.mismatch(v, name, rt, 0, true) === undefined : undefined);
+  const fit = engine.fitValue(r.value, typeRef, rt);
+  return 'value' in fit && !clock ? fit.value : NOT_FIXED;
 }
 
 /**
@@ -444,8 +457,8 @@ export function fixedOutputs(model: DmnModel, elementId: string, options: Engine
   const found = tableOf(engine, elementId);
   if (!found) return undefined;
   return found.table.rules.map((rule) =>
-    rule.outputEntries.map((o) => {
-      const v = fixedValue(engine, o.text, found.parameters);
+    rule.outputEntries.map((o, k) => {
+      const v = fixedValue(engine, o.text, found.parameters, found.table.outputs[k]?.typeRef);
       return v === NOT_FIXED ? undefined : { value: v };
     }),
   );
@@ -772,7 +785,7 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
   // Only the rules of a place where rules match together need it, so the values are made when they are needed.
   const outputValues = new Map<number, (FeelValue | typeof NOT_FIXED)[]>();
   const valuesOf = (r: number) => {
-    if (!outputValues.has(r)) outputValues.set(r, table!.rules[r].outputEntries.map((o) => fixedValue(engine, o.text, parameters)));
+    if (!outputValues.has(r)) outputValues.set(r, table!.rules[r].outputEntries.map((o, k) => fixedValue(engine, o.text, parameters, table!.outputs[k]?.typeRef)));
     return outputValues.get(r)!;
   };
   const sameOutputs = (a: number, b: number) =>

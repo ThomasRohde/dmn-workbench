@@ -484,7 +484,9 @@ decision or a BKM that are fixed values: `{ value }`, else `undefined`. A fixed 
 same value each time: literals, lists and contexts of them, calculations on them (`1 + 0`), and `date`, `time`,
 `date and time` and `duration` of fixed text. A name, a loop, the clock (`today()`, `now()`), another function, a
 function that the model gives another meaning (an element named `date`) and an output that gives a problem
-(`1 / 0`) are not fixed. The gap check compares the outputs of hit policy ANY with it, by value, as the engine does
+(`1 / 0`) are not fixed. The value is fitted to the type of its output column first, as the engine does when it
+runs the table: `[1]` in a column of type number is `1`. A value that does not fit the type (the engine makes it
+null) and a type whose allowed values read the clock (`>= today()`) are not fixed. The gap check compares the outputs of hit policy ANY with it, by value, as the engine does
 when it runs the table, and `dmn prove` does too. `undefined` when the element has no decision table.
 
 ```ts
