@@ -8553,11 +8553,11 @@ function simpleTypeOf(engine2, typeRef) {
 }
 var NOT_FIXED = /* @__PURE__ */ Symbol("not fixed");
 var FIXED_CALLS = /* @__PURE__ */ new Set(["date", "time", "date and time", "duration"]);
-function modelHas(engine2, name) {
+function modelHas(engine2, name, parameters) {
   const key = normalizeName(name);
-  return engine2.byName.has(key) || engine2.links.some((l) => l.name === "" && !!l.unit?.byName.has(key));
+  return parameters.has(key) || engine2.byName.has(key) || engine2.links.some((l) => l.name === "" && !!l.unit?.byName.has(key));
 }
-function isFixed(engine2, n) {
+function isFixed(engine2, n, parameters) {
   switch (n.type) {
     case "num":
     case "str":
@@ -8566,22 +8566,22 @@ function isFixed(engine2, n) {
     case "temporal":
       return true;
     case "neg":
-      return isFixed(engine2, n.expr);
+      return isFixed(engine2, n.expr, parameters);
     case "list":
-      return n.items.every((x) => isFixed(engine2, x));
+      return n.items.every((x) => isFixed(engine2, x, parameters));
     case "context":
-      return n.entries.every((e) => isFixed(engine2, e.value));
+      return n.entries.every((e) => isFixed(engine2, e.value, parameters));
     case "binary":
-      return isFixed(engine2, n.left) && isFixed(engine2, n.right);
+      return isFixed(engine2, n.left, parameters) && isFixed(engine2, n.right, parameters);
     case "call":
-      return n.fn.type === "name" && FIXED_CALLS.has(n.fn.name) && !modelHas(engine2, n.fn.name) && !n.names && n.args.every((a) => a.type === "str");
+      return n.fn.type === "name" && FIXED_CALLS.has(n.fn.name) && !modelHas(engine2, n.fn.name, parameters) && !n.names && n.args.every((a) => a.type === "str");
     default:
       return false;
   }
 }
-function fixedValue(engine2, text) {
+function fixedValue(engine2, text, parameters) {
   const c = engine2.compile(text, "expression");
-  if (!c.node || !isFixed(engine2, c.node)) return NOT_FIXED;
+  if (!c.node || !isFixed(engine2, c.node, parameters)) return NOT_FIXED;
   const r = evaluateFeel(text);
   return r.issues.length ? NOT_FIXED : r.value;
 }
@@ -8591,7 +8591,7 @@ function fixedOutputs(model, elementId, options = {}) {
   if (!found) return void 0;
   return found.table.rules.map(
     (rule) => rule.outputEntries.map((o) => {
-      const v = fixedValue(engine2, o.text);
+      const v = fixedValue(engine2, o.text, found.parameters);
       return v === NOT_FIXED ? void 0 : { value: v };
     })
   );
@@ -8859,7 +8859,7 @@ function analyzeTable(model, elementId, options = {}) {
   const emptyResults = emptyGives ? noMatch.map((b) => ({ description: `No rule matches when ${describe2(b)}. The table gives ${emptyGives}.`, example: example2(b), cells: cellsOf(b) })) : [];
   const outputValues = /* @__PURE__ */ new Map();
   const valuesOf = (r) => {
-    if (!outputValues.has(r)) outputValues.set(r, table.rules[r].outputEntries.map((o) => fixedValue(engine2, o.text)));
+    if (!outputValues.has(r)) outputValues.set(r, table.rules[r].outputEntries.map((o) => fixedValue(engine2, o.text, parameters)));
     return outputValues.get(r);
   };
   const sameOutputs = (a, b) => table.rules[a].outputEntries.every((o, k) => {

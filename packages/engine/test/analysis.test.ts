@@ -138,6 +138,14 @@ describe('gap and overlap check', () => {
     const m = model('ANY', ['Score'], [['>= 10', 'date("2026-01-01")'], ['>= 20', '@"2026-01-01"'], ['< 10', '"b"']]);
     m.drgElements.unshift({ kind: 'inputData', id: 'in_date', name: 'date', variable: { name: 'date' } });
     expect(analyzeTable(m, 'd').overlaps[0].conflict).toBe(true);
+    // a BKM with a parameter named date: date("2026-01-01") calls the parameter, so it is not fixed
+    const table = tableOf(model('ANY', ['Score'], [['>= 10', 'date("2026-01-01")'], ['>= 20', '@"2026-01-01"'], ['< 10', '"b"']]));
+    const bkm = createModel('B');
+    bkm.drgElements = [{ kind: 'bkm', id: 'b', name: 'B', variable: { name: 'B' }, knowledgeRequirements: [], authorityRequirements: [], encapsulatedLogic: { kind: 'function', parameters: [{ name: 'Score' }, { name: 'date' }], body: table } }];
+    expect(analyzeTable(bkm, 'b').overlaps[0].conflict).toBe(true);
+    expect(fixedOutputs(bkm, 'b')![0]).toEqual([undefined]);
+    (bkm.drgElements[0] as { encapsulatedLogic: { parameters: { name: string }[] } }).encapsulatedLogic.parameters = [{ name: 'Score' }];
+    expect(fixedOutputs(bkm, 'b')![0]).toMatchObject([{ value: expect.anything() }]);
   });
 
   it('gives the fixed outputs of each rule, and does not run an output that is not fixed', () => {

@@ -388,18 +388,21 @@ const NOT_FIXED = Symbol('not fixed');
 /** The functions that give a fixed value when they get fixed text, for example date("2026-01-01"). */
 const FIXED_CALLS = new Set(['date', 'time', 'date and time', 'duration']);
 
-/** True when the model (or a model it imports with no import name) has an element of this name. */
-function modelHas(engine: EngineImpl, name: string): boolean {
+/**
+ * True when the name can mean something else than the function of FEEL: a parameter of the BKM of the table, or an
+ * element of the model (or of a model that it imports with no import name).
+ */
+function modelHas(engine: EngineImpl, name: string, parameters: Map<string, unknown>): boolean {
   const key = normalizeName(name);
-  return engine.byName.has(key) || engine.links.some((l) => l.name === '' && !!l.unit?.byName.has(key));
+  return parameters.has(key) || engine.byName.has(key) || engine.links.some((l) => l.name === '' && !!l.unit?.byName.has(key));
 }
 
 /**
  * True for a FEEL expression that gives the same value each time, with no input: literals, lists and contexts of
  * them, calculations on them (1 + 0), and date, time and duration of fixed text. Not a name, a loop, the clock
- * (today(), now()) or a function that the model can give another meaning (a BKM named date).
+ * (today(), now()) or a function that the model can give another meaning (a BKM or a parameter named date).
  */
-function isFixed(engine: EngineImpl, n: Node): boolean {
+function isFixed(engine: EngineImpl, n: Node, parameters: Map<string, unknown>): boolean {
   switch (n.type) {
     case 'num':
     case 'str':
@@ -408,24 +411,24 @@ function isFixed(engine: EngineImpl, n: Node): boolean {
     case 'temporal':
       return true;
     case 'neg':
-      return isFixed(engine, n.expr);
+      return isFixed(engine, n.expr, parameters);
     case 'list':
-      return n.items.every((x) => isFixed(engine, x));
+      return n.items.every((x) => isFixed(engine, x, parameters));
     case 'context':
-      return n.entries.every((e) => isFixed(engine, e.value));
+      return n.entries.every((e) => isFixed(engine, e.value, parameters));
     case 'binary':
-      return isFixed(engine, n.left) && isFixed(engine, n.right);
+      return isFixed(engine, n.left, parameters) && isFixed(engine, n.right, parameters);
     case 'call':
-      return n.fn.type === 'name' && FIXED_CALLS.has(n.fn.name) && !modelHas(engine, n.fn.name) && !n.names && n.args.every((a) => a.type === 'str');
+      return n.fn.type === 'name' && FIXED_CALLS.has(n.fn.name) && !modelHas(engine, n.fn.name, parameters) && !n.names && n.args.every((a) => a.type === 'str');
     default:
       return false;
   }
 }
 
 /** The value of an output cell that is a fixed value (see isFixed) and gives no problem, such as 1 or "high". Else NOT_FIXED. */
-function fixedValue(engine: EngineImpl, text: string): FeelValue | typeof NOT_FIXED {
+function fixedValue(engine: EngineImpl, text: string, parameters: Map<string, unknown>): FeelValue | typeof NOT_FIXED {
   const c = engine.compile(text, 'expression');
-  if (!c.node || !isFixed(engine, c.node)) return NOT_FIXED;
+  if (!c.node || !isFixed(engine, c.node, parameters)) return NOT_FIXED;
   const r = evaluateFeel(text);
   return r.issues.length ? NOT_FIXED : r.value;
 }
@@ -442,7 +445,7 @@ export function fixedOutputs(model: DmnModel, elementId: string, options: Engine
   if (!found) return undefined;
   return found.table.rules.map((rule) =>
     rule.outputEntries.map((o) => {
-      const v = fixedValue(engine, o.text);
+      const v = fixedValue(engine, o.text, found.parameters);
       return v === NOT_FIXED ? undefined : { value: v };
     }),
   );
@@ -769,7 +772,7 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
   // Only the rules of a place where rules match together need it, so the values are made when they are needed.
   const outputValues = new Map<number, (FeelValue | typeof NOT_FIXED)[]>();
   const valuesOf = (r: number) => {
-    if (!outputValues.has(r)) outputValues.set(r, table!.rules[r].outputEntries.map((o) => fixedValue(engine, o.text)));
+    if (!outputValues.has(r)) outputValues.set(r, table!.rules[r].outputEntries.map((o) => fixedValue(engine, o.text, parameters)));
     return outputValues.get(r)!;
   };
   const sameOutputs = (a: number, b: number) =>
