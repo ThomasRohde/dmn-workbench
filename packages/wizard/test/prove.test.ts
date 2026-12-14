@@ -13,6 +13,23 @@ const psd2 = fileURLToPath(new URL('../../../examples/psd2-sca-exemptions/psd2-s
 const read = (path: string) => readFileSync(path, 'utf8');
 const table = (p: ReturnType<typeof leanProject>, id: string) => p.tables.find((t) => t.id === id)!;
 
+/** A text column whose allowed values leave out "(other)", with one rule for "A": a gap at each other text. */
+const otherModel = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="other" name="Other text" namespace="urn:dmn-workbench:test:prove-other">
+  <itemDefinition name="tCode"><typeRef>string</typeRef><allowedValues><text>not("(other)")</text></allowedValues></itemDefinition>
+  <inputData id="i_code" name="Code"><variable name="Code" typeRef="tCode"/></inputData>
+  <decision id="d_other" name="Other">
+    <variable name="Other" typeRef="number"/>
+    <informationRequirement><requiredInput href="#i_code"/></informationRequirement>
+    <decisionTable id="d_other_t" hitPolicy="UNIQUE">
+      <input id="d_other_in0" label="Code"><inputExpression typeRef="tCode"><text>Code</text></inputExpression></input>
+      <output id="d_other_out" name="Other" typeRef="number"></output>
+      <rule id="d_other_r1"><inputEntry><text>"A"</text></inputEntry><outputEntry><text>1</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>
+`;
+
 const folders: string[] = [];
 function folder() {
   const name = mkdtempSync(join(tmpdir(), 'dmn prove '));
@@ -111,6 +128,32 @@ describe('the Lean text of dmn prove', () => {
     expect(ok.text).toContain('⟨none, none⟩');
   });
 
+  it('writes a number with an exponent, such as 1e1, as a plain decimal', () => {
+    const xml = read(seeded)
+      .replace('&lt; 2.5<', '&lt; 25e-1<')
+      .replace('&gt;= 3<', '&gt;= 0.3E+1<')
+      .replace('&lt; 10<', '&lt; 1e1<')
+      .replace('&gt; 10<', '&gt; 1000e-2<');
+    const p = leanProject({ dmnXml: xml });
+    const whole = table(p, 'd_whole');
+    expect(whole.reason).toBeUndefined();
+    expect(whole.text).toContain('decide (x.c1 < (3 : Int))');
+    expect(whole.text).toContain('decide ((3 : Int) ≤ x.c1)');
+    const gap = table(p, 'd_gap');
+    expect(gap.text).toContain('decide (v < (10 : Rat))');
+    expect(gap.text).toContain('decide ((10 : Rat) < v)');
+    expect(gap.text).toContain('def gap_1_input : Input := ⟨(10 : Rat)⟩');
+    // Only the comments keep the text of the cell.
+    for (const t of [whole, gap]) expect(t.text!.replace(/--.*$/gm, '')).not.toMatch(/\d[eE][-+]?\d/);
+  });
+
+  it('takes an example for "any other value" that the allowed values of the column accept', () => {
+    const p = leanProject({ dmnXml: otherModel });
+    const t = table(p, 'd_other');
+    expect(t.workbench.status).toBe('problems');
+    expect(t.text).toContain('def gap_1_input : Input := ⟨"(other)*"⟩');
+  });
+
   it('writes Lean strings with escapes', () => {
     expect(leanString('a "b" \\ c\nd\u0001')).toBe('"a \\"b\\" \\\\ c\\nd\\x01"');
   });
@@ -188,5 +231,13 @@ describe('the command dmn prove', () => {
     });
     expect(report.tables.filter((t: { agrees?: boolean }) => t.agrees === false)).toEqual([]);
     expect(r.code).toBe(1);
+  }, 300_000);
+
+  it.skipIf(!hasLean)('confirms a gap at a text that the allowed values accept', async () => {
+    const dir = folder();
+    const model = join(dir, 'other.dmn');
+    writeFileSync(model, otherModel);
+    const r = await call(['prove', model, '--json', '--lake', lake, '--out', join(dir, 'lean')]);
+    expect(JSON.parse(r.out).tables).toMatchObject([{ id: 'd_other', status: 'gap', agrees: true }]);
   }, 300_000);
 });

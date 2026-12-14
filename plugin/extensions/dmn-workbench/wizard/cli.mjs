@@ -10871,9 +10871,22 @@ function moduleName(id, used) {
 }
 var docText = (s) => s.replace(/-\//g, "- /").replace(/\/-/g, "/ -").replace(/\s+/g, " ").trim();
 function decimalText(n) {
-  let s = String(n);
-  if (/e/i.test(s)) s = n.toFixed(20).replace(/\.?0+$/, "");
-  return s;
+  const s = String(n);
+  if (!/e/i.test(s)) return s;
+  return s.startsWith("-") ? `-${withoutExponent(s.slice(1))}` : withoutExponent(s);
+}
+function withoutExponent(t) {
+  const m = /^(\d*)(?:\.(\d*))?[eE]([+-]?\d+)$/.exec(t);
+  if (!m) return t;
+  const digits = m[1] + (m[2] ?? "");
+  const point = m[1].length + Number(m[3]);
+  let out;
+  if (point <= 0) out = `0.${"0".repeat(-point)}${digits}`;
+  else if (point >= digits.length) out = digits + "0".repeat(point - digits.length);
+  else out = `${digits.slice(0, point)}.${digits.slice(point)}`;
+  out = out.replace(/^0+(?=\d)/, "");
+  if (out.includes(".")) out = out.replace(/0+$/, "").replace(/\.$/, "");
+  return out || "0";
 }
 function literalText(s) {
   let t = s.trim();
@@ -10881,6 +10894,7 @@ function literalText(s) {
   if (neg) t = t.slice(1).trim();
   if (t.startsWith(".")) t = `0${t}`;
   if (t.endsWith(".")) t = t.slice(0, -1);
+  t = withoutExponent(t);
   return (neg ? "-" : "") + t;
 }
 function roundDecimal(text, up) {
@@ -11116,15 +11130,22 @@ function columnOf(ctx, info, index, cells) {
   col.min0 = info.min0 && (kind === "int" || kind === "rat");
   return { col, notes };
 }
+function otherText(col, others) {
+  let other = "(other)";
+  for (let n = 0; n < 50; n++, other += "*") {
+    if (others.includes(other)) continue;
+    if (col.allowedTexts.every((t) => evaluateUnaryTests(t, other).matches === true)) return other;
+  }
+  return void 0;
+}
 function leanOf(col, value, empty, others) {
   const wrap2 = (s) => empty ? `some ${s.startsWith("(") ? s : `(${s})`}` : s;
   if (value === null) return empty ? "none" : col.kind === "unit" ? "()" : void 0;
   if (value === void 0) {
     if (col.kind === "unit") return wrap2("()");
     if (col.kind === "string") {
-      let other = "(other)";
-      while (others.includes(other)) other += "*";
-      return wrap2(leanString(other));
+      const other = otherText(col, others);
+      return other === void 0 ? void 0 : wrap2(leanString(other));
     }
     return empty ? "none" : void 0;
   }

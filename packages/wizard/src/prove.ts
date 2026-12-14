@@ -137,18 +137,35 @@ const docText = (s: string) => s.replace(/-\//g, '- /').replace(/\/-/g, '/ -').r
 
 /** A decimal as text with no exponent, for example "0.035" or "-12". */
 function decimalText(n: number): string {
-  let s = String(n);
-  if (/e/i.test(s)) s = n.toFixed(20).replace(/\.?0+$/, '');
-  return s;
+  const s = String(n);
+  if (!/e/i.test(s)) return s;
+  return s.startsWith('-') ? `-${withoutExponent(s.slice(1))}` : withoutExponent(s);
 }
 
-/** Normalises a FEEL number literal for Lean: ".5" is "0.5", "5." is "5". */
+/** A decimal text with an exponent, such as "1e3" or "2.5E-2", as a decimal text with no exponent (exact). */
+function withoutExponent(t: string): string {
+  const m = /^(\d*)(?:\.(\d*))?[eE]([+-]?\d+)$/.exec(t);
+  if (!m) return t;
+  const digits = m[1] + (m[2] ?? '');
+  const point = m[1].length + Number(m[3]);
+  let out: string;
+  if (point <= 0) out = `0.${'0'.repeat(-point)}${digits}`;
+  else if (point >= digits.length) out = digits + '0'.repeat(point - digits.length);
+  else out = `${digits.slice(0, point)}.${digits.slice(point)}`;
+  // No zeros in front (but one before the point), and no zeros at the end of the decimals.
+  out = out.replace(/^0+(?=\d)/, '');
+  if (out.includes('.')) out = out.replace(/0+$/, '').replace(/\.$/, '');
+  return out || '0';
+}
+
+/** Normalises a FEEL number literal for Lean: ".5" is "0.5", "5." is "5", "1e3" is "1000". */
 function literalText(s: string): string {
   let t = s.trim();
   const neg = t.startsWith('-');
   if (neg) t = t.slice(1).trim();
   if (t.startsWith('.')) t = `0${t}`;
   if (t.endsWith('.')) t = t.slice(0, -1);
+  t = withoutExponent(t);
   return (neg ? '-' : '') + t;
 }
 
@@ -437,6 +454,19 @@ function columnOf(ctx: engine.Engine, info: TableColumn, index: number, cells: {
 
 // ---------------------------------------------------------------- values for examples and checks
 
+/**
+ * A text for "any other value" of a text column: no rule names it, and the allowed values of the column accept it
+ * (for example not("(other)")). Undefined when no such text is found.
+ */
+function otherText(col: Col, others: string[]): string | undefined {
+  let other = '(other)';
+  for (let n = 0; n < 50; n++, other += '*') {
+    if (others.includes(other)) continue;
+    if (col.allowedTexts.every((t) => engine.evaluateUnaryTests(t, other).matches === true)) return other;
+  }
+  return undefined;
+}
+
 /** The Lean term of a value of the gap check (JSON) in a column, or undefined when it cannot be written. */
 function leanOf(col: Col, value: unknown, empty: boolean, others: string[]): string | undefined {
   const wrap = (s: string) => (empty ? `some ${s.startsWith('(') ? s : `(${s})`}` : s);
@@ -445,9 +475,8 @@ function leanOf(col: Col, value: unknown, empty: boolean, others: string[]): str
   if (value === undefined) {
     if (col.kind === 'unit') return wrap('()');
     if (col.kind === 'string') {
-      let other = '(other)';
-      while (others.includes(other)) other += '*';
-      return wrap(leanString(other));
+      const other = otherText(col, others);
+      return other === undefined ? undefined : wrap(leanString(other));
     }
     // "-" matches an empty value too, so the example stays an example when this column is empty.
     return empty ? 'none' : undefined;
