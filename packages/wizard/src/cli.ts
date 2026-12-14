@@ -12,6 +12,7 @@
  *   dmn build model.dmn --target excel [--out file.xlsx]
  *   dmn check model.dmn
  *   dmn test model.dmn [--reporter junit]
+ *   dmn prove model.dmn [--out folder] [--empty]
  *   dmn help [build | check | test | targets | sidecar | tests | service | decide | all]
  *
  * The help texts are in cli-help.ts.
@@ -27,6 +28,7 @@ import { isModelFileName, modelInputs, overwriteProblem, placeProblem } from './
 import { runSource, SOURCE_COMMANDS } from './cli-decide';
 import { testLimits } from './cli-explore';
 import { watchTests } from './cli-watch';
+import { runProve } from './cli-prove';
 
 /** The help of the commands, with their options (a test compares them with the list in targets.ts). */
 export { USAGE } from './cli-help';
@@ -58,7 +60,7 @@ export async function runCli(argv: string[], io: CliIo = { out: (t) => console.l
 }
 
 /** The commands of `dmn`. */
-const COMMANDS = ['build', 'check', 'test', ...SOURCE_COMMANDS, 'targets', 'help'];
+const COMMANDS = ['build', 'check', 'test', ...SOURCE_COMMANDS, 'prove', 'targets', 'help'];
 
 /**
  * A word that is not a command, but that a user (or an agent) tries: what to do instead. The black box test of
@@ -71,7 +73,9 @@ const INSTEAD: Readonly<Record<string, string>> = {
   evaluate: DECIDE,
   validate: 'To check a model and its sidecar, use "dmn check <model.dmn>".',
   lint: 'To check a model and its sidecar, use "dmn check <model.dmn>".',
-  verify: 'To check a model and its sidecar, use "dmn check <model.dmn>". To run its test cases, use "dmn test <model.dmn>".',
+  verify: 'To check a model and its sidecar, use "dmn check <model.dmn>". To run its test cases, use "dmn test <model.dmn>". To prove its decision tables with Lean, use "dmn prove <model.dmn>".',
+  lean: 'To prove the decision tables of a model with Lean, use "dmn prove <model.dmn>".',
+  proof: 'To prove the decision tables of a model with Lean, use "dmn prove <model.dmn>".',
   compile: 'To build a wizard or a package, use "dmn build <model.dmn>" (with --target <where> for a package).',
   export: 'To build a package, use "dmn build <model.dmn> --target <where>". "dmn targets" lists the targets.',
   init: 'dmn does not write a first sidecar or test file. "dmn help sidecar" and "dmn help tests" give the formats with an example to copy.',
@@ -122,6 +126,7 @@ async function runCommand(argv: string[], io: CliIo): Promise<number> {
   }
   if (command === 'targets') return runTargets(argv.slice(1), io, usage);
   if (SOURCE_COMMANDS.includes(command)) return runSource(command, argv.slice(1), io);
+  if (command === 'prove') return runProve(argv.slice(1), io);
 
   let input: string | undefined;
   const options: Record<string, string> = {};

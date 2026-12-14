@@ -448,6 +448,31 @@ tableLimits(model, 'd_rto').columns[0];
 //   whole: false, path: ["Workload", "RTO minutes"], source: "input" }
 ```
 
+### tableColumns
+
+```ts
+tableColumns(model: DmnModel, elementId: string, options?: EngineOptions): TableColumn[] | undefined
+```
+
+What the gap check (`analyzeTable`) knows about each input column of the decision table of a decision or a BKM.
+`dmn prove` uses it, so that its Lean proofs make the same assumptions as the gap check. `undefined` when the
+element has no decision table.
+
+| Field | What it has |
+|---|---|
+| `title` | The name of the column in the examples of `analyzeTable`: the input expression, else the label. |
+| `text` | The input expression. |
+| `baseType` | The simple type after named types, for example `number` or `string`. Left out when it is not known. |
+| `allowed` | The allowed values as unary tests texts: the input values of the column, then the allowed values and the constraint of its type (also of a type from an imported model). |
+| `min0`, `whole` | The value is never below 0, or always a whole number (for example a count). |
+| `source` | `input` or `computed`, as in `tableLimits`. |
+
+```ts
+tableColumns(model, 'd_etv');
+// [{ title: "Request.instrument", text: "Request.instrument", baseType: "string",
+//    allowed: ['"Card", "Credit transfer", "Other"'], min0: false, whole: false, source: "input" }, …]
+```
+
 ## Evaluate FEEL text
 
 ### evaluateFeel
@@ -700,6 +725,7 @@ The package README has more rules and the issue codes for imports.
 | `EngineInput`, `FoundType` | `api.ts` | The results of `inputsOf` and `findType`. |
 | `TableAnalysis` | `api.ts` | The result of `analyzeTable`. |
 | `TableLimits` | `api.ts` | The result of `tableLimits`. |
+| `TableColumn` | `api.ts` | One entry of the result of `tableColumns`. |
 | `Engine` | `engine.ts` | The object that `createEngine` returns. |
 | `FeelValue`, `FeelContext`, `FeelTypeName`, `FeelMode` | `feel/` | The FEEL value types. |
 | `XmlElement`, `XmlNode`, `XmlText`, `XmlComment` | `xml.ts` | Raw XML that the model keeps. |

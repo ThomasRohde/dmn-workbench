@@ -10,6 +10,19 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-14
+
+### Added
+
+- `dmn prove model.dmn` proves with Lean 4 that each decision table does what its hit policy asks, for all input
+  values, not only for the test cases: UNIQUE exactly one rule, FIRST and PRIORITY at least one rule, ANY the same
+  output for rules that match together. It writes a Lean project (one file for each table), runs Lean when it is
+  installed, and says for each table if Lean and the gap check of the workbench agree. When the gap check finds a
+  gap or an overlap, Lean checks its example. `--empty` also proves the tables for empty inputs. `--out` keeps the
+  Lean project. See `docs/prove.md`.
+- The proofs use only the core library of Lean. The npm package gets no new dependency. Lean is needed only to run
+  the proofs: `--out <folder> --no-run` writes the project without it.
+
 ## [1.30.1] - 2026-12-13
 
 ### Fixed

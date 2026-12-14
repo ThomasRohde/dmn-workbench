@@ -15,6 +15,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the page, a listing in the Claude directory goes through the submission form of Anthropic, Node.js on `PATH` for
   Codex, a proposal in parts is tied to the session and the revision, and a Codex server gets only the variables
   that are set in `env` or forwarded with `env_vars`.
+- Engine: `tableColumns(model, id)` gives what the gap check knows about each input column of a decision table:
+  the simple type, the allowed values (also of a type from an imported model), and if the values are whole
+  numbers or never below 0. The new command `dmn prove` (`@trohde/dmn` 1.31.0) uses it, so that its Lean proofs
+  make the same assumptions as the gap check.
 
 ## [1.29.1] - 2026-12-13
 

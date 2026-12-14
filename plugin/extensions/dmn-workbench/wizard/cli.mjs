@@ -6,9 +6,9 @@ var __export = (target, all) => {
 };
 
 // ../wizard/src/cli.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, statSync as statSync4, writeFileSync as writeFileSync2 } from "node:fs";
-import { basename as basename4, dirname as dirname4, resolve as resolve5 } from "node:path";
-import { COMPILER_API_VERSION, buildBatchPackage, buildDecisionPackage, buildExcelWorkbook, buildJsPackage, buildPythonPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testClock as testClock2, testModel as testModel2, textReport as textReport2 } from "./compile.mjs";
+import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, statSync as statSync5, writeFileSync as writeFileSync3 } from "node:fs";
+import { basename as basename5, dirname as dirname5, resolve as resolve6 } from "node:path";
+import { COMPILER_API_VERSION, buildBatchPackage, buildDecisionPackage, buildExcelWorkbook, buildJsPackage, buildPythonPackage, compileWizard, errorReport, formatProblems, junitReport, parseSidecarYaml, readOverrides, testClock as testClock2, testModel as testModel2, textReport as textReport3 } from "./compile.mjs";
 
 // ../wizard/src/targets.ts
 var TARGETS = [
@@ -147,6 +147,7 @@ Commands:
   build <model.dmn>      Build a wizard (default) or, with --target <where>, a package. See "dmn help build".
   check <model.dmn>      Check the model and the sidecar of its wizard. Write nothing.
   test <model.dmn>       Run the test cases of the model (<name>.tests.yaml).
+  prove <model.dmn>      Prove with Lean that each decision table has no gap or overlap, for all inputs.
   targets                List the targets of "build", with their options.
   help [<topic>]         Show the help of a command or a topic.
 
@@ -164,10 +165,9 @@ Start here:
   dmn test model.dmn                         Run the test cases in model.tests.yaml.
   dmn build model.dmn --target apm           Write model-apm/, a skill for an agent with a script that decides.
 
-To decide one case directly or from a package, see "dmn help decide".
+To decide one case directly or from a package, see "dmn help decide". For a target, try "dmn help excel".
 
-Help: dmn help inspect | decide | explain | explore | diff | replay | build | check | test | targets | sidecar | tests | service | all
-For a target, try "dmn help excel".
+Help: dmn help inspect | decide | explain | explore | diff | replay | build | check | test | prove | targets | sidecar | tests | service | all
 Exit code: 0 it worked, 1 an error or difference, 2 a wrong command or file, 4 more inputs needed to decide.`;
 var BUILD_HELP = `Usage: dmn build <model.dmn | sidecar.yaml> [options]
 
@@ -416,6 +416,38 @@ so that "dmn build model.dmn --target <where>" needs no other options. An option
 It is read by: dmn build --target apm, js, batch, python and excel; dmn test ("service"); a wizard ("version" only).
 A key that a build does not know gives a warning.
 More: ${REFERENCE}/targets.md`;
+var PROVE_HELP = `Usage: dmn prove <model.dmn> [options]
+
+Proves with Lean 4 that each decision table does what its hit policy asks, for all input values, not only for the
+test cases. UNIQUE: exactly one rule matches each input. FIRST and PRIORITY: one rule or more matches. ANY: rules
+that match together give the same output. COLLECT, RULE ORDER, OUTPUT ORDER and a default output need no proof.
+The proof uses the allowed values of the columns and their types, as the gap check of the workbench does. When the
+gap check finds a gap or an overlap, Lean checks its example. Each result says if Lean and the gap check agree.
+
+It writes a Lean project (one file for each table) and runs Lean on it. Install Lean with elan:
+https://lean-lang.org/install. The first run installs the Lean version of the project (lean-toolchain).
+
+Options of prove:
+  --out <folder>         Keep the Lean project in this folder (new, empty, or made by dmn prove before).
+                         Default: a temporary folder that is removed after the run.
+  --no-run               Write the project to --out, and do not run Lean.
+  --empty                Each input can also be empty (null). A test on an empty value matches as the FEEL engine
+                         says: most tests do not match, "-" does.
+  --decision <name>      Only the table of this decision or BKM (name or id). Give it again for more.
+  --lake <path>          The program lake of Lean. Default: lake on the PATH, else ~/.elan/bin/lake.
+  --timeout <seconds>    The time limit of Lean for each table. Default: 300.
+  --json                 ok, model, lean, tables (with status, workbench, agrees, examples) and nested.
+
+Examples:
+  dmn prove model.dmn
+  dmn prove model.dmn --out model-lean          then open the files in VS Code with the Lean 4 extension
+  dmn prove model.dmn --empty --decision "Risk level"
+
+Status of a table: proved, gap, overlap (Lean confirms the example), not-proved, no-duty, not-translated (the
+reason says why, for example a cell that uses another value), not-run, timeout, error.
+Exit code: 0 each table is proved or has nothing to prove; 1 a gap, an overlap, a table that is not proved, Lean
+and the gap check do not agree, or Lean is not installed; 2 a wrong command line or a file that does not exist.
+More: ${REFERENCE}/prove.md`;
 var INSPECT_HELP = `Usage: dmn inspect <model.dmn> [--service <name> | --decision <name>] [--example] [--tests <file>] [--json]
 
 Show the decisions, inputs, results and model identity. --json includes their schemas.
@@ -549,7 +581,7 @@ function targetHelp(t) {
     ...wrap(`The options: ${options.join(", ")}. What each one does: "dmn help build".`, 112)
   ].join("\n");
 }
-var COMMAND_HELP = { build: BUILD_HELP, check: CHECK_HELP, test: TEST_HELP, targets: TARGETS_HELP, inspect: INSPECT_HELP, explore: EXPLORE_HELP, explain: EXPLAIN_HELP, replay: REPLAY_HELP, diff: DIFF_HELP };
+var COMMAND_HELP = { build: BUILD_HELP, check: CHECK_HELP, test: TEST_HELP, targets: TARGETS_HELP, inspect: INSPECT_HELP, explore: EXPLORE_HELP, explain: EXPLAIN_HELP, replay: REPLAY_HELP, diff: DIFF_HELP, prove: PROVE_HELP };
 var TOPIC_HELP = { sidecar: SIDECAR_HELP, tests: TESTS_HELP, service: SERVICE_HELP, decide: DECIDE_HELP };
 var SAME_AS = { wizard: "sidecar", "wizard.yaml": "sidecar", yaml: "sidecar", "tests.yaml": "tests", "test-cases": "tests", cases: "tests", "service.yaml": "service", run: "decide", package: "decide", packages: "decide" };
 var ALL_HELP = [OVERVIEW, ...Object.values(COMMAND_HELP), ...Object.values(TOPIC_HELP), ...TARGETS.map(targetHelp)].join(`
@@ -617,6 +649,7 @@ __export(src_exports, {
   resolveImportsAsync: () => resolveImportsAsync,
   serializeDmn: () => serializeDmn,
   serializeDmnInPlace: () => serializeDmnInPlace,
+  tableColumns: () => tableColumns,
   tableLimits: () => tableLimits,
   toJson: () => toJson,
   typeOf: () => typeOf,
@@ -5342,9 +5375,9 @@ function runtime(options) {
   const now = options?.now;
   return new Runtime(now ? () => now : void 0, now ? options?.nowOffset : void 0);
 }
-function safely(run, rt) {
+function safely(run2, rt) {
   try {
-    return run();
+    return run2();
   } catch (e) {
     if (!(e instanceof RangeError)) throw e;
     return rt.warn("TOO_DEEP", "The expression is nested too deeply, or a function calls itself too many times. The result is null.");
@@ -6860,9 +6893,9 @@ var EngineImpl = class _EngineImpl {
     return this.model.drgElements.filter((e) => e.kind === "decision");
   }
   evaluate(inputs, decisions) {
-    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0, this.options.now ? this.options.nowOffset : void 0));
+    const run2 = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0, this.options.now ? this.options.nowOffset : void 0));
     const issues = [];
-    run.loadInputs(inputs ?? {}, issues);
+    run2.loadInputs(inputs ?? {}, issues);
     let targets;
     if (decisions === void 0) targets = this.decisions().map((e) => ({ unit: this, e }));
     else {
@@ -6873,14 +6906,14 @@ var EngineImpl = class _EngineImpl {
         else issues.push({ severity: "error", code: "UNKNOWN_DECISION", message: `There is no decision with the name or id "${ref}" in this model.` });
       }
     }
-    for (const d of targets) run.decision(d.unit, d.e);
+    for (const d of targets) run2.decision(d.unit, d.e);
     const functionRules = {};
-    for (const [id, h] of run.functionRules) functionRules[id] = { calls: h.calls, matchedRules: [...h.matched].sort((a, b) => a - b), selectedRules: [...h.selected].sort((a, b) => a - b) };
+    for (const [id, h] of run2.functionRules) functionRules[id] = { calls: h.calls, matchedRules: [...h.matched].sort((a, b) => a - b), selectedRules: [...h.selected].sort((a, b) => a - b) };
     const decisionRules = {};
     const sorted = (s) => [...s].sort((a, b) => a - b);
-    for (const [id, h] of run.decisionRules) decisionRules[id] = { matchedRules: sorted(h.matched), selectedRules: sorted(h.selected) };
-    const out = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations, functionRules, decisionRules };
-    for (const [id, r] of run.results) {
+    for (const [id, h] of run2.decisionRules) decisionRules[id] = { matchedRules: sorted(h.matched), selectedRules: sorted(h.selected) };
+    const out = { ok: true, decisions: {}, values: {}, issues, invocations: run2.invocations, functionRules, decisionRules };
+    for (const [id, r] of run2.results) {
       out.decisions[id] = r;
       if (r.modelNamespace === void 0 || !this.byName.has(normalizeName(r.qualifiedName ?? r.name))) out.values[r.qualifiedName ?? r.name] = r.json;
       issues.push(...r.issues);
@@ -6895,10 +6928,10 @@ var EngineImpl = class _EngineImpl {
       return { value: null, json: null, issues: [{ severity: "error", code: "UNKNOWN_FUNCTION", message: `There is no BKM or decision service with the name or id "${name}" in this model.` }], invocations: [] };
     const unit = found.unit;
     const where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
-    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0, this.options.now ? this.options.nowOffset : void 0));
+    const run2 = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0, this.options.now ? this.options.nowOffset : void 0));
     const issues = [];
-    run.loadInputs(inputs, issues);
-    const fn = run.callable(unit, e);
+    run2.loadInputs(inputs, issues);
+    const fn = run2.callable(unit, e);
     const report = (code, message, path) => issues.push({ severity: code === "INPUT_FIELD" ? "warning" : "error", code, message, ...where, ...path ? { path } : {} });
     const serviceRefs = e.kind === "decisionService" ? [...e.inputData, ...e.inputDecisions] : [];
     const typeOfParam = (i) => {
@@ -6910,23 +6943,23 @@ var EngineImpl = class _EngineImpl {
     const list2 = Array.isArray(args) ? args : fn.parameters.map((p) => args[p]);
     const values = fn.parameters.map((p, i) => {
       const t = typeOfParam(i);
-      return t.owner.coerce(list2[i], t.typeRef, p, report, run.rt);
+      return t.owner.coerce(list2[i], t.typeRef, p, report, run2.rt);
     });
     const value = fn.invoke(values);
-    issues.push(...run.graphIssues.get(unit.key(e.id)) ?? [], ...run.issuesSince(0, where, unit));
-    const out = { value, json: toJson(value), issues, invocations: run.invocations };
-    if (e.kind === "decisionService" && run.lastService) out.decisions = Object.fromEntries(run.lastService);
+    issues.push(...run2.graphIssues.get(unit.key(e.id)) ?? [], ...run2.issuesSince(0, where, unit));
+    const out = { value, json: toJson(value), issues, invocations: run2.invocations };
+    if (e.kind === "decisionService" && run2.lastService) out.decisions = Object.fromEntries(run2.lastService);
     return out;
   }
   readInputs(inputs) {
-    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0, this.options.now ? this.options.nowOffset : void 0));
+    const run2 = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0, this.options.now ? this.options.nowOffset : void 0));
     const issues = [];
-    run.loadInputs(inputs ?? {}, issues);
-    return { values: Object.fromEntries(run.given), unknown: run.unknownKeys, issues: issues.filter((i) => i.elementId !== void 0) };
+    run2.loadInputs(inputs ?? {}, issues);
+    return { values: Object.fromEntries(run2.given), unknown: run2.unknownKeys, issues: issues.filter((i) => i.elementId !== void 0) };
   }
   missingInputs(inputs, decisions) {
-    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0, this.options.now ? this.options.nowOffset : void 0));
-    run.loadInputs(inputs ?? {}, []);
+    const run2 = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0, this.options.now ? this.options.nowOffset : void 0));
+    run2.loadInputs(inputs ?? {}, []);
     const targets = decisions === void 0 ? this.decisions().map((d) => d.id) : Array.isArray(decisions) ? decisions : [decisions];
     const out = [];
     const seen = /* @__PURE__ */ new Set();
@@ -6934,7 +6967,7 @@ var EngineImpl = class _EngineImpl {
       for (const i of this.inputsOf(t)) {
         if (seen.has(i.id)) continue;
         seen.add(i.id);
-        if (run.missing.has(i.id)) out.push(i.name);
+        if (run2.missing.has(i.id)) out.push(i.name);
       }
     }
     return out;
@@ -7999,25 +8032,25 @@ var Run = class _Run {
       return v;
     };
     const x = { elementName: kind };
-    const run = (e, s) => e ? this.expression(e, s, where, {}) : null;
+    const run2 = (e, s) => e ? this.expression(e, s, where, {}) : null;
     const variable = normalizeName(iterator || "item");
     const notBoolean = (what, v) => this.at(where, void 0, () => this.rt.warn("BAD_CONDITION", `${what} must give true or false, but it gave ${formatValue(v)}. So the result is null.`, void 0));
     const items = () => {
-      const v = seen("in", run(part("in"), scope));
+      const v = seen("in", run2(part("in"), scope));
       return v === null ? null : Array.isArray(v) ? v : [v];
     };
     switch (x.elementName) {
       case "conditional": {
-        const c = seen("if", run(part("if"), scope));
+        const c = seen("if", run2(part("if"), scope));
         if (c !== null && typeof c !== "boolean") return notBoolean('The condition of the boxed "if"', c);
-        return seen(c === true ? "then" : "else", run(c === true ? part("then") : part("else"), scope));
+        return seen(c === true ? "then" : "else", run2(c === true ? part("then") : part("else"), scope));
       }
       case "filter": {
         const list2 = items();
         if (!list2) return null;
         const kept = [];
         for (const item of list2) {
-          const m = run(part("match"), new Scope(isContext(item) ? { item, ...item } : { item }, scope));
+          const m = run2(part("match"), new Scope(isContext(item) ? { item, ...item } : { item }, scope));
           if (m !== null && typeof m !== "boolean") return notBoolean("The test of the boxed filter", m);
           if (m === true) kept.push(item);
         }
@@ -8025,13 +8058,13 @@ var Run = class _Run {
       }
       case "for": {
         const list2 = items();
-        return list2 && list2.map((item) => run(part("return"), new Scope({ [variable]: item }, scope)));
+        return list2 && list2.map((item) => run2(part("return"), new Scope({ [variable]: item }, scope)));
       }
       case "some":
       case "every": {
         const list2 = items();
         if (!list2) return null;
-        const results = list2.map((item) => run(part("satisfies"), new Scope({ [variable]: item }, scope)));
+        const results = list2.map((item) => run2(part("satisfies"), new Scope({ [variable]: item }, scope)));
         const odd = results.find((r) => r !== null && typeof r !== "boolean");
         if (odd !== void 0) return notBoolean(`The test of the boxed "${x.elementName}"`, odd);
         const want = x.elementName === "every";
@@ -8489,17 +8522,56 @@ function typeOfPath(engine2, text, parameters) {
   }
   return found;
 }
+function allowedOf(engine2, input, parameters) {
+  const allowedTexts = [];
+  if (input.inputValues?.text.trim()) allowedTexts.push(input.inputValues.text);
+  const type = typeOfPath(engine2, input.expression.text, parameters);
+  let baseType = typeof type === "string" ? type : void 0;
+  if (type && typeof type !== "string") {
+    let t = type;
+    for (let guard = 0; t && guard < 10; guard++) {
+      if (t.item.allowedValues?.text.trim()) allowedTexts.push(t.item.allowedValues.text);
+      if (t.item.typeConstraint?.text.trim()) allowedTexts.push(t.item.typeConstraint.text);
+      baseType = t.item.typeRef;
+      t = t.unit.lookupType(t.item.typeRef);
+    }
+  }
+  return { allowedTexts, baseType };
+}
+function tableOf(engine2, elementId) {
+  const element = engine2.find(elementId);
+  const parameters = /* @__PURE__ */ new Map();
+  if (element?.kind === "decision" && element.expression?.kind === "decisionTable") return { table: element.expression, parameters };
+  if (element?.kind === "bkm" && element.encapsulatedLogic?.body?.kind === "decisionTable") {
+    element.encapsulatedLogic.parameters.forEach((p) => parameters.set(normalizeName(p.name), p.typeRef));
+    return { table: element.encapsulatedLogic.body, parameters };
+  }
+  return void 0;
+}
+function tableColumns(model, elementId, options = {}) {
+  const engine2 = new EngineImpl(model, options);
+  const found = tableOf(engine2, elementId);
+  if (!found) return void 0;
+  return found.table.inputs.map((input, c) => {
+    const text = input.expression.text.trim();
+    const { allowedTexts, baseType } = allowedOf(engine2, input, found.parameters);
+    const domain = domainOf(engine2, input.expression.text, found.parameters.keys());
+    return {
+      title: text || input.label || `Input ${c + 1}`,
+      text,
+      ...baseType ? { baseType } : {},
+      allowed: allowedTexts,
+      min0: domain.min0,
+      whole: domain.whole,
+      source: sourceOf(engine2, input.expression.text, found.parameters)
+    };
+  });
+}
 function analyzeTable(model, elementId, options = {}) {
   const engine2 = new EngineImpl(model, options);
-  const element = engine2.find(elementId);
-  let table;
-  const parameters = /* @__PURE__ */ new Map();
-  if (element?.kind === "decision" && element.expression?.kind === "decisionTable") table = element.expression;
-  if (element?.kind === "bkm" && element.encapsulatedLogic?.body?.kind === "decisionTable") {
-    table = element.encapsulatedLogic.body;
-    element.encapsulatedLogic.parameters.forEach((p) => parameters.set(normalizeName(p.name), p.typeRef));
-  }
-  if (!table || !element) return unknown("This element has no decision table.");
+  const found = tableOf(engine2, elementId);
+  if (!found) return unknown("This element has no decision table.");
+  const { table, parameters } = found;
   if (!table.rules.length) return { status: "problems", summary: "The table has no rules", gaps: [{ description: "The table has no rules, so no input gives a result.", example: {}, cells: table.inputs.map(() => "-") }], overlaps: [] };
   const rt = new Runtime();
   rt.muted++;
@@ -8523,19 +8595,7 @@ function analyzeTable(model, elementId, options = {}) {
     const title = input.expression.text.trim() || input.label || `Input ${c + 1}`;
     const points = [];
     for (const row of cells) if (row[c]) limits(row[c], rt, points);
-    const allowedTexts = [];
-    if (input.inputValues?.text.trim()) allowedTexts.push(input.inputValues.text);
-    const type = typeOfPath(engine2, input.expression.text, parameters);
-    let baseType = typeof type === "string" ? type : void 0;
-    if (type && typeof type !== "string") {
-      let t = type;
-      for (let guard = 0; t && guard < 10; guard++) {
-        if (t.item.allowedValues?.text.trim()) allowedTexts.push(t.item.allowedValues.text);
-        if (t.item.typeConstraint?.text.trim()) allowedTexts.push(t.item.typeConstraint.text);
-        baseType = t.item.typeRef;
-        t = t.unit.lookupType(t.item.typeRef);
-      }
-    }
+    const { allowedTexts, baseType } = allowedOf(engine2, input, parameters);
     const allowed3 = [];
     const allowedPoints = [];
     for (const text of allowedTexts) {
@@ -8673,9 +8733,9 @@ function analyzeTable(model, elementId, options = {}) {
     }
     const lastSlot = 2 * col.points.length;
     const point = (k) => formatValue(col.points[k]);
-    const text = runs.map((run) => {
-      const a = run[0].slot;
-      const b = run[run.length - 1].slot;
+    const text = runs.map((run2) => {
+      const a = run2[0].slot;
+      const b = run2[run2.length - 1].slot;
       if (a === b && a % 2) return `= ${point((a - 1) / 2)}`;
       const noLow = a <= lowSlot(col);
       const noHigh = b === lastSlot;
@@ -8705,9 +8765,9 @@ function analyzeTable(model, elementId, options = {}) {
     }
     const lastSlot = 2 * col.points.length;
     const point = (k) => formatValue(col.points[k]);
-    return runs.map((run) => {
-      const a = run[0].slot;
-      const b = run[run.length - 1].slot;
+    return runs.map((run2) => {
+      const a = run2[0].slot;
+      const b = run2[run2.length - 1].slot;
       if (a === b && a % 2) return point((a - 1) / 2);
       const low = a % 2 ? { op: ">=", open: "[", k: (a - 1) / 2 } : { op: ">", open: "(", k: a / 2 - 1 };
       const high = b % 2 ? { op: "<=", close: "]", k: (b - 1) / 2 } : { op: "<", close: ")", k: b / 2 };
@@ -8828,14 +8888,14 @@ function readModelText(path) {
 function findImportedFiles(dmnText, dmnPath, otherFiles = [], allow = () => true) {
   const out = [];
   const seen = /* @__PURE__ */ new Set();
-  const parse2 = (text) => {
+  const parse3 = (text) => {
     try {
       return engine.parseDmn(text).model;
     } catch {
       return void 0;
     }
   };
-  const main = parse2(dmnText);
+  const main = parse3(dmnText);
   if (!main) return out;
   seen.add(main.namespace ?? "");
   const byNamespace = (folder, namespace) => {
@@ -8848,7 +8908,7 @@ function findImportedFiles(dmnText, dmnPath, otherFiles = [], allow = () => true
       try {
         if (!allow(path)) continue;
         const text = readModelText(path);
-        if (parse2(text)?.namespace === namespace) return { path, text };
+        if (parse3(text)?.namespace === namespace) return { path, text };
       } catch {
       }
     }
@@ -8867,7 +8927,7 @@ function findImportedFiles(dmnText, dmnPath, otherFiles = [], allow = () => true
         try {
           if (allow(path) && existsSync(path)) {
             const text = readModelText(path);
-            if (parse2(text)?.namespace === ns) found = { path, text };
+            if (parse3(text)?.namespace === ns) found = { path, text };
           }
         } catch {
         }
@@ -8876,7 +8936,7 @@ function findImportedFiles(dmnText, dmnPath, otherFiles = [], allow = () => true
       if (!found) continue;
       seen.add(ns);
       out.push({ path: found.path, text: found.text, namespace: ns, ...imp.name ? { name: imp.name } : {} });
-      const model = parse2(found.text);
+      const model = parse3(found.text);
       if (model) queue.push({ model, path: found.path });
     }
   }
@@ -9958,15 +10018,15 @@ function search(decider, decision, facts, now, options) {
   const results = decider.info(decision)?.results ?? [];
   if (want && (!expected.length || expected.some((n) => !results.some((r) => r.name === n)))) throw new Error(`Give a wanted result for ${results.map((r) => r.name).join(", ")}.`);
   const report = { ...options, tried: 0, changed: 0, matches: 0, errors: 0, skipped: 0 };
-  const run = (inputs, full = false) => decideCase(decider, decision, inputs, { now, explain: full ? "full" : "none" });
-  const base = split ? void 0 : run(facts);
+  const run2 = (inputs, full = false) => decideCase(decider, decision, inputs, { now, explain: full ? "full" : "none" });
+  const base = split ? void 0 : run2(facts);
   for (const value of values) {
     const varied = replaceField(facts, field.path, value);
-    const from = split ? varied : facts, before2 = base ?? run(from);
+    const from = split ? varied : facts, before2 = base ?? run2(from);
     for (let a = 1; a < (split ? value : 2); a++) {
       const parts2 = split ? [a, value - a] : void 0;
       const to = parts2 ? splitLine(from, { ...field, value }, ...parts2) : varied;
-      const after = run(to);
+      const after = run2(to);
       report.tried++;
       if (before2.status !== "decided" || after.status !== "decided") {
         if (before2.status === "error" || after.status === "error") report.errors++;
@@ -9979,7 +10039,7 @@ function search(decider, decision, facts, now, options) {
       if (changed) report.changed++;
       if (want ? expected.every((key) => equalValues(want[key], after.result?.[key])) : changed) {
         report.matches++;
-        report.first ??= { from, to, value, parts: parts2, before: run(from, true), after: run(to, true) };
+        report.first ??= { from, to, value, parts: parts2, before: run2(from, true), after: run2(to, true) };
       }
     }
   }
@@ -10085,8 +10145,8 @@ function ask(trial, original, alternative, cases, now) {
     for (const { name, results } of original.decisions) {
       if (trial.tried >= MAX_INPUTS) return;
       trial.tried++;
-      const run = (model) => decideCase(model, name, inputs, { now, explain: "none" });
-      const a = run(original), b = run(alternative);
+      const run2 = (model) => decideCase(model, name, inputs, { now, explain: "none" });
+      const a = run2(original), b = run2(alternative);
       if (a.status !== "decided" || b.status !== "decided") {
         trial.errors++;
         continue;
@@ -10177,9 +10237,9 @@ function wanted(value, results) {
   }
   return isObject(value) ? value : void 0;
 }
-function asUsage(run) {
+function asUsage(run2) {
   try {
-    return run();
+    return run2();
   } catch (e) {
     throw e instanceof UsageError ? e : new UsageError(e.message);
   }
@@ -10248,15 +10308,15 @@ function explore(source, options, given, io) {
     if (!Array.isArray(field.value)) throw new UsageError(`"${reverse}" must be a list.`);
     inputs = replaceField(inputs, field.path, field.value.slice().reverse());
   }
-  const run = (facts) => decideCase(source.decider, info.name, facts, { now, explain: "full" });
-  const before2 = run(from), after = run(inputs);
+  const run2 = (facts) => decideCase(source.decider, info.name, facts, { now, explain: "full" });
+  const before2 = run2(from), after = run2(inputs);
   const difference = firstChange(before2.result, after.result);
   const ok = before2.status === "decided" && after.status === "decided";
   if (options["--json"]) io.out(JSON.stringify({ ...metadata, from, to: inputs, before: before2, after, difference }, null, 2));
   else io.out([
     `${info.name} \xB7 ${given.name ?? "inputs"} \xB7 ${now}`,
     !ok ? "Incomplete comparison" : difference ? `First difference: ${difference.name}` : "Same result",
-    ...[before2, after].flatMap((run2, i) => [`${i ? "After" : "Before"}  ${JSON.stringify(run2.result ?? run2.needs ?? run2.status)}`, ...run2.why ?? [], ...run2.problems ?? []])
+    ...[before2, after].flatMap((run3, i) => [`${i ? "After" : "Before"}  ${JSON.stringify(run3.result ?? run3.needs ?? run3.status)}`, ...run3.why ?? [], ...run3.problems ?? []])
   ].join("\n"));
   return ok ? 0 : 1;
 }
@@ -10401,9 +10461,9 @@ function compare(before2, after, options) {
     const changes = [];
     const incomplete = [];
     for (const [index, c] of old.cases.entries()) {
-      const run = { now, explain: "full", allowMissing: true };
-      const a = decideCase(left.decider, d.name, c.inputs, run);
-      const b = decideCase(right.decider, match.name, c.inputs, run);
+      const run2 = { now, explain: "full", allowMissing: true };
+      const a = decideCase(left.decider, d.name, c.inputs, run2);
+      const b = decideCase(right.decider, match.name, c.inputs, run2);
       const place = { name: c.name, number: index + 1 };
       if (a.status !== "decided" || b.status !== "decided") incomplete.push({
         ...place,
@@ -10637,13 +10697,13 @@ function replay(file, options, io) {
   const saved = savedRun(readJson(path, io, true));
   if (typeof saved === "string") throw new UsageError(saved);
   const now = clock(saved.now);
-  const run = (model) => {
+  const run2 = (model) => {
     const source = readSource(model, { "--decision": saved.decision });
     const answer = decideCase(source.decider, saved.decision, saved.inputs, { now, allowMissing: saved.allowMissing, explain: "full" });
     return { ...compareRecord(saved, source.identity, answer), identity: source.identity, answer, warnings: source.warnings };
   };
-  const original = options["--original"] ? run(options["--original"]) : void 0;
-  const current = run(file);
+  const original = options["--original"] ? run2(options["--original"]) : void 0;
+  const current = run2(file);
   const verified = (r) => r.same && !r.differences.length && r.answer.status === "decided";
   const ok = original ? verified(original) && current.same && current.answer.status === "decided" : verified(current);
   const previous = { decision: saved.decision, status: saved.status, result: saved.result, needs: saved.needs, why: saved.why };
@@ -10723,7 +10783,7 @@ function watchTests(input, io, signal, delay = 400) {
     files = [.../* @__PURE__ */ new Set([...fixed, ...modelInputs(resolve4(input.dmnPath))])];
     previous = fingerprint(files);
   }
-  function run() {
+  function run2() {
     refresh();
     let result;
     try {
@@ -10749,13 +10809,13 @@ function watchTests(input, io, signal, delay = 400) {
     last = result;
   }
   return new Promise((done) => {
-    run();
+    run2();
     io.err("Watching the model, imports, service and tests. Press Ctrl+C to stop.");
     const timer = setInterval(() => {
-      if (previous !== fingerprint(files)) run();
+      if (previous !== fingerprint(files)) run2();
       else if (missing) {
         const dependencies = modelInputs(resolve4(input.dmnPath));
-        if (dependencies.some((name) => !files.includes(name))) run();
+        if (dependencies.some((name) => !files.includes(name))) run2();
       }
     }, delay);
     function stop() {
@@ -10772,9 +10832,1079 @@ function watchTests(input, io, signal, delay = 400) {
   });
 }
 
+// ../wizard/src/cli-prove.ts
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, mkdtempSync, readdirSync as readdirSync2, readFileSync as readFileSync4, rmSync, statSync as statSync4, writeFileSync as writeFileSync2 } from "node:fs";
+import { availableParallelism, homedir, tmpdir } from "node:os";
+import { basename as basename4, dirname as dirname4, isAbsolute as isAbsolute2, join, relative as relative2, resolve as resolve5 } from "node:path";
+
+// ../wizard/src/prove.ts
+var LEAN_TOOLCHAIN = "leanprover/lean4:v4.36.0";
+var Unsupported = class extends Error {
+};
+var KEYWORDS = /* @__PURE__ */ new Set(["def", "theorem", "end", "open", "in", "fun", "if", "then", "else", "do", "let", "match", "with", "where", "at", "by", "have", "show", "from", "structure", "inductive", "namespace", "section", "import", "example", "instance", "class", "deriving", "abbrev", "true", "false", "none", "some", "Type", "Prop", "Sort"]);
+function leanString(s) {
+  let out = '"';
+  for (const ch of s) {
+    const code = ch.codePointAt(0);
+    if (ch === "\\") out += "\\\\";
+    else if (ch === '"') out += '\\"';
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "	") out += "\\t";
+    else if (ch === "\r") out += "\\r";
+    else if (code < 32 || code === 127) out += `\\x${code.toString(16).padStart(2, "0")}`;
+    else out += ch;
+  }
+  return out + '"';
+}
+function quotedName(s) {
+  const clean = s.replace(/[«»\n\r\t]/g, " ").trim() || "_";
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(clean) && !KEYWORDS.has(clean) ? clean : `\xAB${clean}\xBB`;
+}
+function moduleName(id, used) {
+  let base = id.replace(/[^A-Za-z0-9_]/g, "_");
+  if (!/^[A-Za-z]/.test(base) || KEYWORDS.has(base)) base = `T_${base}`;
+  let name = base;
+  for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base}_${n}`;
+  used.add(name.toLowerCase());
+  return name;
+}
+var docText = (s) => s.replace(/-\//g, "- /").replace(/\/-/g, "/ -").replace(/\s+/g, " ").trim();
+function decimalText(n) {
+  const s = String(n);
+  if (!/e/i.test(s)) return s;
+  return s.startsWith("-") ? `-${withoutExponent(s.slice(1))}` : withoutExponent(s);
+}
+function withoutExponent(t) {
+  const m = /^(\d*)(?:\.(\d*))?[eE]([+-]?\d+)$/.exec(t);
+  if (!m) return t;
+  const digits = m[1] + (m[2] ?? "");
+  const point = m[1].length + Number(m[3]);
+  let out;
+  if (point <= 0) out = `0.${"0".repeat(-point)}${digits}`;
+  else if (point >= digits.length) out = digits + "0".repeat(point - digits.length);
+  else out = `${digits.slice(0, point)}.${digits.slice(point)}`;
+  out = out.replace(/^0+(?=\d)/, "");
+  if (out.includes(".")) out = out.replace(/0+$/, "").replace(/\.$/, "");
+  return out || "0";
+}
+function literalText(s) {
+  let t = s.trim();
+  const neg = t.startsWith("-");
+  if (neg) t = t.slice(1).trim();
+  if (t.startsWith(".")) t = `0${t}`;
+  if (t.endsWith(".")) t = t.slice(0, -1);
+  t = withoutExponent(t);
+  return (neg ? "-" : "") + t;
+}
+function roundDecimal(text, up) {
+  const neg = text.startsWith("-");
+  const [whole, frac = ""] = text.replace(/^-/, "").split(".");
+  const w = BigInt(whole || "0");
+  const exact = !/[1-9]/.test(frac);
+  if (exact) return neg ? -w : w;
+  if (neg) return up ? -w : -(w + 1n);
+  return up ? w + 1n : w;
+}
+var isWholeText = (text) => !/[1-9]/.test(text.split(".")[1] ?? "");
+function daysFromCivil2(y, m, d) {
+  y -= m <= 2 ? 1 : 0;
+  const era = Math.floor(y / 400);
+  const yoe = y - era * 400;
+  const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+function civilFromDays2(z) {
+  z += 719468;
+  const era = Math.floor(z / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const month = mp + (mp < 10 ? 3 : -9);
+  return { year: yoe + era * 400 + (month <= 2 ? 1 : 0), month, day };
+}
+function dateDays(text) {
+  const m = /^(-?\d{4,})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return void 0;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return void 0;
+  const days = daysFromCivil2(y, mo, d);
+  const back = civilFromDays2(days);
+  return back.month === mo && back.day === d ? days : void 0;
+}
+var dateText = (days) => {
+  const c = civilFromDays2(days);
+  return `${String(c.year).padStart(4, "0")}-${String(c.month).padStart(2, "0")}-${String(c.day).padStart(2, "0")}`;
+};
+function literal2(n, text) {
+  switch (n.type) {
+    case "num":
+      return { kind: "number", text: literalText(text.slice(n.start, n.end)) };
+    case "neg":
+      if (n.expr.type === "num") return { kind: "number", text: literalText(`-${text.slice(n.expr.start, n.expr.end)}`) };
+      break;
+    case "str":
+      return { kind: "string", value: n.value };
+    case "bool":
+      return { kind: "boolean", value: n.value };
+    case "null":
+      return { kind: "null" };
+    case "temporal": {
+      const days = dateDays(n.value);
+      if (days !== void 0) return { kind: "date", days };
+      throw new Unsupported(`uses @"${n.value}". The proof works with dates, not with times or durations`);
+    }
+    case "call":
+      if (n.fn.type === "name" && n.fn.name === "date" && n.args.length === 1 && n.args[0].type === "str") {
+        const days = dateDays(n.args[0].value);
+        if (days !== void 0) return { kind: "date", days };
+      }
+      break;
+  }
+  throw new Unsupported("uses other values or a calculation");
+}
+function testsOf(n) {
+  if (n.type === "any") return void 0;
+  if (n.type === "unaryTests") return { tests: n.tests, negate: n.negate };
+  return { tests: [n], negate: false };
+}
+function literalsOf(n, text) {
+  const t = testsOf(n);
+  if (!t) return [];
+  const out = [];
+  for (const test of t.tests) {
+    if (test.type === "unaryCmp") out.push(literal2(test.expr, text));
+    else if (test.type === "range") out.push(literal2(test.low, text), literal2(test.high, text));
+    else out.push(literal2(test, text));
+  }
+  return out;
+}
+var literalKind = (l) => l.kind === "number" ? "number" : l.kind === "string" ? "string" : l.kind === "boolean" ? "boolean" : l.kind === "date" ? "date" : void 0;
+function leanValue(col, l, round) {
+  switch (col.kind) {
+    case "rat":
+      if (l.kind === "number") return `(${l.text} : Rat)`;
+      break;
+    case "int":
+      if (l.kind === "number") return `(${round ? roundDecimal(l.text, round === "up") : BigInt(l.text.split(".")[0])} : Int)`;
+      break;
+    case "date":
+      if (l.kind === "date") return `(${l.days} : Int)`;
+      break;
+    case "string":
+      if (l.kind === "string") return leanString(l.value);
+      break;
+    case "enum":
+      if (l.kind === "string") return `.${col.ctor.get(l.value)}`;
+      break;
+    case "bool":
+      if (l.kind === "boolean") return String(l.value);
+      break;
+  }
+  throw new Unsupported("mixes values of different types");
+}
+var UNKNOWN = "<unknown>";
+function oneTest(col, t, text, v) {
+  const ordered = col.kind === "int" || col.kind === "rat" || col.kind === "date";
+  const whole = col.kind === "int" || col.kind === "date";
+  const eq = (l) => {
+    if (l.kind === "null") return "false";
+    if (col.kind === "enum" && l.kind === "string" && !col.ctor.has(l.value)) return "false";
+    if (col.kind === "int" && l.kind === "number" && !isWholeText(l.text)) return "false";
+    if (col.kind === "bool" && l.kind === "boolean") return l.value ? v : `!${v}`;
+    return ordered ? `decide (${v} = ${leanValue(col, l)})` : `${v} == ${leanValue(col, l)}`;
+  };
+  const cmp = (op, l) => {
+    if (l.kind === "null") return op === "=" ? "false" : op === "!=" ? "true" : UNKNOWN;
+    if (!ordered) throw new Unsupported(`compares ${col.kind === "bool" ? "true or false" : "text"} with <, > or a range. The proof works with text only as separate values`);
+    const r = (dir) => whole && l.kind === "number" ? leanValue(col, l, dir) : leanValue(col, l);
+    switch (op) {
+      case "<":
+        return `decide (${v} < ${r("up")})`;
+      case "<=":
+        return `decide (${v} \u2264 ${r("down")})`;
+      case ">":
+        return `decide (${r("down")} < ${v})`;
+      case ">=":
+        return `decide (${r("up")} \u2264 ${v})`;
+      case "=":
+        return eq(l);
+      case "!=": {
+        const e = eq(l);
+        return e === "false" ? "true" : `!(${e})`;
+      }
+    }
+    throw new Unsupported(`uses the comparison ${op}`);
+  };
+  if (t.type === "unaryCmp") return cmp(t.op, literal2(t.expr, text));
+  if (t.type === "range") {
+    const low = cmp(t.lowInclusive ? ">=" : ">", literal2(t.low, text));
+    const high = cmp(t.highInclusive ? "<=" : "<", literal2(t.high, text));
+    if (low === UNKNOWN || high === UNKNOWN) return UNKNOWN;
+    return low === "false" || high === "false" ? "false" : `(${low} && ${high})`;
+  }
+  return eq(literal2(t, text));
+}
+function cellTest(col, node, text, v) {
+  const t = testsOf(node);
+  if (!t) return "true";
+  const all = t.tests.map((x) => oneTest(col, x, text, v));
+  const parts2 = all.filter((p) => p !== "false" && p !== UNKNOWN);
+  if (parts2.includes("true")) return t.negate ? "false" : "true";
+  if (t.negate && all.includes(UNKNOWN)) return "false";
+  const any = parts2.length === 0 ? "false" : parts2.length === 1 ? parts2[0] : `(${parts2.join(" || ")})`;
+  if (!t.negate) return any;
+  return any === "false" ? "true" : `!${any.startsWith("(") ? any : `(${any})`}`;
+}
+function onEmpty(text) {
+  return evaluateUnaryTests(text, null).matches === true;
+}
+function columnOf(ctx, info, index, cells) {
+  const notes = [];
+  const kinds = /* @__PURE__ */ new Set();
+  for (const c of cells) {
+    try {
+      for (const l of literalsOf(c.node, c.text)) {
+        const k = literalKind(l);
+        if (k) kinds.add(k);
+      }
+    } catch (e) {
+      if (e instanceof Unsupported) throw new Unsupported(`The cell "${c.text.trim()}" of input column ${index + 1} ("${info.title}") ${e.message}.`);
+      throw e;
+    }
+  }
+  const cellKinds = kinds.size;
+  const plainLists = [];
+  const allowedTests = [];
+  const allowedTexts = [];
+  for (const text of info.allowed) {
+    const tree = feelTree(ctx, text, "unaryTests");
+    const node = tree.node;
+    const t = node && testsOf(node);
+    if (!node || !t) continue;
+    if (!cellKinds) continue;
+    if (!t.negate && t.tests.every((x) => x.type === "str")) {
+      plainLists.push(t.tests.map((x) => x.value));
+      kinds.add("string");
+      continue;
+    }
+    try {
+      for (const l of literalsOf(node, text)) {
+        const k = literalKind(l);
+        if (k) kinds.add(k);
+      }
+      allowedTests.push(node);
+      allowedTexts.push(text);
+    } catch {
+      notes.push(`The allowed values "${text.trim()}" of input column ${index + 1} ("${info.title}") are not in the proof: it is then about more values than the model allows.`);
+    }
+  }
+  if (kinds.size > 1) throw new Unsupported(`Input column ${index + 1} ("${info.title}") mixes values of different types (${[...kinds].join(", ")}).`);
+  const kindName = [...kinds][0];
+  let kind;
+  const col = { title: info.title, text: info.text, kind: "unit", lean: "Unit", allowedTests, allowedTexts, min0: false };
+  if (kindName === void 0) kind = "unit";
+  else if (kindName === "boolean") kind = "bool";
+  else if (kindName === "string") kind = plainLists.length ? "enum" : "string";
+  else if (kindName === "date") kind = "date";
+  else kind = info.whole ? "int" : "rat";
+  col.kind = kind;
+  if (kind === "enum") {
+    let values = plainLists[0];
+    for (const list2 of plainLists.slice(1)) values = values.filter((v) => list2.includes(v));
+    values = [...new Set(values)];
+    if (!values.length) throw new Unsupported(`Input column ${index + 1} ("${info.title}") has no value that its type allows.`);
+    const used = /* @__PURE__ */ new Set();
+    col.ctor = /* @__PURE__ */ new Map();
+    for (const v of values) {
+      let name = quotedName(v);
+      for (let n = 2; used.has(name); n++) name = quotedName(`${v} ${n}`);
+      used.add(name);
+      col.ctor.set(v, name);
+    }
+    col.values = values;
+    col.typeName = `V${index + 1}`;
+    col.lean = col.typeName;
+  } else {
+    col.lean = { unit: "Unit", bool: "Bool", string: "String", int: "Int", rat: "Rat", date: "Int" }[kind];
+  }
+  col.min0 = info.min0 && (kind === "int" || kind === "rat");
+  return { col, notes };
+}
+function otherText(col, others) {
+  let other = "(other)";
+  for (let n = 0; n < 50; n++, other += "*") {
+    if (others.includes(other)) continue;
+    if (col.allowedTexts.every((t) => evaluateUnaryTests(t, other).matches === true)) return other;
+  }
+  return void 0;
+}
+function leanOf(col, value, empty, others) {
+  const wrap2 = (s) => empty ? `some ${s.startsWith("(") ? s : `(${s})`}` : s;
+  if (value === null) return empty ? "none" : col.kind === "unit" ? "()" : void 0;
+  if (value === void 0) {
+    if (col.kind === "unit") return wrap2("()");
+    if (col.kind === "string") {
+      const other = otherText(col, others);
+      return other === void 0 ? void 0 : wrap2(leanString(other));
+    }
+    return empty ? "none" : void 0;
+  }
+  switch (col.kind) {
+    case "unit":
+      return wrap2("()");
+    case "bool":
+      return typeof value === "boolean" ? wrap2(String(value)) : void 0;
+    case "enum":
+      return typeof value === "string" && col.ctor.has(value) ? wrap2(`.${col.ctor.get(value)}`) : void 0;
+    case "string":
+      return typeof value === "string" ? wrap2(leanString(value)) : void 0;
+    case "int":
+      return typeof value === "number" && Number.isInteger(value) ? wrap2(`(${decimalText(value)} : Int)`) : void 0;
+    case "rat":
+      return typeof value === "number" && Number.isFinite(value) ? wrap2(`(${decimalText(value)} : Rat)`) : void 0;
+    case "date": {
+      const days = typeof value === "string" ? dateDays(value.slice(0, 10)) : void 0;
+      return days === void 0 ? void 0 : wrap2(`(${days} : Int)`);
+    }
+  }
+}
+function samplesOf(col, literals) {
+  const out = [];
+  switch (col.kind) {
+    case "unit":
+      return [0, "x", true].map((x) => ({ lean: "()", feel: x, label: JSON.stringify(x) }));
+    case "bool":
+      return [true, false].map((b) => ({ lean: String(b), feel: b, label: String(b) }));
+    case "enum":
+      return col.values.map((v) => ({ lean: `.${col.ctor.get(v)}`, feel: v, label: JSON.stringify(v) }));
+    case "string": {
+      const texts2 = [...new Set(literals.flatMap((l) => l.kind === "string" ? [l.value] : []))];
+      let other = "(other)";
+      while (texts2.includes(other)) other += "*";
+      return [...texts2, other].map((t) => ({ lean: leanString(t), feel: t, label: JSON.stringify(t) }));
+    }
+    case "int":
+    case "date": {
+      const points = /* @__PURE__ */ new Set();
+      for (const l of literals) {
+        if (l.kind === "number") points.add(roundDecimal(l.text, false)).add(roundDecimal(l.text, true));
+        if (l.kind === "date") points.add(BigInt(l.days));
+      }
+      const all = /* @__PURE__ */ new Set();
+      for (const p of points) [p - 1n, p, p + 1n].forEach((q) => all.add(q));
+      for (const p of [...all].sort((a, b) => a < b ? -1 : a > b ? 1 : 0)) {
+        if (col.kind === "date") {
+          const c = civilFromDays2(Number(p));
+          out.push({ lean: `(${p} : Int)`, feel: new FeelDate(c.year, c.month, c.day), label: dateText(Number(p)) });
+        } else if (p >= BigInt(Number.MIN_SAFE_INTEGER) && p <= BigInt(Number.MAX_SAFE_INTEGER)) {
+          out.push({ lean: `(${p} : Int)`, feel: Number(p), label: String(p) });
+        }
+      }
+      return out;
+    }
+    case "rat": {
+      const texts2 = [...new Set(literals.flatMap((l) => l.kind === "number" && l.text.replace(/[-.]/g, "").replace(/^0+/, "").length <= 15 ? [l.text] : []))];
+      const points = texts2.map(Number).sort((a, b) => a - b);
+      const values = [];
+      points.forEach((p, i) => {
+        if (i === 0) values.push(p - 1);
+        values.push(p);
+        values.push(i + 1 < points.length ? (p + points[i + 1]) / 2 : p + 1);
+      });
+      for (const v of [...new Set(values)]) {
+        const text = decimalText(v);
+        out.push({ lean: `(${text} : Rat)`, feel: Number(text), label: text });
+      }
+      return out;
+    }
+    default:
+      return out;
+  }
+}
+function fromAnalysis(a, map = (r) => r, extra = {}) {
+  const examples = [
+    ...a.gaps.map((g) => ({ kind: "gap", description: g.description, input: { ...g.example, ...extra } })),
+    ...a.overlaps.map((o) => ({ kind: "overlap", description: o.description, input: { ...o.example, ...extra }, rules: o.rules.map((r) => `R${map(r) + 1}`) }))
+  ];
+  return { status: a.status, summary: a.summary, ...a.reason ? { reason: a.reason } : {}, examples };
+}
+var MAX_EMPTY_SETS = 64;
+function analyseWithEmpty(model, id, table, columns, options, base) {
+  if (base.status === "unknown") return base;
+  const n = table.inputs.length;
+  const matter = columns.map((_, c) => table.rules.some((r) => (r.inputEntries[c]?.text ?? "").trim() !== "-" && (r.inputEntries[c]?.text ?? "").trim() !== ""));
+  const columnsThatMatter = matter.flatMap((m, c) => m ? [c] : []);
+  if (2 ** columnsThatMatter.length > MAX_EMPTY_SETS) return { status: "unknown", summary: "Cannot be checked", reason: `The check with empty values tries at most ${MAX_EMPTY_SETS} sets of empty inputs. This table needs ${2 ** columnsThatMatter.length}.`, examples: [] };
+  const examples = [...base.examples];
+  let unknown2;
+  const hasDefault = table.outputs.some((o) => o.defaultOutputEntry?.text.trim());
+  const policy = table.hitPolicy;
+  for (let mask = 1; mask < 2 ** columnsThatMatter.length; mask++) {
+    const emptyCols = columnsThatMatter.filter((_, i) => mask & 1 << i);
+    const kept = table.rules.flatMap((r, i) => emptyCols.every((c) => onEmpty(r.inputEntries[c]?.text ?? "-")) ? [i] : []);
+    const extra = Object.fromEntries(emptyCols.map((c) => [columns[c].title, null]));
+    if (emptyCols.length === n) {
+      const outputs = new Set(kept.map((r) => table.rules[r].outputEntries.map((o) => o.text.trim()).join("")));
+      if (!kept.length && !hasDefault && ["UNIQUE", "FIRST", "PRIORITY", "ANY"].includes(policy)) examples.push({ kind: "gap", description: "No rule matches when every input is empty.", input: extra });
+      else if (kept.length > 1 && (policy === "UNIQUE" || policy === "ANY" && outputs.size > 1)) examples.push({ kind: "overlap", description: `Rules ${kept.map((r) => r + 1).join(", ")} match when every input is empty.`, input: extra, rules: kept.map((r) => `R${r + 1}`) });
+      continue;
+    }
+    const copy = structuredClone(model);
+    const element = copy.drgElements.find((e) => e.id === id);
+    const t = element.kind === "decision" ? element.expression : element.kind === "bkm" ? element.encapsulatedLogic?.body : void 0;
+    t.inputs = t.inputs.filter((_, c) => !emptyCols.includes(c));
+    t.rules = kept.map((r) => ({ ...t.rules[r], inputEntries: t.rules[r].inputEntries.filter((_, c) => !emptyCols.includes(c)) }));
+    if (!t.rules.length) {
+      if (!hasDefault && ["UNIQUE", "FIRST", "PRIORITY", "ANY"].includes(policy)) examples.push({ kind: "gap", description: `No rule matches when ${emptyCols.map((c) => `"${columns[c].title}"`).join(" and ")} ${emptyCols.length > 1 ? "are" : "is"} empty.`, input: extra });
+      continue;
+    }
+    const a = analyzeTable(copy, id, options);
+    if (a.status === "unknown") unknown2 ??= a.reason;
+    else if (a.status === "problems") {
+      const part = fromAnalysis(a, (r) => kept[r], extra);
+      for (const e of part.examples) examples.push({ ...e, description: `${e.description.replace(/\.$/, "")}, and ${emptyCols.map((c) => `"${columns[c].title}"`).join(" and ")} ${emptyCols.length > 1 ? "are" : "is"} empty.` });
+    }
+  }
+  if (examples.length) {
+    const gaps = examples.filter((e) => e.kind === "gap").length;
+    const overlaps = examples.length - gaps;
+    const count = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
+    return { status: "problems", summary: [gaps ? count(gaps, "gap") : "", overlaps ? count(overlaps, "overlap") : ""].filter(Boolean).join(", ") + " with empty values", examples };
+  }
+  if (unknown2) return { status: "unknown", summary: "Cannot be checked", reason: unknown2, examples: [] };
+  return { status: "complete", summary: `${base.summary}, also with empty values`, examples: [] };
+}
+function dutyOf(table) {
+  const hasDefault = table.outputs.some((o) => o.defaultOutputEntry?.text.trim());
+  switch (table.hitPolicy) {
+    case "UNIQUE":
+      return hasDefault ? ["noOverlap"] : ["unique"];
+    case "FIRST":
+    case "PRIORITY":
+      return hasDefault ? [] : ["complete"];
+    case "ANY":
+      return hasDefault ? ["sameOutput"] : ["complete", "sameOutput"];
+    default:
+      return [];
+  }
+}
+var DUTY_TEXT = {
+  unique: { prop: "Unique allowed rules", doc: "Hit policy UNIQUE: for each allowed input, exactly one rule matches." },
+  complete: { prop: "Complete allowed rules", doc: "No allowed input falls through: for each allowed input, one rule or more matches." },
+  noOverlap: { prop: "NoOverlap allowed rules", doc: "Hit policy UNIQUE with a default output: for each allowed input, at most one rule matches." },
+  sameOutput: { prop: "NoOverlap allowed (byOutput rules outputs)", doc: "Hit policy ANY: rules that match together give the same output. (At most one output matches.)" }
+};
+function tableProof(model, id, table, options, input, module) {
+  const empty = !!input.empty;
+  const duty = dutyOf(table);
+  const head = { hitPolicy: table.hitPolicy, ...table.aggregation ? { aggregation: table.aggregation } : {}, rules: table.rules.length, columns: table.inputs.length, duty };
+  const base = fromAnalysis(analyzeTable(model, id, options));
+  const notTranslated = (reason, workbench2 = base) => ({ ...head, workbench: { status: workbench2.status, summary: workbench2.summary, ...workbench2.reason ? { reason: workbench2.reason } : {} }, reason, examples: [], parts: [], notes: [] });
+  if (!table.inputs.length) return notTranslated("The table has no input columns.");
+  if (!table.rules.length) return notTranslated("The table has no rules.");
+  const infos = tableColumns(model, id, options);
+  const ctx = createEngine(model, options);
+  const cells = [];
+  try {
+    for (let r = 0; r < table.rules.length; r++) {
+      const row = [];
+      for (let c = 0; c < table.inputs.length; c++) {
+        const text = table.rules[r].inputEntries[c]?.text ?? "-";
+        const tree = feelTree(ctx, text, "unaryTests");
+        if (!tree.node) throw new Unsupported(`Rule ${r + 1}, input column ${c + 1} has a syntax error.`);
+        row.push({ node: tree.node, text });
+      }
+      cells.push(row);
+    }
+  } catch (e) {
+    if (e instanceof Unsupported) return notTranslated(e.message);
+    throw e;
+  }
+  const columns = [];
+  const notes = [];
+  try {
+    for (let c = 0; c < table.inputs.length; c++) {
+      const made = columnOf(ctx, infos[c], c, cells.map((row) => row[c]));
+      columns.push(made.col);
+      notes.push(...made.notes);
+    }
+  } catch (e) {
+    if (e instanceof Unsupported) return notTranslated(e.message);
+    throw e;
+  }
+  const workbench = empty ? analyseWithEmpty(model, id, table, columns, options, base) : base;
+  const v = (c) => `x.c${c + 1}`;
+  const test = (c, node, text) => {
+    const col = columns[c];
+    const plain4 = cellTest(col, node, text, empty ? "v" : v(c));
+    if (!empty) return plain4;
+    if (plain4 === "true" && onEmpty(text)) return "true";
+    return `Feel.orNull ${onEmpty(text)} (fun ${/\bv\b/.test(plain4) ? "v" : "_"} => ${plain4}) ${v(c)}`;
+  };
+  let rules;
+  let allowedParts;
+  try {
+    rules = table.rules.map((rule, r) => {
+      const parts3 = cells[r].map((cell, c) => test(c, cell.node, cell.text)).filter((p) => p !== "true");
+      const body = parts3.includes("false") ? "false" : parts3.join(" && ") || "true";
+      const outputs = `[${rule.outputEntries.map((o) => leanString(o.text.trim())).join(", ")}]`;
+      return `  \u27E8"R${r + 1}", fun ${body.includes("x.") ? "x" : "_"} => ${body}, ${outputs}\u27E9`;
+    });
+    allowedParts = columns.flatMap((col, c) => {
+      const tests = col.allowedTests.map((node, i) => cellTest(col, node, col.allowedTexts[i], empty ? "v" : v(c)));
+      if (col.min0) tests.push(`decide (${col.kind === "int" ? "(0 : Int)" : "(0 : Rat)"} \u2264 ${empty ? "v" : v(c)})`);
+      const all = tests.filter((t) => t !== "true");
+      if (!all.length) return [];
+      return [empty ? `Feel.orNull true (fun v => ${all.join(" && ")}) ${v(c)}` : all.join(" && ")];
+    });
+  } catch (e) {
+    if (e instanceof Unsupported) return notTranslated(e.message, workbench);
+    throw e;
+  }
+  const lines = [];
+  const parts2 = [];
+  const add = (...more) => lines.push(...more.flatMap((m) => m.split("\n")));
+  const element = model.drgElements.find((e) => e.id === id);
+  add("import Dmn", "", "/-!");
+  add(`# ${docText(element.name)}`, "");
+  add(`Made by \`dmn prove\`${input.source ? ` from \`${docText(input.source)}\`` : ""}. Do not edit this file: run \`dmn prove\` again.`, "");
+  add(`${element.kind === "bkm" ? "BKM" : "Decision"} "${docText(element.name)}" (\`${docText(id)}\`), hit policy ${table.hitPolicy}${table.aggregation ? ` ${table.aggregation}` : ""}, ${table.rules.length} rules.`);
+  add(`The gap check of the workbench says: ${docText(workbench.summary)}${workbench.reason ? ` (${docText(workbench.reason)})` : ""}.`);
+  if (empty) add("Each input can be empty (`none`): a test on an empty value matches only as the FEEL engine says.");
+  add("-/", "", `namespace Proofs.${module}`, "", "open Dmn", "");
+  for (const col of columns) {
+    if (col.kind !== "enum") continue;
+    add(`/-- The allowed values of \`${docText(col.title)}\`. -/`, `inductive ${col.typeName} where`);
+    for (const value of col.values) add(`  | ${col.ctor.get(value)}`);
+    add("  deriving DecidableEq, Repr", "");
+  }
+  add("/-- One value for each input column. -/", "structure Input where");
+  columns.forEach((col, c) => {
+    const kind = { unit: 'any value: every cell is "-"', bool: "true or false", enum: "one of the allowed values", string: "text", int: "a whole number", rat: "a number (exact, as a fraction)", date: "a date, as days since 1970-01-01" }[col.kind];
+    add(`  /-- \`${docText(col.title)}\`: ${kind}${empty ? ", or empty" : ""} -/`, `  c${c + 1} : ${empty ? `Option ${col.lean}` : col.lean}`);
+  });
+  add("", "/-- The values that the model allows (the allowed values of the columns and their types). -/");
+  add(allowedParts.length ? `def allowed (x : Input) : Bool :=
+  ${allowedParts.join(" &&\n  ")}` : "def allowed (_ : Input) : Bool := true", "");
+  add("/-- The rules: a name, the test of the input cells and the output cells (as text). -/", "def rules : List (Rule Input (List String)) := [", rules.join(",\n"), "]", "");
+  if (duty.includes("sameOutput")) {
+    const outputs = [...new Set(table.rules.map((r) => `[${r.outputEntries.map((o) => leanString(o.text.trim())).join(", ")}]`))];
+    add("/-- The different outputs of the rules. -/", `def outputs : List (List String) := [${outputs.join(", ")}]`, "");
+  }
+  const finite = columns.every((col) => col.kind === "unit" || col.kind === "bool" || col.kind === "enum");
+  const pattern = (col, c) => {
+    const inner = col.kind === "bool" ? "_ | _" : col.kind === "enum" ? col.values.map(() => "_").join(" | ") : col.kind === "unit" ? "\u27E8\u27E9" : void 0;
+    if (empty) return `_ | ${inner ? inner.includes("|") ? `(${inner})` : inner : `c${c + 1}`}`;
+    return inner;
+  };
+  const splits = columns.flatMap((col, c) => {
+    const p = pattern(col, c);
+    return p ? [`rcases c${c + 1} with ${p}`] : [];
+  });
+  let cases = 1;
+  for (const col of columns) cases *= (col.kind === "bool" ? 2 : col.kind === "enum" ? col.values.length : 1) + (empty ? 1 : 0);
+  const intro = `intro \u27E8${columns.map((_, c) => `c${c + 1}`).join(", ")}\u27E9 h`;
+  const examples = [];
+  const startOf = () => lines.length + 1;
+  if (workbench.status === "problems" && workbench.examples.length) {
+    add("/-! The gaps and overlaps that the gap check found. Lean checks that each example really is one. -/", "");
+    const literalsByColumn = columns.map((_, c) => cells.flatMap((row) => {
+      try {
+        return literalsOf(row[c].node, row[c].text);
+      } catch {
+        return [];
+      }
+    }));
+    let n = 0;
+    for (const ex of workbench.examples.slice(0, 6)) {
+      const others = (c) => literalsByColumn[c].flatMap((l) => l.kind === "string" ? [l.value] : []);
+      const values = columns.map((col, c) => leanOf(col, Object.hasOwn(ex.input, col.title) ? ex.input[col.title] : void 0, empty, others(c)));
+      if (values.some((x) => x === void 0)) continue;
+      n++;
+      const name = `${ex.kind}_${n}`;
+      const from2 = startOf();
+      add(`/-- ${docText(ex.description)} -/`, `def ${name}_input : Input := \u27E8${values.join(", ")}\u27E9`);
+      const claim = ex.kind === "gap" ? `hitCount rules ${name}_input = 0` : duty.includes("sameOutput") && !duty.includes("unique") ? `hitNames rules ${name}_input = [${ex.rules.map((r) => `"${r}"`).join(", ")}] \u2227 2 \u2264 hitCount (byOutput rules outputs) ${name}_input` : `hitNames rules ${name}_input = [${ex.rules.map((r) => `"${r}"`).join(", ")}]`;
+      add(`theorem ${name} : allowed ${name}_input = true \u2227 ${claim} := by`, "  decide +kernel", "");
+      parts2.push({ name, kind: "example", from: from2, to: lines.length });
+      examples.push({ ...ex, theorem: name });
+    }
+  }
+  if (!examples.length) {
+    for (const d of duty) {
+      const from2 = startOf();
+      const names = `${d === "sameOutput" ? "allowed, hitCount, byOutput, rules, outputs, List.countP_cons" : "allowed, hitCount, rules, List.countP_cons"}${empty ? ", Feel.orNull" : ""}`;
+      const tactic = finite ? `${splits.length ? `${splits.join(" <;> ")} <;> ` : ""}revert h <;> decide` : `${splits.length ? `${splits.join(" <;> ")} <;> ` : ""}(try simp_all [${names}]) <;> grind (splits := 100)`;
+      add(`/-- ${DUTY_TEXT[d].doc} -/`, `theorem ${d} : ${DUTY_TEXT[d].prop} := by`, `  ${intro}`, `  ${tactic}`, "");
+      parts2.push({ name: d, kind: "duty", from: from2, to: lines.length });
+    }
+  }
+  const from = startOf();
+  add("/-! Translation check: for each cell, Lean gives the same answer as the FEEL engine of the workbench. -/");
+  let checks = 0;
+  columns.forEach((col, c) => {
+    const texts2 = [...new Set(cells.map((row) => row[c].text).filter((t) => t.trim() !== "-" && t.trim() !== ""))];
+    const lits = cells.flatMap((row) => {
+      try {
+        return literalsOf(row[c].node, row[c].text);
+      } catch {
+        return [];
+      }
+    });
+    const samples = samplesOf(col, lits);
+    for (const text of texts2) {
+      const node = cells.find((row) => row[c].text === text)[c].node;
+      const lean = cellTest(col, node, text, "v");
+      for (const s of samples) {
+        const answer = evaluateUnaryTests(text, s.feel).matches === true;
+        add(`#guard (fun (${/\bv\b/.test(lean) ? "v" : "_"} : ${col.lean}) => ${lean}) ${s.lean} == ${answer}  -- ${docText(text)} on ${docText(s.label)}`);
+        checks++;
+      }
+    }
+  });
+  if (!checks) add("-- No cell has a value to compare with.");
+  parts2.push({ name: "translation check", kind: "check", from, to: lines.length });
+  add("", `end Proofs.${module}`, "");
+  return {
+    ...head,
+    workbench: { status: workbench.status, summary: workbench.summary, ...workbench.reason ? { reason: workbench.reason } : {} },
+    module: `Proofs.${module}`,
+    file: `Proofs/${module}.lean`,
+    text: lines.join("\n"),
+    examples,
+    parts: parts2,
+    cases,
+    notes
+  };
+}
+var DMN_LEAN = `/-!
+# Decision tables: the part of DMN that the proofs need
+
+Made by \`dmn prove\`. A DMN decision table has rules. Each rule has one test for each input column and one
+or more outputs. Here a rule is one Boolean test on the whole input, and its outputs. That is enough to say the
+facts that a hit policy asks for:
+
+* \`Complete\`: for each allowed input, one rule or more matches. No input falls through.
+* \`NoOverlap\`: for each allowed input, one rule or fewer matches.
+* \`Unique\`: both facts together: for each allowed input, exactly one rule matches (hit policy UNIQUE).
+
+\`allowed\` says which inputs the model allows (the allowed values of the columns and of their types).
+-/
+
+namespace Dmn
+
+/-- One rule of a decision table: a name (to read the results), a test and an output. -/
+structure Rule (Input Output : Type) where
+  name   : String
+  test   : Input \u2192 Bool
+  output : Output
+
+variable {Input Output : Type}
+
+/-- The number of rules that match the input \`x\`. -/
+def hitCount (rules : List (Rule Input Output)) (x : Input) : Nat :=
+  rules.countP (fun r => r.test x)
+
+/-- The names of the rules that match the input \`x\`, in the order of the table. -/
+def hitNames (rules : List (Rule Input Output)) (x : Input) : List String :=
+  (rules.filter (fun r => r.test x)).map (\xB7.name)
+
+/-- No allowed input falls through: for each allowed input, one rule or more matches. -/
+def Complete (allowed : Input \u2192 Bool) (rules : List (Rule Input Output)) : Prop :=
+  \u2200 x, allowed x = true \u2192 1 \u2264 hitCount rules x
+
+/-- No two rules match the same allowed input. -/
+def NoOverlap (allowed : Input \u2192 Bool) (rules : List (Rule Input Output)) : Prop :=
+  \u2200 x, allowed x = true \u2192 hitCount rules x \u2264 1
+
+/-- Hit policy UNIQUE: for each allowed input, exactly one rule matches. -/
+def Unique (allowed : Input \u2192 Bool) (rules : List (Rule Input Output)) : Prop :=
+  \u2200 x, allowed x = true \u2192 hitCount rules x = 1
+
+/-- For hit policy ANY: one rule for each output, that matches when a rule with that output matches.
+When at most one of them matches, the rules that match together give the same output. -/
+def byOutput [BEq Output] (rules : List (Rule Input Output)) (outputs : List Output) : List (Rule Input Output) :=
+  outputs.map fun o => \u27E8"", fun x => (rules.filter (\xB7.output == o)).any (\xB7.test x), o\u27E9
+
+end Dmn
+
+namespace Feel
+
+/-- A FEEL value can be empty (\`null\`). \`orNull e test\` is the test of a cell on a value that can be empty:
+\`e\` is the answer of the FEEL engine for an empty value. For most tests it is \`false\`; for "-" and for
+\`null\` it is \`true\`. -/
+def orNull {\u03B1 : Type} (e : Bool) (test : \u03B1 \u2192 Bool) : Option \u03B1 \u2192 Bool
+  | none   => e
+  | some v => test v
+
+end Feel
+`;
+var LAKEFILE = `name = "dmn-proofs"
+defaultTargets = ["Proofs"]
+
+[[lean_lib]]
+name = "Dmn"
+
+[[lean_lib]]
+name = "Proofs"
+`;
+function readme(source, empty) {
+  return `# Lean proofs of the decision tables${source ? ` of ${source}` : ""}
+
+Made by \`dmn prove\`${empty ? " --empty" : ""}. Do not edit the files: run the command again.
+
+- \`Dmn.lean\`: the rules, the hit count and the facts that a hit policy asks for.
+- \`Proofs/<id>.lean\`: one file for each decision table, with its theorem.
+
+To check the proofs yourself, install Lean (https://lean-lang.org/install) and run \`lake build\` in this folder.
+The file \`lean-toolchain\` gives the Lean version. In VS Code with the Lean 4 extension, open a file and put the
+cursor after \`by\` to see each step of a proof.
+`;
+}
+function nestedTables(model) {
+  const out = [];
+  const walk = (v, top, owner) => {
+    if (!v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      v.forEach((x) => walk(x, false, owner));
+      return;
+    }
+    const o = v;
+    if (o.kind === "decisionTable" && !top) {
+      out.push(owner);
+      return;
+    }
+    for (const [k, x] of Object.entries(o)) if (k !== "extensionElements" && k !== "otherAttributes") walk(x, false, owner);
+  };
+  for (const e of model.drgElements) {
+    if (e.kind === "decision" && e.expression) walk(e.expression, true, e);
+    if (e.kind === "bkm" && e.encapsulatedLogic?.body) {
+      const body = e.encapsulatedLogic.body;
+      if (body.kind === "decisionTable") continue;
+      walk(body, true, e);
+    }
+  }
+  return [...new Map(out.map((x) => [x.id, { id: x.id, name: x.name }])).values()];
+}
+function leanProject(input) {
+  const parsed = parseDmn(input.dmnXml);
+  if (!parsed.model) throw new Error(parsed.issues.map((i) => i.message).join(" ") || "The model cannot be read.");
+  const model = parsed.model;
+  const imports = {};
+  for (const text of input.imports ?? []) {
+    const m = parseDmn(text).model;
+    if (m?.namespace && !imports[m.namespace]) imports[m.namespace] = m;
+  }
+  const options = { imports };
+  const wanted2 = input.decisions?.length ? new Set(input.decisions) : void 0;
+  const used = /* @__PURE__ */ new Set();
+  const tables = [];
+  for (const e of model.drgElements) {
+    const table = e.kind === "decision" && e.expression?.kind === "decisionTable" ? e.expression : e.kind === "bkm" && e.encapsulatedLogic?.body?.kind === "decisionTable" ? e.encapsulatedLogic.body : void 0;
+    if (!table) continue;
+    if (wanted2 && !wanted2.has(e.name) && !wanted2.has(e.id)) continue;
+    const module = moduleName(e.id, used);
+    tables.push({ id: e.id, name: e.name, element: e.kind === "bkm" ? "bkm" : "decision", ...tableProof(model, e.id, table, options, input, module) });
+  }
+  const files = {
+    "lean-toolchain": `${LEAN_TOOLCHAIN}
+`,
+    "lakefile.toml": LAKEFILE,
+    "Dmn.lean": DMN_LEAN,
+    "README.md": readme(input.source, !!input.empty),
+    "Proofs.lean": `${tables.filter((t) => t.module).map((t) => `import ${t.module}`).join("\n")}
+`
+  };
+  for (const t of tables) if (t.file && t.text) files[t.file] = t.text;
+  return { files, tables, nested: nestedTables(model).filter((n) => !wanted2 || wanted2.has(n.name) || wanted2.has(n.id)) };
+}
+
+// ../wizard/src/cli-prove.ts
+var VALUE_OPTIONS = ["--out", "--decision", "--lake", "--timeout"];
+var FLAGS = ["--json", "--empty", "--no-run"];
+function parse2(args) {
+  const files = [];
+  const options = /* @__PURE__ */ Object.create(null);
+  const decisions = [];
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const value = args[i];
+    if (rest || !value.startsWith("-") || value === "-") {
+      files.push(value);
+      continue;
+    }
+    if (value === "--") {
+      rest = true;
+      continue;
+    }
+    const at = value.indexOf("=");
+    const key = at < 0 ? value : value.slice(0, at);
+    if (FLAGS.includes(key)) {
+      if (at >= 0) throw new UsageError(`${key} takes no value.`);
+      options[key] = "true";
+      continue;
+    }
+    if (!VALUE_OPTIONS.includes(key)) throw new UsageError(`Unknown option "${key}" for prove.`);
+    const arg = at < 0 ? args[++i] : value.slice(at + 1);
+    if (!arg?.trim() || at < 0 && /^--/.test(arg)) throw new UsageError(`${key} needs a value.`);
+    if (key === "--decision") {
+      decisions.push(arg);
+      continue;
+    }
+    if (Object.hasOwn(options, key)) throw new UsageError(`Give ${key} only once.`);
+    options[key] = arg;
+  }
+  if (files.length !== 1) throw new UsageError(files.length ? "Give one model." : "Give a DMN file.");
+  if (options["--no-run"] && !options["--out"]) throw new UsageError("--no-run needs --out <folder>: without Lean, the project is the only result.");
+  if (options["--timeout"] !== void 0 && !(/^\d+$/.test(options["--timeout"]) && Number(options["--timeout"]) > 0)) throw new UsageError("--timeout takes a whole number of seconds above 0.");
+  return { file: files[0], options, decisions };
+}
+var MARK = DMN_LEAN.split("\n").slice(0, 3).join("\n");
+function prepareFolder(folder, model) {
+  const full = resolve5(folder);
+  const way = relative2(full, model);
+  if (way && !way.startsWith("..") && !isAbsolute2(way)) throw new UsageError(`The folder "${full}" holds the model. Give another folder for the Lean project.`);
+  if (existsSync4(full)) {
+    if (!statSync4(full).isDirectory()) throw new UsageError(`"${full}" is a file. Give a folder for the Lean project.`);
+    const names = readdirSync2(full);
+    const ours = names.includes("Dmn.lean") && readFileSync4(join(full, "Dmn.lean"), "utf8").startsWith(MARK);
+    if (names.length && !ours) throw new UsageError(`The folder "${full}" has other files. Give a new or an empty folder: dmn prove replaces the files in it.`);
+    rmSync(join(full, "Proofs"), { recursive: true, force: true });
+  }
+  mkdirSync2(full, { recursive: true });
+}
+function findLake(option, cwd) {
+  const exe = process.platform === "win32" ? "lake.exe" : "lake";
+  const tries = option ? [option] : ["lake", join(homedir(), ".elan", "bin", exe)];
+  for (const lake of tries) {
+    const run2 = spawnSync(lake, ["--version"], { cwd, encoding: "utf8", windowsHide: true, timeout: 30 * 60 * 1e3 });
+    if (run2.error || run2.status !== 0) continue;
+    const version = /Lean version v?(\d+\.\d+\.\d+[^\s)]*)/i.exec(`${run2.stdout}${run2.stderr}`)?.[1] ?? `${run2.stdout}`.trim();
+    return { lake, version };
+  }
+  return { problem: option ? `The program "${option}" does not run as lake.` : 'Lean is not installed (no "lake" program). Install it from https://lean-lang.org/install, or give --lake <path>.' };
+}
+function run(program, args, cwd, seconds) {
+  const started = Date.now();
+  return new Promise((done) => {
+    let output = "";
+    let timedOut = false;
+    const child = spawn(program, args, { cwd, windowsHide: true });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, seconds * 1e3);
+    child.stdout.on("data", (d) => {
+      output += d;
+    });
+    child.stderr.on("data", (d) => {
+      output += d;
+    });
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      done({ code: null, output: `${output}${e.message}`, timedOut, seconds: (Date.now() - started) / 1e3 });
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      done({ code, output, timedOut, seconds: (Date.now() - started) / 1e3 });
+    });
+  });
+}
+function errorsOf(output) {
+  const out = [];
+  const lines = output.split(/\r?\n/);
+  lines.forEach((text, i) => {
+    const m = /^(?:.*[\\/])?[^\\/]+\.lean:(\d+):\d+: error: ?(.*)$/.exec(text);
+    if (m) out.push({ line: Number(m[1]), text: (m[2].trim() || lines[i + 1] || "").trim() });
+  });
+  return out;
+}
+function resultOf2(t, ran) {
+  const base = {
+    id: t.id,
+    name: t.name,
+    element: t.element,
+    hitPolicy: t.hitPolicy,
+    ...t.aggregation ? { aggregation: t.aggregation } : {},
+    rules: t.rules,
+    duty: t.duty,
+    status: "not-run",
+    workbench: t.workbench,
+    ...t.file ? { file: t.file } : {},
+    ...t.notes.length ? { notes: t.notes } : {}
+  };
+  if (t.reason) return { ...base, status: "not-translated", reason: t.reason };
+  const examples = t.examples.map((e) => ({ ...e }));
+  if (!ran) return { ...base, status: t.duty.length ? "not-run" : "no-duty", ...examples.length ? { examples } : {} };
+  base.seconds = Math.round(ran.seconds * 100) / 100;
+  if (ran.timedOut) return { ...base, status: "timeout", error: "Lean did not end in the time limit (--timeout)." };
+  const errors = errorsOf(ran.output);
+  if (ran.code !== 0 && !errors.length) return { ...base, status: "error", error: ran.output.trim().split("\n").slice(0, 3).join(" ") || `Lean stopped with code ${ran.code}.` };
+  const failed = (from, to) => errors.find((e) => e.line >= from && e.line <= to);
+  const inParts = (e) => t.parts.some((p) => e.line >= p.from && e.line <= p.to);
+  const outside = errors.find((e) => !inParts(e));
+  const check = t.parts.find((p) => p.kind === "check");
+  const checkError = check && failed(check.from, check.to);
+  if (outside || checkError) {
+    const e = outside ?? checkError;
+    if (checkError && !outside) {
+      const cell = /--\s*(.*)$/.exec(t.text?.split("\n")[checkError.line - 1] ?? "")?.[1];
+      return { ...base, status: "error", error: `The translation check failed: Lean and the FEEL engine give different answers${cell ? ` for ${cell}` : " for a cell"} (line ${checkError.line}). Please report it.` };
+    }
+    return { ...base, status: "error", error: `Line ${e.line}: ${e.text}` };
+  }
+  if (!t.duty.length) return { ...base, status: "no-duty" };
+  if (examples.length) {
+    for (const e of examples) {
+      const part = t.parts.find((p) => p.name === e.theorem);
+      e.confirmed = !failed(part.from, part.to);
+    }
+    const all = examples.every((e) => e.confirmed);
+    const kind = examples.some((e) => e.kind === "gap") ? "gap" : "overlap";
+    return { ...base, status: all ? kind : "error", examples, agrees: all, ...all ? {} : { error: `Lean does not confirm the example of the gap check: ${examples.find((e) => !e.confirmed).description}` } };
+  }
+  const duties = t.parts.filter((p) => p.kind === "duty");
+  const proved = duties.filter((p) => !failed(p.from, p.to)).map((p) => p.name);
+  const agrees = t.workbench.status === "unknown" ? void 0 : proved.length === duties.length === (t.workbench.status === "complete");
+  if (proved.length === duties.length) return { ...base, status: "proved", theorems: proved, ...agrees === void 0 ? {} : { agrees } };
+  const first = duties.map((p) => failed(p.from, p.to)).find(Boolean);
+  return { ...base, status: "not-proved", ...proved.length ? { theorems: proved } : {}, ...agrees === void 0 ? {} : { agrees }, error: `Line ${first.line}: ${first.text}` };
+}
+var DUTY_WORDS = {
+  unique: "exactly one rule matches each input",
+  complete: "one rule or more matches each input",
+  noOverlap: "at most one rule matches each input",
+  sameOutput: "rules that match together give the same output"
+};
+function textReport2(model, lean, results, options) {
+  const lines = [`${model}${lean ? ` \xB7 Lean ${lean.version}` : ""}${options.empty ? " \xB7 inputs can be empty" : ""} \xB7 ${results.length} decision table${results.length === 1 ? "" : "s"}`];
+  const label = { proved: "proved", gap: "gap", overlap: "overlap", "not-proved": "NOT PROVED", "no-duty": "no proof", "not-translated": "not done", "not-run": "not run", timeout: "TIME OUT", error: "ERROR" };
+  for (const r of results) {
+    const head = `  ${label[r.status].padEnd(11)} ${r.name} (${r.hitPolicy}${r.aggregation ? ` ${r.aggregation}` : ""})`;
+    switch (r.status) {
+      case "proved":
+        lines.push(`${head}: ${r.duty.map((d) => DUTY_WORDS[d]).join(", and ")}.${r.agrees === void 0 ? ` The gap check cannot check it: ${r.workbench.reason ?? r.workbench.summary}.` : ""}`);
+        break;
+      case "gap":
+      case "overlap":
+        lines.push(`${head}: ${r.examples.length === 1 ? "Lean confirms the example of the gap check" : `Lean confirms the ${r.examples.length} examples of the gap check`}.`);
+        for (const e of r.examples) lines.push(`              ${e.description}`);
+        break;
+      case "not-proved":
+        lines.push(`${head}: Lean found no proof that ${r.duty.map((d) => DUTY_WORDS[d]).join(", and ")}.${r.agrees === false ? ` The gap check says "${r.workbench.summary}": they do not agree.` : r.workbench.status === "problems" ? ` The gap check says "${r.workbench.summary}".` : ""}`);
+        lines.push(`              ${r.error}`);
+        break;
+      case "no-duty":
+        lines.push(`${head}: the hit policy${r.duty.length ? "" : ` ${r.hitPolicy === "UNIQUE" || r.hitPolicy === "FIRST" || r.hitPolicy === "PRIORITY" || r.hitPolicy === "ANY" ? "and the default output allow gaps" : "allows gaps and overlaps"}`}. Nothing to prove.`);
+        break;
+      case "not-translated":
+        lines.push(`${head}: ${r.reason}`);
+        break;
+      case "not-run":
+        lines.push(`${head}: written, not run.`);
+        break;
+      default:
+        lines.push(`${head}: ${r.error}`);
+    }
+    for (const note of r.notes ?? []) lines.push(`              Note: ${note}`);
+  }
+  for (const n of options.nested) lines.push(`  ${"not done".padEnd(11)} ${n.name}: the decision table is inside another expression. The gap check does not check it either.`);
+  const count = (s) => results.filter((r) => r.status === s).length;
+  const parts2 = [["proved", "proved"], ["gap", "with a gap"], ["overlap", "with an overlap"], ["not-proved", "not proved"], ["no-duty", "with nothing to prove"], ["not-translated", "not translated"], ["not-run", "not run"], ["timeout", "out of time"], ["error", "with an error"]].filter(([s]) => count(s)).map(([s, w]) => `${count(s)} ${w}`);
+  lines.push("", `${parts2.join(", ") || "No decision tables"}.`);
+  const disagree = results.filter((r) => r.agrees === false);
+  if (disagree.length) lines.push(`Lean and the gap check of the workbench do not agree on ${disagree.map((r) => `"${r.name}"`).join(", ")}.`);
+  else if (results.some((r) => r.agrees)) lines.push("Lean and the gap check of the workbench agree on each table that both can check.");
+  if (options.problem) lines.push(options.problem);
+  if (options.out) lines.push(`The Lean project is in ${options.out}. Run "lake build" there to check it again.`);
+  return lines.join("\n");
+}
+async function runProve(args, io) {
+  const json2 = args.slice(0, args.includes("--") ? args.indexOf("--") : args.length).includes("--json");
+  try {
+    const { file, options, decisions } = parse2(args);
+    const model = requireFile(file);
+    if (!/\.(dmn|xml)$/i.test(model)) throw new UsageError(`"${file}" must be a DMN file (.dmn).`);
+    const dmnXml = readModelText(model);
+    const imports = findImportedFiles(dmnXml, model).map((i) => i.text);
+    const empty = !!options["--empty"];
+    const project = leanProject({ dmnXml, imports, empty, decisions, source: basename4(model) });
+    if (decisions.length) {
+      const known2 = new Set(project.tables.flatMap((t) => [t.name, t.id]).concat(project.nested.flatMap((n) => [n.name, n.id])));
+      const missing = decisions.filter((d) => !known2.has(d));
+      if (missing.length) throw new UsageError(`No decision table for ${missing.map((d) => `"${d}"`).join(", ")}. Run "dmn inspect ${basename4(file)}" for the decisions.`);
+    }
+    const keep = options["--out"];
+    if (keep) prepareFolder(keep, model);
+    const folder = keep ? resolve5(keep) : mkdtempSync(join(tmpdir(), "dmn-prove-"));
+    try {
+      for (const [path, text] of Object.entries(project.files)) {
+        const target = join(folder, ...path.split("/"));
+        mkdirSync2(dirname4(target), { recursive: true });
+        writeFileSync2(target, text);
+      }
+      let lean;
+      let problem;
+      const ran = /* @__PURE__ */ new Map();
+      if (!options["--no-run"] && project.tables.some((t) => t.module)) {
+        if (!json2) io.err("Starting Lean. The first run can install the Lean version of the project.");
+        const found = findLake(options["--lake"], folder);
+        if ("problem" in found) problem = found.problem;
+        else {
+          lean = found;
+          const library = await run(found.lake, ["build", "Dmn"], folder, 30 * 60);
+          if (library.code !== 0) problem = `Lean could not build the library Dmn.lean: ${library.output.trim().split("\n").slice(-3).join(" ")}`;
+          else {
+            const seconds = Number(options["--timeout"] ?? 300);
+            const queue = project.tables.filter((t) => t.file);
+            const workers = Math.max(1, Math.min(queue.length, availableParallelism()));
+            await Promise.all(Array.from({ length: workers }, async () => {
+              for (let t = queue.shift(); t; t = queue.shift()) ran.set(t.id, await run(found.lake, ["env", "lean", t.file], folder, seconds));
+            }));
+          }
+        }
+      }
+      const results = project.tables.map((t) => resultOf2(t, ran.get(t.id)));
+      const bad2 = results.some((r) => ["gap", "overlap", "not-proved", "timeout", "error"].includes(r.status) || r.agrees === false);
+      const ok = !bad2 && !problem;
+      if (json2) {
+        io.out(JSON.stringify({
+          ok,
+          model: basename4(model),
+          version: WIZARD_VERSION,
+          toolchain: LEAN_TOOLCHAIN,
+          empty,
+          lean: lean ? { version: lean.version } : null,
+          ...keep ? { out: folder } : {},
+          ...problem ? { problem } : {},
+          tables: results,
+          nested: project.nested
+        }, null, 2));
+      } else {
+        io.out(textReport2(basename4(model), lean, results, { empty, out: keep ? folder : void 0, nested: project.nested, problem }));
+      }
+      if (options["--no-run"]) return 0;
+      return ok ? 0 : 1;
+    } finally {
+      if (!keep) rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+    }
+  } catch (e) {
+    const message = e.message.split("\n")[0];
+    const hint = `Try 'dmn prove model.dmn'. Run "dmn help prove" for the options.`;
+    if (json2) io.out(JSON.stringify({ ok: false, problems: [message], hint }));
+    else io.err(`${message}
+${hint}`);
+    return e instanceof UsageError ? 2 : 1;
+  }
+}
+
 // ../wizard/src/cli.ts
-var VALUE_OPTIONS = BUILD_OPTIONS.filter((o) => o.value).flatMap((o) => o.alias ? [o.name, o.alias] : [o.name]);
-var FLAGS = [...BUILD_OPTIONS.filter((o) => !o.value).map((o) => o.name), "-h", "--help"];
+var VALUE_OPTIONS2 = BUILD_OPTIONS.filter((o) => o.value).flatMap((o) => o.alias ? [o.name, o.alias] : [o.name]);
+var FLAGS2 = [...BUILD_OPTIONS.filter((o) => !o.value).map((o) => o.name), "-h", "--help"];
 var COMMAND_LINE = /* @__PURE__ */ new Set(["name", "version", "now", "decision", "service", "out"]);
 async function runCli(argv, io = { out: (t) => console.log(t), err: (t) => console.error(t) }) {
   try {
@@ -10786,7 +11916,7 @@ async function runCli(argv, io = { out: (t) => console.log(t), err: (t) => conso
     return 1;
   }
 }
-var COMMANDS = ["build", "check", "test", ...SOURCE_COMMANDS, "targets", "help"];
+var COMMANDS = ["build", "check", "test", ...SOURCE_COMMANDS, "prove", "targets", "help"];
 var DECIDE = 'Try "dmn decide model.dmn --input inputs.json". See "dmn help decide".';
 var INSTEAD = {
   run: DECIDE,
@@ -10794,7 +11924,9 @@ var INSTEAD = {
   evaluate: DECIDE,
   validate: 'To check a model and its sidecar, use "dmn check <model.dmn>".',
   lint: 'To check a model and its sidecar, use "dmn check <model.dmn>".',
-  verify: 'To check a model and its sidecar, use "dmn check <model.dmn>". To run its test cases, use "dmn test <model.dmn>".',
+  verify: 'To check a model and its sidecar, use "dmn check <model.dmn>". To run its test cases, use "dmn test <model.dmn>". To prove its decision tables with Lean, use "dmn prove <model.dmn>".',
+  lean: 'To prove the decision tables of a model with Lean, use "dmn prove <model.dmn>".',
+  proof: 'To prove the decision tables of a model with Lean, use "dmn prove <model.dmn>".',
   compile: 'To build a wizard or a package, use "dmn build <model.dmn>" (with --target <where> for a package).',
   export: 'To build a package, use "dmn build <model.dmn> --target <where>". "dmn targets" lists the targets.',
   init: 'dmn does not write a first sidecar or test file. "dmn help sidecar" and "dmn help tests" give the formats with an example to copy.',
@@ -10843,6 +11975,7 @@ ${OVERVIEW}`);
   }
   if (command === "targets") return runTargets(argv.slice(1), io, usage);
   if (SOURCE_COMMANDS.includes(command)) return runSource(command, argv.slice(1), io);
+  if (command === "prove") return runProve(argv.slice(1), io);
   let input;
   const options = {};
   const given = [];
@@ -10852,7 +11985,7 @@ ${OVERVIEW}`);
   let json2 = false;
   let watch = false;
   let challenge2 = false;
-  const isOption = (v) => VALUE_OPTIONS.includes(v) || FLAGS.includes(v) || /^--[a-z-]+=/.test(v);
+  const isOption = (v) => VALUE_OPTIONS2.includes(v) || FLAGS2.includes(v) || /^--[a-z-]+=/.test(v);
   let rest = false;
   for (let i = 1; i < argv.length; i++) {
     let a = argv[i];
@@ -10866,7 +11999,7 @@ ${OVERVIEW}`);
       rest = true;
       continue;
     }
-    if (!rest && VALUE_OPTIONS.includes(a)) {
+    if (!rest && VALUE_OPTIONS2.includes(a)) {
       const value = inline ?? argv[++i];
       if (value === void 0 || inline === void 0 && isOption(value)) return usage(`The option ${a} needs a value.`);
       if (!value.trim() && (findOption(a)?.value === "<file>" || a === "--overrides")) return usage(`The option ${a} needs a value: it is empty.`);
@@ -10893,12 +12026,12 @@ ${OVERVIEW}`);
     else return usage(`Give one input file. "${a}" is one too many.`);
   }
   if (!input) return usage(command === "test" ? "Give the DMN file." : "Give the DMN file or the sidecar file.");
-  if (!existsSync4(input)) return usage(`The file "${input}" does not exist.`);
+  if (!existsSync5(input)) return usage(`The file "${input}" does not exist.`);
   if (command === "test") {
     const wrong2 = given.find((o) => !findOption(o)?.test);
     if (wrong2) return usage(`${wrong2} is not an option of "test".`);
     if (json2 && options["--reporter"] !== void 0) return usage("Give --json or --reporter, not both: --json is --reporter json.");
-    if (options["--out"] !== void 0 && existsSync4(options["--out"]) && statSync4(options["--out"]).isDirectory()) return usage(`--out "${options["--out"]}" is a folder. Give a file for the report.`);
+    if (options["--out"] !== void 0 && existsSync5(options["--out"]) && statSync5(options["--out"]).isDirectory()) return usage(`--out "${options["--out"]}" is a folder. Give a file for the report.`);
     if (options["--service"] !== void 0 && decisions.length) return usage("Give --service or --decision, not both: --service is one decision service.");
     if (challenge2) {
       if (watch || options["--out"] || options["--reporter"] || decisions.length > 1) return usage("Use --challenge with one decision or service. Leave out --watch, --out and --reporter. Use --json for a script.");
@@ -10906,7 +12039,7 @@ ${OVERVIEW}`);
     }
     if (watch) {
       if (json2 || options["--out"] || options["--reporter"] && options["--reporter"] !== "text") return usage("--watch writes text to the terminal. Leave out --json, --out and other reporters.");
-      if (!/\.(dmn|xml)$/i.test(input) || !statSync4(input).isFile()) return usage("Give a DMN file to watch.");
+      if (!/\.(dmn|xml)$/i.test(input) || !statSync5(input).isFile()) return usage("Give a DMN file to watch.");
       const time = testClock2(options["--now"], "--now");
       if (time.error) return usage(time.error);
       return watchTests({ dmnPath: input, testsPath: options["--tests"], now: options["--now"], service: options["--service"], decisions }, io, io.signal);
@@ -10938,9 +12071,9 @@ ${OVERVIEW}`);
   const files = {};
   if (isModel) {
     files.dmnPath = input;
-    const sidecar = noSidecar ? void 0 : options["--sidecar"] ?? [`${base}.wizard.yaml`, `${base}.wizard.yml`].find((p) => existsSync4(p));
+    const sidecar = noSidecar ? void 0 : options["--sidecar"] ?? [`${base}.wizard.yaml`, `${base}.wizard.yml`].find((p) => existsSync5(p));
     if (sidecar !== void 0) {
-      if (!existsSync4(sidecar)) return usage(`The sidecar file "${sidecar}" does not exist.`);
+      if (!existsSync5(sidecar)) return usage(`The sidecar file "${sidecar}" does not exist.`);
       files.sidecarPath = sidecar;
     }
   } else {
@@ -10959,9 +12092,9 @@ ${OVERVIEW}`);
   const check = command === "check";
   if (!check) files.outPath = options["--out"] ?? `${base}.wizard.html`;
   else if (options["--out"] !== void 0) return usage('"check" writes nothing: --out is for "build".');
-  if (files.outPath && existsSync4(files.outPath) && statSync4(files.outPath).isDirectory()) return usage(`--out "${files.outPath}" is a folder. Give a file for the wizard, for example ${basename4(base)}.wizard.html.`);
+  if (files.outPath && existsSync5(files.outPath) && statSync5(files.outPath).isDirectory()) return usage(`--out "${files.outPath}" is a folder. Give a file for the wizard, for example ${basename5(base)}.wizard.html.`);
   const result = await compileWizard(files);
-  const shown = basename4(files.sidecarPath ?? input);
+  const shown = basename5(files.sidecarPath ?? input);
   if (json2) {
     io.out(JSON.stringify({
       ok: result.ok,
@@ -10983,9 +12116,9 @@ ${check ? "Not valid" : "Not built"}: ${n} error${n === 1 ? "" : "s"}.`);
     return outPathFault(problems) ? 2 : 1;
   }
   const kind = result.mode === "guided" ? "guided wizard (the model chooses each question)" : "form wizard (it asks for the inputs, then shows the decision)";
-  const plain4 = files.sidecarPath === void 0 && !noSidecar ? `It has no sidecar, so it shows the names of the model. For your own words, order and look, write ${basename4(base)}.wizard.yaml: see "dmn help sidecar".` : "";
-  const found = isModel && files.sidecarPath !== void 0 ? basename4(files.sidecarPath) : void 0;
-  if (check) io.out(`OK: ${shown}${found ? ` (the sidecar of ${basename4(input)})` : ""} is a valid ${kind}.${plain4 ? ` ${plain4}` : ""}`);
+  const plain4 = files.sidecarPath === void 0 && !noSidecar ? `It has no sidecar, so it shows the names of the model. For your own words, order and look, write ${basename5(base)}.wizard.yaml: see "dmn help sidecar".` : "";
+  const found = isModel && files.sidecarPath !== void 0 ? basename5(files.sidecarPath) : void 0;
+  if (check) io.out(`OK: ${shown}${found ? ` (the sidecar of ${basename5(input)})` : ""} is a valid ${kind}.${plain4 ? ` ${plain4}` : ""}`);
   else {
     io.out(`Wrote ${result.outPath} (${Math.round((result.bytes ?? 0) / 1024)} KB, ${result.mode} wizard${found ? `, with the sidecar ${found}` : ""}).${plain4 ? ` ${plain4}` : ""}`);
     for (const file of result.scripts ?? []) io.out(`Wrote ${file.path} (${Math.round(file.bytes / 1024)} KB, the ${file.role} script). The HTML file loads it from ${file.url}`);
@@ -10995,10 +12128,10 @@ ${check ? "Not valid" : "Not built"}: ${n} error${n === 1 ? "" : "s"}.`);
 var outPathFault = (problems) => problems.some((p) => p.severity === "error" && p.path === "outPath");
 function modelOfSidecar(sidecar, dmn) {
   if (dmn !== void 0) return dmn;
-  const data = parseSidecarYaml(readFileSync4(sidecar, "utf8")).data;
+  const data = parseSidecarYaml(readFileSync5(sidecar, "utf8")).data;
   const named = typeof data?.model?.file === "string" ? data.model.file : void 0;
   if (!named) return { error: `The sidecar "${sidecar}" does not name its DMN file ("model.file"). Give the DMN file.` };
-  return resolve5(dirname4(sidecar), basename4(named.trim()));
+  return resolve6(dirname5(sidecar), basename5(named.trim()));
 }
 async function runDecisionTarget(target, input, options, decisions, noTests, json2, io, usage) {
   const isModel = /\.(dmn|xml)$/i.test(input);
@@ -11006,8 +12139,8 @@ async function runDecisionTarget(target, input, options, decisions, noTests, jso
   if (isModel && options["--dmn"]) return usage("The input is a DMN file already: --dmn is for a sidecar.");
   const dmnPath = isModel ? input : modelOfSidecar(input, options["--dmn"]);
   if (typeof dmnPath !== "string") return usage(dmnPath.error);
-  if (!existsSync4(dmnPath)) return usage(`The DMN file "${dmnPath}" does not exist.`);
-  if (options["--tests"] !== void 0 && !existsSync4(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
+  if (!existsSync5(dmnPath)) return usage(`The DMN file "${dmnPath}" does not exist.`);
+  if (options["--tests"] !== void 0 && !existsSync5(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
   const build = target === "js" ? buildJsPackage : target === "batch" ? buildBatchPackage : target === "python" ? buildPythonPackage : target === "excel" ? buildExcelWorkbook : buildDecisionPackage;
   const result = await build({
     dmnPath,
@@ -11025,38 +12158,38 @@ async function runDecisionTarget(target, input, options, decisions, noTests, jso
     io.out(JSON.stringify({ ok: result.ok, apiVersion: COMPILER_API_VERSION, version: WIZARD_VERSION, target, problems: result.problems, ...result.ok ? { outDir: result.outDir, name: result.name, packageVersion: result.version, decisions: result.decisions, files: result.files } : {}, ...result.tests ? { tests: result.tests } : {}, ...result.checked ? { checked: result.checked } : {} }, null, 2));
     return code;
   }
-  if (result.problems.length) io.err(formatProblems(result.problems, basename4(dmnPath)));
+  if (result.problems.length) io.err(formatProblems(result.problems, basename5(dmnPath)));
   if (!result.ok) {
     io.err("\nNot built.");
     return code;
   }
   const skipped = result.tests?.skipped ? ` (${result.tests.skipped} with no expected values)` : "";
-  const tests = result.tests ? `, ${result.tests.passed} of ${result.tests.total} test cases pass${skipped}` : noTests ? ", no test cases: --no-tests" : `, no test cases: add ${basename4(dmnPath).replace(/\.(dmn|xml)$/i, "")}.tests.yaml to check the decisions, see "dmn help tests"`;
+  const tests = result.tests ? `, ${result.tests.passed} of ${result.tests.total} test cases pass${skipped}` : noTests ? ", no test cases: --no-tests" : `, no test cases: add ${basename5(dmnPath).replace(/\.(dmn|xml)$/i, "")}.tests.yaml to check the decisions, see "dmn help tests"`;
   const made = (result.decisions ?? []).map((d) => `"${d}"`).join(", ");
   if (target === "js") {
     io.out(`Wrote the JavaScript package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
-    io.out(`It makes: ${made}. Try it: node "${resolve5(result.outDir ?? "", "examples", "node.mjs")}"`);
+    io.out(`It makes: ${made}. Try it: node "${resolve6(result.outDir ?? "", "examples", "node.mjs")}"`);
     return 0;
   }
   const checked = result.checked ? ` The build compared it with the engine: ${result.checked.calls} calls in Python ${result.checked.python}, all the same.` : "";
   if (target === "python") {
     io.out(`Wrote the Python module ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).${checked}`);
-    io.out(`It makes: ${made}. Try it: python "${resolve5(result.outDir ?? "", `${result.name}.py`)}" --help`);
-    io.out(`Decide a case: python "${resolve5(result.outDir ?? "", `${result.name}.py`)}" decide inputs.json (the inputs as JSON, see "dmn help decide")`);
+    io.out(`It makes: ${made}. Try it: python "${resolve6(result.outDir ?? "", `${result.name}.py`)}" --help`);
+    io.out(`Decide a case: python "${resolve6(result.outDir ?? "", `${result.name}.py`)}" decide inputs.json (the inputs as JSON, see "dmn help decide")`);
     return 0;
   }
   if (target === "excel") {
-    io.out(`Wrote the Excel workbook ${resolve5(result.outDir ?? "", result.files?.[0]?.path ?? "")} (${Math.round((result.files?.[0]?.bytes ?? 0) / 1024)} KB${tests}).${checked}`);
+    io.out(`Wrote the Excel workbook ${resolve6(result.outDir ?? "", result.files?.[0]?.path ?? "")} (${Math.round((result.files?.[0]?.bytes ?? 0) / 1024)} KB${tests}).${checked}`);
     io.out(`It makes: ${made}. Open it in Excel with Python in Excel: a =PY cell in the column Status of each row makes the decision.`);
     return 0;
   }
   if (target === "batch") {
     io.out(`Wrote the batch runner ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
-    io.out(`It makes: ${made}. Try it: node "${resolve5(result.outDir ?? "", "batch.mjs")}" --help`);
+    io.out(`It makes: ${made}. Try it: node "${resolve6(result.outDir ?? "", "batch.mjs")}" --help`);
     return 0;
   }
   io.out(`Wrote the APM package ${result.name} ${result.version} in ${result.outDir} (${result.files?.length ?? 0} files${tests}).`);
-  const script = resolve5(result.outDir ?? "", ".apm", "skills", result.name ?? "", "scripts", "decide.mjs");
+  const script = resolve6(result.outDir ?? "", ".apm", "skills", result.name ?? "", "scripts", "decide.mjs");
   io.out(`The skill makes: ${made}. Try it: node "${script}" describe`);
   io.out(`Decide a case: node "${script}" decide inputs.json (the inputs as JSON, see "dmn help decide")`);
   return 0;
@@ -11081,7 +12214,7 @@ function runTests(input, options, decisions, json2, io, usage) {
   if (!/\.(dmn|xml)$/i.test(input)) return usage(`"${input}" must be a DMN file (.dmn).`);
   const reporter = json2 ? "json" : options["--reporter"] ?? "text";
   if (reporter !== "text" && reporter !== "json" && reporter !== "junit") return usage(`--reporter must be "text", "json" or "junit", not "${reporter}".`);
-  if (options["--tests"] !== void 0 && !existsSync4(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
+  if (options["--tests"] !== void 0 && !existsSync5(options["--tests"])) return usage(`The test file "${options["--tests"]}" does not exist.`);
   const out = options["--out"];
   if (out !== void 0) {
     if (isModelFileName(out)) return usage(`--out "${out}" has the name of a model file (.dmn, .tests.yaml, .wizard.yaml or .service.yaml). Give a file for the report, for example report.json or junit.xml.`);
@@ -11098,21 +12231,21 @@ function runTests(input, options, decisions, json2, io, usage) {
   const code = result.problems.some((p) => p.severity === "error" && (p.path === "now" || p.path === "service" || p.path === "decision" || /^There is no test file/.test(p.message))) ? 2 : 1;
   if (!result.outcome) {
     if (options["--out"] !== void 0) {
-      mkdirSync2(dirname4(resolve5(options["--out"])), { recursive: true });
-      writeFileSync2(options["--out"], errorReport(reporter, result.problems, basename4(input)), "utf8");
+      mkdirSync3(dirname5(resolve6(options["--out"])), { recursive: true });
+      writeFileSync3(options["--out"], errorReport(reporter, result.problems, basename5(input)), "utf8");
     }
     if (reporter === "json" && options["--out"] === void 0) io.out(JSON.stringify({ ok: false, problems: result.problems }, null, 2));
-    else io.err(`${formatProblems(result.problems, basename4(input))}
+    else io.err(`${formatProblems(result.problems, basename5(input))}
 
-The tests did not run.${options["--out"] !== void 0 ? ` Wrote the error to ${resolve5(options["--out"])}.` : ""}`);
+The tests did not run.${options["--out"] !== void 0 ? ` Wrote the error to ${resolve6(options["--out"])}.` : ""}`);
     return code;
   }
-  if (result.problems.length) io.err(formatProblems(result.problems, basename4(input)));
-  const report = reporter === "junit" ? junitReport(result, basename4(input)) : reporter === "json" ? JSON.stringify({ ok: result.ok, model: result.model, ...result.service !== void 0 ? { service: result.service } : {}, tests: result.testsPath, ...result.now ? { now: result.now } : {}, ...result.outcome }, null, 2) : textReport2(result);
+  if (result.problems.length) io.err(formatProblems(result.problems, basename5(input)));
+  const report = reporter === "junit" ? junitReport(result, basename5(input)) : reporter === "json" ? JSON.stringify({ ok: result.ok, model: result.model, ...result.service !== void 0 ? { service: result.service } : {}, tests: result.testsPath, ...result.now ? { now: result.now } : {}, ...result.outcome }, null, 2) : textReport3(result);
   if (options["--out"] !== void 0) {
-    mkdirSync2(dirname4(resolve5(options["--out"])), { recursive: true });
-    writeFileSync2(options["--out"], report.endsWith("\n") ? report : report + "\n", "utf8");
-    io.out(`${result.outcome.passed} of ${result.outcome.total} test cases pass${result.outcome.skipped ? ` (${result.outcome.skipped} with no expected values)` : ""}. Wrote ${resolve5(options["--out"])}.`);
+    mkdirSync3(dirname5(resolve6(options["--out"])), { recursive: true });
+    writeFileSync3(options["--out"], report.endsWith("\n") ? report : report + "\n", "utf8");
+    io.out(`${result.outcome.passed} of ${result.outcome.total} test cases pass${result.outcome.skipped ? ` (${result.outcome.skipped} with no expected values)` : ""}. Wrote ${resolve6(options["--out"])}.`);
   } else io.out(report.replace(/\n$/, ""));
   return result.ok ? 0 : 1;
 }

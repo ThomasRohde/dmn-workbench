@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test model of dmn prove: each decision table has one known result. See prove.test.ts and scripts/prove-examples.mjs. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="seeded" name="Seeded faults" namespace="urn:dmn-workbench:test:prove-seeded">
+  <itemDefinition name="tSize"><typeRef>string</typeRef><allowedValues><text>"S", "M", "L"</text></allowedValues></itemDefinition>
+  <itemDefinition name="tItems" isCollection="true"><typeRef>string</typeRef></itemDefinition>
+  <inputData id="i_amount" name="Amount"><variable name="Amount" typeRef="number"/></inputData>
+  <inputData id="i_size" name="Size"><variable name="Size" typeRef="tSize"/></inputData>
+  <inputData id="i_items" name="Items"><variable name="Items" typeRef="tItems"/></inputData>
+  <inputData id="i_day" name="Day"><variable name="Day" typeRef="date"/></inputData>
+  <inputData id="i_code" name="Code"><variable name="Code" typeRef="string"/></inputData>
+  <inputData id="i_limit" name="Limit"><variable name="Limit" typeRef="number"/></inputData>
+  <decision id="d_gap" name="Gap">
+    <variable name="Gap" typeRef="string"/>
+    <informationRequirement><requiredInput href="#i_amount"/></informationRequirement>
+    <decisionTable id="d_gap_t" hitPolicy="UNIQUE">
+      <input id="d_gap_in0" label="Amount"><inputExpression typeRef="number"><text>Amount</text></inputExpression></input>
+      <output id="d_gap_out" name="Gap" typeRef="string"></output>
+      <rule id="d_gap_r1"><inputEntry><text>&lt; 10</text></inputEntry><outputEntry><text>&quot;low&quot;</text></outputEntry></rule>
+      <rule id="d_gap_r2"><inputEntry><text>&gt; 10</text></inputEntry><outputEntry><text>&quot;high&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_overlap" name="Overlap">
+    <variable name="Overlap" typeRef="string"/>
+    <informationRequirement><requiredInput href="#i_amount"/></informationRequirement>
+    <decisionTable id="d_overlap_t" hitPolicy="UNIQUE">
+      <input id="d_overlap_in0" label="Amount"><inputExpression typeRef="number"><text>Amount</text></inputExpression></input>
+      <output id="d_overlap_out" name="Overlap" typeRef="string"></output>
+      <rule id="d_overlap_r1"><inputEntry><text>&lt;= 10</text></inputEntry><outputEntry><text>&quot;low&quot;</text></outputEntry></rule>
+      <rule id="d_overlap_r2"><inputEntry><text>&gt;= 10</text></inputEntry><outputEntry><text>&quot;high&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_ok" name="Size price">
+    <variable name="Size price" typeRef="number"/>
+    <informationRequirement><requiredInput href="#i_amount"/></informationRequirement>
+    <informationRequirement><requiredInput href="#i_size"/></informationRequirement>
+    <decisionTable id="d_ok_t" hitPolicy="UNIQUE">
+      <input id="d_ok_in0" label="Size"><inputExpression typeRef="tSize"><text>Size</text></inputExpression></input>
+      <input id="d_ok_in1" label="Amount"><inputExpression typeRef="number"><text>Amount</text></inputExpression></input>
+      <output id="d_ok_out" name="Size price" typeRef="number"></output>
+      <rule id="d_ok_r1"><inputEntry><text>&quot;S&quot;</text></inputEntry><inputEntry><text>&lt; 100</text></inputEntry><outputEntry><text>1</text></outputEntry></rule>
+      <rule id="d_ok_r2"><inputEntry><text>&quot;S&quot;</text></inputEntry><inputEntry><text>&gt;= 100</text></inputEntry><outputEntry><text>2</text></outputEntry></rule>
+      <rule id="d_ok_r3"><inputEntry><text>&quot;M&quot;, &quot;L&quot;</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>3</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_any" name="Any conflict">
+    <variable name="Any conflict" typeRef="string"/>
+    <informationRequirement><requiredInput href="#i_amount"/></informationRequirement>
+    <decisionTable id="d_any_t" hitPolicy="ANY">
+      <input id="d_any_in0" label="Amount"><inputExpression typeRef="number"><text>Amount</text></inputExpression></input>
+      <output id="d_any_out" name="Any conflict" typeRef="string"></output>
+      <rule id="d_any_r1"><inputEntry><text>[0..10]</text></inputEntry><outputEntry><text>&quot;a&quot;</text></outputEntry></rule>
+      <rule id="d_any_r2"><inputEntry><text>[5..20]</text></inputEntry><outputEntry><text>&quot;a&quot;</text></outputEntry></rule>
+      <rule id="d_any_r3"><inputEntry><text>&gt; 15</text></inputEntry><outputEntry><text>&quot;b&quot;</text></outputEntry></rule>
+      <rule id="d_any_r4"><inputEntry><text>&lt; 0</text></inputEntry><outputEntry><text>&quot;a&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_whole" name="Item count">
+    <variable name="Item count" typeRef="string"/>
+    <informationRequirement><requiredInput href="#i_items"/></informationRequirement>
+    <decisionTable id="d_whole_t" hitPolicy="UNIQUE">
+      <input id="d_whole_in0" label="count(Items)"><inputExpression typeRef="number"><text>count(Items)</text></inputExpression></input>
+      <output id="d_whole_out" name="Item count" typeRef="string"></output>
+      <rule id="d_whole_r1"><inputEntry><text>&lt; 2.5</text></inputEntry><outputEntry><text>&quot;few&quot;</text></outputEntry></rule>
+      <rule id="d_whole_r2"><inputEntry><text>&gt;= 3</text></inputEntry><outputEntry><text>&quot;many&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_date" name="Season">
+    <variable name="Season" typeRef="string"/>
+    <informationRequirement><requiredInput href="#i_day"/></informationRequirement>
+    <decisionTable id="d_date_t" hitPolicy="FIRST">
+      <input id="d_date_in0" label="Day"><inputExpression typeRef="date"><text>Day</text></inputExpression></input>
+      <output id="d_date_out" name="Season" typeRef="string"></output>
+      <rule id="d_date_r1"><inputEntry><text>&lt; date("2026-01-01")</text></inputEntry><outputEntry><text>&quot;old&quot;</text></outputEntry></rule>
+      <rule id="d_date_r2"><inputEntry><text>&gt;= date("2026-01-01")</text></inputEntry><outputEntry><text>&quot;new&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_code" name="Code check">
+    <variable name="Code check" typeRef="number"/>
+    <informationRequirement><requiredInput href="#i_code"/></informationRequirement>
+    <decisionTable id="d_code_t" hitPolicy="UNIQUE">
+      <input id="d_code_in0" label="Code"><inputExpression typeRef="string"><text>Code</text></inputExpression></input>
+      <output id="d_code_out" name="Code check" typeRef="number"></output>
+      <rule id="d_code_r1"><inputEntry><text>&quot;A&quot;</text></inputEntry><outputEntry><text>1</text></outputEntry></rule>
+      <rule id="d_code_r2"><inputEntry><text>not(&quot;A&quot;)</text></inputEntry><outputEntry><text>2</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_name" name="Over limit">
+    <variable name="Over limit" typeRef="boolean"/>
+    <informationRequirement><requiredInput href="#i_amount"/></informationRequirement>
+    <informationRequirement><requiredInput href="#i_limit"/></informationRequirement>
+    <decisionTable id="d_name_t" hitPolicy="UNIQUE">
+      <input id="d_name_in0" label="Amount"><inputExpression typeRef="number"><text>Amount</text></inputExpression></input>
+      <output id="d_name_out" name="Over limit" typeRef="boolean"></output>
+      <rule id="d_name_r1"><inputEntry><text>&gt; Limit</text></inputEntry><outputEntry><text>true</text></outputEntry></rule>
+      <rule id="d_name_r2"><inputEntry><text>&lt;= Limit</text></inputEntry><outputEntry><text>false</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_default" name="Sign">
+    <variable name="Sign" typeRef="string"/>
+    <informationRequirement><requiredInput href="#i_amount"/></informationRequirement>
+    <decisionTable id="d_default_t" hitPolicy="FIRST">
+      <input id="d_default_in0" label="Amount"><inputExpression typeRef="number"><text>Amount</text></inputExpression></input>
+      <output id="d_default_out" name="Sign" typeRef="string"><defaultOutputEntry><text>&quot;not negative&quot;</text></defaultOutputEntry></output>
+      <rule id="d_default_r1"><inputEntry><text>&lt; 0</text></inputEntry><outputEntry><text>&quot;negative&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_collect" name="Labels">
+    <variable name="Labels" typeRef="string"/>
+    <informationRequirement><requiredInput href="#i_amount"/></informationRequirement>
+    <decisionTable id="d_collect_t" hitPolicy="COLLECT">
+      <input id="d_collect_in0" label="Amount"><inputExpression typeRef="number"><text>Amount</text></inputExpression></input>
+      <output id="d_collect_out" name="Labels" typeRef="string"></output>
+      <rule id="d_collect_r1"><inputEntry><text>&lt; 0</text></inputEntry><outputEntry><text>&quot;negative&quot;</text></outputEntry></rule>
+      <rule id="d_collect_r2"><inputEntry><text>&gt; 100</text></inputEntry><outputEntry><text>&quot;large&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

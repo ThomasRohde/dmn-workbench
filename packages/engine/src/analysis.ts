@@ -8,7 +8,7 @@
  * It works when the cells use fixed values. A cell that uses a variable cannot be checked.
  */
 import type { DecisionTable, DmnModel, Expression, ItemDefinition } from './model';
-import type { EngineOptions, TableAnalysis, TableLimits } from './api';
+import type { EngineOptions, TableAnalysis, TableColumn, TableLimits } from './api';
 import { EngineImpl } from './engine';
 import { Runtime, Scope, evaluate, evaluateTests } from './feel/interp';
 import type { Node } from './feel/parser';
@@ -353,18 +353,68 @@ function typeOfPath(engine: EngineImpl, text: string, parameters: Map<string, st
   return found;
 }
 
+/** The allowed values of an input column, from the column itself and from its type, and the simple type behind it. */
+function allowedOf(engine: EngineImpl, input: DecisionTable['inputs'][number], parameters: Map<string, string | undefined>): { allowedTexts: string[]; baseType?: string } {
+  const allowedTexts: string[] = [];
+  if (input.inputValues?.text.trim()) allowedTexts.push(input.inputValues.text);
+  const type = typeOfPath(engine, input.expression.text, parameters);
+  let baseType = typeof type === 'string' ? type : undefined;
+  if (type && typeof type !== 'string') {
+    let t: { item: ItemDefinition; unit: EngineImpl } | undefined = type;
+    for (let guard = 0; t && guard < 10; guard++) {
+      if (t.item.allowedValues?.text.trim()) allowedTexts.push(t.item.allowedValues.text);
+      if (t.item.typeConstraint?.text.trim()) allowedTexts.push(t.item.typeConstraint.text);
+      baseType = t.item.typeRef;
+      t = t.unit.lookupType(t.item.typeRef);
+    }
+  }
+  return { allowedTexts, baseType };
+}
+
+/** The decision table of a decision or a BKM, with the parameters of the BKM and their types. */
+function tableOf(engine: EngineImpl, elementId: string): { table: DecisionTable; parameters: Map<string, string | undefined> } | undefined {
+  const element = engine.find(elementId);
+  const parameters = new Map<string, string | undefined>();
+  if (element?.kind === 'decision' && element.expression?.kind === 'decisionTable') return { table: element.expression, parameters };
+  if (element?.kind === 'bkm' && element.encapsulatedLogic?.body?.kind === 'decisionTable') {
+    element.encapsulatedLogic.parameters.forEach((p) => parameters.set(normalizeName(p.name), p.typeRef));
+    return { table: element.encapsulatedLogic.body, parameters };
+  }
+  return undefined;
+}
+
+/**
+ * What the gap check knows about the input columns of the decision table of a decision or a BKM: the simple type,
+ * the allowed values (of the column and of its type, also from an imported model), and if the values are whole
+ * numbers or never below 0. `dmn prove` uses it, so that its proofs make the same assumptions as the check.
+ * Undefined when the element has no decision table.
+ */
+export function tableColumns(model: DmnModel, elementId: string, options: EngineOptions = {}): TableColumn[] | undefined {
+  const engine = new EngineImpl(model, options);
+  const found = tableOf(engine, elementId);
+  if (!found) return undefined;
+  return found.table.inputs.map((input, c) => {
+    const text = input.expression.text.trim();
+    const { allowedTexts, baseType } = allowedOf(engine, input, found.parameters);
+    const domain = domainOf(engine, input.expression.text, found.parameters.keys());
+    return {
+      title: text || input.label || `Input ${c + 1}`,
+      text,
+      ...(baseType ? { baseType } : {}),
+      allowed: allowedTexts,
+      min0: domain.min0,
+      whole: domain.whole,
+      source: sourceOf(engine, input.expression.text, found.parameters),
+    };
+  });
+}
+
 /** `options.imports` gives the imported models, for a table that reads values or types of an imported model. */
 export function analyzeTable(model: DmnModel, elementId: string, options: EngineOptions = {}): TableAnalysis {
   const engine = new EngineImpl(model, options);
-  const element = engine.find(elementId);
-  let table: DecisionTable | undefined;
-  const parameters = new Map<string, string | undefined>();
-  if (element?.kind === 'decision' && element.expression?.kind === 'decisionTable') table = element.expression;
-  if (element?.kind === 'bkm' && element.encapsulatedLogic?.body?.kind === 'decisionTable') {
-    table = element.encapsulatedLogic.body;
-    element.encapsulatedLogic.parameters.forEach((p) => parameters.set(normalizeName(p.name), p.typeRef));
-  }
-  if (!table || !element) return unknown('This element has no decision table.');
+  const found = tableOf(engine, elementId);
+  if (!found) return unknown('This element has no decision table.');
+  const { table, parameters } = found;
   if (!table.rules.length) return { status: 'problems', summary: 'The table has no rules', gaps: [{ description: 'The table has no rules, so no input gives a result.', example: {}, cells: table.inputs.map(() => '-') }], overlaps: [] };
 
   const rt = new Runtime();
@@ -395,20 +445,7 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
     const points: FeelValue[] = [];
     for (const row of cells) if (row[c]) limits(row[c]!, rt, points);
 
-    // Allowed values of the input: from the column itself or from its type.
-    const allowedTexts: string[] = [];
-    if (input.inputValues?.text.trim()) allowedTexts.push(input.inputValues.text);
-    const type = typeOfPath(engine, input.expression.text, parameters);
-    let baseType = typeof type === 'string' ? type : undefined;
-    if (type && typeof type !== 'string') {
-      let t: { item: ItemDefinition; unit: EngineImpl } | undefined = type;
-      for (let guard = 0; t && guard < 10; guard++) {
-        if (t.item.allowedValues?.text.trim()) allowedTexts.push(t.item.allowedValues.text);
-        if (t.item.typeConstraint?.text.trim()) allowedTexts.push(t.item.typeConstraint.text);
-        baseType = t.item.typeRef;
-        t = t.unit.lookupType(t.item.typeRef);
-      }
-    }
+    const { allowedTexts, baseType } = allowedOf(engine, input, parameters);
     const allowed: Node[] = [];
     const allowedPoints: FeelValue[] = [];
     for (const text of allowedTexts) {
