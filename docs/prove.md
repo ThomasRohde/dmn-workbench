@@ -116,9 +116,17 @@ is proved.
 
 - That the engine computes the input values right. The proof starts from the values of the columns.
 - That a value of another type gives a result. The proof is about the values of the type of each column. So a
-  column must have a type (from its input data, parameter or input expression): a column with no type, or with
-  the type Any, can hold any value, and is not translated. A count, such as `count(Items)`, is always a number.
-  The types `integer`, `long` and `double` of Camunda Modeler are numbers, as in the engine.
+  column must have a type that the engine checks: the type of its input data, decision, parameter or field. A
+  column with no type, or with the type Any, can hold any value, and is not translated. The types `integer`,
+  `long` and `double` of Camunda Modeler are numbers, as in the engine.
+- A calculation in a column, such as `if X = 1 then "text" else X`, has a type only when the engine surely gives
+  that type: a comparison, a test (`between`, `in`) or a quantifier (`every`, `some`) gives true or false, a count
+  or a sum gives a number, a calculation on typed numbers gives a number, and a BKM gives the result type that the
+  engine checks. The typeRef of the input expression is not enough, because the engine does not check it. For
+  another calculation, make it a decision with a type, and use that decision in the column.
+- That the engine refuses a value outside the input values of a column. The input values of a column make the
+  proof smaller, but the engine does not refuse a value outside them: such a value can match no rule. To make the
+  engine refuse it, put the allowed values on the type of the input.
 - That the output cells give the right values. The proof is about which rules match.
 - That the Lean text is the same as the model in every case. The translation check compares the two at the values
   around each limit. It does not prove the translation.
@@ -127,8 +135,8 @@ is proved.
 ## Limits
 
 These tables are not translated (the result says why): a cell that uses a name or a calculation, a date and time, a
-time or a duration, text compared with `<`, `>` or a range, a column that mixes types, a column with no type (or a
-type that does not fit its cells), an output of hit policy ANY that is not a fixed value, and a table with no input
+time or a duration, text compared with `<`, `>` or a range, a column that mixes types, a column with no type that the engine
+checks (or a type that does not fit its cells), a calculated column whose type is not sure, an output of hit policy ANY that is not a fixed value, and a table with no input
 column. Decision tables inside a boxed context, a function or another expression are listed in `nested`.
 With `--empty`, the gap check tries at most 64 sets of empty columns for a table. For a larger table, `agrees` is
 left out.

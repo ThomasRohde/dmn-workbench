@@ -83,11 +83,15 @@ ${[
   { id: 'd_flag', policy: 'UNIQUE', input: 'F', rules: [['true', '1'], ['false', '2']] },
   // long is a type of Camunda Modeler: the engine reads it as number
   { id: 'd_long', policy: 'UNIQUE', input: 'L', rules: [['< 0', '1'], ['>= 0', '2']] },
-].map(({ id, policy, input, rules }) => `  <decision id="${id}" name="${id}">
+  // the engine does not check the typeRef of an input expression: for N = 1 this calculation gives a text (review of 1.31.1)
+  { id: 'd_calc', policy: 'UNIQUE', input: 'N', expr: 'if N = 1 then &quot;text&quot; else N', rules: [['< 0', '1'], ['>= 0', '2']] },
+  // a comparison always gives true, false or null
+  { id: 'd_test', policy: 'UNIQUE', input: 'N', expr: 'N &gt; 0', rules: [['true', '1'], ['false', '2']] },
+].map(({ id, policy, input, rules, expr }: { id: string; policy: string; input: string; rules: string[][]; expr?: string }) => `  <decision id="${id}" name="${id}">
     <variable name="${id}" typeRef="number"/>
     <informationRequirement><requiredInput href="#i_${input.toLowerCase()}"/></informationRequirement>
     <decisionTable id="${id}_t" hitPolicy="${policy}">
-      <input id="${id}_in0" label="${input}"><inputExpression><text>${input}</text></inputExpression></input>
+      <input id="${id}_in0" label="${input}"><inputExpression${expr ? ' typeRef="number"' : ''}><text>${expr ?? input}</text></inputExpression></input>
       <output id="${id}_out" name="${id}" typeRef="number"></output>
 ${rules.map(([test, out], i) => `      <rule id="${id}_r${i + 1}"><inputEntry><text>${test.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text></inputEntry><outputEntry><text>${out}</text></outputEntry></rule>`).join('\n')}
     </decisionTable>
@@ -216,7 +220,12 @@ describe('the Lean text of dmn prove', () => {
 
   it('proves nothing about a column with no type, and compares the outputs of ANY by their value', () => {
     const p = leanProject({ dmnXml: domainModel });
-    expect(table(p, 'd_any_type').reason).toBe('The cells of input column 1 ("X") test only numbers, but the column has no type, so it can hold any value. Give the input a type, such as number.');
+    expect(table(p, 'd_any_type').reason).toBe('Input column 1 ("X") tests numbers, but its input has no type, so it can hold values of other types. Set the type of the input to number.');
+    // the typeRef number of the input expression is not checked by the engine, so the calculation is not translated
+    expect(table(p, 'd_calc').reason).toBe(
+      'Input column 1 ("if N = 1 then "text" else N") is a calculation that tests numbers. The engine does not check the type of a calculation, so it can give values of other types. Make the calculation a decision of the type number, and use that decision in the column.',
+    );
+    expect(table(p, 'd_test').reason).toBeUndefined();
     expect(table(p, 'd_number').reason).toBeUndefined();
     // the types of Camunda Modeler integer, long and double are numbers, as in the engine
     expect(table(p, 'd_long').reason).toBeUndefined();
@@ -348,6 +357,7 @@ describe('the command dmn prove', () => {
     const report = JSON.parse(r.out);
     expect(Object.fromEntries(report.tables.map((t: { id: string; status: string }) => [t.id, t.status]))).toEqual({
       d_any_type: 'not-translated', d_number: 'proved', d_same: 'proved', d_div: 'not-translated', d_clock: 'not-translated', d_flag: 'proved', d_long: 'proved',
+      d_calc: 'not-translated', d_test: 'proved',
     });
     expect(report.tables.filter((t: { agrees?: boolean }) => t.agrees === false)).toEqual([]);
     // Swap the tests of the two rules in the Lean file: the proof still holds, but the rule check fails.

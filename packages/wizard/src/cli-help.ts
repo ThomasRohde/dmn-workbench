@@ -347,7 +347,7 @@ Examples:
 
 Status of a table: proved, gap, overlap (Lean confirms the example), not-proved, no-duty (the hit policy asks for
 no proof), not-translated (Lean did not check the table: the reason says why, for example a cell that uses another
-value or a column with no type), not-run, timeout, error.
+value, or a column with no type that the engine checks), not-run, timeout, error.
 Exit code: 0 no table has a problem: each table is proved, has nothing to prove or is not translated; 1 a gap, an
 overlap, a table that is not proved, Lean and the gap check do not agree, or Lean is not installed; 2 a wrong
 command line or a file that does not exist. In CI, also read the status of each table (--json): exit code 0 does

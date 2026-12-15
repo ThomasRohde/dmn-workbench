@@ -7,7 +7,7 @@
  * limits, all values inside one region give the same result, so the check is exact.
  * It works when the cells use fixed values. A cell that uses a variable cannot be checked.
  */
-import type { DecisionTable, DmnModel, Expression, ItemDefinition } from './model';
+import type { BusinessKnowledgeModel, DecisionTable, DmnModel, Expression, ItemDefinition } from './model';
 import type { EngineOptions, TableAnalysis, TableColumn, TableLimits } from './api';
 import { EngineImpl } from './engine';
 import { evaluateFeel } from './feel';
@@ -372,15 +372,99 @@ function allowedOf(engine: EngineImpl, input: DecisionTable['inputs'][number], p
   return { allowedTexts, baseType };
 }
 
-/** The simple type behind a type name (a simple type, or an item definition followed to its base), or undefined. */
-function simpleTypeOf(engine: EngineImpl, typeRef: string | undefined): string | undefined {
+/** The functions of FEEL that always give a number (or null), and the ones that always give true or false (or null). */
+const NUMBER_CALLS = new Set(['count', 'string length', 'sum', 'mean', 'median', 'stddev', 'product', 'floor', 'ceiling', 'decimal', 'modulo', 'sqrt', 'log', 'exp', 'number']);
+const BOOLEAN_CALLS = new Set(['not', 'list contains', 'contains', 'starts with', 'ends with', 'matches', 'all', 'any', 'odd', 'even']);
+/** The column types of Camunda Modeler are numbers in FEEL (see SIMPLE_TYPES of the engine). */
+const NUMBERS = new Set(['number', 'integer', 'long', 'double']);
+
+/** The simple type behind a type name, after named types. Undefined for a list or a structure. */
+function plainTypeOf(engine: EngineImpl, typeRef: string | undefined): string | undefined {
   let name = typeRef?.trim() || undefined;
   let t = engine.lookupType(name);
   for (let guard = 0; t && guard < 10; guard++) {
+    if (t.item.isCollection || t.item.components.length) return undefined;
     name = t.item.typeRef;
     t = t.unit.lookupType(name);
   }
-  return name;
+  return t ? undefined : name;
+}
+
+/**
+ * The type of the result of a BKM that the engine checks when it runs the BKM: the type of the function, else of
+ * its body, else of the one output of a decision table that gives one value (UNIQUE, ANY, FIRST, PRIORITY). The
+ * engine makes a result that does not fit that type null. Else undefined: the type of the variable of the BKM alone
+ * is not checked.
+ */
+function resultTypeOf(engine: EngineImpl, bkm: BusinessKnowledgeModel): string | undefined {
+  const logic = bkm.encapsulatedLogic;
+  const body = logic?.body;
+  if (!logic || !body || (logic.functionKind && logic.functionKind !== 'FEEL')) return undefined;
+  if (logic.typeRef?.trim()) return plainTypeOf(engine, logic.typeRef);
+  if (body.typeRef?.trim()) return plainTypeOf(engine, body.typeRef);
+  const oneValue = body.kind === 'decisionTable' && body.outputs.length === 1 && ['UNIQUE', 'ANY', 'FIRST', 'PRIORITY'].includes(body.hitPolicy);
+  return oneValue ? plainTypeOf(engine, body.outputs[0].typeRef) : undefined;
+}
+
+/**
+ * The type that a calculation surely gives (or null), as the engine runs it: boolean for a comparison, a test
+ * (between, in, instance of) or a quantifier (every, some), number for a count, and the checked result type of a
+ * BKM of the model (see resultTypeOf). Else undefined. The typeRef of the input expression does not tell it: the
+ * engine does not check that type, so a calculation can give another type.
+ */
+function sureTypeOf(engine: EngineImpl, text: string, parameters: Map<string, string | undefined>): string | undefined {
+  const root = engine.compile(text, 'expression').node;
+  // 'null': the part gives only null. It fits each type, because null is not a value of a type in the proof.
+  const sure = (n: Node): string | undefined => {
+    switch (n.type) {
+      case 'num':
+        return 'number';
+      case 'str':
+        return 'string';
+      case 'bool':
+      case 'between':
+      case 'in':
+      case 'instanceOf':
+      case 'quantified':
+        return 'boolean';
+      case 'null':
+        return 'null';
+      case 'name':
+      case 'path': {
+        // a value of the model whose type the engine checks: input data, a decision, a parameter or a field of them
+        const type = typeOfPath(engine, text.slice(n.start, n.end), parameters);
+        if (typeof type === 'string' || !type) return type;
+        return type.item.isCollection || type.item.components.length ? undefined : plainTypeOf(type.unit, type.item.typeRef);
+      }
+      case 'neg':
+        return NUMBERS.has(sure(n.expr) ?? '') ? 'number' : undefined;
+      case 'binary': {
+        if (['=', '!=', '<', '<=', '>', '>=', 'and', 'or'].includes(n.op)) return 'boolean';
+        const sides = [sure(n.left), sure(n.right)];
+        if (sides.every((t) => t === 'null' || NUMBERS.has(t ?? ''))) return 'number';
+        return n.op === '+' && sides.every((t) => t === 'null' || t === 'string') ? 'string' : undefined;
+      }
+      case 'if': {
+        const [a, b] = [sure(n.then), sure(n.else)];
+        if (a === 'null') return b;
+        if (b === 'null' || a === b) return a;
+        return NUMBERS.has(a ?? '') && NUMBERS.has(b ?? '') ? 'number' : undefined;
+      }
+      case 'call': {
+        if (n.fn.type !== 'name') return undefined;
+        const key = normalizeName(n.fn.name);
+        if (parameters.has(key)) return undefined;
+        const e = engine.byName.get(key);
+        if (e) return e.kind === 'bkm' ? resultTypeOf(engine, e) : undefined;
+        if (modelHas(engine, n.fn.name, parameters)) return undefined;
+        return NUMBER_CALLS.has(n.fn.name) ? 'number' : BOOLEAN_CALLS.has(n.fn.name) ? 'boolean' : undefined;
+      }
+      default:
+        return undefined;
+    }
+  };
+  const type = root && sure(root);
+  return type === 'null' ? undefined : type;
 }
 
 const NOT_FIXED = Symbol('not fixed');
@@ -489,8 +573,9 @@ export function tableColumns(model: DmnModel, elementId: string, options: Engine
   return found.table.inputs.map((input, c) => {
     const text = input.expression.text.trim();
     const allowed = allowedOf(engine, input, found.parameters);
-    // A calculation, such as count(Items), has no type of its own: then the type of the input expression tells it.
-    const baseType = allowed.baseType ?? simpleTypeOf(engine, input.expression.typeRef);
+    // A calculation, such as count(Items), has no type of its own. The typeRef of the input expression does not
+    // give it: the engine does not check that type. Only a calculation whose type is sure gets one.
+    const baseType = allowed.baseType ?? sureTypeOf(engine, input.expression.text, found.parameters);
     const domain = domainOf(engine, input.expression.text, found.parameters.keys());
     return {
       title: text || input.label || `Input ${c + 1}`,

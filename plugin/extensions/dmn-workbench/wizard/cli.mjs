@@ -445,7 +445,7 @@ Examples:
 
 Status of a table: proved, gap, overlap (Lean confirms the example), not-proved, no-duty (the hit policy asks for
 no proof), not-translated (Lean did not check the table: the reason says why, for example a cell that uses another
-value or a column with no type), not-run, timeout, error.
+value, or a column with no type that the engine checks), not-run, timeout, error.
 Exit code: 0 no table has a problem: each table is proved, has nothing to prove or is not translated; 1 a gap, an
 overlap, a table that is not proved, Lean and the gap check do not agree, or Lean is not installed; 2 a wrong
 command line or a file that does not exist. In CI, also read the status of each table (--json): exit code 0 does
@@ -8551,14 +8551,79 @@ function allowedOf(engine2, input, parameters) {
   }
   return { allowedTexts, baseType };
 }
-function simpleTypeOf(engine2, typeRef) {
+var NUMBER_CALLS = /* @__PURE__ */ new Set(["count", "string length", "sum", "mean", "median", "stddev", "product", "floor", "ceiling", "decimal", "modulo", "sqrt", "log", "exp", "number"]);
+var BOOLEAN_CALLS = /* @__PURE__ */ new Set(["not", "list contains", "contains", "starts with", "ends with", "matches", "all", "any", "odd", "even"]);
+var NUMBERS = /* @__PURE__ */ new Set(["number", "integer", "long", "double"]);
+function plainTypeOf(engine2, typeRef) {
   let name = typeRef?.trim() || void 0;
   let t = engine2.lookupType(name);
   for (let guard = 0; t && guard < 10; guard++) {
+    if (t.item.isCollection || t.item.components.length) return void 0;
     name = t.item.typeRef;
     t = t.unit.lookupType(name);
   }
-  return name;
+  return t ? void 0 : name;
+}
+function resultTypeOf(engine2, bkm) {
+  const logic = bkm.encapsulatedLogic;
+  const body = logic?.body;
+  if (!logic || !body || logic.functionKind && logic.functionKind !== "FEEL") return void 0;
+  if (logic.typeRef?.trim()) return plainTypeOf(engine2, logic.typeRef);
+  if (body.typeRef?.trim()) return plainTypeOf(engine2, body.typeRef);
+  const oneValue = body.kind === "decisionTable" && body.outputs.length === 1 && ["UNIQUE", "ANY", "FIRST", "PRIORITY"].includes(body.hitPolicy);
+  return oneValue ? plainTypeOf(engine2, body.outputs[0].typeRef) : void 0;
+}
+function sureTypeOf(engine2, text, parameters) {
+  const root = engine2.compile(text, "expression").node;
+  const sure = (n) => {
+    switch (n.type) {
+      case "num":
+        return "number";
+      case "str":
+        return "string";
+      case "bool":
+      case "between":
+      case "in":
+      case "instanceOf":
+      case "quantified":
+        return "boolean";
+      case "null":
+        return "null";
+      case "name":
+      case "path": {
+        const type2 = typeOfPath(engine2, text.slice(n.start, n.end), parameters);
+        if (typeof type2 === "string" || !type2) return type2;
+        return type2.item.isCollection || type2.item.components.length ? void 0 : plainTypeOf(type2.unit, type2.item.typeRef);
+      }
+      case "neg":
+        return NUMBERS.has(sure(n.expr) ?? "") ? "number" : void 0;
+      case "binary": {
+        if (["=", "!=", "<", "<=", ">", ">=", "and", "or"].includes(n.op)) return "boolean";
+        const sides = [sure(n.left), sure(n.right)];
+        if (sides.every((t) => t === "null" || NUMBERS.has(t ?? ""))) return "number";
+        return n.op === "+" && sides.every((t) => t === "null" || t === "string") ? "string" : void 0;
+      }
+      case "if": {
+        const [a, b] = [sure(n.then), sure(n.else)];
+        if (a === "null") return b;
+        if (b === "null" || a === b) return a;
+        return NUMBERS.has(a ?? "") && NUMBERS.has(b ?? "") ? "number" : void 0;
+      }
+      case "call": {
+        if (n.fn.type !== "name") return void 0;
+        const key = normalizeName(n.fn.name);
+        if (parameters.has(key)) return void 0;
+        const e = engine2.byName.get(key);
+        if (e) return e.kind === "bkm" ? resultTypeOf(engine2, e) : void 0;
+        if (modelHas(engine2, n.fn.name, parameters)) return void 0;
+        return NUMBER_CALLS.has(n.fn.name) ? "number" : BOOLEAN_CALLS.has(n.fn.name) ? "boolean" : void 0;
+      }
+      default:
+        return void 0;
+    }
+  };
+  const type = root && sure(root);
+  return type === "null" ? void 0 : type;
 }
 var NOT_FIXED = /* @__PURE__ */ Symbol("not fixed");
 var FIXED_CALLS = /* @__PURE__ */ new Set(["date", "time", "date and time", "duration"]);
@@ -8630,7 +8695,7 @@ function tableColumns(model, elementId, options = {}) {
   return found.table.inputs.map((input, c) => {
     const text = input.expression.text.trim();
     const allowed2 = allowedOf(engine2, input, found.parameters);
-    const baseType = allowed2.baseType ?? simpleTypeOf(engine2, input.expression.typeRef);
+    const baseType = allowed2.baseType ?? sureTypeOf(engine2, input.expression.text, found.parameters);
     const domain = domainOf(engine2, input.expression.text, found.parameters.keys());
     return {
       title: text || input.label || `Input ${c + 1}`,
@@ -11151,7 +11216,7 @@ function onEmpty(text) {
 }
 var KINDS_OF_TYPE = { number: ["int", "rat"], string: ["string", "enum"], boolean: ["bool"], date: ["date"] };
 var NUMBER_TYPES = /* @__PURE__ */ new Set(["integer", "long", "double"]);
-function typeFits(info, index, kind) {
+function typeFits(info, index, kind, calculation) {
   if (kind === "unit") return;
   const given = info.baseType?.replace(/^feel:/, "");
   const type = given && NUMBER_TYPES.has(given) ? "number" : given;
@@ -11160,7 +11225,11 @@ function typeFits(info, index, kind) {
   if (!type || type === "Any") {
     if (info.whole && (kind === "int" || kind === "rat")) return;
     const like = { bool: "boolean", enum: "string", string: "string", int: "number", rat: "number", date: "date" }[kind];
-    throw new Unsupported(`The cells of ${name} test only ${word}, but the column has no type, so it can hold any value. Give the input a type, such as ${like}.`);
+    if (calculation)
+      throw new Unsupported(
+        `Input column ${index + 1} ("${info.title}") is a calculation that tests ${word}. The engine does not check the type of a calculation, so it can give values of other types. Make the calculation a decision of the type ${like}, and use that decision in the column.`
+      );
+    throw new Unsupported(`Input column ${index + 1} ("${info.title}") tests ${word}, but its input has no type, so it can hold values of other types. Set the type of the input to ${like}.`);
   }
   if (!KINDS_OF_TYPE[type]) throw new Unsupported(`The type of ${name} is ${given}. The proof works with the types number, string, boolean and date.`);
   if (!KINDS_OF_TYPE[type].includes(kind)) throw new Unsupported(`The cells of ${name} test ${word}, but its type is ${given}.`);
@@ -11215,7 +11284,9 @@ function columnOf(ctx, info, index, cells) {
   else if (kindName === "date") kind = "date";
   else kind = info.whole ? "int" : "rat";
   col.kind = kind;
-  typeFits(info, index, kind);
+  let read = feelTree(ctx, info.text, "expression").node;
+  while (read?.type === "path") read = read.expr;
+  typeFits(info, index, kind, read?.type !== "name");
   if (kind === "enum") {
     let values = plainLists[0];
     for (const list2 of plainLists.slice(1)) values = values.filter((v) => list2.includes(v));
