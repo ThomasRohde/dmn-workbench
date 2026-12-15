@@ -420,6 +420,7 @@ function typeFits(info: TableColumn, index: number, kind: Kind, calculation: boo
       );
     throw new Unsupported(`Input column ${index + 1} ("${info.title}") tests ${word}, but its input has no type, so it can hold values of other types. Set the type of the input to ${like}.`);
   }
+  if (type === 'list') throw new Unsupported(`Input column ${index + 1} ("${info.title}") holds a list. The proof works with one value in each column: a number, a text, true or false, or a date.`);
   if (!KINDS_OF_TYPE[type]) throw new Unsupported(`The type of ${name} is ${given}. The proof works with the types number, string, boolean and date.`);
   if (!KINDS_OF_TYPE[type].includes(kind)) throw new Unsupported(`The cells of ${name} test ${word}, but its type is ${given}.`);
 }

@@ -8523,17 +8523,20 @@ function typeOfPath(engine2, text, parameters) {
   }
   let found = unit.lookupType(typeRef);
   if (!found) return path.length ? void 0 : typeRef;
+  let list2 = found.item.isCollection;
   for (const step of path) {
     for (let guard = 0; guard < 10 && !found.item.components.length && found.item.typeRef; guard++) {
       const next = found.unit.lookupType(found.item.typeRef);
       if (!next) break;
       found = next;
+      list2 ||= found.item.isCollection;
     }
     const field = found.item.components.find((x) => normalizeName(x.name) === step);
     if (!field) return void 0;
     found = { item: field, unit: found.unit };
+    list2 ||= field.isCollection;
   }
-  return found;
+  return { ...found, list: list2 };
 }
 function allowedOf(engine2, input, parameters) {
   const allowedTexts = [];
@@ -8541,13 +8544,16 @@ function allowedOf(engine2, input, parameters) {
   const type = typeOfPath(engine2, input.expression.text, parameters);
   let baseType = typeof type === "string" ? type : void 0;
   if (type && typeof type !== "string") {
+    let list2 = type.list;
     let t = type;
     for (let guard = 0; t && guard < 10; guard++) {
       if (t.item.allowedValues?.text.trim()) allowedTexts.push(t.item.allowedValues.text);
       if (t.item.typeConstraint?.text.trim()) allowedTexts.push(t.item.typeConstraint.text);
+      list2 ||= t.item.isCollection;
       baseType = t.item.typeRef;
       t = t.unit.lookupType(t.item.typeRef);
     }
+    if (list2) baseType = "list";
   }
   return { allowedTexts, baseType };
 }
@@ -8593,7 +8599,8 @@ function sureTypeOf(engine2, text, parameters) {
       case "path": {
         const type2 = typeOfPath(engine2, text.slice(n.start, n.end), parameters);
         if (typeof type2 === "string" || !type2) return type2;
-        return type2.item.isCollection || type2.item.components.length ? void 0 : plainTypeOf(type2.unit, type2.item.typeRef);
+        if (type2.list) return "list";
+        return type2.item.components.length ? void 0 : plainTypeOf(type2.unit, type2.item.typeRef);
       }
       case "neg":
         return NUMBERS.has(sure(n.expr) ?? "") ? "number" : void 0;
@@ -11231,6 +11238,7 @@ function typeFits(info, index, kind, calculation) {
       );
     throw new Unsupported(`Input column ${index + 1} ("${info.title}") tests ${word}, but its input has no type, so it can hold values of other types. Set the type of the input to ${like}.`);
   }
+  if (type === "list") throw new Unsupported(`Input column ${index + 1} ("${info.title}") holds a list. The proof works with one value in each column: a number, a text, true or false, or a date.`);
   if (!KINDS_OF_TYPE[type]) throw new Unsupported(`The type of ${name} is ${given}. The proof works with the types number, string, boolean and date.`);
   if (!KINDS_OF_TYPE[type].includes(kind)) throw new Unsupported(`The cells of ${name} test ${word}, but its type is ${given}.`);
 }

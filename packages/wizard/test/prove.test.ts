@@ -74,6 +74,9 @@ const domainModel = `<?xml version="1.0" encoding="UTF-8"?>
   <inputData id="i_n" name="N"><variable name="N" typeRef="number"/></inputData>
   <inputData id="i_f" name="F"><variable name="F" typeRef="boolean"/></inputData>
   <inputData id="i_l" name="L"><variable name="L" typeRef="long"/></inputData>
+  <itemDefinition name="tRow"><itemComponent name="amount"><typeRef>number</typeRef></itemComponent></itemDefinition>
+  <itemDefinition name="tRows" isCollection="true"><typeRef>tRow</typeRef></itemDefinition>
+  <inputData id="i_r" name="R"><variable name="R" typeRef="tRows"/></inputData>
 ${[
   { id: 'd_any_type', policy: 'UNIQUE', input: 'X', rules: [['< 0', '1'], ['>= 0', '2']] },
   { id: 'd_number', policy: 'UNIQUE', input: 'N', rules: [['< 0', '1'], ['>= 0', '2']] },
@@ -87,6 +90,8 @@ ${[
   { id: 'd_calc', policy: 'UNIQUE', input: 'N', expr: 'if N = 1 then &quot;text&quot; else N', rules: [['< 0', '1'], ['>= 0', '2']] },
   // a comparison always gives true, false or null
   { id: 'd_test', policy: 'UNIQUE', input: 'N', expr: 'N &gt; 0', rules: [['true', '1'], ['false', '2']] },
+  // R.amount of a list of rows is a list of numbers, not a number (review of PR 260)
+  { id: 'd_rows', policy: 'UNIQUE', input: 'R', expr: 'R.amount', rules: [['< 0', '1'], ['>= 0', '2']] },
 ].map(({ id, policy, input, rules, expr }: { id: string; policy: string; input: string; rules: string[][]; expr?: string }) => `  <decision id="${id}" name="${id}">
     <variable name="${id}" typeRef="number"/>
     <informationRequirement><requiredInput href="#i_${input.toLowerCase()}"/></informationRequirement>
@@ -226,6 +231,7 @@ describe('the Lean text of dmn prove', () => {
       'Input column 1 ("if N = 1 then "text" else N") is a calculation that tests numbers. The engine does not check the type of a calculation, so it can give values of other types. Make the calculation a decision of the type number, and use that decision in the column.',
     );
     expect(table(p, 'd_test').reason).toBeUndefined();
+    expect(table(p, 'd_rows').reason).toBe('Input column 1 ("R.amount") holds a list. The proof works with one value in each column: a number, a text, true or false, or a date.');
     expect(table(p, 'd_number').reason).toBeUndefined();
     // the types of Camunda Modeler integer, long and double are numbers, as in the engine
     expect(table(p, 'd_long').reason).toBeUndefined();
@@ -357,7 +363,7 @@ describe('the command dmn prove', () => {
     const report = JSON.parse(r.out);
     expect(Object.fromEntries(report.tables.map((t: { id: string; status: string }) => [t.id, t.status]))).toEqual({
       d_any_type: 'not-translated', d_number: 'proved', d_same: 'proved', d_div: 'not-translated', d_clock: 'not-translated', d_flag: 'proved', d_long: 'proved',
-      d_calc: 'not-translated', d_test: 'proved',
+      d_calc: 'not-translated', d_test: 'proved', d_rows: 'not-translated',
     });
     expect(report.tables.filter((t: { agrees?: boolean }) => t.agrees === false)).toEqual([]);
     // Swap the tests of the two rules in the Lean file: the proof still holds, but the rule check fails.

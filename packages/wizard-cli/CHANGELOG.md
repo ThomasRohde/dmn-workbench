@@ -21,6 +21,9 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
   number, and a BKM gives the result type that the engine checks. Another calculation is not translated, and the
   reason says to make it a decision with a type. Also a field with no type, such as a field of a BKM parameter
   with no type, is not translated.
+- `dmn prove` no longer says "proved" for a column that reads a list, such as `Rows.amount` of a list of rows. The
+  type of the field is a number, but the column holds a list of numbers, so no number test matches. Such a column
+  is not translated.
 - The reason of a column with no type is clearer: "Input column 1 ("X") tests numbers, but its input has no type,
   so it can hold values of other types. Set the type of the input to number."
 

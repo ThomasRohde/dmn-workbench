@@ -136,7 +136,8 @@ is proved.
 
 These tables are not translated (the result says why): a cell that uses a name or a calculation, a date and time, a
 time or a duration, text compared with `<`, `>` or a range, a column that mixes types, a column with no type that the engine
-checks (or a type that does not fit its cells), a calculated column whose type is not sure, an output of hit policy ANY that is not a fixed value, and a table with no input
+checks (or a type that does not fit its cells), a calculated column whose type is not sure, a column that holds a
+list (also `Rows.amount` of a list of rows), an output of hit policy ANY that is not a fixed value, and a table with no input
 column. Decision tables inside a boxed context, a function or another expression are listed in `nested`.
 With `--empty`, the gap check tries at most 64 sets of empty columns for a table. For a larger table, `agrees` is
 left out.

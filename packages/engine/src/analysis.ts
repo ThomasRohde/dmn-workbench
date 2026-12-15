@@ -308,8 +308,11 @@ function beyond(a: FeelValue, step: number): FeelValue | undefined {
 }
 
 /** Finds the type definition behind an input expression such as `Applicant.age`. */
-/** The result is a type definition with the engine of the model it belongs to (a type can come from an imported model), or a type name. */
-function typeOfPath(engine: EngineImpl, text: string, parameters: Map<string, string | undefined>): { item: ItemDefinition; unit: EngineImpl } | string | undefined {
+/**
+ * The result is a type definition with the engine of the model it belongs to (a type can come from an imported model), or a type name.
+ * `list` is true when the path goes through a list type (`Rows.amount` of a list of rows): the value is then a list.
+ */
+function typeOfPath(engine: EngineImpl, text: string, parameters: Map<string, string | undefined>): { item: ItemDefinition; unit: EngineImpl; list: boolean } | string | undefined {
   const c = engine.compile(text, 'expression');
   if (!c.node) return undefined;
   const path: string[] = [];
@@ -340,34 +343,43 @@ function typeOfPath(engine: EngineImpl, text: string, parameters: Map<string, st
   }
   let found = unit.lookupType(typeRef);
   if (!found) return path.length ? undefined : typeRef;
+  let list = found.item.isCollection;
   for (const step of path) {
     // Follow references to named types.
     for (let guard = 0; guard < 10 && !found.item.components.length && found.item.typeRef; guard++) {
       const next: { item: ItemDefinition; unit: EngineImpl } | undefined = found.unit.lookupType(found.item.typeRef);
       if (!next) break;
       found = next;
+      list ||= found.item.isCollection;
     }
     const field: ItemDefinition | undefined = found.item.components.find((x) => normalizeName(x.name) === step);
     if (!field) return undefined;
     found = { item: field, unit: found.unit };
+    list ||= field.isCollection;
   }
-  return found;
+  return { ...found, list };
 }
 
-/** The allowed values of an input column, from the column itself and from its type, and the simple type behind it. */
+/**
+ * The allowed values of an input column, from the column itself and from its type, and the simple type behind it:
+ * `list` when the column reads a list (a list type, or a path through one).
+ */
 function allowedOf(engine: EngineImpl, input: DecisionTable['inputs'][number], parameters: Map<string, string | undefined>): { allowedTexts: string[]; baseType?: string } {
   const allowedTexts: string[] = [];
   if (input.inputValues?.text.trim()) allowedTexts.push(input.inputValues.text);
   const type = typeOfPath(engine, input.expression.text, parameters);
   let baseType = typeof type === 'string' ? type : undefined;
   if (type && typeof type !== 'string') {
+    let list = type.list;
     let t: { item: ItemDefinition; unit: EngineImpl } | undefined = type;
     for (let guard = 0; t && guard < 10; guard++) {
       if (t.item.allowedValues?.text.trim()) allowedTexts.push(t.item.allowedValues.text);
       if (t.item.typeConstraint?.text.trim()) allowedTexts.push(t.item.typeConstraint.text);
+      list ||= t.item.isCollection;
       baseType = t.item.typeRef;
       t = t.unit.lookupType(t.item.typeRef);
     }
+    if (list) baseType = 'list';
   }
   return { allowedTexts, baseType };
 }
@@ -434,7 +446,8 @@ function sureTypeOf(engine: EngineImpl, text: string, parameters: Map<string, st
         // a value of the model whose type the engine checks: input data, a decision, a parameter or a field of them
         const type = typeOfPath(engine, text.slice(n.start, n.end), parameters);
         if (typeof type === 'string' || !type) return type;
-        return type.item.isCollection || type.item.components.length ? undefined : plainTypeOf(type.unit, type.item.typeRef);
+        if (type.list) return 'list';
+        return type.item.components.length ? undefined : plainTypeOf(type.unit, type.item.typeRef);
       }
       case 'neg':
         return NUMBERS.has(sure(n.expr) ?? '') ? 'number' : undefined;

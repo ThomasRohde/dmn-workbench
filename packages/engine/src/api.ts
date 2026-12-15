@@ -198,7 +198,8 @@ export interface TableColumn {
    * The simple type behind the column after named types, for example `number`, `string` or `Any`: the type of the
    * input data, decision, parameter or field that the column reads, else the type that a calculation surely gives
    * (boolean for a comparison or a quantifier, number for a count). Not the typeRef of the input expression: the
-   * engine does not check it. Left out when it is not known.
+   * engine does not check it. `list` when the column reads a list, also through a path (`Rows.amount` of a list of
+   * rows). Left out when it is not known.
    */
   baseType?: string;
   /** The allowed values as unary tests texts: the input values of the column, then the allowed values and constraints of its type. */

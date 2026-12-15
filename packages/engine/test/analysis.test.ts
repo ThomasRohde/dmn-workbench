@@ -466,6 +466,20 @@ describe('tableColumns', () => {
     m.drgElements.unshift({ kind: 'inputData', id: 'in_amount', name: 'Amount', variable: { name: 'Amount', typeRef: 'number' } });
     for (const text of ['Amount - 1', '-Amount', 'if Amount > 1 then Amount * 2 else 0', 'sum([Amount, 1])']) expect(column(text).baseType, text).toBe('number');
     for (const text of ['Amount + items', 'if Amount > 1 then Amount else "none"', 'max([Amount, 1])', 'null']) expect(column(text).baseType, text).toBeUndefined();
+    // a path through a list gives a list, also when the field is a number (review of PR 260)
+    m.itemDefinitions = [
+      { name: 'tRow', isCollection: false, components: [{ name: 'amount', typeRef: 'number', isCollection: false, components: [] }] },
+      { name: 'tRows', typeRef: 'tRow', isCollection: true, components: [] },
+      { name: 'tNumbers', typeRef: 'number', isCollection: true, components: [] },
+      { name: 'tOrder', isCollection: false, components: [{ name: 'lines', typeRef: 'tRow', isCollection: true, components: [] }] },
+    ];
+    m.drgElements.unshift(
+      { kind: 'inputData', id: 'in_rows', name: 'Rows', variable: { name: 'Rows', typeRef: 'tRows' } },
+      { kind: 'inputData', id: 'in_numbers', name: 'Numbers', variable: { name: 'Numbers', typeRef: 'tNumbers' } },
+      { kind: 'inputData', id: 'in_order', name: 'Order', variable: { name: 'Order', typeRef: 'tOrder' } },
+    );
+    for (const text of ['Rows.amount', 'Numbers', 'Order.lines.amount']) expect(column(text).baseType, text).toBe('list');
+    for (const text of ['if true then Rows.amount else 0', 'Numbers + 1', '-Order.lines.amount']) expect(column(text).baseType, text).toBeUndefined();
     // a BKM named count is not the count of FEEL
     m.drgElements.unshift({ kind: 'bkm', id: 'b', name: 'count', variable: { name: 'count' }, knowledgeRequirements: [], authorityRequirements: [] });
     expect(column('count(items)').baseType).toBeUndefined();
