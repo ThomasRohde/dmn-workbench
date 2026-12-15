@@ -6,6 +6,17 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Check the table, hit policy ANY: rules that match together and give the same fixed value, such as `1` and
+  `1 + 0`, no longer count as a conflict. The check compares fixed outputs by value, as the engine does when it
+  runs the table. It fits each value to the type of its output column first, as the engine does. A value that does
+  not fit the type counts by its text. Other outputs count by their text, as before.
+- Engine: `tableColumns` also gives the type of a calculated column from its input expression (its typeRef). The
+  new `fixedOutputs(model, id)` gives the outputs of each rule that are fixed values, such as `1 + 0` or
+  `date("2026-01-01")`. A name, a loop, the clock, another function and an output that gives a problem are not
+  fixed. The check does not run an output that is not fixed.
+
 ### Added
 
 - `docs/multi-host-blueprint.md`: a blueprint for other projects that run one app in the Copilot app, Codex and

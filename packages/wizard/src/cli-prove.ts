@@ -222,6 +222,8 @@ function textReport(model: string, lean: { version: string } | undefined, result
   const parts = ([['proved', 'proved'], ['gap', 'with a gap'], ['overlap', 'with an overlap'], ['not-proved', 'not proved'], ['no-duty', 'with nothing to prove'], ['not-translated', 'not translated'], ['not-run', 'not run'], ['timeout', 'out of time'], ['error', 'with an error']] as const)
     .filter(([s]) => count(s)).map(([s, w]) => `${count(s)} ${w}`);
   lines.push('', `${parts.join(', ') || 'No decision tables'}.`);
+  const skipped = count('not-translated');
+  if (skipped) lines.push(`Lean did not check the ${skipped === 1 ? 'table that is' : `${skipped} tables that are`} not translated.`);
   const disagree = results.filter((r) => r.agrees === false);
   if (disagree.length) lines.push(`Lean and the gap check of the workbench do not agree on ${disagree.map((r) => `"${r.name}"`).join(', ')}.`);
   else if (results.some((r) => r.agrees)) lines.push('Lean and the gap check of the workbench agree on each table that both can check.');

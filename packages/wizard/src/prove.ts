@@ -393,6 +393,32 @@ function onEmpty(text: string): boolean {
 
 // ---------------------------------------------------------------- the columns
 
+/** The kinds of column that each simple type of FEEL can give. */
+const KINDS_OF_TYPE: Record<string, Kind[]> = { number: ['int', 'rat'], string: ['string', 'enum'], boolean: ['bool'], date: ['date'] };
+/** The column types of Camunda Modeler. The engine reads them as number (SIMPLE_TYPES in the engine). */
+const NUMBER_TYPES = new Set(['integer', 'long', 'double']);
+
+/**
+ * Throws Unsupported when the type of the column does not tell that its values are of the kind that the cells test.
+ * The proof is about the values of that kind only. With no type (or Any), an input can also hold a value of another
+ * kind, for example a text in a column of numbers: then no rule matches, and a proof would claim too much.
+ */
+function typeFits(info: TableColumn, index: number, kind: Kind): void {
+  if (kind === 'unit') return;
+  const given = info.baseType?.replace(/^feel:/, '');
+  const type = given && NUMBER_TYPES.has(given) ? 'number' : given;
+  const word = { bool: 'true or false', enum: 'texts', string: 'texts', int: 'numbers', rat: 'numbers', date: 'dates' }[kind];
+  const name = `input column ${index + 1} ("${info.title}")`;
+  if (!type || type === 'Any') {
+    // A count, such as count(Items), is always a number.
+    if (info.whole && (kind === 'int' || kind === 'rat')) return;
+    const like = { bool: 'boolean', enum: 'string', string: 'string', int: 'number', rat: 'number', date: 'date' }[kind];
+    throw new Unsupported(`The cells of ${name} test only ${word}, but the column has no type, so it can hold any value. Give the input a type, such as ${like}.`);
+  }
+  if (!KINDS_OF_TYPE[type]) throw new Unsupported(`The type of ${name} is ${given}. The proof works with the types number, string, boolean and date.`);
+  if (!KINDS_OF_TYPE[type].includes(kind)) throw new Unsupported(`The cells of ${name} test ${word}, but its type is ${given}.`);
+}
+
 function columnOf(ctx: engine.Engine, info: TableColumn, index: number, cells: { node: FeelNode; text: string }[]): { col: Col; notes: string[] } {
   const notes: string[] = [];
   const kinds = new Set<string>();
@@ -445,6 +471,7 @@ function columnOf(ctx: engine.Engine, info: TableColumn, index: number, cells: {
   else if (kindName === 'date') kind = 'date';
   else kind = info.whole ? 'int' : 'rat';
   col.kind = kind;
+  typeFits(info, index, kind);
   if (kind === 'enum') {
     let values = plainLists[0];
     for (const list of plainLists.slice(1)) values = values.filter((v) => list.includes(v));
@@ -568,6 +595,59 @@ function samplesOf(col: Col, literals: Literal[]): { lean: string; feel: unknown
   }
 }
 
+/** The most inputs of the rule check of one table. */
+const MAX_RULE_CHECKS = 200;
+
+type Sample = { lean: string; feel: unknown; label: string };
+
+/** One value of a column for the rule check when its cells give no values to try. */
+function anyValue(col: Col): Sample {
+  switch (col.kind) {
+    case 'bool': return { lean: 'true', feel: true, label: 'true' };
+    case 'enum': return { lean: `.${col.ctor!.get(col.values![0])}`, feel: col.values![0], label: JSON.stringify(col.values![0]) };
+    case 'string': return { lean: leanString('(other)'), feel: '(other)', label: '"(other)"' };
+    case 'date': return { lean: '(0 : Int)', feel: new engine.FeelDate(1970, 1, 1), label: '1970-01-01' };
+    case 'int': return { lean: '(0 : Int)', feel: 0, label: '0' };
+    case 'rat': return { lean: '(0 : Rat)', feel: 0, label: '0' };
+    default: return { lean: '()', feel: 0, label: '0' };
+  }
+}
+
+/**
+ * The inputs of the rule check, each with the rules that match it in the FEEL engine. For each rule: an input that
+ * matches each of its cells (where the values allow it), and for each column an input that only that cell does not
+ * match. With empty values, also an input with that column empty.
+ */
+function ruleChecks(columns: Col[], cells: { node: FeelNode; text: string }[][], samplesByColumn: Sample[][], empty: boolean): { lean: string[]; names: string[]; label: string }[] {
+  const some = (s: Sample): Sample => ({ ...s, lean: `some ${s.lean.startsWith('(') ? s.lean : `(${s.lean})`}` });
+  const none: Sample = { lean: 'none', feel: null, label: 'empty' };
+  const pools = columns.map((col, c) => {
+    const pool = samplesByColumn[c].length ? samplesByColumn[c] : [anyValue(col)];
+    return empty ? [...pool.map(some), none] : pool;
+  });
+  const matches = (text: string, value: unknown) => engine.evaluateUnaryTests(text, value).matches === true;
+  const seen = new Set<string>();
+  const out: { lean: string[]; names: string[]; label: string }[] = [];
+  const push = (values: Sample[]) => {
+    const key = values.map((v) => v.lean).join('\u0001');
+    if (seen.has(key) || out.length >= MAX_RULE_CHECKS) return;
+    seen.add(key);
+    const names = cells.flatMap((row, r) => (row.every((cell, c) => matches(cell.text, values[c].feel)) ? [`R${r + 1}`] : []));
+    const label = `the rules that match ${values.map((v, c) => `${columns[c].title} = ${v.label}`).join(', ')}`;
+    out.push({ lean: values.map((v) => v.lean), names, label });
+  };
+  cells.forEach((row) => {
+    const base = row.map((cell, c) => pools[c].find((s) => matches(cell.text, s.feel)) ?? pools[c][0]);
+    push(base);
+    row.forEach((cell, c) => {
+      const miss = pools[c].find((s) => s.feel !== null && !matches(cell.text, s.feel));
+      if (miss) push(base.map((v, i) => (i === c ? miss : v)));
+      if (empty && base[c] !== none) push(base.map((v, i) => (i === c ? none : v)));
+    });
+  });
+  return out;
+}
+
 // ---------------------------------------------------------------- the gap check, also with empty values
 
 type Analysis = { status: TableAnalysis['status']; summary: string; reason?: string; examples: Omit<ProofExample, 'theorem'>[] };
@@ -655,6 +735,32 @@ const DUTY_TEXT: Record<Duty, { prop: string; doc: string }> = {
   sameOutput: { prop: 'NoOverlap allowed (byOutput rules outputs)', doc: 'Hit policy ANY: rules that match together give the same output. (At most one output matches.)' },
 };
 
+/**
+ * The outputs of each rule for hit policy ANY, so that the same value has the same text: 1 + 0 becomes 1 when an
+ * earlier rule gives 1, as the engine compares the outputs by value when it runs the table. A text (the reason) when
+ * an output is not a fixed value (see `fixedOutputs` of the engine): it needs an input, reads the clock, uses a name
+ * of the model or gives a problem, such as 1 / 0.
+ */
+function sameValueTexts(model: DmnModel, id: string, table: DecisionTable, options: engine.EngineOptions): string[][] | string {
+  const fixed = engine.fixedOutputs(model, id, options) ?? [];
+  const seen: { value: engine.FeelValue; text: string }[][] = [];
+  const out: string[][] = [];
+  for (let r = 0; r < table.rules.length; r++) {
+    const row: string[] = [];
+    for (let k = 0; k < table.rules[r].outputEntries.length; k++) {
+      const text = table.rules[r].outputEntries[k].text.trim();
+      const f = fixed[r]?.[k];
+      if (!f) return `Rule ${r + 1} gives the output "${text}", which is not a fixed value. For hit policy ANY, the proof compares only fixed outputs, such as 1 or "high".`;
+      seen[k] ??= [];
+      const same = seen[k].find((s) => engine.feelEquals(s.value, f.value) === true);
+      if (!same) seen[k].push({ value: f.value, text });
+      row.push(same ? same.text : text);
+    }
+    out.push(row);
+  }
+  return out;
+}
+
 function tableProof(model: DmnModel, id: string, table: DecisionTable, options: engine.EngineOptions, input: ProveInput, module: string): Omit<TableProof, 'id' | 'name' | 'element'> {
   const empty = !!input.empty;
   const duty = dutyOf(table);
@@ -663,6 +769,9 @@ function tableProof(model: DmnModel, id: string, table: DecisionTable, options: 
   const notTranslated = (reason: string, workbench: Analysis = base) => ({ ...head, workbench: { status: workbench.status, summary: workbench.summary, ...(workbench.reason ? { reason: workbench.reason } : {}) }, reason, examples: [], parts: [], notes: [] });
   if (!table.inputs.length) return notTranslated('The table has no input columns.');
   if (!table.rules.length) return notTranslated('The table has no rules.');
+  // Hit policy ANY: the proof compares the outputs of the rules. It can do that only for fixed outputs, by their value.
+  const outputTexts = duty.includes('sameOutput') ? sameValueTexts(model, id, table, options) : table.rules.map((rule) => rule.outputEntries.map((o) => o.text.trim()));
+  if (typeof outputTexts === 'string') return notTranslated(outputTexts);
   const infos = engine.tableColumns(model, id, options)!;
   const ctx = engine.createEngine(model, options);
   // Read each cell with the FEEL parser of the engine.
@@ -709,7 +818,7 @@ function tableProof(model: DmnModel, id: string, table: DecisionTable, options: 
     rules = table.rules.map((rule, r) => {
       const parts = cells[r].map((cell, c) => test(c, cell.node, cell.text)).filter((p) => p !== 'true');
       const body = parts.includes('false') ? 'false' : parts.join(' && ') || 'true';
-      const outputs = `[${rule.outputEntries.map((o) => leanString(o.text.trim())).join(', ')}]`;
+      const outputs = `[${outputTexts[r].map(leanString).join(', ')}]`;
       return `  ⟨"R${r + 1}", fun ${body.includes('x.') ? 'x' : '_'} => ${body}, ${outputs}⟩`;
     });
     allowedParts = columns.flatMap((col, c) => {
@@ -752,7 +861,7 @@ function tableProof(model: DmnModel, id: string, table: DecisionTable, options: 
   add(allowedParts.length ? `def allowed (x : Input) : Bool :=\n  ${allowedParts.join(' &&\n  ')}` : 'def allowed (_ : Input) : Bool := true', '');
   add('/-- The rules: a name, the test of the input cells and the output cells (as text). -/', 'def rules : List (Rule Input (List String)) := [', rules.join(',\n'), ']', '');
   if (duty.includes('sameOutput')) {
-    const outputs = [...new Set(table.rules.map((r) => `[${r.outputEntries.map((o) => leanString(o.text.trim())).join(', ')}]`))];
+    const outputs = [...new Set(outputTexts.map((texts) => `[${texts.map(leanString).join(', ')}]`))];
     add('/-- The different outputs of the rules. -/', `def outputs : List (List String) := [${outputs.join(', ')}]`, '');
   }
   // How the proof splits the cases: one case for each value of a column with a fixed list of values.
@@ -806,10 +915,10 @@ function tableProof(model: DmnModel, id: string, table: DecisionTable, options: 
   const from = startOf();
   add('/-! Translation check: for each cell, Lean gives the same answer as the FEEL engine of the workbench. -/');
   let checks = 0;
+  const samplesByColumn = columns.map((col, c) => samplesOf(col, cells.flatMap((row) => { try { return literalsOf(row[c].node, row[c].text); } catch { return []; } })));
   columns.forEach((col, c) => {
     const texts = [...new Set(cells.map((row) => row[c].text).filter((t) => t.trim() !== '-' && t.trim() !== ''))];
-    const lits = cells.flatMap((row) => { try { return literalsOf(row[c].node, row[c].text); } catch { return []; } });
-    const samples = samplesOf(col, lits);
+    const samples = samplesByColumn[c];
     for (const text of texts) {
       const node = cells.find((row) => row[c].text === text)![c].node;
       const lean = cellTest(col, node, text, 'v');
@@ -821,6 +930,12 @@ function tableProof(model: DmnModel, id: string, table: DecisionTable, options: 
     }
   });
   if (!checks) add('-- No cell has a value to compare with.');
+  // The rule check: on inputs near the edge of each rule, the rules that match in Lean are the rules that match in
+  // the FEEL engine. It checks `rules` as the proofs use them (each cell in its rule and its column), not a copy.
+  add('', '/-! Rule check: on these inputs, the same rules match in Lean as in the FEEL engine of the workbench. -/');
+  for (const check of ruleChecks(columns, cells, samplesByColumn, empty)) {
+    add(`#guard hitNames rules (⟨${check.lean.join(', ')}⟩ : Input) == [${check.names.map((n) => `"${n}"`).join(', ')}]  -- ${docText(check.label)}`);
+  }
   parts.push({ name: 'translation check', kind: 'check', from, to: lines.length });
   add('', `end Proofs.${module}`, '');
   return {

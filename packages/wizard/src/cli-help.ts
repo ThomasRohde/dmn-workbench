@@ -345,10 +345,13 @@ Examples:
   dmn prove model.dmn --out model-lean          then open the files in VS Code with the Lean 4 extension
   dmn prove model.dmn --empty --decision "Risk level"
 
-Status of a table: proved, gap, overlap (Lean confirms the example), not-proved, no-duty, not-translated (the
-reason says why, for example a cell that uses another value), not-run, timeout, error.
-Exit code: 0 each table is proved or has nothing to prove; 1 a gap, an overlap, a table that is not proved, Lean
-and the gap check do not agree, or Lean is not installed; 2 a wrong command line or a file that does not exist.
+Status of a table: proved, gap, overlap (Lean confirms the example), not-proved, no-duty (the hit policy asks for
+no proof), not-translated (Lean did not check the table: the reason says why, for example a cell that uses another
+value or a column with no type), not-run, timeout, error.
+Exit code: 0 no table has a problem: each table is proved, has nothing to prove or is not translated; 1 a gap, an
+overlap, a table that is not proved, Lean and the gap check do not agree, or Lean is not installed; 2 a wrong
+command line or a file that does not exist. In CI, also read the status of each table (--json): exit code 0 does
+not say that each table is proved.
 More: ${REFERENCE}/prove.md`;
 
 const INSPECT_HELP = `Usage: dmn inspect <model.dmn> [--service <name> | --decision <name>] [--example] [--tests <file>] [--json]

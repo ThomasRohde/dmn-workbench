@@ -67,6 +67,34 @@ ${rules.map((r, i) => `      <rule id="${id}_r${i + 1}"><inputEntry><text>${r.re
 </definitions>
 `;
 
+/** Spot's cases after 1.31.0: a column with no type, ANY with the same value written twice, and a Boolean table. */
+const domainModel = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="domain" name="Input domain" namespace="urn:dmn-workbench:test:prove-domain">
+  <inputData id="i_x" name="X"><variable name="X" typeRef="Any"/></inputData>
+  <inputData id="i_n" name="N"><variable name="N" typeRef="number"/></inputData>
+  <inputData id="i_f" name="F"><variable name="F" typeRef="boolean"/></inputData>
+  <inputData id="i_l" name="L"><variable name="L" typeRef="long"/></inputData>
+${[
+  { id: 'd_any_type', policy: 'UNIQUE', input: 'X', rules: [['< 0', '1'], ['>= 0', '2']] },
+  { id: 'd_number', policy: 'UNIQUE', input: 'N', rules: [['< 0', '1'], ['>= 0', '2']] },
+  { id: 'd_same', policy: 'ANY', input: 'N', rules: [['-', '1'], ['-', '1 + 0']] },
+  { id: 'd_div', policy: 'ANY', input: 'N', rules: [['-', '1 / 0'], ['-', '1 / 0']] },
+  { id: 'd_clock', policy: 'ANY', input: 'N', rules: [['-', 'today()'], ['-', `date(&quot;${new Date().toISOString().slice(0, 10)}&quot;)`]] },
+  { id: 'd_flag', policy: 'UNIQUE', input: 'F', rules: [['true', '1'], ['false', '2']] },
+  // long is a type of Camunda Modeler: the engine reads it as number
+  { id: 'd_long', policy: 'UNIQUE', input: 'L', rules: [['< 0', '1'], ['>= 0', '2']] },
+].map(({ id, policy, input, rules }) => `  <decision id="${id}" name="${id}">
+    <variable name="${id}" typeRef="number"/>
+    <informationRequirement><requiredInput href="#i_${input.toLowerCase()}"/></informationRequirement>
+    <decisionTable id="${id}_t" hitPolicy="${policy}">
+      <input id="${id}_in0" label="${input}"><inputExpression><text>${input}</text></inputExpression></input>
+      <output id="${id}_out" name="${id}" typeRef="number"></output>
+${rules.map(([test, out], i) => `      <rule id="${id}_r${i + 1}"><inputEntry><text>${test.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text></inputEntry><outputEntry><text>${out}</text></outputEntry></rule>`).join('\n')}
+    </decisionTable>
+  </decision>`).join('\n')}
+</definitions>
+`;
+
 describe('the Lean text of dmn prove', () => {
   const plain = leanProject({ dmnXml: read(seeded), source: 'seeded.dmn' });
 
@@ -186,6 +214,35 @@ describe('the Lean text of dmn prove', () => {
     expect(evaluateUnaryTests('not(< null)', 'x').matches).toBeNull();
   });
 
+  it('proves nothing about a column with no type, and compares the outputs of ANY by their value', () => {
+    const p = leanProject({ dmnXml: domainModel });
+    expect(table(p, 'd_any_type').reason).toBe('The cells of input column 1 ("X") test only numbers, but the column has no type, so it can hold any value. Give the input a type, such as number.');
+    expect(table(p, 'd_number').reason).toBeUndefined();
+    // the types of Camunda Modeler integer, long and double are numbers, as in the engine
+    expect(table(p, 'd_long').reason).toBeUndefined();
+    for (const type of ['integer', 'double']) {
+      const q = leanProject({ dmnXml: domainModel.replace('typeRef="long"', `typeRef="${type}"`) });
+      expect(table(q, 'd_long').reason, type).toBeUndefined();
+    }
+    const same = table(p, 'd_same');
+    expect(same.workbench.status).toBe('complete');
+    expect(same.text).toContain('⟨"R2", fun _ => true, ["1"]⟩');
+    expect(same.text).toContain('def outputs : List (List String) := [["1"]]');
+    expect(table(p, 'd_div').reason).toBe('Rule 1 gives the output "1 / 0", which is not a fixed value. For hit policy ANY, the proof compares only fixed outputs, such as 1 or "high".');
+    // the clock is not a fixed value: today() is the same as the date of today only today
+    expect(table(p, 'd_clock').reason).toContain('Rule 1 gives the output "today()", which is not a fixed value.');
+    // a count needs no type: it is always a number
+    expect(table(plain, 'd_whole').reason).toBeUndefined();
+  });
+
+  it('checks the rules as the proofs use them: on each input, the same rules match as in the engine', () => {
+    const flag = table(leanProject({ dmnXml: domainModel }), 'd_flag').text!;
+    expect(flag).toContain('#guard hitNames rules (⟨true⟩ : Input) == ["R1"]  -- the rules that match F = true');
+    expect(flag).toContain('#guard hitNames rules (⟨false⟩ : Input) == ["R2"]  -- the rules that match F = false');
+    const empty = table(leanProject({ dmnXml: read(seeded), empty: true }), 'd_ok').text!;
+    expect(empty).toContain('#guard hitNames rules (⟨some (.S), none⟩ : Input) == []');
+  });
+
   it('writes Lean strings with escapes', () => {
     expect(leanString('a "b" \\ c\nd\u0001')).toBe('"a \\"b\\" \\\\ c\\nd\\x01"');
   });
@@ -239,6 +296,11 @@ describe('the command dmn prove', () => {
     expect(help.code).toBe(0);
     expect(help.out).toContain('Usage: dmn prove <model.dmn> [options]');
     expect((await call(['prove', '--help'])).out).toBe(help.out);
+    expect(help.out).toContain('In CI, also read the status of each table (--json)');
+    // a table that is not translated: exit code 0, and the report says that Lean did not check it
+    const one = await call(['prove', seeded, '--decision', 'd_name', '--out', join(folder(), 'one'), '--no-run']);
+    expect(one.code).toBe(0);
+    expect(one.out).toContain('Lean did not check the table that is not translated.');
     const lean = await call(['lean', seeded]);
     expect([lean.code, lean.err]).toEqual([2, expect.stringContaining('use "dmn prove <model.dmn>"')]);
   });
@@ -275,6 +337,31 @@ describe('the command dmn prove', () => {
       d_not_less: 'not-proved', d_not_equal: 'proved', d_or_less: 'proved', d_not_range: 'gap',
     });
     expect(report.tables.filter((t: { agrees?: boolean }) => t.agrees === false)).toEqual([]);
+  }, 300_000);
+
+  it.skipIf(!hasLean)('gives no false green for the cases of the review of 1.31.0', async () => {
+    const dir = folder();
+    const model = join(dir, 'domain.dmn');
+    writeFileSync(model, domainModel);
+    const out = join(dir, 'lean');
+    const r = await call(['prove', model, '--json', '--lake', lake, '--out', out]);
+    const report = JSON.parse(r.out);
+    expect(Object.fromEntries(report.tables.map((t: { id: string; status: string }) => [t.id, t.status]))).toEqual({
+      d_any_type: 'not-translated', d_number: 'proved', d_same: 'proved', d_div: 'not-translated', d_clock: 'not-translated', d_flag: 'proved', d_long: 'proved',
+    });
+    expect(report.tables.filter((t: { agrees?: boolean }) => t.agrees === false)).toEqual([]);
+    // Swap the tests of the two rules in the Lean file: the proof still holds, but the rule check fails.
+    const file = join(out, 'Proofs', 'd_flag.lean');
+    const text = read(file);
+    const test = (rule: string) => new RegExp(`(⟨"${rule}", )(fun [^,]*)(, )`).exec(text)![2];
+    const swapped = text.replace(test('R1'), '@@1').replace(test('R2'), test('R1')).replace('@@1', test('R2'));
+    expect(swapped).not.toBe(text);
+    writeFileSync(file, swapped);
+    const lean = spawnSync(lake, ['env', 'lean', join('Proofs', 'd_flag.lean')], { cwd: out, encoding: 'utf8' });
+    expect(lean.status).not.toBe(0);
+    const failed = [...(lean.stdout + lean.stderr).matchAll(/d_flag\.lean:(\d+):\d+: error/g)].map((m) => swapped.split('\n')[Number(m[1]) - 1]);
+    expect(failed.length).toBeGreaterThan(0);
+    for (const line of failed) expect(line).toMatch(/^#guard hitNames rules/);
   }, 300_000);
 
   it.skipIf(!hasLean)('confirms a gap at a text that the allowed values accept', async () => {

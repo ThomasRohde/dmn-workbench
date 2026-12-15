@@ -443,10 +443,13 @@ Examples:
   dmn prove model.dmn --out model-lean          then open the files in VS Code with the Lean 4 extension
   dmn prove model.dmn --empty --decision "Risk level"
 
-Status of a table: proved, gap, overlap (Lean confirms the example), not-proved, no-duty, not-translated (the
-reason says why, for example a cell that uses another value), not-run, timeout, error.
-Exit code: 0 each table is proved or has nothing to prove; 1 a gap, an overlap, a table that is not proved, Lean
-and the gap check do not agree, or Lean is not installed; 2 a wrong command line or a file that does not exist.
+Status of a table: proved, gap, overlap (Lean confirms the example), not-proved, no-duty (the hit policy asks for
+no proof), not-translated (Lean did not check the table: the reason says why, for example a cell that uses another
+value or a column with no type), not-run, timeout, error.
+Exit code: 0 no table has a problem: each table is proved, has nothing to prove or is not translated; 1 a gap, an
+overlap, a table that is not proved, Lean and the gap check do not agree, or Lean is not installed; 2 a wrong
+command line or a file that does not exist. In CI, also read the status of each table (--json): exit code 0 does
+not say that each table is proved.
 More: ${REFERENCE}/prove.md`;
 var INSPECT_HELP = `Usage: dmn inspect <model.dmn> [--service <name> | --decision <name>] [--example] [--tests <file>] [--json]
 
@@ -636,6 +639,7 @@ __export(src_exports, {
   feelTree: () => feelTree,
   feelTypes: () => feelTypes,
   fieldsOfType: () => fieldsOfType,
+  fixedOutputs: () => fixedOutputs,
   formatValue: () => formatValue,
   fromJson: () => fromJson,
   listImports: () => listImports,
@@ -7119,6 +7123,21 @@ var EngineImpl = class _EngineImpl {
     report("INPUT_TYPE", `The input "${label}" must be of type ${type}, but the value is ${formatValue(value)}.${hint[type] ?? ""}`, label);
     return null;
   }
+  /**
+   * The value as the type asks for it: a date becomes a date and time, a list of one item becomes the item, and an
+   * item becomes a list of one. `mismatch` says why the value does not fit; the engine then makes it null.
+   */
+  fitValue(value, typeRef, rt) {
+    if (value === null || !typeRef) return { value };
+    value = dateAsDateTime(value, typeRef);
+    if (Array.isArray(value) && value.length === 1 && !this.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.lookupType(typeRef))) {
+      if (this.mismatch(value[0], typeRef, rt) === void 0) return { value: value[0] };
+    }
+    const m = this.mismatch(value, typeRef, rt);
+    if (!m) return { value };
+    if (this.isCollectionType(typeRef) && !Array.isArray(value) && this.mismatch([value], typeRef, rt) === void 0) return { value: [value] };
+    return { mismatch: m };
+  }
   /** Says why a value does not fit a type, or returns undefined when it fits. */
   /**
    * `exact` is the check of `instance of`: the question there is the shape of the value, so a structure
@@ -7765,15 +7784,9 @@ var Run = class _Run {
     return result.value;
   }
   fitType(value, typeRef, what, where) {
-    if (value === null || !typeRef) return value;
-    value = dateAsDateTime(value, typeRef);
-    if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.engine.lookupType(typeRef))) {
-      if (this.engine.mismatch(value[0], typeRef, this.rt) === void 0) return value[0];
-    }
-    const m = this.engine.mismatch(value, typeRef, this.rt);
-    if (!m) return value;
-    if (this.engine.isCollectionType(typeRef) && !Array.isArray(value) && this.engine.mismatch([value], typeRef, this.rt) === void 0) return [value];
-    return this.at(where, void 0, () => this.rt.warn("TYPE_MISMATCH", `${what} does not fit its type ${typeRef}: ${m}. So the result is null.`, void 0));
+    const fit2 = this.engine.fitValue(value, typeRef, this.rt);
+    if ("value" in fit2) return fit2.value;
+    return this.at(where, void 0, () => this.rt.warn("TYPE_MISMATCH", `${what} does not fit its type ${typeRef}: ${fit2.mismatch}. So the result is null.`, void 0));
   }
   /** Puts the functions that an element may call (BKMs, decision services) into `vars`. */
   knowledge(unit, e, vars, structural) {
@@ -8538,6 +8551,68 @@ function allowedOf(engine2, input, parameters) {
   }
   return { allowedTexts, baseType };
 }
+function simpleTypeOf(engine2, typeRef) {
+  let name = typeRef?.trim() || void 0;
+  let t = engine2.lookupType(name);
+  for (let guard = 0; t && guard < 10; guard++) {
+    name = t.item.typeRef;
+    t = t.unit.lookupType(name);
+  }
+  return name;
+}
+var NOT_FIXED = /* @__PURE__ */ Symbol("not fixed");
+var FIXED_CALLS = /* @__PURE__ */ new Set(["date", "time", "date and time", "duration"]);
+function modelHas(engine2, name, parameters) {
+  const key = normalizeName(name);
+  return parameters.has(key) || engine2.byName.has(key) || engine2.links.some((l) => l.name === "" && !!l.unit?.byName.has(key));
+}
+function isFixed(engine2, n, parameters) {
+  switch (n.type) {
+    case "num":
+    case "str":
+    case "bool":
+    case "null":
+    case "temporal":
+      return true;
+    case "neg":
+      return isFixed(engine2, n.expr, parameters);
+    case "list":
+      return n.items.every((x) => isFixed(engine2, x, parameters));
+    case "context":
+      return n.entries.every((e) => isFixed(engine2, e.value, parameters));
+    case "binary":
+      return isFixed(engine2, n.left, parameters) && isFixed(engine2, n.right, parameters);
+    case "call":
+      return n.fn.type === "name" && FIXED_CALLS.has(n.fn.name) && !modelHas(engine2, n.fn.name, parameters) && !n.names && n.args.every((a) => a.type === "str");
+    default:
+      return false;
+  }
+}
+function fixedValue(engine2, text, parameters, typeRef) {
+  const c = engine2.compile(text, "expression");
+  if (!c.node || !isFixed(engine2, c.node, parameters)) return NOT_FIXED;
+  const r = evaluateFeel(text);
+  if (r.issues.length) return NOT_FIXED;
+  let clock2 = false;
+  const rt = new Runtime(() => {
+    clock2 = true;
+    return /* @__PURE__ */ new Date();
+  });
+  rt.resolveType = (name) => engine2.lookupType(name) ? (v) => engine2.mismatch(v, name, rt, 0, true) === void 0 : void 0;
+  const fit2 = engine2.fitValue(r.value, typeRef, rt);
+  return "value" in fit2 && !clock2 ? fit2.value : NOT_FIXED;
+}
+function fixedOutputs(model, elementId, options = {}) {
+  const engine2 = new EngineImpl(model, options);
+  const found = tableOf(engine2, elementId);
+  if (!found) return void 0;
+  return found.table.rules.map(
+    (rule) => rule.outputEntries.map((o, k) => {
+      const v = fixedValue(engine2, o.text, found.parameters, found.table.outputs[k]?.typeRef);
+      return v === NOT_FIXED ? void 0 : { value: v };
+    })
+  );
+}
 function tableOf(engine2, elementId) {
   const element = engine2.find(elementId);
   const parameters = /* @__PURE__ */ new Map();
@@ -8554,13 +8629,14 @@ function tableColumns(model, elementId, options = {}) {
   if (!found) return void 0;
   return found.table.inputs.map((input, c) => {
     const text = input.expression.text.trim();
-    const { allowedTexts, baseType } = allowedOf(engine2, input, found.parameters);
+    const allowed2 = allowedOf(engine2, input, found.parameters);
+    const baseType = allowed2.baseType ?? simpleTypeOf(engine2, input.expression.typeRef);
     const domain = domainOf(engine2, input.expression.text, found.parameters.keys());
     return {
       title: text || input.label || `Input ${c + 1}`,
       text,
       ...baseType ? { baseType } : {},
-      allowed: allowedTexts,
+      allowed: allowed2.allowedTexts,
       min0: domain.min0,
       whole: domain.whole,
       source: sourceOf(engine2, input.expression.text, found.parameters)
@@ -8798,12 +8874,23 @@ function analyzeTable(model, elementId, options = {}) {
   const noMatch = hasDefault ? [] : merge(gapBoxes);
   const gaps = emptyGives ? [] : noMatch.map((b) => ({ description: `No rule matches when ${describe2(b)}.`, example: example2(b), cells: cellsOf(b) }));
   const emptyResults = emptyGives ? noMatch.map((b) => ({ description: `No rule matches when ${describe2(b)}. The table gives ${emptyGives}.`, example: example2(b), cells: cellsOf(b) })) : [];
-  const outputsOf = (r) => table.rules[r].outputEntries.map((o) => o.text.trim()).join("");
+  const outputValues = /* @__PURE__ */ new Map();
+  const valuesOf = (r) => {
+    if (!outputValues.has(r)) outputValues.set(r, table.rules[r].outputEntries.map((o, k) => fixedValue(engine2, o.text, parameters, table.outputs[k]?.typeRef)));
+    return outputValues.get(r);
+  };
+  const sameOutputs = (a, b) => table.rules[a].outputEntries.every((o, k) => {
+    const x = valuesOf(a)[k];
+    const y = valuesOf(b)[k];
+    if (x !== NOT_FIXED && y !== NOT_FIXED) return feelEquals(x, y) === true;
+    return o.text.trim() === (table.rules[b].outputEntries[k]?.text.trim() ?? "");
+  });
+  const differ = (rules) => rules.some((r) => !sameOutputs(rules[0], r));
   const overlaps = [];
   const policy = table.hitPolicy;
   if (policy === "UNIQUE" || policy === "ANY") {
     for (const group of overlapBoxes.values()) {
-      const conflict = new Set(group.rules.map(outputsOf)).size > 1;
+      const conflict = differ(group.rules);
       if (policy === "ANY" && !conflict) continue;
       for (const b of merge(group.boxes)) {
         const rules = group.rules.map((r) => r + 1);
@@ -8812,7 +8899,7 @@ function analyzeTable(model, elementId, options = {}) {
       }
     }
   }
-  const allowed2 = policy === "UNIQUE" ? 0 : [...overlapBoxes.values()].filter((g) => policy !== "ANY" || new Set(g.rules.map(outputsOf)).size === 1).length;
+  const allowed2 = policy === "UNIQUE" ? 0 : [...overlapBoxes.values()].filter((g) => policy !== "ANY" || !differ(g.rules)).length;
   const how = {
     ANY: "the rules that match together give the same output",
     FIRST: "the first rule that matches gives the result",
@@ -11062,6 +11149,22 @@ function cellTest(col, node, text, v) {
 function onEmpty(text) {
   return evaluateUnaryTests(text, null).matches === true;
 }
+var KINDS_OF_TYPE = { number: ["int", "rat"], string: ["string", "enum"], boolean: ["bool"], date: ["date"] };
+var NUMBER_TYPES = /* @__PURE__ */ new Set(["integer", "long", "double"]);
+function typeFits(info, index, kind) {
+  if (kind === "unit") return;
+  const given = info.baseType?.replace(/^feel:/, "");
+  const type = given && NUMBER_TYPES.has(given) ? "number" : given;
+  const word = { bool: "true or false", enum: "texts", string: "texts", int: "numbers", rat: "numbers", date: "dates" }[kind];
+  const name = `input column ${index + 1} ("${info.title}")`;
+  if (!type || type === "Any") {
+    if (info.whole && (kind === "int" || kind === "rat")) return;
+    const like = { bool: "boolean", enum: "string", string: "string", int: "number", rat: "number", date: "date" }[kind];
+    throw new Unsupported(`The cells of ${name} test only ${word}, but the column has no type, so it can hold any value. Give the input a type, such as ${like}.`);
+  }
+  if (!KINDS_OF_TYPE[type]) throw new Unsupported(`The type of ${name} is ${given}. The proof works with the types number, string, boolean and date.`);
+  if (!KINDS_OF_TYPE[type].includes(kind)) throw new Unsupported(`The cells of ${name} test ${word}, but its type is ${given}.`);
+}
 function columnOf(ctx, info, index, cells) {
   const notes = [];
   const kinds = /* @__PURE__ */ new Set();
@@ -11112,6 +11215,7 @@ function columnOf(ctx, info, index, cells) {
   else if (kindName === "date") kind = "date";
   else kind = info.whole ? "int" : "rat";
   col.kind = kind;
+  typeFits(info, index, kind);
   if (kind === "enum") {
     let values = plainLists[0];
     for (const list2 of plainLists.slice(1)) values = values.filter((v) => list2.includes(v));
@@ -11225,6 +11329,54 @@ function samplesOf(col, literals) {
       return out;
   }
 }
+var MAX_RULE_CHECKS = 200;
+function anyValue(col) {
+  switch (col.kind) {
+    case "bool":
+      return { lean: "true", feel: true, label: "true" };
+    case "enum":
+      return { lean: `.${col.ctor.get(col.values[0])}`, feel: col.values[0], label: JSON.stringify(col.values[0]) };
+    case "string":
+      return { lean: leanString("(other)"), feel: "(other)", label: '"(other)"' };
+    case "date":
+      return { lean: "(0 : Int)", feel: new FeelDate(1970, 1, 1), label: "1970-01-01" };
+    case "int":
+      return { lean: "(0 : Int)", feel: 0, label: "0" };
+    case "rat":
+      return { lean: "(0 : Rat)", feel: 0, label: "0" };
+    default:
+      return { lean: "()", feel: 0, label: "0" };
+  }
+}
+function ruleChecks(columns, cells, samplesByColumn, empty) {
+  const some = (s) => ({ ...s, lean: `some ${s.lean.startsWith("(") ? s.lean : `(${s.lean})`}` });
+  const none = { lean: "none", feel: null, label: "empty" };
+  const pools = columns.map((col, c) => {
+    const pool = samplesByColumn[c].length ? samplesByColumn[c] : [anyValue(col)];
+    return empty ? [...pool.map(some), none] : pool;
+  });
+  const matches = (text, value) => evaluateUnaryTests(text, value).matches === true;
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  const push = (values) => {
+    const key = values.map((v) => v.lean).join("");
+    if (seen.has(key) || out.length >= MAX_RULE_CHECKS) return;
+    seen.add(key);
+    const names = cells.flatMap((row, r) => row.every((cell, c) => matches(cell.text, values[c].feel)) ? [`R${r + 1}`] : []);
+    const label = `the rules that match ${values.map((v, c) => `${columns[c].title} = ${v.label}`).join(", ")}`;
+    out.push({ lean: values.map((v) => v.lean), names, label });
+  };
+  cells.forEach((row) => {
+    const base = row.map((cell, c) => pools[c].find((s) => matches(cell.text, s.feel)) ?? pools[c][0]);
+    push(base);
+    row.forEach((cell, c) => {
+      const miss = pools[c].find((s) => s.feel !== null && !matches(cell.text, s.feel));
+      if (miss) push(base.map((v, i) => i === c ? miss : v));
+      if (empty && base[c] !== none) push(base.map((v, i) => i === c ? none : v));
+    });
+  });
+  return out;
+}
 function fromAnalysis(a, map = (r) => r, extra = {}) {
   const examples = [
     ...a.gaps.map((g) => ({ kind: "gap", description: g.description, input: { ...g.example, ...extra } })),
@@ -11298,6 +11450,25 @@ var DUTY_TEXT = {
   noOverlap: { prop: "NoOverlap allowed rules", doc: "Hit policy UNIQUE with a default output: for each allowed input, at most one rule matches." },
   sameOutput: { prop: "NoOverlap allowed (byOutput rules outputs)", doc: "Hit policy ANY: rules that match together give the same output. (At most one output matches.)" }
 };
+function sameValueTexts(model, id, table, options) {
+  const fixed = fixedOutputs(model, id, options) ?? [];
+  const seen = [];
+  const out = [];
+  for (let r = 0; r < table.rules.length; r++) {
+    const row = [];
+    for (let k = 0; k < table.rules[r].outputEntries.length; k++) {
+      const text = table.rules[r].outputEntries[k].text.trim();
+      const f = fixed[r]?.[k];
+      if (!f) return `Rule ${r + 1} gives the output "${text}", which is not a fixed value. For hit policy ANY, the proof compares only fixed outputs, such as 1 or "high".`;
+      seen[k] ??= [];
+      const same3 = seen[k].find((s) => feelEquals(s.value, f.value) === true);
+      if (!same3) seen[k].push({ value: f.value, text });
+      row.push(same3 ? same3.text : text);
+    }
+    out.push(row);
+  }
+  return out;
+}
 function tableProof(model, id, table, options, input, module) {
   const empty = !!input.empty;
   const duty = dutyOf(table);
@@ -11306,6 +11477,8 @@ function tableProof(model, id, table, options, input, module) {
   const notTranslated = (reason, workbench2 = base) => ({ ...head, workbench: { status: workbench2.status, summary: workbench2.summary, ...workbench2.reason ? { reason: workbench2.reason } : {} }, reason, examples: [], parts: [], notes: [] });
   if (!table.inputs.length) return notTranslated("The table has no input columns.");
   if (!table.rules.length) return notTranslated("The table has no rules.");
+  const outputTexts = duty.includes("sameOutput") ? sameValueTexts(model, id, table, options) : table.rules.map((rule) => rule.outputEntries.map((o) => o.text.trim()));
+  if (typeof outputTexts === "string") return notTranslated(outputTexts);
   const infos = tableColumns(model, id, options);
   const ctx = createEngine(model, options);
   const cells = [];
@@ -11351,7 +11524,7 @@ function tableProof(model, id, table, options, input, module) {
     rules = table.rules.map((rule, r) => {
       const parts3 = cells[r].map((cell, c) => test(c, cell.node, cell.text)).filter((p) => p !== "true");
       const body = parts3.includes("false") ? "false" : parts3.join(" && ") || "true";
-      const outputs = `[${rule.outputEntries.map((o) => leanString(o.text.trim())).join(", ")}]`;
+      const outputs = `[${outputTexts[r].map(leanString).join(", ")}]`;
       return `  \u27E8"R${r + 1}", fun ${body.includes("x.") ? "x" : "_"} => ${body}, ${outputs}\u27E9`;
     });
     allowedParts = columns.flatMap((col, c) => {
@@ -11392,7 +11565,7 @@ function tableProof(model, id, table, options, input, module) {
   ${allowedParts.join(" &&\n  ")}` : "def allowed (_ : Input) : Bool := true", "");
   add("/-- The rules: a name, the test of the input cells and the output cells (as text). -/", "def rules : List (Rule Input (List String)) := [", rules.join(",\n"), "]", "");
   if (duty.includes("sameOutput")) {
-    const outputs = [...new Set(table.rules.map((r) => `[${r.outputEntries.map((o) => leanString(o.text.trim())).join(", ")}]`))];
+    const outputs = [...new Set(outputTexts.map((texts2) => `[${texts2.map(leanString).join(", ")}]`))];
     add("/-- The different outputs of the rules. -/", `def outputs : List (List String) := [${outputs.join(", ")}]`, "");
   }
   const finite = columns.every((col) => col.kind === "unit" || col.kind === "bool" || col.kind === "enum");
@@ -11446,16 +11619,16 @@ function tableProof(model, id, table, options, input, module) {
   const from = startOf();
   add("/-! Translation check: for each cell, Lean gives the same answer as the FEEL engine of the workbench. -/");
   let checks = 0;
+  const samplesByColumn = columns.map((col, c) => samplesOf(col, cells.flatMap((row) => {
+    try {
+      return literalsOf(row[c].node, row[c].text);
+    } catch {
+      return [];
+    }
+  })));
   columns.forEach((col, c) => {
     const texts2 = [...new Set(cells.map((row) => row[c].text).filter((t) => t.trim() !== "-" && t.trim() !== ""))];
-    const lits = cells.flatMap((row) => {
-      try {
-        return literalsOf(row[c].node, row[c].text);
-      } catch {
-        return [];
-      }
-    });
-    const samples = samplesOf(col, lits);
+    const samples = samplesByColumn[c];
     for (const text of texts2) {
       const node = cells.find((row) => row[c].text === text)[c].node;
       const lean = cellTest(col, node, text, "v");
@@ -11467,6 +11640,10 @@ function tableProof(model, id, table, options, input, module) {
     }
   });
   if (!checks) add("-- No cell has a value to compare with.");
+  add("", "/-! Rule check: on these inputs, the same rules match in Lean as in the FEEL engine of the workbench. -/");
+  for (const check of ruleChecks(columns, cells, samplesByColumn, empty)) {
+    add(`#guard hitNames rules (\u27E8${check.lean.join(", ")}\u27E9 : Input) == [${check.names.map((n) => `"${n}"`).join(", ")}]  -- ${docText(check.label)}`);
+  }
   parts2.push({ name: "translation check", kind: "check", from, to: lines.length });
   add("", `end Proofs.${module}`, "");
   return {
@@ -11816,6 +11993,8 @@ function textReport2(model, lean, results, options) {
   const count = (s) => results.filter((r) => r.status === s).length;
   const parts2 = [["proved", "proved"], ["gap", "with a gap"], ["overlap", "with an overlap"], ["not-proved", "not proved"], ["no-duty", "with nothing to prove"], ["not-translated", "not translated"], ["not-run", "not run"], ["timeout", "out of time"], ["error", "with an error"]].filter(([s]) => count(s)).map(([s, w]) => `${count(s)} ${w}`);
   lines.push("", `${parts2.join(", ") || "No decision tables"}.`);
+  const skipped = count("not-translated");
+  if (skipped) lines.push(`Lean did not check the ${skipped === 1 ? "table that is" : `${skipped} tables that are`} not translated.`);
   const disagree = results.filter((r) => r.agrees === false);
   if (disagree.length) lines.push(`Lean and the gap check of the workbench do not agree on ${disagree.map((r) => `"${r.name}"`).join(", ")}.`);
   else if (results.some((r) => r.agrees)) lines.push("Lean and the gap check of the workbench agree on each table that both can check.");

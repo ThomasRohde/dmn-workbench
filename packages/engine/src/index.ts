@@ -26,7 +26,7 @@ export type { StaticType } from './feel/types';
 export type { FeelTypes, FeelTypesOptions, ModelTypes, TypedName } from './type-check';
 export { listImports, resolveImports, resolveImportsAsync } from './imports';
 export type { Engine, InvokeResult } from './engine';
-export { analyzeTable, tableColumns, tableLimits } from './analysis';
+export { analyzeTable, fixedOutputs, tableColumns, tableLimits } from './analysis';
 export { evaluateFeel, evaluateUnaryTests, checkFeel, unknownNamesInFeel, renameInFeel, renameFieldInFeel } from './feel';
 export type { FieldTypes } from './feel';
 export type { FeelMode } from './feel';

@@ -10,6 +10,7 @@
 import type { DecisionTable, DmnModel, Expression, ItemDefinition } from './model';
 import type { EngineOptions, TableAnalysis, TableColumn, TableLimits } from './api';
 import { EngineImpl } from './engine';
+import { evaluateFeel } from './feel';
 import { Runtime, Scope, evaluate, evaluateTests } from './feel/interp';
 import type { Node } from './feel/parser';
 import { normalizeName } from './feel/parser';
@@ -371,6 +372,98 @@ function allowedOf(engine: EngineImpl, input: DecisionTable['inputs'][number], p
   return { allowedTexts, baseType };
 }
 
+/** The simple type behind a type name (a simple type, or an item definition followed to its base), or undefined. */
+function simpleTypeOf(engine: EngineImpl, typeRef: string | undefined): string | undefined {
+  let name = typeRef?.trim() || undefined;
+  let t = engine.lookupType(name);
+  for (let guard = 0; t && guard < 10; guard++) {
+    name = t.item.typeRef;
+    t = t.unit.lookupType(name);
+  }
+  return name;
+}
+
+const NOT_FIXED = Symbol('not fixed');
+
+/** The functions that give a fixed value when they get fixed text, for example date("2026-01-01"). */
+const FIXED_CALLS = new Set(['date', 'time', 'date and time', 'duration']);
+
+/**
+ * True when the name can mean something else than the function of FEEL: a parameter of the BKM of the table, or an
+ * element of the model (or of a model that it imports with no import name).
+ */
+function modelHas(engine: EngineImpl, name: string, parameters: Map<string, unknown>): boolean {
+  const key = normalizeName(name);
+  return parameters.has(key) || engine.byName.has(key) || engine.links.some((l) => l.name === '' && !!l.unit?.byName.has(key));
+}
+
+/**
+ * True for a FEEL expression that gives the same value each time, with no input: literals, lists and contexts of
+ * them, calculations on them (1 + 0), and date, time and duration of fixed text. Not a name, a loop, the clock
+ * (today(), now()) or a function that the model can give another meaning (a BKM or a parameter named date).
+ */
+function isFixed(engine: EngineImpl, n: Node, parameters: Map<string, unknown>): boolean {
+  switch (n.type) {
+    case 'num':
+    case 'str':
+    case 'bool':
+    case 'null':
+    case 'temporal':
+      return true;
+    case 'neg':
+      return isFixed(engine, n.expr, parameters);
+    case 'list':
+      return n.items.every((x) => isFixed(engine, x, parameters));
+    case 'context':
+      return n.entries.every((e) => isFixed(engine, e.value, parameters));
+    case 'binary':
+      return isFixed(engine, n.left, parameters) && isFixed(engine, n.right, parameters);
+    case 'call':
+      return n.fn.type === 'name' && FIXED_CALLS.has(n.fn.name) && !modelHas(engine, n.fn.name, parameters) && !n.names && n.args.every((a) => a.type === 'str');
+    default:
+      return false;
+  }
+}
+
+/**
+ * The value of an output cell that is a fixed value (see isFixed) and gives no problem, such as 1 or "high", fitted
+ * to the type of its output column as the engine does when it runs the table ([1] for a number is 1). Else
+ * NOT_FIXED: also when the value does not fit the type (the engine makes it null), or when the check of the type
+ * reads the clock (such as allowed values >= today()).
+ */
+function fixedValue(engine: EngineImpl, text: string, parameters: Map<string, unknown>, typeRef: string | undefined): FeelValue | typeof NOT_FIXED {
+  const c = engine.compile(text, 'expression');
+  if (!c.node || !isFixed(engine, c.node, parameters)) return NOT_FIXED;
+  const r = evaluateFeel(text);
+  if (r.issues.length) return NOT_FIXED;
+  let clock = false;
+  const rt = new Runtime(() => {
+    clock = true;
+    return new Date();
+  });
+  rt.resolveType = (name) => (engine.lookupType(name) ? (v) => engine.mismatch(v, name, rt, 0, true) === undefined : undefined);
+  const fit = engine.fitValue(r.value, typeRef, rt);
+  return 'value' in fit && !clock ? fit.value : NOT_FIXED;
+}
+
+/**
+ * The outputs of each rule of the decision table of a decision or a BKM that are fixed values, such as 1, 1 + 0,
+ * "high" or date("2026-01-01"): `{ value }`, or undefined for an output that needs an input, reads the clock or
+ * gives a problem. The gap check and `dmn prove` compare the outputs of hit policy ANY with it, by value, as the
+ * engine does when it runs the table. Undefined when the element has no decision table.
+ */
+export function fixedOutputs(model: DmnModel, elementId: string, options: EngineOptions = {}): ({ value: FeelValue } | undefined)[][] | undefined {
+  const engine = new EngineImpl(model, options);
+  const found = tableOf(engine, elementId);
+  if (!found) return undefined;
+  return found.table.rules.map((rule) =>
+    rule.outputEntries.map((o, k) => {
+      const v = fixedValue(engine, o.text, found.parameters, found.table.outputs[k]?.typeRef);
+      return v === NOT_FIXED ? undefined : { value: v };
+    }),
+  );
+}
+
 /** The decision table of a decision or a BKM, with the parameters of the BKM and their types. */
 function tableOf(engine: EngineImpl, elementId: string): { table: DecisionTable; parameters: Map<string, string | undefined> } | undefined {
   const element = engine.find(elementId);
@@ -395,13 +488,15 @@ export function tableColumns(model: DmnModel, elementId: string, options: Engine
   if (!found) return undefined;
   return found.table.inputs.map((input, c) => {
     const text = input.expression.text.trim();
-    const { allowedTexts, baseType } = allowedOf(engine, input, found.parameters);
+    const allowed = allowedOf(engine, input, found.parameters);
+    // A calculation, such as count(Items), has no type of its own: then the type of the input expression tells it.
+    const baseType = allowed.baseType ?? simpleTypeOf(engine, input.expression.typeRef);
     const domain = domainOf(engine, input.expression.text, found.parameters.keys());
     return {
       title: text || input.label || `Input ${c + 1}`,
       text,
       ...(baseType ? { baseType } : {}),
-      allowed: allowedTexts,
+      allowed: allowed.allowedTexts,
       min0: domain.min0,
       whole: domain.whole,
       source: sourceOf(engine, input.expression.text, found.parameters),
@@ -685,12 +780,27 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
   const gaps = emptyGives ? [] : noMatch.map((b) => ({ description: `No rule matches when ${describe(b)}.`, example: example(b), cells: cellsOf(b) }));
   const emptyResults = emptyGives ? noMatch.map((b) => ({ description: `No rule matches when ${describe(b)}. The table gives ${emptyGives}.`, example: example(b), cells: cellsOf(b) })) : [];
 
-  const outputsOf = (r: number) => table!.rules[r].outputEntries.map((o) => o.text.trim()).join('\u0001');
+  // Hit policy ANY: do the rules give the same output? A fixed output (such as 1, 1 + 0 or "high") counts by its
+  // value, as the engine compares them when it runs the table. Other outputs count by their text.
+  // Only the rules of a place where rules match together need it, so the values are made when they are needed.
+  const outputValues = new Map<number, (FeelValue | typeof NOT_FIXED)[]>();
+  const valuesOf = (r: number) => {
+    if (!outputValues.has(r)) outputValues.set(r, table!.rules[r].outputEntries.map((o, k) => fixedValue(engine, o.text, parameters, table!.outputs[k]?.typeRef)));
+    return outputValues.get(r)!;
+  };
+  const sameOutputs = (a: number, b: number) =>
+    table!.rules[a].outputEntries.every((o, k) => {
+      const x = valuesOf(a)[k];
+      const y = valuesOf(b)[k];
+      if (x !== NOT_FIXED && y !== NOT_FIXED) return feelEquals(x, y) === true;
+      return o.text.trim() === (table!.rules[b].outputEntries[k]?.text.trim() ?? '');
+    });
+  const differ = (rules: number[]) => rules.some((r) => !sameOutputs(rules[0], r));
   const overlaps: TableAnalysis['overlaps'] = [];
   const policy = table.hitPolicy;
   if (policy === 'UNIQUE' || policy === 'ANY') {
     for (const group of overlapBoxes.values()) {
-      const conflict = new Set(group.rules.map(outputsOf)).size > 1;
+      const conflict = differ(group.rules);
       if (policy === 'ANY' && !conflict) continue;
       for (const b of merge(group.boxes)) {
         const rules = group.rules.map((r) => r + 1);
@@ -702,7 +812,7 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
 
   // Overlaps that the hit policy allows: more than one rule matches, and the policy says what the result is.
   // They are not problems, but "no overlaps" would be wrong: the check says that they are there.
-  const allowed = policy === 'UNIQUE' ? 0 : [...overlapBoxes.values()].filter((g) => policy !== 'ANY' || new Set(g.rules.map(outputsOf)).size === 1).length;
+  const allowed = policy === 'UNIQUE' ? 0 : [...overlapBoxes.values()].filter((g) => policy !== 'ANY' || !differ(g.rules)).length;
   const how: Record<string, string> = {
     ANY: 'the rules that match together give the same output',
     FIRST: 'the first rule that matches gives the result',

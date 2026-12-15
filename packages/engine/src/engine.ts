@@ -794,6 +794,24 @@ export class EngineImpl implements Engine {
     return null;
   }
 
+  /**
+   * The value as the type asks for it: a date becomes a date and time, a list of one item becomes the item, and an
+   * item becomes a list of one. `mismatch` says why the value does not fit; the engine then makes it null.
+   */
+  fitValue(value: FeelValue, typeRef: string | undefined, rt: Runtime): { value: FeelValue } | { mismatch: string } {
+    if (value === null || !typeRef) return { value };
+    value = dateAsDateTime(value, typeRef);
+    // A list with one item counts as that item when the type is not a list.
+    if (Array.isArray(value) && value.length === 1 && !this.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.lookupType(typeRef))) {
+      if (this.mismatch(value[0], typeRef, rt) === undefined) return { value: value[0] };
+    }
+    const m = this.mismatch(value, typeRef, rt);
+    if (!m) return { value };
+    // One item counts as a list of one when the type is a list.
+    if (this.isCollectionType(typeRef) && !Array.isArray(value) && this.mismatch([value], typeRef, rt) === undefined) return { value: [value] };
+    return { mismatch: m };
+  }
+
   /** Says why a value does not fit a type, or returns undefined when it fits. */
   /**
    * `exact` is the check of `instance of`: the question there is the shape of the value, so a structure
@@ -1519,18 +1537,10 @@ class Run {
   }
 
   private fitType(value: FeelValue, typeRef: string | undefined, what: string, where: Where): FeelValue {
-    if (value === null || !typeRef) return value;
-    value = dateAsDateTime(value, typeRef);
-    // A list with one item counts as that item when the type is not a list.
-    if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.engine.lookupType(typeRef))) {
-      if (this.engine.mismatch(value[0], typeRef, this.rt) === undefined) return value[0];
-    }
-    const m = this.engine.mismatch(value, typeRef, this.rt);
-    if (!m) return value;
-    // One item counts as a list of one when the type is a list.
-    if (this.engine.isCollectionType(typeRef) && !Array.isArray(value) && this.engine.mismatch([value], typeRef, this.rt) === undefined) return [value];
+    const fit = this.engine.fitValue(value, typeRef, this.rt);
+    if ('value' in fit) return fit.value;
     // The DMN standard says: a value that does not fit its type becomes null.
-    return this.at(where, undefined, () => this.rt.warn('TYPE_MISMATCH', `${what} does not fit its type ${typeRef}: ${m}. So the result is null.`, undefined));
+    return this.at(where, undefined, () => this.rt.warn('TYPE_MISMATCH', `${what} does not fit its type ${typeRef}: ${fit.mismatch}. So the result is null.`, undefined));
   }
 
   /** Puts the functions that an element may call (BKMs, decision services) into `vars`. */

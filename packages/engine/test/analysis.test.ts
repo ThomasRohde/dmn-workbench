@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { analyzeTable, createEngine, createModel, parseDmn, tableColumns, tableLimits } from '../src';
+import { analyzeTable, createEngine, createModel, fixedOutputs, parseDmn, tableColumns, tableLimits } from '../src';
 import type { Decision, DecisionTable, DmnModel, HitPolicy } from '../src';
 
 const loan = () => parseDmn(readFileSync(new URL('./fixtures/loan-pre-approval.dmn', import.meta.url), 'utf8')).model!;
@@ -117,6 +117,67 @@ describe('gap and overlap check', () => {
     expect(analyzeTable(model('FIRST', ['Score'], rules), 'd').status).toBe('complete');
     rules[1][1] = '"c"';
     expect(analyzeTable(model('ANY', ['Score'], rules), 'd').overlaps[0].conflict).toBe(true);
+  });
+
+  it('ANY: compares fixed outputs by their value, as the engine does when it runs the table', () => {
+    const any = (a: string, b: string) => analyzeTable(model('ANY', ['Score'], [['>= 10', a], ['>= 20', b], ['< 10', '"b"']]), 'd');
+    expect(any('1', '1 + 0').status).toBe('complete');
+    expect(any('1', '1.0').status).toBe('complete');
+    expect(any('1', '2').overlaps[0].conflict).toBe(true);
+    // a date and a text are not the same value, also with the same digits
+    expect(any('date("2026-01-01")', '"2026-01-01"').overlaps[0].conflict).toBe(true);
+    // an output that needs an input, or that gives a problem, counts by its text
+    expect(any('Score * 2', 'Score * 2').status).toBe('complete');
+    expect(any('Score * 2', '2 * Score').overlaps[0].conflict).toBe(true);
+    expect(any('1 / 0', '1 / 0').status).toBe('complete');
+    // no fixed value: a function call other than date, time or duration, the clock, a name of the model
+    expect(any('count([1])', '1').overlaps[0].conflict).toBe(true);
+    const today = new Date().toISOString().slice(0, 10);
+    expect(any('today()', `date("${today}")`).overlaps[0].conflict).toBe(true);
+    expect(any('date("2026-01-01")', '@"2026-01-01"').status).toBe('complete');
+    const m = model('ANY', ['Score'], [['>= 10', 'date("2026-01-01")'], ['>= 20', '@"2026-01-01"'], ['< 10', '"b"']]);
+    m.drgElements.unshift({ kind: 'inputData', id: 'in_date', name: 'date', variable: { name: 'date' } });
+    expect(analyzeTable(m, 'd').overlaps[0].conflict).toBe(true);
+    // a BKM with a parameter named date: date("2026-01-01") calls the parameter, so it is not fixed
+    const table = tableOf(model('ANY', ['Score'], [['>= 10', 'date("2026-01-01")'], ['>= 20', '@"2026-01-01"'], ['< 10', '"b"']]));
+    const bkm = createModel('B');
+    bkm.drgElements = [{ kind: 'bkm', id: 'b', name: 'B', variable: { name: 'B' }, knowledgeRequirements: [], authorityRequirements: [], encapsulatedLogic: { kind: 'function', parameters: [{ name: 'Score' }, { name: 'date' }], body: table } }];
+    expect(analyzeTable(bkm, 'b').overlaps[0].conflict).toBe(true);
+    expect(fixedOutputs(bkm, 'b')![0]).toEqual([undefined]);
+    (bkm.drgElements[0] as { encapsulatedLogic: { parameters: { name: string }[] } }).encapsulatedLogic.parameters = [{ name: 'Score' }];
+    expect(fixedOutputs(bkm, 'b')![0]).toMatchObject([{ value: expect.anything() }]);
+  });
+
+  it('ANY: fits a fixed output to the type of its output column first, as the engine does when it runs the table', () => {
+    const typed = (typeRef: string, a: string, b: string, items: DmnModel['itemDefinitions'] = []) => {
+      const m = model('ANY', ['Score'], [['>= 10', a], ['>= 20', b], ['< 10', 'null']]);
+      tableOf(m).outputs[0].typeRef = typeRef;
+      m.itemDefinitions = items;
+      return m;
+    };
+    // the same moment, but only 12:00 fits the type: the engine makes the second output null, and the rules disagree
+    const noon = [{ name: 'tNoon', typeRef: 'date and time', isCollection: false, components: [], allowedValues: { text: '?.hour = 12' } }];
+    const m = typed('tNoon', 'date and time("2026-01-01T12:00:00Z")', 'date and time("2026-01-01T13:00:00+01:00")', noon);
+    expect(fixedOutputs(m, 'd')![1]).toEqual([undefined]);
+    expect(analyzeTable(m, 'd').overlaps[0].conflict).toBe(true);
+    const run = createEngine(m).evaluate({ Score: 25 }, ['D']);
+    expect(run.issues.map((i) => i.code)).toContain('HIT_POLICY_ANY');
+    // a list of one item is that item when the type is not a list: the engine gives 1 for both rules
+    const one = typed('number', '[1]', '1');
+    expect(analyzeTable(one, 'd').status).toBe('complete');
+    expect(fixedOutputs(one, 'd')![0]).toEqual([{ value: 1 }]);
+    expect(createEngine(one).evaluate({ Score: 25 }, ['D']).values.D).toBe(1);
+    // a constraint that reads the clock can change from day to day: the output is not a fixed value
+    const clock = [{ name: 'tLate', typeRef: 'date', isCollection: false, components: [], allowedValues: { text: '>= today()' } }];
+    expect(fixedOutputs(typed('tLate', 'date("2999-01-01")', 'date("2999-01-01")', clock), 'd')![0]).toEqual([undefined]);
+  });
+
+  it('gives the fixed outputs of each rule, and does not run an output that is not fixed', () => {
+    const m = model('UNIQUE', ['Score'], [['>= 10', '1 + 1'], ['>= 20', 'for i in 1..100000000 return i'], ['< 10', 'Score']]);
+    expect(fixedOutputs(m, 'd')).toEqual([[{ value: 2 }], [undefined], [undefined]]);
+    // the check of the overlap of rules 1 and 2 does not make the list of 100 million numbers
+    expect(analyzeTable(m, 'd').overlaps[0].conflict).toBe(true);
+    expect(fixedOutputs(m, 'nothing')).toBeUndefined();
   });
 
   it('says so when rules match together and the hit policy allows it (issue 58)', () => {
@@ -385,5 +446,14 @@ describe('tableColumns', () => {
     tableOf(m).inputs[0].expression.text = 'count(items)';
     expect(tableColumns(m, 'd')).toEqual([{ title: 'count(items)', text: 'count(items)', allowed: [], min0: true, whole: true, source: 'computed' }]);
     expect(tableColumns(loan(), 'd_affordability')).toBeUndefined();
+  });
+  it('takes the type of the input expression when the column is a calculation', () => {
+    const m = model('UNIQUE', ['items'], [['>= 0', '"x"']]);
+    m.itemDefinitions = [{ name: 'tCount', typeRef: 'number', isCollection: false, components: [] }];
+    tableOf(m).inputs[0].expression.text = 'count(items)';
+    tableOf(m).inputs[0].expression.typeRef = 'tCount';
+    expect(tableColumns(m, 'd')![0]).toMatchObject({ baseType: 'number', whole: true });
+    tableOf(m).inputs[0].expression.typeRef = 'Any';
+    expect(tableColumns(m, 'd')![0].baseType).toBe('Any');
   });
 });
