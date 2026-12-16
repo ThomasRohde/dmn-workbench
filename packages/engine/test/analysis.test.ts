@@ -444,16 +444,59 @@ describe('tableColumns', () => {
   it('knows that a count is a whole number that is never below 0, and gives undefined with no table', () => {
     const m = model('UNIQUE', ['items'], [['>= 0', '"x"']]);
     tableOf(m).inputs[0].expression.text = 'count(items)';
-    expect(tableColumns(m, 'd')).toEqual([{ title: 'count(items)', text: 'count(items)', allowed: [], min0: true, whole: true, source: 'computed' }]);
+    expect(tableColumns(m, 'd')).toEqual([{ title: 'count(items)', text: 'count(items)', baseType: 'number', allowed: [], min0: true, whole: true, source: 'computed' }]);
     expect(tableColumns(loan(), 'd_affordability')).toBeUndefined();
   });
-  it('takes the type of the input expression when the column is a calculation', () => {
+  it('gives a calculation only the type that the engine surely gives, not the typeRef of the input expression', () => {
     const m = model('UNIQUE', ['items'], [['>= 0', '"x"']]);
-    m.itemDefinitions = [{ name: 'tCount', typeRef: 'number', isCollection: false, components: [] }];
-    tableOf(m).inputs[0].expression.text = 'count(items)';
-    tableOf(m).inputs[0].expression.typeRef = 'tCount';
-    expect(tableColumns(m, 'd')![0]).toMatchObject({ baseType: 'number', whole: true });
-    tableOf(m).inputs[0].expression.typeRef = 'Any';
-    expect(tableColumns(m, 'd')![0].baseType).toBe('Any');
+    const column = (text: string, typeRef?: string) => {
+      tableOf(m).inputs[0].expression.text = text;
+      tableOf(m).inputs[0].expression.typeRef = typeRef;
+      return tableColumns(m, 'd')![0];
+    };
+    // a count is a number, whatever the typeRef says
+    expect(column('count(items)', 'Any')).toMatchObject({ baseType: 'number', whole: true });
+    // the engine does not check the typeRef: this calculation gives a text for 1 (review of 1.31.1)
+    expect(column('if items = 1 then "text" else items', 'number').baseType).toBeUndefined();
+    expect(column('items + 1', 'number').baseType).toBeUndefined();
+    // comparisons, tests and quantifiers give true, false or null
+    for (const text of ['items > 1', 'items = 1 and items < 2', 'items between 1 and 2', 'items in [1, 2]', 'some i in items satisfies i > 1', 'not(items)', 'list contains(items, 1)', 'if items = null then null else items > 1'])
+      expect(column(text).baseType, text).toBe('boolean');
+    // a calculation on values whose type the engine checks: items is not typed, Amount is a number
+    m.drgElements.unshift({ kind: 'inputData', id: 'in_amount', name: 'Amount', variable: { name: 'Amount', typeRef: 'number' } });
+    for (const text of ['Amount - 1', '-Amount', 'if Amount > 1 then Amount * 2 else 0', 'sum([Amount, 1])']) expect(column(text).baseType, text).toBe('number');
+    for (const text of ['Amount + items', 'if Amount > 1 then Amount else "none"', 'max([Amount, 1])', 'null']) expect(column(text).baseType, text).toBeUndefined();
+    // a path through a list gives a list, also when the field is a number (review of PR 260)
+    m.itemDefinitions = [
+      { name: 'tRow', isCollection: false, components: [{ name: 'amount', typeRef: 'number', isCollection: false, components: [] }] },
+      { name: 'tRows', typeRef: 'tRow', isCollection: true, components: [] },
+      { name: 'tNumbers', typeRef: 'number', isCollection: true, components: [] },
+      { name: 'tOrder', isCollection: false, components: [{ name: 'lines', typeRef: 'tRow', isCollection: true, components: [] }] },
+    ];
+    m.drgElements.unshift(
+      { kind: 'inputData', id: 'in_rows', name: 'Rows', variable: { name: 'Rows', typeRef: 'tRows' } },
+      { kind: 'inputData', id: 'in_numbers', name: 'Numbers', variable: { name: 'Numbers', typeRef: 'tNumbers' } },
+      { kind: 'inputData', id: 'in_order', name: 'Order', variable: { name: 'Order', typeRef: 'tOrder' } },
+    );
+    for (const text of ['Rows.amount', 'Numbers', 'Order.lines.amount']) expect(column(text).baseType, text).toBe('list');
+    for (const text of ['if true then Rows.amount else 0', 'Numbers + 1', '-Order.lines.amount']) expect(column(text).baseType, text).toBeUndefined();
+    // a BKM named count is not the count of FEEL
+    m.drgElements.unshift({ kind: 'bkm', id: 'b', name: 'count', variable: { name: 'count' }, knowledgeRequirements: [], authorityRequirements: [] });
+    expect(column('count(items)').baseType).toBeUndefined();
+    // a BKM call: the type that the engine checks on the result, not the type of the variable of the BKM alone
+    const bkm = (encapsulatedLogic: object) => (m.drgElements[0] = { kind: 'bkm', id: 'b', name: 'Limit', variable: { name: 'Limit', typeRef: 'number' }, knowledgeRequirements: [], authorityRequirements: [], encapsulatedLogic } as DmnModel['drgElements'][number]);
+    bkm({ kind: 'function', parameters: [], body: { kind: 'literal', text: '"text"' } });
+    expect(column('Limit()').baseType).toBeUndefined();
+    bkm({ kind: 'function', typeRef: 'number', parameters: [], body: { kind: 'literal', text: '"text"' } });
+    expect(column('Limit()').baseType).toBe('number');
+    bkm({ kind: 'function', parameters: [], body: { kind: 'literal', typeRef: 'boolean', text: 'true' } });
+    expect(column('Limit()').baseType).toBe('boolean');
+    const body = tableOf(model('UNIQUE', ['x'], [['-', 'true']]));
+    body.outputs[0].typeRef = 'boolean';
+    bkm({ kind: 'function', parameters: [], body });
+    expect(column('Limit()').baseType).toBe('boolean');
+    // COLLECT gives a list
+    bkm({ kind: 'function', parameters: [], body: { ...body, hitPolicy: 'COLLECT' } });
+    expect(column('Limit()').baseType).toBeUndefined();
   });
 });

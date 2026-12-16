@@ -403,7 +403,7 @@ const NUMBER_TYPES = new Set(['integer', 'long', 'double']);
  * The proof is about the values of that kind only. With no type (or Any), an input can also hold a value of another
  * kind, for example a text in a column of numbers: then no rule matches, and a proof would claim too much.
  */
-function typeFits(info: TableColumn, index: number, kind: Kind): void {
+function typeFits(info: TableColumn, index: number, kind: Kind, calculation: boolean): void {
   if (kind === 'unit') return;
   const given = info.baseType?.replace(/^feel:/, '');
   const type = given && NUMBER_TYPES.has(given) ? 'number' : given;
@@ -413,8 +413,14 @@ function typeFits(info: TableColumn, index: number, kind: Kind): void {
     // A count, such as count(Items), is always a number.
     if (info.whole && (kind === 'int' || kind === 'rat')) return;
     const like = { bool: 'boolean', enum: 'string', string: 'string', int: 'number', rat: 'number', date: 'date' }[kind];
-    throw new Unsupported(`The cells of ${name} test only ${word}, but the column has no type, so it can hold any value. Give the input a type, such as ${like}.`);
+    // The engine does not check the typeRef of an input expression, so a calculation can give a value of any type.
+    if (calculation)
+      throw new Unsupported(
+        `Input column ${index + 1} ("${info.title}") is a calculation that tests ${word}. The engine does not check the type of a calculation, so it can give values of other types. Make the calculation a decision of the type ${like}, and use that decision in the column.`,
+      );
+    throw new Unsupported(`Input column ${index + 1} ("${info.title}") tests ${word}, but its input has no type, so it can hold values of other types. Set the type of the input to ${like}.`);
   }
+  if (type === 'list') throw new Unsupported(`Input column ${index + 1} ("${info.title}") holds a list. The proof works with one value in each column: a number, a text, true or false, or a date.`);
   if (!KINDS_OF_TYPE[type]) throw new Unsupported(`The type of ${name} is ${given}. The proof works with the types number, string, boolean and date.`);
   if (!KINDS_OF_TYPE[type].includes(kind)) throw new Unsupported(`The cells of ${name} test ${word}, but its type is ${given}.`);
 }
@@ -471,7 +477,10 @@ function columnOf(ctx: engine.Engine, info: TableColumn, index: number, cells: {
   else if (kindName === 'date') kind = 'date';
   else kind = info.whole ? 'int' : 'rat';
   col.kind = kind;
-  typeFits(info, index, kind);
+  // A name or a field, such as Applicant.age, reads a value whose type the engine checks. Anything else is a calculation.
+  let read = engine.feelTree(ctx, info.text, 'expression').node;
+  while (read?.type === 'path') read = read.expr;
+  typeFits(info, index, kind, read?.type !== 'name');
   if (kind === 'enum') {
     let values = plainLists[0];
     for (const list of plainLists.slice(1)) values = values.filter((v) => list.includes(v));
