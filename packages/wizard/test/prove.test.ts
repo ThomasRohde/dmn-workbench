@@ -90,6 +90,8 @@ ${[
   { id: 'd_calc', policy: 'UNIQUE', input: 'N', expr: 'if N = 1 then &quot;text&quot; else N', rules: [['< 0', '1'], ['>= 0', '2']] },
   // a comparison always gives true, false or null
   { id: 'd_test', policy: 'UNIQUE', input: 'N', expr: 'N &gt; 0', rules: [['true', '1'], ['false', '2']] },
+  // with --empty, both rules match an empty N and give the same value (Spot's check of 1.31.2)
+  { id: 'd_empty_any', policy: 'ANY', input: 'N', rules: [['null, < 0', '1'], ['null, >= 0', '1 + 0']] },
   // R.amount of a list of rows is a list of numbers, not a number (review of PR 260)
   { id: 'd_rows', policy: 'UNIQUE', input: 'R', expr: 'R.amount', rules: [['< 0', '1'], ['>= 0', '2']] },
 ].map(({ id, policy, input, rules, expr }: { id: string; policy: string; input: string; rules: string[][]; expr?: string }) => `  <decision id="${id}" name="${id}">
@@ -250,6 +252,16 @@ describe('the Lean text of dmn prove', () => {
     expect(table(plain, 'd_whole').reason).toBeUndefined();
   });
 
+  it('compares the outputs of ANY by value also when every input is empty', () => {
+    const same = table(leanProject({ dmnXml: domainModel, empty: true }), 'd_empty_any');
+    expect(same.workbench.status).toBe('complete');
+    expect(same.examples).toEqual([]);
+    const two = domainModel.replace(/(id="d_empty_any_r2">.*?<outputEntry><text>)1 \+ 0/, (_, head: string) => `${head}2`);
+    expect(two).not.toBe(domainModel);
+    const other = table(leanProject({ dmnXml: two, empty: true }), 'd_empty_any');
+    expect(other.examples.map((e) => [e.kind, e.description])).toEqual([['overlap', 'Rules 1, 2 match when every input is empty.']]);
+  });
+
   it('checks the rules as the proofs use them: on each input, the same rules match as in the engine', () => {
     const flag = table(leanProject({ dmnXml: domainModel }), 'd_flag').text!;
     expect(flag).toContain('#guard hitNames rules (⟨true⟩ : Input) == ["R1"]  -- the rules that match F = true');
@@ -363,9 +375,12 @@ describe('the command dmn prove', () => {
     const report = JSON.parse(r.out);
     expect(Object.fromEntries(report.tables.map((t: { id: string; status: string }) => [t.id, t.status]))).toEqual({
       d_any_type: 'not-translated', d_number: 'proved', d_same: 'proved', d_div: 'not-translated', d_clock: 'not-translated', d_flag: 'proved', d_long: 'proved',
-      d_calc: 'not-translated', d_test: 'proved', d_rows: 'not-translated',
+      d_calc: 'not-translated', d_test: 'proved', d_rows: 'not-translated', d_empty_any: 'proved',
     });
     expect(report.tables.filter((t: { agrees?: boolean }) => t.agrees === false)).toEqual([]);
+    // with empty inputs, both rules of d_empty_any match an empty N and give the same value: no error (Spot's check of 1.31.2)
+    const withEmpty = await call(['prove', model, '--json', '--lake', lake, '--out', join(dir, 'lean-empty'), '--empty', '--decision', 'd_empty_any']);
+    expect(JSON.parse(withEmpty.out).tables.map((t: { status: string; agrees?: boolean }) => [t.status, t.agrees])).toEqual([['proved', true]]);
     // Swap the tests of the two rules in the Lean file: the proof still holds, but the rule check fails.
     const file = join(out, 'Proofs', 'd_flag.lean');
     const text = read(file);

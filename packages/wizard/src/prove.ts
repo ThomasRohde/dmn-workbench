@@ -675,8 +675,9 @@ const MAX_EMPTY_SETS = 64;
 /**
  * The gap check with empty values: for each set of columns that are empty, a smaller table with only the rules that
  * match there (each cell of an empty column on null, as the engine says), checked as the workbench checks a table.
+ * `outputTexts` are the outputs of the rules as the proof compares them: for ANY, the same value has the same text.
  */
-function analyseWithEmpty(model: DmnModel, id: string, table: DecisionTable, columns: Col[], options: engine.EngineOptions, base: Analysis): Analysis {
+function analyseWithEmpty(model: DmnModel, id: string, table: DecisionTable, columns: Col[], options: engine.EngineOptions, base: Analysis, outputTexts: string[][]): Analysis {
   if (base.status === 'unknown') return base;
   const n = table.inputs.length;
   const matter = columns.map((_, c) => table.rules.some((r) => (r.inputEntries[c]?.text ?? '').trim() !== '-' && (r.inputEntries[c]?.text ?? '').trim() !== ''));
@@ -691,8 +692,8 @@ function analyseWithEmpty(model: DmnModel, id: string, table: DecisionTable, col
     const kept = table.rules.flatMap((r, i) => (emptyCols.every((c) => onEmpty(r.inputEntries[c]?.text ?? '-')) ? [i] : []));
     const extra = Object.fromEntries(emptyCols.map((c) => [columns[c].title, null]));
     if (emptyCols.length === n) {
-      // every column is empty: the kept rules all match
-      const outputs = new Set(kept.map((r) => table.rules[r].outputEntries.map((o) => o.text.trim()).join('\u0001')));
+      // every column is empty: the kept rules all match. ANY compares their outputs by value, as the engine does.
+      const outputs = new Set(kept.map((r) => outputTexts[r].join('\u0001')));
       if (!kept.length && !hasDefault && ['UNIQUE', 'FIRST', 'PRIORITY', 'ANY'].includes(policy)) examples.push({ kind: 'gap', description: 'No rule matches when every input is empty.', input: extra });
       else if (kept.length > 1 && (policy === 'UNIQUE' || (policy === 'ANY' && outputs.size > 1))) examples.push({ kind: 'overlap', description: `Rules ${kept.map((r) => r + 1).join(', ')} match when every input is empty.`, input: extra, rules: kept.map((r) => `R${r + 1}`) });
       continue;
@@ -812,7 +813,7 @@ function tableProof(model: DmnModel, id: string, table: DecisionTable, options: 
     if (e instanceof Unsupported) return notTranslated(e.message);
     throw e;
   }
-  const workbench = empty ? analyseWithEmpty(model, id, table, columns, options, base) : base;
+  const workbench = empty ? analyseWithEmpty(model, id, table, columns, options, base, outputTexts) : base;
   const v = (c: number) => `x.c${c + 1}`;
   const test = (c: number, node: FeelNode, text: string): string => {
     const col = columns[c];

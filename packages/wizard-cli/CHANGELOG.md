@@ -10,6 +10,16 @@ version of DMN Workbench, and each release of DMN Workbench published it: its ch
 
 ## [Unreleased]
 
+## [1.31.3] - 2026-12-16
+
+### Fixed
+
+- `dmn prove --empty` no longer gives an error for hit policy ANY when every input is empty and the rules that
+  match give the same value in two ways, such as `1` and `1 + 0`. The check compares these outputs by value, as
+  the engine does and as the other checks of `dmn prove` already do.
+- `docs/prove.md` says that a type does not make a calculation give a value: `1 / X` gives null when `X` is 0. Run
+  the proof with `--empty` too, and test the calculation with test cases.
+
 ## [1.31.2] - 2026-12-15
 
 ### Fixed
