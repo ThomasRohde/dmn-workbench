@@ -124,6 +124,9 @@ is proved.
   or a sum gives a number, a calculation on typed numbers gives a number, and a BKM gives the result type that the
   engine checks. The typeRef of the input expression is not enough, because the engine does not check it. For
   another calculation, make it a decision with a type, and use that decision in the column.
+- That a calculation gives a value. A type checks the result, but a calculation can still give no value (null): for
+  example `1 / X` gives null when `X` is 0, and then no rule matches. The proof without `--empty` is about values
+  only. Run it with `--empty` too, to include empty results, and test the calculation with test cases.
 - That the engine refuses a value outside the input values of a column. The input values of a column make the
   proof smaller, but the engine does not refuse a value outside them: such a value can match no rule. To make the
   engine refuse it, put the allowed values on the type of the input.

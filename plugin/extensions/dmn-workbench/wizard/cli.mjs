@@ -11464,7 +11464,7 @@ function fromAnalysis(a, map = (r) => r, extra = {}) {
   return { status: a.status, summary: a.summary, ...a.reason ? { reason: a.reason } : {}, examples };
 }
 var MAX_EMPTY_SETS = 64;
-function analyseWithEmpty(model, id, table, columns, options, base) {
+function analyseWithEmpty(model, id, table, columns, options, base, outputTexts) {
   if (base.status === "unknown") return base;
   const n = table.inputs.length;
   const matter = columns.map((_, c) => table.rules.some((r) => (r.inputEntries[c]?.text ?? "").trim() !== "-" && (r.inputEntries[c]?.text ?? "").trim() !== ""));
@@ -11479,7 +11479,7 @@ function analyseWithEmpty(model, id, table, columns, options, base) {
     const kept = table.rules.flatMap((r, i) => emptyCols.every((c) => onEmpty(r.inputEntries[c]?.text ?? "-")) ? [i] : []);
     const extra = Object.fromEntries(emptyCols.map((c) => [columns[c].title, null]));
     if (emptyCols.length === n) {
-      const outputs = new Set(kept.map((r) => table.rules[r].outputEntries.map((o) => o.text.trim()).join("")));
+      const outputs = new Set(kept.map((r) => outputTexts[r].join("")));
       if (!kept.length && !hasDefault && ["UNIQUE", "FIRST", "PRIORITY", "ANY"].includes(policy)) examples.push({ kind: "gap", description: "No rule matches when every input is empty.", input: extra });
       else if (kept.length > 1 && (policy === "UNIQUE" || policy === "ANY" && outputs.size > 1)) examples.push({ kind: "overlap", description: `Rules ${kept.map((r) => r + 1).join(", ")} match when every input is empty.`, input: extra, rules: kept.map((r) => `R${r + 1}`) });
       continue;
@@ -11588,7 +11588,7 @@ function tableProof(model, id, table, options, input, module) {
     if (e instanceof Unsupported) return notTranslated(e.message);
     throw e;
   }
-  const workbench = empty ? analyseWithEmpty(model, id, table, columns, options, base) : base;
+  const workbench = empty ? analyseWithEmpty(model, id, table, columns, options, base, outputTexts) : base;
   const v = (c) => `x.c${c + 1}`;
   const test = (c, node, text) => {
     const col = columns[c];
