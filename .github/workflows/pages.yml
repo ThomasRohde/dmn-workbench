@@ -38,7 +38,7 @@ jobs:
         with:
           # all tags: the zip file is made from the tag of the newest release
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
