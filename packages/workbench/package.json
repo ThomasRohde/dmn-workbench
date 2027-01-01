@@ -18,12 +18,12 @@
     "@codemirror/autocomplete": "^6.18.0",
     "@codemirror/commands": "^6.6.0",
     "@codemirror/lang-markdown": "^6.5.3",
-    "@codemirror/lang-yaml": "^6.1.3",
+    "@codemirror/lang-yaml": "^6.1.4",
     "@codemirror/language": "^6.10.0",
     "@codemirror/lint": "^6.8.0",
     "@codemirror/state": "^6.4.0",
-    "@codemirror/view": "^6.26.0",
-    "@dagrejs/dagre": "^3.1.4",
+    "@codemirror/view": "^6.44.5",
+    "@dagrejs/dagre": "^3.1.5",
     "@dmn-workbench/engine": "*",
     "@dmn-workbench/wizard": "*",
     "@lezer/highlight": "^1.2.0",
@@ -31,13 +31,13 @@
     "d3-zoom": "^3.0.0",
     "dockview-core": "^8.11.1",
     "lezer-feel": "^3.0.1",
-    "preact": "^11.2.0",
+    "preact": "^11.3.0",
     "yaml": "^2.6.0"
   },
   "devDependencies": {
-    "ajv": "^8.20.0",
+    "ajv": "^8.21.0",
     "esbuild": "^0.28.2",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }
