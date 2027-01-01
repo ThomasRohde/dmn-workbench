@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "@dmn-workbench/wizard": "*",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "author": "Thomas Klok Rohde",
   "homepage": "https://github.com/ThomasRohde/dmn-workbench"
